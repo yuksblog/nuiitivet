@@ -131,6 +131,11 @@ Numeric input, split by axis. `HorizontalSlider` / `VerticalSlider` select a val
 
 ![Slider](../../assets/material_widgets_slider.png)
 
+A `State` passed as `min_value` or `max_value` moves the range while the slider
+is on screen. A value outside the new range is drawn at the nearest end of the
+track. The slider writes nothing to the value, and calls no `on_change`, until
+the user moves the handle.
+
 API References: [HorizontalSlider](../../api/material.md#nuiitivet.material.HorizontalSlider) ・ [VerticalSlider](../../api/material.md#nuiitivet.material.VerticalSlider) ・ [HorizontalCenteredSlider](../../api/material.md#nuiitivet.material.HorizontalCenteredSlider) ・ [VerticalCenteredSlider](../../api/material.md#nuiitivet.material.VerticalCenteredSlider) ・ [HorizontalRangeSlider](../../api/material.md#nuiitivet.material.HorizontalRangeSlider) ・ [VerticalRangeSlider](../../api/material.md#nuiitivet.material.VerticalRangeSlider)
 
 ---
