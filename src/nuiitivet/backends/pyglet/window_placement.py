@@ -95,19 +95,24 @@ def _align(axis: str, origin: int, extent: int, size: int) -> int:
     return origin + (extent - size) // 2
 
 
-def apply_initial_position(window: Any, pos: WindowPosition) -> None:
+def apply_initial_position(window: Any, pos: WindowPosition, unit_ratio: float = 1.0) -> None:
     """Move a freshly created pyglet window to ``pos``.
 
     Args:
         window: The pyglet window; its size is read as the client size.
         pos: Where the window goes.
+        unit_ratio: Device pixels per screen unit; pyglet reports the
+            window's size in device pixels, the screen in points on macOS.
     """
     screen = _target_screen(window, pos.screen_index)
     if screen is None:
         return
     work_area = work_area_of(screen, window)
     frame = frame_extents_of(window)
-    x, y = client_location(pos, work_area, frame, int(window.width), int(window.height))
+    ratio = unit_ratio if unit_ratio > 0 else 1.0
+    client_width = int(round(window.width / ratio))
+    client_height = int(round(window.height / ratio))
+    x, y = client_location(pos, work_area, frame, client_width, client_height)
     window.set_location(x, y)
 
 

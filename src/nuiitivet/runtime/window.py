@@ -931,6 +931,11 @@ class Window:
         """Convert a logical length into the units of the platform's window API."""
         return float(logical) * float(self._scale) / float(self._window_unit_ratio or 1.0)
 
+    def _os_window_size_in_units(self, window: Any) -> tuple[int, int]:
+        """Return the OS window's client size in window units; pyglet reports it in device pixels."""
+        ratio = float(self._window_unit_ratio or 1.0)
+        return int(round(window.width / ratio)), int(round(window.height / ratio))
+
     def _apply_ui_scale(self) -> None:
         """Hand a change of the app's UI scale to the backend."""
         sink = self._ui_scale_sink
@@ -2611,8 +2616,9 @@ class Window:
         try:
             screen = window.screen
             if screen:
-                x = (screen.width - window.width) // 2
-                y = (screen.height - window.height) // 2
+                width, height = self._os_window_size_in_units(window)
+                x = (screen.width - width) // 2
+                y = (screen.height - height) // 2
                 window.set_location(x, y)
         except Exception:
             exception_once(logger, "window_center_exc", "Window.center failed")
@@ -2626,7 +2632,7 @@ class Window:
             # Save current window rect before maximizing
             try:
                 wx, wy = window.get_location()
-                ww, wh = window.width, window.height
+                ww, wh = self._os_window_size_in_units(window)
                 self._saved_window_rect = (wx, wy, ww, wh)
             except Exception:
                 self._saved_window_rect = None

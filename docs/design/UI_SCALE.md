@@ -48,8 +48,8 @@ flowchart LR
 | --- | --- |
 | `runtime/app.py` | holds `App.ui_scale`, the scale the app asks for, `None` for the OS scale; tells every open window when it changes |
 | `runtime/ui_scale.py` | picks the effective scale: the app's request, or the OS scale when there is none |
-| `backends/pyglet/runner.py` | writes the effective scale; turns device-pixel sizes and pointer positions into logical ones; turns the size a window opens at into window units |
-| `runtime/window.py` | stores the effective scale as `_scale` and the window-unit ratio; publishes the scale as `pixel_ratio`; hands a scale change to its backend; turns a logical length into window units for `resize()`, a custom chrome's drag and the macOS caret |
+| `backends/pyglet/runner.py` | writes the effective scale; turns device-pixel sizes and pointer positions into logical ones; turns the size and the position a window opens at into window units; turns a macOS file drop into device pixels |
+| `runtime/window.py` | stores the effective scale as `_scale` and the window-unit ratio; publishes the scale as `pixel_ratio`; hands a scale change to its backend; turns a logical length into window units for `resize()`, a custom chrome's drag and the macOS caret; turns pyglet's device-pixel size into window units for `maximize()`, `restore()` and `center()` |
 | `backends/pyglet/gpu_frame.py` | sizes the render target in device pixels; scales the canvas by `_scale` |
 | `backends/pyglet/ime/windows.py` | places the composition and candidate windows at the caret, in device pixels |
 | `backends/pyglet/ime/macos.py` | answers the caret rect AppKit asks for, in window units |
@@ -103,7 +103,9 @@ sequenceDiagram
   pixels.
 - Only the pyglet backend reads the OS scale and the window-unit ratio.
 - pyglet runs with `dpi_scaling="platform"`. Its sizes and pointer positions
-  are device pixels on every platform.
-- A logical size given to the platform is converted to window units with
-  `_scale` and the window-unit ratio.
+  are device pixels on every platform. A file drop on macOS arrives in window
+  units.
+- Every size and position given to the platform is in window units. A
+  logical length passes through `_scale` and the window-unit ratio. A
+  device-pixel size passes through the window-unit ratio.
 - A change of scale keeps the window's device-pixel size.

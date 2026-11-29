@@ -515,7 +515,7 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
     try:
         pos = getattr(win, "window_position", None)
         if pos is not None:
-            apply_initial_position(window, pos)
+            apply_initial_position(window, pos, _window_unit_ratio())
     except Exception:
         exception_once(logger, "pyglet_window_position_exc", "Failed to apply initial window position")
 
@@ -947,7 +947,9 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
 
     @window.event
     def on_file_drop(x, y, paths):
-        x_log, y_conv = _to_logical(x, y)
+        # AppKit reports a drop in points, the other events in device pixels.
+        ratio = _window_unit_ratio()
+        x_log, y_conv = _to_logical(x * ratio, y * ratio)
         try:
             win._dispatch_file_drop(x_log, y_conv, paths)
         except Exception:

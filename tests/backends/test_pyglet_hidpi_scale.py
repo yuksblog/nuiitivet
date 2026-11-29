@@ -94,6 +94,13 @@ class _FakePygletWindow:
     def activate(self) -> None:
         pass
 
+    # The screen, in window units.
+    screen = SimpleNamespace(width=1440, height=900)
+    fullscreen = False
+
+    def maximize(self) -> None:
+        pass
+
 
 class _FakeRetinaWindow(_FakePygletWindow):
     """A macOS pyglet window on a Retina display: set_size takes points, sizes come back in device pixels."""
@@ -387,3 +394,52 @@ def test_accessibility_rects_follow_the_ui_scale(realize: Realize, monkeypatch: 
     realize(ui_scale=1.25, accessibility=True)
 
     assert [ratio() for ratio in ratios] == [1.25]
+
+
+# --- Retina: sizes pyglet reports in device pixels go back in points ----
+
+
+def test_retina_restore_after_maximize_keeps_the_size(realize: Realize, monkeypatch: pytest.MonkeyPatch) -> None:
+    win, os_window, gl = realize(platform="darwin", window_class=_FakeRetinaWindow)
+
+    win.maximize()
+    os_window.width, os_window.height = 2880, 1800
+    win.restore()
+
+    assert os_window.set_size_calls[-1] == (800, 600)
+    assert (os_window.width, os_window.height) == (1600, 1200)
+
+
+def test_retina_center_uses_the_size_in_points(realize: Realize) -> None:
+    win, os_window, gl = realize(platform="darwin", window_class=_FakeRetinaWindow)
+
+    win.center()
+
+    assert os_window.location == ((1440 - 800) // 2, (900 - 600) // 2)
+
+
+def test_retina_initial_position_uses_the_size_in_points(monkeypatch: pytest.MonkeyPatch) -> None:
+    from nuiitivet.backends.pyglet import window_placement
+    from nuiitivet.backends.pyglet.window_placement import FrameExtents, ScreenRect
+    from nuiitivet.runtime.window_sizing import parse_window_position
+
+    screen = object()
+    monkeypatch.setattr(window_placement, "_target_screen", lambda window, index: screen)
+    monkeypatch.setattr(window_placement, "work_area_of", lambda s, window: ScreenRect(0, 0, 1440, 900))
+    monkeypatch.setattr(window_placement, "frame_extents_of", lambda window: FrameExtents())
+    os_window = _FakeRetinaWindow(800, 600)
+
+    window_placement.apply_initial_position(os_window, parse_window_position("center"), unit_ratio=2.0)
+
+    assert os_window.location == ((1440 - 800) // 2, (900 - 600) // 2)
+
+
+def test_retina_file_drop_lands_under_the_pointer(realize: Realize, monkeypatch: pytest.MonkeyPatch) -> None:
+    win, os_window, gl = realize(platform="darwin", window_class=_FakeRetinaWindow)
+    drops: list[tuple[int, int]] = []
+    monkeypatch.setattr(win, "_dispatch_file_drop", lambda x, y, paths: drops.append((x, y)))
+
+    # AppKit: points from the bottom-left of an 800x600-point window.
+    os_window.handlers["on_file_drop"](600, 150, ["/tmp/a.txt"])
+
+    assert drops == [(600, 450)]
