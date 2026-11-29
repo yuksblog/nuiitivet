@@ -10,7 +10,7 @@ from typing import Optional, Sequence, Tuple, cast
 
 from nuiitivet.common.logging_once import exception_once
 from nuiitivet.input.codes import MOD_SHIFT
-from nuiitivet.input.pointer import PointerEvent
+from nuiitivet.input.pointer import PointerEvent, PointerEventType
 from nuiitivet.material.interactive_widget import InteractiveWidget
 from nuiitivet.material.motion import EXPRESSIVE_DEFAULT_EFFECTS
 from nuiitivet.material.styles.slider_style import SliderStyle
@@ -774,9 +774,10 @@ class _Slider(_SliderBase):
 
     def __init__(
         self,
-        value: float | StateProtocol[float] = 0.0,
+        value: float | ReadOnlyStateProtocol[float] = 0.0,
         *,
         on_change: Optional[ValueCallback[float]] = None,
+        on_change_end: Optional[ValueCallback[float]] = None,
         min_value: float | ReadOnlyStateProtocol[float] = 0.0,
         max_value: float | ReadOnlyStateProtocol[float] = 1.0,
         stops: Optional[int] = None,
@@ -791,8 +792,14 @@ class _Slider(_SliderBase):
         """Initialize Slider.
 
         Args:
-            value: Current slider value, or a State of it.
+            value: Current slider value, or a State of it. A read-only State
+                is never written: the handle shows it, and a move only calls
+                *on_change*. Assigning the slider's ``value`` then raises
+                ``AttributeError``.
             on_change: Callback invoked when value changes.
+            on_change_end: Callback invoked with the value when a drag is
+                released, and after each keyboard step or accessibility
+                adjustment.
             min_value: Minimum value, or a State of it.
             max_value: Maximum value, or a State of it. When either end changes, the
                 handle is redrawn inside the new range. The value stays as it was, and
@@ -808,10 +815,18 @@ class _Slider(_SliderBase):
             key: Stable widget identity for dev-bridge targeting and hot reload.
         """
         self._on_change = on_change
-        self._value_external: StateProtocol[float] | None = None
+        self._on_change_end = on_change_end
+        self._on_commit: Optional[ValueCallback[float]] = None
+        # The value the open drag last produced; ``None`` outside a drag.
+        self._gesture_value: Optional[float] = None
+        self._value_external: ReadOnlyStateProtocol[float] | None = None
+        # The same object as ``_value_external`` when that source is writable.
+        self._value_writable: StateProtocol[float] | None = None
 
         if hasattr(value, "subscribe") and hasattr(value, "value"):
-            self._value_external = cast("StateProtocol[float]", value)
+            self._value_external = cast("ReadOnlyStateProtocol[float]", value)
+            if isinstance(value, StateProtocol):
+                self._value_writable = cast("StateProtocol[float]", value)
             initial = float(self._value_external.value)
         else:
             initial = float(value)
@@ -846,45 +861,98 @@ class _Slider(_SliderBase):
         self._value = next_value
         self.invalidate()
 
+    def _source_value(self) -> float:
+        return float(self._value_external.value) if self._value_external is not None else float(self._value)
+
     @property
     def value(self) -> float:
-        return float(self._value_external.value) if self._value_external is not None else float(self._value)
+        if self._on_commit is not None and self._gesture_value is not None:
+            return self._gesture_value
+        return self._source_value()
 
     @value.setter
     def value(self, new_value: float) -> None:
-        next_value = _clamp(float(new_value), self._min_value, self._max_value)
+        if self._on_commit is not None:
+            raise AttributeError("a deferred slider shows its value: assign the State it shows instead")
+        if self._value_external is not None and self._value_writable is None:
+            raise AttributeError("the slider was given a read-only State: assign its source instead")
+        self._apply(self._normalize(new_value))
+
+    def _normalize(self, value: float) -> float:
+        """Clamp *value* to the range and snap it to the nearest stop."""
+        next_value = _clamp(float(value), self._min_value, self._max_value)
         if self._stops is not None and self._stops >= 2:
             next_value = self._ratio_to_value(self._value_to_ratio(next_value))
-        if self._value_external is not None:
-            self._value_external.value = next_value
-        self._value = next_value
+        return next_value
+
+    def _apply(self, value: float) -> None:
+        """Write *value* to the source; a read-only source is left alone."""
+        if self._value_external is not None and self._value_writable is None:
+            return
+        if self._value_writable is not None:
+            self._value_writable.value = value
+        self._value = value
         self.invalidate()
+
+    def _report(self, callback: Optional[ValueCallback[float]], value: float, name: str) -> None:
+        if callback is None:
+            return
+        invoke_event_handler(
+            callback,
+            value,
+            error_key=f"slider_{name}",
+            error_msg=f"Slider {name} raised",
+            owner_name=type(self).__name__,
+        )
 
     def _update_value_from_ratio(self, ratio: float, *, from_track: bool) -> None:
         del from_track
         next_value = self._ratio_to_value(ratio)
-        if abs(next_value - self.value) <= 1e-9:
+        # A source the slider does not write stays put, so the drag compares against itself.
+        if self._gesture_value is not None and self._value_writable is None:
+            previous = self._gesture_value
+        else:
+            previous = self.value
+        self._gesture_value = next_value
+        if abs(next_value - previous) <= 1e-9:
             return
-        self.value = next_value
-        if self._on_change is not None:
-            invoke_event_handler(
-                self._on_change,
-                next_value,
-                error_key="slider_on_change",
-                error_msg="Slider on_change raised",
-                owner_name=type(self).__name__,
-            )
+        if self._on_commit is None:
+            self._apply(next_value)
+        else:
+            self.invalidate()
+        self._report(self._on_change, next_value, "on_change")
+
+    def _on_drag_end(self, event: PointerEvent) -> None:
+        released = self._gesture_value
+        self._gesture_value = None
+        self.invalidate()
+        if released is None or event.type is PointerEventType.CANCEL:
+            return
+        if self._on_commit is not None and abs(released - self._source_value()) > 1e-9:
+            self._report(self._on_commit, released, "on_commit")
+        self._report(self._on_change_end, released, "on_change_end")
 
     def _step_active_handle(self, delta: float) -> None:
-        self.value = self._drawn_value(self.value) + delta
-        if self._on_change is not None:
-            invoke_event_handler(
-                self._on_change,
-                self.value,
-                error_key="slider_on_change",
-                error_msg="Slider on_change raised",
-                owner_name=type(self).__name__,
-            )
+        if self._on_commit is not None:
+            source = self._source_value()
+            target = self._normalize(self._drawn_value(source) + delta)
+            if abs(target - source) > 1e-9:
+                self._report(self._on_commit, target, "on_commit")
+        else:
+            target = self._normalize(self._drawn_value(self.value) + delta)
+            self._apply(target)
+            self._report(self._on_change, target, "on_change")
+        self._report(self._on_change_end, target, "on_change_end")
+
+    def _apply_disabled(self, value: bool) -> None:
+        if value:
+            # The release of a drag open now never arrives, so the drag ends here, uncommitted.
+            self._gesture_value = None
+        super()._apply_disabled(value)
+
+    def _defer(self, on_commit: ValueCallback[float]) -> None:
+        """Make the slider drag a draft and hand it to *on_commit*; see ``deferred``."""
+        self._on_commit = on_commit
 
     def _semantics(self) -> Optional[Semantics]:
         return Semantics(
@@ -910,9 +978,10 @@ class _CenteredSlider(_Slider):
 
     def __init__(
         self,
-        value: float | StateProtocol[float] = 0.0,
+        value: float | ReadOnlyStateProtocol[float] = 0.0,
         *,
         on_change: Optional[ValueCallback[float]] = None,
+        on_change_end: Optional[ValueCallback[float]] = None,
         min_value: float | ReadOnlyStateProtocol[float] = -1.0,
         max_value: float | ReadOnlyStateProtocol[float] = 1.0,
         stops: Optional[int] = None,
@@ -927,8 +996,14 @@ class _CenteredSlider(_Slider):
         """Initialize CenteredSlider.
 
         Args:
-            value: Current slider value, or a State of it.
+            value: Current slider value, or a State of it. A read-only State
+                is never written: the handle shows it, and a move only calls
+                *on_change*. Assigning the slider's ``value`` then raises
+                ``AttributeError``.
             on_change: Callback invoked when value changes.
+            on_change_end: Callback invoked with the value when a drag is
+                released, and after each keyboard step or accessibility
+                adjustment.
             min_value: Minimum value (default: -1.0), or a State of it.
             max_value: Maximum value (default: 1.0), or a State of it. When either end
                 changes, the handle is redrawn inside the new range. The value stays as
@@ -946,6 +1021,7 @@ class _CenteredSlider(_Slider):
         super().__init__(
             value=value,
             on_change=on_change,
+            on_change_end=on_change_end,
             min_value=min_value,
             max_value=max_value,
             stops=stops,
@@ -977,6 +1053,7 @@ class _RangeSlider(_SliderBase):
         value_end: float | StateProtocol[float] = 1.0,
         *,
         on_change: Optional[ValueCallback[Tuple[float, float]]] = None,
+        on_change_end: Optional[ValueCallback[Tuple[float, float]]] = None,
         min_value: float | ReadOnlyStateProtocol[float] = 0.0,
         max_value: float | ReadOnlyStateProtocol[float] = 1.0,
         stops: Optional[int] = None,
@@ -994,6 +1071,9 @@ class _RangeSlider(_SliderBase):
             value_start: Start value, or a State of it.
             value_end: End value, or a State of it.
             on_change: Callback invoked when range changes.
+            on_change_end: Callback invoked with the range when a drag is
+                released, and after each keyboard step or accessibility
+                adjustment.
             min_value: Minimum value, or a State of it.
             max_value: Maximum value, or a State of it. When either end changes, the
                 handles are redrawn inside the new range. The values stay as they were,
@@ -1009,6 +1089,7 @@ class _RangeSlider(_SliderBase):
             key: Stable widget identity for dev-bridge targeting and hot reload.
         """
         self._on_change = on_change
+        self._on_change_end = on_change_end
 
         self._value_start_external: StateProtocol[float] | None = None
         self._value_end_external: StateProtocol[float] | None = None
@@ -1159,6 +1240,22 @@ class _RangeSlider(_SliderBase):
                 error_msg="RangeSlider on_change raised",
                 owner_name=type(self).__name__,
             )
+        self._report_change_end()
+
+    def _on_drag_end(self, event: PointerEvent) -> None:
+        if event.type is not PointerEventType.CANCEL:
+            self._report_change_end()
+
+    def _report_change_end(self) -> None:
+        if self._on_change_end is None:
+            return
+        invoke_event_handler(
+            self._on_change_end,
+            (self.value_start, self.value_end),
+            error_key="range_slider_on_change_end",
+            error_msg="RangeSlider on_change_end raised",
+            owner_name=type(self).__name__,
+        )
 
     def _semantics(self) -> Optional[Semantics]:
         return Semantics(role=SemanticsRole.GROUP, disabled=self.disabled)
@@ -1201,13 +1298,17 @@ class _RangeSlider(_SliderBase):
 
 
 class HorizontalSlider(_Slider):
-    """Material Design 3 horizontal slider. Sized with ``width``."""
+    """Material Design 3 horizontal slider. Sized with ``width``.
+
+    For a value something else owns, handed over on release: `deferred`.
+    """
 
     def __init__(
         self,
-        value: float | StateProtocol[float] = 0.0,
+        value: float | ReadOnlyStateProtocol[float] = 0.0,
         *,
         on_change: Optional[ValueCallback[float]] = None,
+        on_change_end: Optional[ValueCallback[float]] = None,
         min_value: float | ReadOnlyStateProtocol[float] = 0.0,
         max_value: float | ReadOnlyStateProtocol[float] = 1.0,
         stops: Optional[int] = None,
@@ -1221,8 +1322,14 @@ class HorizontalSlider(_Slider):
         """Initialize HorizontalSlider.
 
         Args:
-            value: Current slider value, or a State of it.
+            value: Current slider value, or a State of it. A read-only State
+                is never written: the handle shows it, and a move only calls
+                *on_change*. Assigning the slider's ``value`` then raises
+                ``AttributeError``.
             on_change: Callback invoked when value changes.
+            on_change_end: Callback invoked with the value when a drag is
+                released, and after each keyboard step or accessibility
+                adjustment.
             min_value: Minimum value, or a State of it.
             max_value: Maximum value, or a State of it. When either end changes, the
                 handle is redrawn inside the new range. The value stays as it was, and
@@ -1239,6 +1346,7 @@ class HorizontalSlider(_Slider):
         super().__init__(
             value,
             on_change=on_change,
+            on_change_end=on_change_end,
             min_value=min_value,
             max_value=max_value,
             stops=stops,
@@ -1251,15 +1359,91 @@ class HorizontalSlider(_Slider):
             key=key,
         )
 
+    @classmethod
+    def deferred(
+        cls,
+        value: float | ReadOnlyStateProtocol[float],
+        *,
+        on_commit: ValueCallback[float],
+        on_change: Optional[ValueCallback[float]] = None,
+        on_change_end: Optional[ValueCallback[float]] = None,
+        min_value: float | ReadOnlyStateProtocol[float] = 0.0,
+        max_value: float | ReadOnlyStateProtocol[float] = 1.0,
+        stops: Optional[int] = None,
+        show_value_indicator: bool = False,
+        disabled: bool | ReadOnlyStateProtocol[bool] = False,
+        width: SizingLike = "wt",
+        padding: Optional[Tuple[int, int] | Tuple[int, int, int, int] | int] = None,
+        style: Optional["SliderStyle"] = None,
+        key: Optional[str] = None,
+    ) -> "HorizontalSlider":
+        """A slider that hands its value over once the user lets go.
+
+        The slider shows *value* and never writes it, so *value* can be
+        read-only, such as ``device.exposure.map(float)``. A drag moves a
+        draft with the pointer. A change of *value* during the drag does not
+        move the handle. On release the slider calls *on_commit* with the draft
+        when it differs from *value*, then shows *value* again: the owner's
+        rounding, or the old value until the owner answers. An arrow key or an
+        accessibility adjustment calls *on_commit* with *value* plus one step.
+        A drag still open when the slider is disabled or leaves the tree is
+        dropped.
+        Assigning the slider's ``value`` raises ``AttributeError``: assign the
+        State it shows.
+
+        Args:
+            value: The value the slider shows outside a drag, or the State
+                holding it.
+            on_commit: Callback invoked with the value the user chose, once per
+                drag or step, when it differs from *value*.
+            on_change: Callback invoked with the draft as a drag moves it, for
+                a live preview.
+            on_change_end: Callback invoked with the draft on release, and with
+                the stepped value after a keyboard step or accessibility
+                adjustment, whether or not *on_commit* was called.
+            min_value: Minimum value, or a State of it.
+            max_value: Maximum value, or a State of it. When either end changes, the
+                handle is redrawn inside the new range. The value stays as it was, and
+                ``on_change`` does not run. While ``max_value`` is not above
+                ``min_value``, the handle sits at the start.
+            stops: Discrete stop count. ``None`` means continuous.
+            show_value_indicator: Whether to show value indicator during drag.
+            disabled: Disabled state.
+            width: Main-axis (width) sizing.
+            padding: Slider padding.
+            style: Optional SliderStyle override.
+            key: Stable widget identity for dev-bridge targeting and hot reload.
+        """
+        slider = cls(
+            value,
+            on_change=on_change,
+            on_change_end=on_change_end,
+            min_value=min_value,
+            max_value=max_value,
+            stops=stops,
+            show_value_indicator=show_value_indicator,
+            disabled=disabled,
+            width=width,
+            padding=padding,
+            style=style,
+            key=key,
+        )
+        slider._defer(on_commit)
+        return slider
+
 
 class VerticalSlider(_Slider):
-    """Material Design 3 vertical slider. Sized with ``height``."""
+    """Material Design 3 vertical slider. Sized with ``height``.
+
+    For a value something else owns, handed over on release: `deferred`.
+    """
 
     def __init__(
         self,
-        value: float | StateProtocol[float] = 0.0,
+        value: float | ReadOnlyStateProtocol[float] = 0.0,
         *,
         on_change: Optional[ValueCallback[float]] = None,
+        on_change_end: Optional[ValueCallback[float]] = None,
         min_value: float | ReadOnlyStateProtocol[float] = 0.0,
         max_value: float | ReadOnlyStateProtocol[float] = 1.0,
         stops: Optional[int] = None,
@@ -1273,8 +1457,14 @@ class VerticalSlider(_Slider):
         """Initialize VerticalSlider.
 
         Args:
-            value: Current slider value, or a State of it.
+            value: Current slider value, or a State of it. A read-only State
+                is never written: the handle shows it, and a move only calls
+                *on_change*. Assigning the slider's ``value`` then raises
+                ``AttributeError``.
             on_change: Callback invoked when value changes.
+            on_change_end: Callback invoked with the value when a drag is
+                released, and after each keyboard step or accessibility
+                adjustment.
             min_value: Minimum value, or a State of it.
             max_value: Maximum value, or a State of it. When either end changes, the
                 handle is redrawn inside the new range. The value stays as it was, and
@@ -1291,6 +1481,7 @@ class VerticalSlider(_Slider):
         super().__init__(
             value,
             on_change=on_change,
+            on_change_end=on_change_end,
             min_value=min_value,
             max_value=max_value,
             stops=stops,
@@ -1303,15 +1494,91 @@ class VerticalSlider(_Slider):
             key=key,
         )
 
+    @classmethod
+    def deferred(
+        cls,
+        value: float | ReadOnlyStateProtocol[float],
+        *,
+        on_commit: ValueCallback[float],
+        on_change: Optional[ValueCallback[float]] = None,
+        on_change_end: Optional[ValueCallback[float]] = None,
+        min_value: float | ReadOnlyStateProtocol[float] = 0.0,
+        max_value: float | ReadOnlyStateProtocol[float] = 1.0,
+        stops: Optional[int] = None,
+        show_value_indicator: bool = False,
+        disabled: bool | ReadOnlyStateProtocol[bool] = False,
+        height: SizingLike = "wt",
+        padding: Optional[Tuple[int, int] | Tuple[int, int, int, int] | int] = None,
+        style: Optional["SliderStyle"] = None,
+        key: Optional[str] = None,
+    ) -> "VerticalSlider":
+        """A slider that hands its value over once the user lets go.
+
+        The slider shows *value* and never writes it, so *value* can be
+        read-only, such as ``device.exposure.map(float)``. A drag moves a
+        draft with the pointer. A change of *value* during the drag does not
+        move the handle. On release the slider calls *on_commit* with the draft
+        when it differs from *value*, then shows *value* again: the owner's
+        rounding, or the old value until the owner answers. An arrow key or an
+        accessibility adjustment calls *on_commit* with *value* plus one step.
+        A drag still open when the slider is disabled or leaves the tree is
+        dropped.
+        Assigning the slider's ``value`` raises ``AttributeError``: assign the
+        State it shows.
+
+        Args:
+            value: The value the slider shows outside a drag, or the State
+                holding it.
+            on_commit: Callback invoked with the value the user chose, once per
+                drag or step, when it differs from *value*.
+            on_change: Callback invoked with the draft as a drag moves it, for
+                a live preview.
+            on_change_end: Callback invoked with the draft on release, and with
+                the stepped value after a keyboard step or accessibility
+                adjustment, whether or not *on_commit* was called.
+            min_value: Minimum value, or a State of it.
+            max_value: Maximum value, or a State of it. When either end changes, the
+                handle is redrawn inside the new range. The value stays as it was, and
+                ``on_change`` does not run. While ``max_value`` is not above
+                ``min_value``, the handle sits at the start.
+            stops: Discrete stop count. ``None`` means continuous.
+            show_value_indicator: Whether to show value indicator during drag.
+            disabled: Disabled state.
+            height: Main-axis (height) sizing.
+            padding: Slider padding.
+            style: Optional SliderStyle override.
+            key: Stable widget identity for dev-bridge targeting and hot reload.
+        """
+        slider = cls(
+            value,
+            on_change=on_change,
+            on_change_end=on_change_end,
+            min_value=min_value,
+            max_value=max_value,
+            stops=stops,
+            show_value_indicator=show_value_indicator,
+            disabled=disabled,
+            height=height,
+            padding=padding,
+            style=style,
+            key=key,
+        )
+        slider._defer(on_commit)
+        return slider
+
 
 class HorizontalCenteredSlider(_CenteredSlider):
-    """Material Design 3 horizontal centered slider. Sized with ``width``."""
+    """Material Design 3 horizontal centered slider. Sized with ``width``.
+
+    For a value something else owns, handed over on release: `deferred`.
+    """
 
     def __init__(
         self,
-        value: float | StateProtocol[float] = 0.0,
+        value: float | ReadOnlyStateProtocol[float] = 0.0,
         *,
         on_change: Optional[ValueCallback[float]] = None,
+        on_change_end: Optional[ValueCallback[float]] = None,
         min_value: float | ReadOnlyStateProtocol[float] = -1.0,
         max_value: float | ReadOnlyStateProtocol[float] = 1.0,
         stops: Optional[int] = None,
@@ -1325,8 +1592,14 @@ class HorizontalCenteredSlider(_CenteredSlider):
         """Initialize HorizontalCenteredSlider.
 
         Args:
-            value: Current slider value, or a State of it.
+            value: Current slider value, or a State of it. A read-only State
+                is never written: the handle shows it, and a move only calls
+                *on_change*. Assigning the slider's ``value`` then raises
+                ``AttributeError``.
             on_change: Callback invoked when value changes.
+            on_change_end: Callback invoked with the value when a drag is
+                released, and after each keyboard step or accessibility
+                adjustment.
             min_value: Minimum value (default: -1.0), or a State of it.
             max_value: Maximum value (default: 1.0), or a State of it. When either end
                 changes, the handle is redrawn inside the new range. The value stays as
@@ -1343,6 +1616,7 @@ class HorizontalCenteredSlider(_CenteredSlider):
         super().__init__(
             value=value,
             on_change=on_change,
+            on_change_end=on_change_end,
             min_value=min_value,
             max_value=max_value,
             stops=stops,
@@ -1355,15 +1629,91 @@ class HorizontalCenteredSlider(_CenteredSlider):
             key=key,
         )
 
+    @classmethod
+    def deferred(
+        cls,
+        value: float | ReadOnlyStateProtocol[float],
+        *,
+        on_commit: ValueCallback[float],
+        on_change: Optional[ValueCallback[float]] = None,
+        on_change_end: Optional[ValueCallback[float]] = None,
+        min_value: float | ReadOnlyStateProtocol[float] = -1.0,
+        max_value: float | ReadOnlyStateProtocol[float] = 1.0,
+        stops: Optional[int] = None,
+        show_value_indicator: bool = False,
+        disabled: bool | ReadOnlyStateProtocol[bool] = False,
+        width: SizingLike = "wt",
+        padding: Optional[Tuple[int, int] | Tuple[int, int, int, int] | int] = None,
+        style: Optional["SliderStyle"] = None,
+        key: Optional[str] = None,
+    ) -> "HorizontalCenteredSlider":
+        """A slider that hands its value over once the user lets go.
+
+        The slider shows *value* and never writes it, so *value* can be
+        read-only, such as ``device.exposure.map(float)``. A drag moves a
+        draft with the pointer. A change of *value* during the drag does not
+        move the handle. On release the slider calls *on_commit* with the draft
+        when it differs from *value*, then shows *value* again: the owner's
+        rounding, or the old value until the owner answers. An arrow key or an
+        accessibility adjustment calls *on_commit* with *value* plus one step.
+        A drag still open when the slider is disabled or leaves the tree is
+        dropped.
+        Assigning the slider's ``value`` raises ``AttributeError``: assign the
+        State it shows.
+
+        Args:
+            value: The value the slider shows outside a drag, or the State
+                holding it.
+            on_commit: Callback invoked with the value the user chose, once per
+                drag or step, when it differs from *value*.
+            on_change: Callback invoked with the draft as a drag moves it, for
+                a live preview.
+            on_change_end: Callback invoked with the draft on release, and with
+                the stepped value after a keyboard step or accessibility
+                adjustment, whether or not *on_commit* was called.
+            min_value: Minimum value (default: -1.0), or a State of it.
+            max_value: Maximum value (default: 1.0), or a State of it. When either end
+                changes, the handle is redrawn inside the new range. The value stays as
+                it was, and ``on_change`` does not run. While ``max_value`` is not above
+                ``min_value``, the handle sits at the start.
+            stops: Discrete stop count. ``None`` means continuous.
+            show_value_indicator: Whether to show value indicator during drag.
+            disabled: Disabled state.
+            width: Main-axis (width) sizing.
+            padding: Slider padding.
+            style: Optional SliderStyle override.
+            key: Stable widget identity for dev-bridge targeting and hot reload.
+        """
+        slider = cls(
+            value,
+            on_change=on_change,
+            on_change_end=on_change_end,
+            min_value=min_value,
+            max_value=max_value,
+            stops=stops,
+            show_value_indicator=show_value_indicator,
+            disabled=disabled,
+            width=width,
+            padding=padding,
+            style=style,
+            key=key,
+        )
+        slider._defer(on_commit)
+        return slider
+
 
 class VerticalCenteredSlider(_CenteredSlider):
-    """Material Design 3 vertical centered slider. Sized with ``height``."""
+    """Material Design 3 vertical centered slider. Sized with ``height``.
+
+    For a value something else owns, handed over on release: `deferred`.
+    """
 
     def __init__(
         self,
-        value: float | StateProtocol[float] = 0.0,
+        value: float | ReadOnlyStateProtocol[float] = 0.0,
         *,
         on_change: Optional[ValueCallback[float]] = None,
+        on_change_end: Optional[ValueCallback[float]] = None,
         min_value: float | ReadOnlyStateProtocol[float] = -1.0,
         max_value: float | ReadOnlyStateProtocol[float] = 1.0,
         stops: Optional[int] = None,
@@ -1377,8 +1727,14 @@ class VerticalCenteredSlider(_CenteredSlider):
         """Initialize VerticalCenteredSlider.
 
         Args:
-            value: Current slider value, or a State of it.
+            value: Current slider value, or a State of it. A read-only State
+                is never written: the handle shows it, and a move only calls
+                *on_change*. Assigning the slider's ``value`` then raises
+                ``AttributeError``.
             on_change: Callback invoked when value changes.
+            on_change_end: Callback invoked with the value when a drag is
+                released, and after each keyboard step or accessibility
+                adjustment.
             min_value: Minimum value (default: -1.0), or a State of it.
             max_value: Maximum value (default: 1.0), or a State of it. When either end
                 changes, the handle is redrawn inside the new range. The value stays as
@@ -1395,6 +1751,7 @@ class VerticalCenteredSlider(_CenteredSlider):
         super().__init__(
             value=value,
             on_change=on_change,
+            on_change_end=on_change_end,
             min_value=min_value,
             max_value=max_value,
             stops=stops,
@@ -1407,6 +1764,78 @@ class VerticalCenteredSlider(_CenteredSlider):
             key=key,
         )
 
+    @classmethod
+    def deferred(
+        cls,
+        value: float | ReadOnlyStateProtocol[float],
+        *,
+        on_commit: ValueCallback[float],
+        on_change: Optional[ValueCallback[float]] = None,
+        on_change_end: Optional[ValueCallback[float]] = None,
+        min_value: float | ReadOnlyStateProtocol[float] = -1.0,
+        max_value: float | ReadOnlyStateProtocol[float] = 1.0,
+        stops: Optional[int] = None,
+        show_value_indicator: bool = False,
+        disabled: bool | ReadOnlyStateProtocol[bool] = False,
+        height: SizingLike = "wt",
+        padding: Optional[Tuple[int, int] | Tuple[int, int, int, int] | int] = None,
+        style: Optional["SliderStyle"] = None,
+        key: Optional[str] = None,
+    ) -> "VerticalCenteredSlider":
+        """A slider that hands its value over once the user lets go.
+
+        The slider shows *value* and never writes it, so *value* can be
+        read-only, such as ``device.exposure.map(float)``. A drag moves a
+        draft with the pointer. A change of *value* during the drag does not
+        move the handle. On release the slider calls *on_commit* with the draft
+        when it differs from *value*, then shows *value* again: the owner's
+        rounding, or the old value until the owner answers. An arrow key or an
+        accessibility adjustment calls *on_commit* with *value* plus one step.
+        A drag still open when the slider is disabled or leaves the tree is
+        dropped.
+        Assigning the slider's ``value`` raises ``AttributeError``: assign the
+        State it shows.
+
+        Args:
+            value: The value the slider shows outside a drag, or the State
+                holding it.
+            on_commit: Callback invoked with the value the user chose, once per
+                drag or step, when it differs from *value*.
+            on_change: Callback invoked with the draft as a drag moves it, for
+                a live preview.
+            on_change_end: Callback invoked with the draft on release, and with
+                the stepped value after a keyboard step or accessibility
+                adjustment, whether or not *on_commit* was called.
+            min_value: Minimum value (default: -1.0), or a State of it.
+            max_value: Maximum value (default: 1.0), or a State of it. When either end
+                changes, the handle is redrawn inside the new range. The value stays as
+                it was, and ``on_change`` does not run. While ``max_value`` is not above
+                ``min_value``, the handle sits at the start.
+            stops: Discrete stop count. ``None`` means continuous.
+            show_value_indicator: Whether to show value indicator during drag.
+            disabled: Disabled state.
+            height: Main-axis (height) sizing.
+            padding: Slider padding.
+            style: Optional SliderStyle override.
+            key: Stable widget identity for dev-bridge targeting and hot reload.
+        """
+        slider = cls(
+            value,
+            on_change=on_change,
+            on_change_end=on_change_end,
+            min_value=min_value,
+            max_value=max_value,
+            stops=stops,
+            show_value_indicator=show_value_indicator,
+            disabled=disabled,
+            height=height,
+            padding=padding,
+            style=style,
+            key=key,
+        )
+        slider._defer(on_commit)
+        return slider
+
 
 class HorizontalRangeSlider(_RangeSlider):
     """Material Design 3 horizontal range slider. Sized with ``width``."""
@@ -1417,6 +1846,7 @@ class HorizontalRangeSlider(_RangeSlider):
         value_end: float | StateProtocol[float] = 1.0,
         *,
         on_change: Optional[ValueCallback[Tuple[float, float]]] = None,
+        on_change_end: Optional[ValueCallback[Tuple[float, float]]] = None,
         min_value: float | ReadOnlyStateProtocol[float] = 0.0,
         max_value: float | ReadOnlyStateProtocol[float] = 1.0,
         stops: Optional[int] = None,
@@ -1433,6 +1863,9 @@ class HorizontalRangeSlider(_RangeSlider):
             value_start: Start value, or a State of it.
             value_end: End value, or a State of it.
             on_change: Callback invoked when range changes.
+            on_change_end: Callback invoked with the range when a drag is
+                released, and after each keyboard step or accessibility
+                adjustment.
             min_value: Minimum value, or a State of it.
             max_value: Maximum value, or a State of it. When either end changes, the
                 handles are redrawn inside the new range. The values stay as they were,
@@ -1450,6 +1883,7 @@ class HorizontalRangeSlider(_RangeSlider):
             value_start,
             value_end,
             on_change=on_change,
+            on_change_end=on_change_end,
             min_value=min_value,
             max_value=max_value,
             stops=stops,
@@ -1472,6 +1906,7 @@ class VerticalRangeSlider(_RangeSlider):
         value_end: float | StateProtocol[float] = 1.0,
         *,
         on_change: Optional[ValueCallback[Tuple[float, float]]] = None,
+        on_change_end: Optional[ValueCallback[Tuple[float, float]]] = None,
         min_value: float | ReadOnlyStateProtocol[float] = 0.0,
         max_value: float | ReadOnlyStateProtocol[float] = 1.0,
         stops: Optional[int] = None,
@@ -1488,6 +1923,9 @@ class VerticalRangeSlider(_RangeSlider):
             value_start: Start value, or a State of it.
             value_end: End value, or a State of it.
             on_change: Callback invoked when range changes.
+            on_change_end: Callback invoked with the range when a drag is
+                released, and after each keyboard step or accessibility
+                adjustment.
             min_value: Minimum value, or a State of it.
             max_value: Maximum value, or a State of it. When either end changes, the
                 handles are redrawn inside the new range. The values stay as they were,
@@ -1505,6 +1943,7 @@ class VerticalRangeSlider(_RangeSlider):
             value_start,
             value_end,
             on_change=on_change,
+            on_change_end=on_change_end,
             min_value=min_value,
             max_value=max_value,
             stops=stops,

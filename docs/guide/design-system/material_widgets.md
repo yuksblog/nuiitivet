@@ -131,6 +131,11 @@ Numeric input, split by axis. `HorizontalSlider` / `VerticalSlider` select a val
 
 ![Slider](../../assets/material_widgets_slider.png)
 
+A `State` passed as `value` receives every move of the handle. `on_change_end`
+runs once when the user lets go, and after each arrow key. A value something
+else owns, such as a device setting, takes
+`HorizontalSlider.deferred(value, on_commit=...)`.
+
 A `State` passed as `min_value` or `max_value` moves the range while the slider
 is on screen. A value outside the new range is drawn at the nearest end of the
 track. The slider writes nothing to the value, and calls no `on_change`, until

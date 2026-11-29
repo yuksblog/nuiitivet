@@ -22,16 +22,23 @@ in a field a slider also writes, use `on_user_edit`. Unlike `on_change`, it also
 fires on IME text the user has not confirmed yet.
 
 A read-only source — anything from `.map(...)`, `.compute(...)`, `combine(...)` —
-has no setter. A `TextField` or a slider can only display it; add `disabled=True`
-so it does not look editable. A `Checkbox`, `Switch` or `RadioGroup` given one
-writes nothing on a click: it calls `on_toggle` / `on_change` with the requested
+has no setter. A `TextField` can only display it; add `disabled=True` so it does
+not look editable. A `Checkbox`, `Switch`, `RadioGroup` or single-value slider
+given one writes nothing: it calls `on_toggle` / `on_change` with the requested
 value and moves only when the owner changes the source.
 
 A value that something else owns (a device, a model, a file) is edited with
 `nv.TextField.deferred(source.map(str), on_commit=apply)`. It shows `source`,
 never writes it, and calls `on_commit` once, on Enter or blur. Escape drops the
-edit. Do not build the draft yourself as a second `State` kept in step with
-`subscribe`; `deferred` is that field.
+edit. The slider counterpart is
+`nv.HorizontalSlider.deferred(source.map(float), on_commit=apply)`: the handle
+follows the pointer, and `on_commit` runs once, on release. Do not build the
+draft yourself as a second `State` kept in step with `subscribe`; `deferred` is
+that widget.
+
+A slider's `on_change` fires on every move. `on_change_end=fn` runs once on
+release and once per arrow key, on every slider; do not find the end of a drag
+with `throttle`.
 
 ## Act on Enter, and on blur
 

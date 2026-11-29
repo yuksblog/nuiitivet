@@ -107,6 +107,39 @@ def test_a_key_step_starts_from_where_the_handle_is_drawn() -> None:
     assert value.value == pytest.approx(19.8)
 
 
+def test_a_deferred_key_step_commits_from_where_the_handle_is_drawn() -> None:
+    source = State(50.0)
+    maximum = State(100.0)
+    commits: list[float] = []
+    slider = _mounted(
+        HorizontalSlider.deferred(
+            source.map(float), on_commit=commits.append, min_value=0.0, max_value=maximum, width=300
+        )
+    )
+
+    maximum.set(20.0)
+    slider.handle_key_event("left")
+
+    assert commits == [pytest.approx(19.8)]
+    assert source.value == 50.0
+
+
+def test_a_range_change_calls_no_on_commit_on_a_deferred_slider() -> None:
+    source = State(50.0)
+    maximum = State(100.0)
+    calls: list[float] = []
+    slider = _mounted(
+        HorizontalSlider.deferred(
+            source, on_commit=calls.append, on_change_end=calls.append, min_value=0.0, max_value=maximum, width=300
+        )
+    )
+
+    maximum.set(20.0)
+
+    assert calls == []
+    assert _handle_ratio(slider) == pytest.approx(1.0)
+
+
 def test_stops_follow_the_new_range() -> None:
     value = State(0.0)
     maximum = State(10.0)

@@ -142,6 +142,7 @@ catalog below), not a job for `Container` — its box is layout-only.
 | Boolean toggle | `Checkbox` / `Switch` | `nv.Switch(checked=obs)` |
 | Single choice | `RadioButton` / `RadioGroup` | `nv.RadioGroup(child, value=obs)` |
 | Numeric / range slider | `HorizontalSlider` / `HorizontalRangeSlider` (+ vertical/centered variants) | `nv.HorizontalSlider(value=obs)` |
+| Slider for a value something else owns | `HorizontalSlider.deferred` (+ vertical/centered variants) | `nv.HorizontalSlider.deferred(device.gain.map(float), on_commit=device.apply_gain)` |
 | Chips | `AssistChip` / `FilterChip` / `InputChip` / `SuggestionChip` | `nv.FilterChip("Tag", selected=obs)` |
 | Date selection | `DockedDatePicker` | `nv.DockedDatePicker(value=text_obs, label="Arrival")` |
 | Non-default date pattern | `DateFormat` | `nv.DateFormat("dd.mm.yyyy")` |
