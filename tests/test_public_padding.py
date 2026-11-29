@@ -16,6 +16,7 @@ EXEMPT: dict[str, str] = {
     "ForEach": "provider: its children are lifted into the parent layout",
     "RailItem": "descriptor: NavigationRail renders it through its own item buttons",
     "GroupButton": "sized by its button group, which owns the outer space",
+    "GroupToggleButton": "sized by its button group, which owns the outer space",
     "AppScope": "host filled by the window",
     "WindowScope": "host filled by the window",
     "Navigator": "host filled by its parent",

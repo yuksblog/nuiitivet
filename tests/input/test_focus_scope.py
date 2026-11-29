@@ -6,7 +6,12 @@ from nuiitivet.input.pointer import PointerEventType
 from nuiitivet.layout.column import Column
 from nuiitivet.layout.container import Container
 from nuiitivet.material import Checkbox, Menu, MenuItem, SubMenuItem
-from nuiitivet.material.button_group import ConnectedButtonGroup, GroupButton, StandardButtonGroup
+from nuiitivet.material.button_group import (
+    ConnectedButtonGroup,
+    GroupButton,
+    GroupToggleButton,
+    StandardButtonGroup,
+)
 from nuiitivet.material.navigation_rail import NavigationRail, RailItem
 from nuiitivet.material.selection_controls import RadioButton, RadioGroup
 from nuiitivet.material.slider import HorizontalRangeSlider, HorizontalSlider
@@ -716,7 +721,7 @@ def test_menu_button_shows_the_ring_only_on_keyboard_focus() -> None:
 
 def test_a_button_group_is_a_single_tab_stop() -> None:
     """Both group types are one stop, entered at the first item."""
-    items = [GroupButton(label="One"), GroupButton(label="Two"), GroupButton(label="Three")]
+    items = [GroupToggleButton(label="One"), GroupToggleButton(label="Two"), GroupToggleButton(label="Three")]
     group = ConnectedButtonGroup(items=items)
     app = _mounted_app(Column([group]))
 
@@ -761,8 +766,8 @@ def test_button_group_selection_does_not_follow_the_focus() -> None:
     """Unlike a radio group, roving a button group toggles nothing: Enter does."""
     toggled: list[tuple[str, bool]] = []
     items = [
-        GroupButton(label="One", on_change=lambda v: toggled.append(("One", v))),
-        GroupButton(label="Two", on_change=lambda v: toggled.append(("Two", v))),
+        GroupToggleButton(label="One", on_change=lambda v: toggled.append(("One", v))),
+        GroupToggleButton(label="Two", on_change=lambda v: toggled.append(("Two", v))),
     ]
     group = StandardButtonGroup(items=items)
     app = _mounted_app(Column([group]))
@@ -777,7 +782,7 @@ def test_button_group_selection_does_not_follow_the_focus() -> None:
 
 def test_tab_leaves_a_button_group_rather_than_roving_it() -> None:
     """Tab is a boundary for the group: it leaves for the next widget."""
-    items = [GroupButton(label="One"), GroupButton(label="Two")]
+    items = [GroupToggleButton(label="One"), GroupToggleButton(label="Two")]
     group = ConnectedButtonGroup(items=items)
     after = Checkbox()
     app = _mounted_app(Column([group, after]))

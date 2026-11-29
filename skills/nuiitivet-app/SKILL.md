@@ -126,7 +126,8 @@ catalog below), not a job for `Container` — its box is layout-only.
 | Text/filled/tonal/outlined button | `Button` | `nv.Button("Save", icon="save", on_click=fn, style=nv.ButtonStyle.filled())` |
 | Icon-only button | `IconButton` / `IconToggleButton` | `nv.IconButton(icon="edit", on_click=fn)` |
 | Floating action button | `Fab` / `ExtendedFab` / `FabMenu` | `nv.Fab(icon="add", on_click=fn)` |
-| Grouped / segmented buttons | `ToggleButton` / `ConnectedButtonGroup` / `SplitButton` | `nv.ConnectedButtonGroup([...])` |
+| Group of action buttons | `StandardButtonGroup` of `GroupButton` | `nv.StandardButtonGroup([nv.GroupButton("-1", on_click=dec), nv.GroupButton("+1", on_click=inc)])` |
+| Group of toggle / segmented buttons | `ToggleButton` / `ConnectedButtonGroup` of `GroupToggleButton` / `SplitButton` | `nv.ConnectedButtonGroup([nv.GroupToggleButton("Day", selected=obs), nv.GroupToggleButton("Week")])` |
 
 **Input & selection**
 

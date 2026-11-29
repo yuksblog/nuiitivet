@@ -1,13 +1,18 @@
 """Material Widgets - ButtonGroup showcase.
 
 Showcases the Material 3 button-group family: standard variants
-(filled / tonal / outlined), the per-size pressed-width interaction, and the
-connected single-select group.
+(filled / tonal / outlined), a group of action items, the per-size
+pressed-width interaction, and the connected single-select group.
 """
 
 from __future__ import annotations
 
+from typing import Callable
+
 import nuiitivet.material as nv
+
+# Steps the action group sends, one per button.
+_STEPS = (-10, -1, 1, 10)
 
 # Icons reused for the tonal icon-only group.
 _ALIGN_ICONS = ("format_align_left", "format_align_center", "format_align_right")
@@ -65,22 +70,37 @@ def _section(title: str, *rows) -> nv.Column:
 
 def _days_group(style) -> nv.StandardButtonGroup:
     return nv.StandardButtonGroup(
-        [nv.GroupButton("Day"), nv.GroupButton("Week"), nv.GroupButton("Month")],
+        [nv.GroupToggleButton("Day"), nv.GroupToggleButton("Week", selected=True), nv.GroupToggleButton("Month")],
         style=style,
     )
 
 
 def _icon_group(style) -> nv.StandardButtonGroup:
     return nv.StandardButtonGroup(
-        [nv.GroupButton(icon=icon) for icon in _ALIGN_ICONS],
+        [nv.GroupToggleButton(icon=icon) for icon in _ALIGN_ICONS],
         style=style,
     )
 
 
 def _size_group(size: nv.ButtonSize) -> nv.StandardButtonGroup:
     return nv.StandardButtonGroup(
-        [nv.GroupButton(icon=icon, label=label) for icon, label in _SIZE_CONTENT[size]],
+        [nv.GroupToggleButton(icon=icon, label=label) for icon, label in _SIZE_CONTENT[size]],
         style=nv.StandardButtonGroupStyle.filled(size),
+    )
+
+
+def _step_group(value: nv.State[int]) -> nv.StandardButtonGroup:
+    """Action items: each click adds one step, and no button stays selected."""
+
+    def step_by(delta: int) -> Callable[[], None]:
+        def step() -> None:
+            value.value += delta
+
+        return step
+
+    return nv.StandardButtonGroup(
+        [nv.GroupButton(f"{delta:+d}", on_click=step_by(delta)) for delta in _STEPS],
+        style=nv.StandardButtonGroupStyle.tonal(),
     )
 
 
@@ -97,12 +117,29 @@ def build_root() -> nv.Widget:
         _labeled("Outlined", _days_group(nv.StandardButtonGroupStyle.outlined())),
     )
 
+    value = nv.State(0)
+    actions = _section(
+        "Actions",
+        _labeled(
+            "Step a value",
+            nv.Row(
+                gap=16,
+                cross_alignment="center",
+                children=[_step_group(value), nv.Text(value.map(lambda v: f"Value: {v}"))],
+            ),
+        ),
+    )
+
     connected = _section(
         "Connected",
         _labeled(
             "Single select",
             nv.ConnectedButtonGroup(
-                [nv.GroupButton("Small"), nv.GroupButton("Medium"), nv.GroupButton("Large")],
+                [
+                    nv.GroupToggleButton("Small"),
+                    nv.GroupToggleButton("Medium", selected=True),
+                    nv.GroupToggleButton("Large"),
+                ],
                 style=nv.ConnectedButtonGroupStyle.outlined(),
             ),
         ),
@@ -117,7 +154,7 @@ def build_root() -> nv.Widget:
         gap=24,
         cross_alignment="start",
         children=[
-            nv.Column(gap=24, cross_alignment="start", children=[standard, connected]),
+            nv.Column(gap=24, cross_alignment="start", children=[standard, actions, connected]),
             sizes,
         ],
     )

@@ -199,7 +199,7 @@ class StandardButtonGroupStyle:
     overlay_color: Optional[ColorSpec] = None
     overlay_alpha: float = 0.12
 
-    # -- Derived properties (read-only interface for GroupButton) ----------
+    # -- Derived properties (read-only interface for the group's items) -----
 
     @property
     def inner_corner_radius(self) -> float:
@@ -516,7 +516,7 @@ class ConnectedButtonGroupStyle:
 # ===================================================================
 
 ButtonGroupStyle = Union[StandardButtonGroupStyle, ConnectedButtonGroupStyle]
-"""Type alias accepted by ``GroupButton`` — either style variant."""
+"""Type alias accepted by ``GroupButton`` and ``GroupToggleButton`` — either style variant."""
 
 __all__ = [
     "ButtonSize",
