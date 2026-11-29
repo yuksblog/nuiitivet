@@ -64,8 +64,11 @@ CSS_CURSOR_NAMES: dict[MouseCursor, str] = {
     MouseCursor.TEXT: "text",
     MouseCursor.NOT_ALLOWED: "not-allowed",
     MouseCursor.CROSSHAIR: "crosshair",
+    MouseCursor.MOVE: "move",
     MouseCursor.RESIZE_LEFT_RIGHT: "ew-resize",
     MouseCursor.RESIZE_UP_DOWN: "ns-resize",
+    MouseCursor.RESIZE_UP_LEFT_DOWN_RIGHT: "nwse-resize",
+    MouseCursor.RESIZE_UP_RIGHT_DOWN_LEFT: "nesw-resize",
 }
 
 

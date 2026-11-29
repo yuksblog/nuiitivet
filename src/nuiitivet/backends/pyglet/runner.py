@@ -38,6 +38,7 @@ from nuiitivet.input.codes import (
 )
 
 from .gpu_frame import draw_gpu_frame
+from .mouse_cursor_macos import macos_mouse_cursor
 from .window_placement import apply_initial_position
 
 from nuiitivet.observable.runtime import set_clock
@@ -57,8 +58,11 @@ PYGLET_CURSOR_NAMES: dict[MouseCursor, str] = {
     MouseCursor.TEXT: pyglet.window.Window.CURSOR_TEXT,
     MouseCursor.NOT_ALLOWED: pyglet.window.Window.CURSOR_NO,
     MouseCursor.CROSSHAIR: pyglet.window.Window.CURSOR_CROSSHAIR,
+    MouseCursor.MOVE: pyglet.window.Window.CURSOR_SIZE,
     MouseCursor.RESIZE_LEFT_RIGHT: pyglet.window.Window.CURSOR_SIZE_LEFT_RIGHT,
     MouseCursor.RESIZE_UP_DOWN: pyglet.window.Window.CURSOR_SIZE_UP_DOWN,
+    MouseCursor.RESIZE_UP_LEFT_DOWN_RIGHT: pyglet.window.Window.CURSOR_SIZE_UP_LEFT,
+    MouseCursor.RESIZE_UP_RIGHT_DOWN_LEFT: pyglet.window.Window.CURSOR_SIZE_UP_RIGHT,
 }
 
 
@@ -489,7 +493,10 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
     _apply_app_icon(owner_app, window)
 
     def _show_mouse_cursor(cursor: MouseCursor) -> None:
-        window.set_mouse_cursor(window.get_system_mouse_cursor(PYGLET_CURSOR_NAMES[cursor]))
+        native = macos_mouse_cursor(cursor)
+        if native is None:
+            native = window.get_system_mouse_cursor(PYGLET_CURSOR_NAMES[cursor])
+        window.set_mouse_cursor(native)
 
     win._mouse_cursor_sink = _show_mouse_cursor
 
