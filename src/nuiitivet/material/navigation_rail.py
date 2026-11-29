@@ -1192,11 +1192,9 @@ class NavigationRail(InteractionHostMixin, Widget):
             style=eff_style,
         )
 
-        # Add background.
-        bg_color = eff_style.background or ColorRole.SURFACE
         rail_bg = Box(
             child=rail_layout,
-            background_color=bg_color,
+            background_color=eff_style.background,
             width=Sizing.weight(1),
             height=Sizing.weight(1),
             alignment="top-left",

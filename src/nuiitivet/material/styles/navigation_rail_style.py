@@ -22,7 +22,8 @@ class NavigationRailStyle:
     """Immutable style for NavigationRail widgets.
 
     Attributes:
-        background: The background color of the rail.
+        background: The background color of the rail. ``None`` paints nothing,
+            so the rail shows what is behind it.
         indicator_color: The color of the active indicator.
         selected_icon_color: The color of the icon when selected.
         icon_color: The color of the icon when unselected.
