@@ -17,7 +17,10 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class DialogStyle:
-    """Immutable style for Dialog widgets (MD3 Basic Dialog)."""
+    """Immutable style for Dialog widgets (MD3 Basic Dialog).
+
+    Presets: :meth:`basic`.
+    """
 
     # Container properties
     background: ColorSpec = ColorRole.SURFACE_CONTAINER_HIGH

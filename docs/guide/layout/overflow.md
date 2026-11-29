@@ -1,37 +1,38 @@
 # Layout Overflow
 
-If the content is larger than the parent component's size, it is **drawn overflowing the frame** by default.
-This page explains the default behavior and how to "hide" or "make scrollable" as needed.
+A child larger than its parent is drawn past the parent's frame. Clip the
+parent when the part outside can go unseen. Make it scroll when the user must
+reach that part.
 
 ## Default Behavior (Overflow)
 
-If the child (200x200) is larger than the parent size (150x150), it is drawn beyond the parent's frame by default.
+A 200x200 card inside a 150x150 card reaches past its parent's right and
+bottom edges.
 
 ```python
 import nuiitivet.material as nv
 
-# Parent frame (150x150)
 nv.Card(
     width=150,
     height=150,
     padding=10,
-    # Child is larger (200x200) -> Displayed as overflowing
-    child=nv.Card(
+    child=nv.Card(  # larger than the parent
         width=200,
         height=200,
         child=nv.Text("Overflow Content"),
-    ),,
+    ),
     style=nv.CardStyle.outlined(),
 )
 ```
 
 ![Default overflow example](../../assets/layout_overflow_default.png)
 
-This "do not cut automatically" behavior allows decorations like shadows and badges to be displayed naturally.
+The sample is `samples/layout/overflow/default_overflow.py`.
 
 ## Hiding Overflow (Clip)
 
-If you want to cut off (hide) the part sticking out of the frame, apply `.modifier(clip())` to the parent.
+Add `.modifier(nv.clip())` to the parent. The part outside the parent is
+hidden.
 
 ```python
 import nuiitivet.material as nv
@@ -44,57 +45,44 @@ nv.Card(
         width=200,
         height=200,
         child=nv.Text("Clipped Content"),
-    ),,
+    ),
     style=nv.CardStyle.outlined(),
-).modifier(nv.clip())  # Parts sticking out of the frame are not drawn
+).modifier(nv.clip())  # on the parent
 ```
 
 ![Clipped overflow example](../../assets/layout_overflow_clipped.png)
 
+The sample is `samples/layout/overflow/clipped_content.py`.
+
 ## Making Scrollable (VerticalScrollable / HorizontalScrollable)
 
-To view the overflowing part by scrolling, wrap `Column` or `Row` with an
-axis-specific scrollable: `VerticalScrollable` or `HorizontalScrollable`.
+Wrap the content in [`VerticalScrollable`](../../api/nuiitivet.md#nuiitivet.VerticalScrollable) to scroll it up and down, or in
+`HorizontalScrollable` to scroll it sideways.
 
 ```python
 import nuiitivet.material as nv
 
-# Even with many items, you can scroll within the specified height (300px)
-nv.Container(
-    height=300,
-    child=nv.VerticalScrollable(
-        child=nv.Column(
-            children=[nv.Text(f"Item {i}") for i in range(50)],
-            gap=8,
-            padding=16,
-        ),
+nv.VerticalScrollable(
+    height=300,  # 50 items scroll inside 300 px
+    child=nv.Column(
+        children=[nv.Text(f"Item {i}") for i in range(50)],
+        gap=8,
+        padding=16,
     ),
 )
 ```
 
 ![Scrollable example](../../assets/layout_overflow_scrollable.png)
 
-The scroll axis is chosen by the class (`VerticalScrollable` /
-`HorizontalScrollable`) — there is no `direction` argument.
+Neither class takes a `direction`.
 
-| Argument | Description |
-| --- | --- |
-| `scrollbar_visible` | Whether to display the scrollbar (`bool` or `State[bool]`) |
-| `style` | Scrollbar appearance via `ScrollbarStyle(thickness, min_thumb_length, inset)` |
-| `behavior` | Scrollbar interaction via `ScrollbarBehavior(auto_hide, …)` |
-| `controller` | A `ScrollController` carrying scroll `physics` and `scroll_multiplier` |
+The scrollbar sits over the right edge of the content and can cover the end
+of a long item. Pass `style=nv.ScrollableStyle(scrollbar_overlay=False)` to
+give it a gutter of its own.
 
-The scrollbar is a **generic** widget, so its colors are not baked into the
-widget. Following the framework-wide `ThemeData` / `Style` split:
-
-- The **app-wide default palette** comes from the active theme's
-  `ScrollbarThemeData` (`track`, `thumb`, `thumb_hover`, `thumb_active`),
-  resolved at paint time. Each design system supplies its own — Material maps
-  them onto `ColorRole.ON_SURFACE` / `PRIMARY` — so a single scrollbar
-  automatically follows light/dark theme switches.
-- A **per-instance override** can be set via the matching nullable `ColorSpec`
-  fields on `ScrollbarStyle`; a `None` field falls back to the theme.
+The sample is `samples/layout/overflow/scrollable_list.py`.
 
 ## Next Steps
 
+- [Dynamic Children](dynamic.md)
 - [Layout Overview](index.md)
