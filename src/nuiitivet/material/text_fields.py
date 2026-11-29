@@ -120,7 +120,8 @@ class TextField(InteractiveWidget):
     has nowhere to write, so it displays only -- pair it with
     ``disabled=True`` to make that visible to the user.
 
-    For a field that takes several lines: `multiline`.
+    For a field that takes several lines: `multiline`. For a field that
+    hands its text over once the user is done: `deferred`.
     """
 
     @classmethod
@@ -473,6 +474,113 @@ class TextField(InteractiveWidget):
         field._editable.set_lines(True, min_lines, max_lines)
         return field
 
+    @classmethod
+    def deferred(
+        cls,
+        value: Union[str, ReadOnlyStateProtocol[str]],
+        *,
+        on_commit: StrCallback,
+        on_user_edit: Optional[StrCallback] = None,
+        on_focus_change: Optional[FocusChangeCallback] = None,
+        input_filter: Optional[InputFilterLike] = None,
+        multiline: bool = False,
+        min_lines: Optional[int] = None,
+        max_lines: Optional[int] = None,
+        label: str | ReadOnlyStateProtocol[str] | None = None,
+        leading_icon: Symbol | str | ReadOnlyStateProtocol[Symbol] | ReadOnlyStateProtocol[str] | None = None,
+        on_tap_leading_icon: Optional[Callable[[], None]] = None,
+        trailing_icon: (
+            Symbol | str | ReadOnlyStateProtocol[Symbol] | ReadOnlyStateProtocol[str] | None
+        ) = None,
+        on_tap_trailing_icon: Optional[Callable[[], None]] = None,
+        obscure_text: bool = False,
+        supporting_text: str | ReadOnlyStateProtocol[str | None] | None = None,
+        is_error: bool | ReadOnlyStateProtocol[bool] = False,
+        disabled: bool | ReadOnlyStateProtocol[bool] = False,
+        width: SizingLike = 200,
+        padding: Union[int, Tuple[int, int], Tuple[int, int, int, int]] = 0,
+        style: Optional[TextFieldStyle] = None,
+        key: Optional[str] = None,
+    ) -> "TextField":
+        """A text field that hands its text over once the user is done.
+
+        The field shows *value* and never writes it, so *value* can be
+        read-only, such as ``device.exposure.map(str)``. The user's first edit
+        opens a draft, and a change of *value* does not replace it. Enter, or
+        focus leaving, calls *on_commit* with the draft when it differs from
+        *value*. Escape drops the draft. Either way the field shows *value*
+        again, so the user sees what the owner applied: a rounded value, or
+        the old one after a rejection. With no draft open, Enter goes to the
+        screen's shortcuts and Escape to the back action. A key shortcut
+        pressed while a draft is open reads *value* from before the draft. A
+        draft still open when the field leaves the tree is dropped. Assigning
+        the field's ``value`` raises ``AttributeError``: assign the State it
+        shows.
+
+        Args:
+            value: The text the field shows outside a draft, or the State
+                holding it.
+            on_commit: Callback invoked with the draft when the user finishes
+                an edit that changed it.
+            on_user_edit: Callback invoked with the draft as the user edits
+                it, composition included.
+            on_focus_change: Callback invoked as focus arrives and leaves,
+                with ``(focused, source)``, after a draft is handed over.
+            input_filter: Rule applied to text as the user types it.
+            multiline: Whether the text takes several lines. Enter still
+                commits; Shift+Enter breaks the line.
+            min_lines: Lines shown when the text has fewer, at least 1. Only
+                with *multiline*.
+            max_lines: Lines shown before the field scrolls; ``None`` grows
+                without bound. Only with *multiline*.
+            label: Floating label text.
+            leading_icon: Icon displayed before the text.
+            on_tap_leading_icon: Callback invoked when the leading icon is
+                tapped; with it the icon is a standard icon button.
+            trailing_icon: Icon displayed after the text.
+            on_tap_trailing_icon: Callback invoked when the trailing icon is
+                tapped; the icon changes as for *on_tap_leading_icon*.
+            obscure_text: Whether to mask text display. Not with *multiline*.
+            supporting_text: Supporting text displayed below the field.
+            is_error: Whether the field is in its error state.
+            disabled: Whether the field takes no input.
+            width: Width specification.
+            padding: Insets from the allocated rect to the field container.
+            style: Custom style configuration.
+            key: Stable widget identity for dev-bridge targeting and hot reload.
+
+        Raises:
+            ValueError: *min_lines* or *max_lines* without *multiline*, or
+                *obscure_text* with *multiline*.
+        """
+        if not multiline and (min_lines is not None or max_lines is not None):
+            raise ValueError("min_lines and max_lines need multiline=True")
+        if multiline and obscure_text:
+            raise ValueError("obscure_text cannot be combined with multiline=True")
+        field = cls(
+            value,
+            on_user_edit=on_user_edit,
+            on_focus_change=on_focus_change,
+            input_filter=input_filter,
+            label=label,
+            leading_icon=leading_icon,
+            on_tap_leading_icon=on_tap_leading_icon,
+            trailing_icon=trailing_icon,
+            on_tap_trailing_icon=on_tap_trailing_icon,
+            obscure_text=obscure_text,
+            supporting_text=supporting_text,
+            is_error=is_error,
+            disabled=disabled,
+            width=width,
+            padding=padding,
+            style=style,
+            key=key,
+        )
+        field._editable._set_on_commit(on_commit)
+        if multiline:
+            field._editable.set_lines(True, 1 if min_lines is None else min_lines, max_lines)
+        return field
+
     @property
     def should_show_focus_ring(self) -> bool:
         """Show the focus ring only when focus arrived via keyboard navigation.
@@ -693,7 +801,7 @@ class TextField(InteractiveWidget):
 
     @property
     def is_multiline(self) -> bool:
-        """Whether the field takes several lines, as built by `multiline`."""
+        """Whether the field takes several lines."""
         return self._editable.multiline
 
     @property

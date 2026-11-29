@@ -436,6 +436,11 @@ class Overlay(ComposableWidget):
         top = layers[-1]
         return top.entry if self._entry_to_layer.get(top.entry) is top else None
 
+    def topmost_content_widget(self) -> Widget | None:
+        """Return the content of the topmost open entry, or ``None``."""
+        entry = self._top_entry()
+        return self._entry_content_widget(entry) if entry is not None else None
+
     def occluding_content_widget(self) -> Widget | None:
         """Return the content of the topmost entry shown with ``passthrough=False``.
 

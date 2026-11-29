@@ -19,7 +19,7 @@ flowchart LR
     app[the app]
     os[the OS input method]
 
-    app -- "TextField(value, on_change, on_submit, input_filter) · TextField.multiline(...)" --> editor
+    app -- "TextField(value, on_change, on_submit, input_filter) · TextField.multiline(...) · TextField.deferred(value, on_commit, ...)" --> editor
     editor -- "insert_text · compose_text · end_composition · apply_motion · shortcut_held · apply_shortcut · apply(old, new)" --> value
     dispatch -- "on_text · on_key · on_text_motion · on_ime_composition · on_ime_commit" --> editor
     os -- "a composition update · where is the caret" --> ime
@@ -95,22 +95,22 @@ flowchart LR
     ime[platform/ime.py]
     app[the app]
 
-    app -- "TextField(value, on_change, on_submit, input_filter) · TextField.multiline(min_lines, max_lines, ...)" --> material
+    app -- "TextField(value, on_change, on_submit, input_filter) · TextField.multiline(min_lines, max_lines, ...) · TextField.deferred(value, on_commit, multiline, ...)" --> material
     material -- "is a" --> base
-    base -- "EditableText(value, on_change, on_submit, input_filter, multiline, ...) · value · focus()" --> editor
+    base -- "EditableText(value, on_change, on_submit, on_commit, input_filter, multiline, ...) · value · focus()" --> editor
     editor -- "insert_text · compose_text · end_composition · apply_motion · shortcut_held · apply_shortcut" --> value
     editor -- "break_lines · line_of · caret_x · index_at · move_lines · line_edge" --> lines
-    editor -- "FocusNode(on_text, on_key, on_text_motion, on_ime_composition, on_ime_commit)" --> interaction
+    editor -- "FocusNode(on_text, on_key, on_text_motion, on_ime_composition, on_ime_commit, claims_back, on_back)" --> interaction
     editor -- "subscribe(_on_external_change) · obs.value = text" --> observable
     editor -- "set_cursor_source(_ime_caret_rect) · clear_cursor_source" --> ime
-    editor -- "on_change(text) · on_submit(text)" --> app
+    editor -- "on_change(text) · on_submit(text) · on_commit(draft)" --> app
 ```
 
 | Module | Role |
 | --- | --- |
 | `widgets/editable_text.py` | `EditableText`: the internal `State[TextEditingValue]`, the mirror to the bound `State[str]`, the handlers for text, keys, motions and compositions, the caret |
 | `widgets/text_field.py` | `TextFieldBase`, the decorated field around one editable |
-| `material/text_fields.py` | the MD3 `TextField` and its `multiline` constructor ([MATERIAL_INTERACTION.md](MATERIAL_INTERACTION.md)) |
+| `material/text_fields.py` | the MD3 `TextField` and its `multiline` and `deferred` constructors ([MATERIAL_INTERACTION.md](MATERIAL_INTERACTION.md)) |
 | `widgets/text_editing.py` | the edits (The Value) |
 | `widgets/text_lines.py` | breaks text into lines for a width; the caret's line and x |
 | `widgets/interaction.py` | the focus node the handlers hang on ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
@@ -166,6 +166,15 @@ sequenceDiagram
 - The write-back loop ends on equality.
 - A field without `on_submit` declines Enter.
 - An Enter that confirms an IME composition is not a submit.
+- A field with `on_commit` never writes its bound State.
+- Outside a draft, a field with `on_commit` shows its bound State, a value a
+  reload restored included.
+- A user edit opens a draft. Enter, focus loss, a back action and unmount
+  close it.
+- `on_commit` fires only when a closing draft differs from the bound State.
+  A back action and unmount close a draft without it.
+- A field with `on_commit` claims Enter and a back action only while a draft
+  is open.
 
 ## The Dispatch
 
