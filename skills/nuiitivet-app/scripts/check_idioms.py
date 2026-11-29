@@ -133,6 +133,11 @@ RULES: list[tuple[re.Pattern[str], str, str]] = [
      "A text field's on_change also fires when code assigns the bound State; "
      "nv.TextField(on_user_edit=fn) reacts to the user's edits alone. A slider's "
      "on_change already reports the user only."),
+    (re.compile(r"\bUpdateSourceTrigger\b|\beditingFinished\b|\bonEndEdit\b|\bIsItemDeactivatedAfterEdit\b"),
+     "WPF/Qt/Unity/ImGui",
+     "A field that hands its text over once the user is done is "
+     "nv.TextField.deferred(source.map(str), on_commit=fn): Enter or blur commits, "
+     "Escape drops the edit, and source is never written."),
     (re.compile(r"\bTextArea\s*\(|\bmaxLines\s*[:=]|\bsingleLine\s*="),
      "Flutter/Compose/HTML",
      "The text area is nv.TextField.multiline(value=obs, label=...), with the same "

@@ -60,18 +60,21 @@ The window holds the root navigator and routes a back action.
 flowchart LR
     content[the content factory]
     window[Window]
+    chain[the focused chain]
     navigator[Navigator]
     overlay[Overlay]
 
     content -- "a Navigator, or a plain widget" --> window
+    window -- "back_claimant() · handle_back()" --> chain
     window -- "Navigator(widget) for a plain root · request_back()" --> navigator
-    window -- "has_entries · async_request_close_topmost · occluding_content_widget" --> overlay
+    window -- "has_entries · topmost_content_widget · async_request_close_topmost · occluding_content_widget" --> overlay
 ```
 
 | Module | Role |
 | --- | --- |
 | the content factory | the window's `content`, returning the root |
-| `Window` | holds the root navigator, wraps a plain root in the implicit one (`MaterialApp` overrides the wrap), offers a back action to the overlay and then the navigator |
+| `Window` | holds the root navigator, wraps a plain root in the implicit one (`MaterialApp` overrides the wrap), offers a back action to the focused chain, then the overlay, then the navigator |
+| the focused chain | the focused `FocusNode` and the nodes it bubbles to; a node may claim a back action, as a field with a draft does ([TEXT_EDITING.md](TEXT_EDITING.md)) |
 | `Navigator` | the stack of screens (The Navigator) |
 | `Overlay` | the layers above the screen ([OVERLAY.md](OVERLAY.md)) |
 
@@ -82,11 +85,16 @@ flowchart LR
 ```mermaid
 sequenceDiagram
     participant W as Window
+    participant C as the focused chain
     participant O as Overlay
     participant N as Navigator
 
-    W->>O: has_entries()
-    alt an entry is open
+    W->>C: back_claimant()
+    W->>O: topmost_content_widget()
+    alt a node claims it, and no entry is open or the node is inside the topmost
+        W->>C: handle_back()
+        C-->>W: handled
+    else an entry is open
         W->>O: async_request_close_topmost()
         alt an entry closed
             O-->>W: handled
@@ -96,7 +104,7 @@ sequenceDiagram
             W->>N: request_back()
             N-->>W: handled, or False at the root route
         end
-    else no entry
+    else no entry, no claim
         W->>N: request_back()
         N-->>W: handled, or False at the root route
     end
@@ -106,6 +114,8 @@ sequenceDiagram
 
 - A window owns one root navigator. A plain widget given as the content is
   wrapped in one.
+- A back action goes first to a node on the focused chain that claims it,
+  unless an open overlay entry does not contain that node.
 - A back action never reaches past an occluding overlay entry, an entry
   animating out included. A pass-through entry blocks nothing.
 - The window handles one request per input.

@@ -966,9 +966,15 @@ class FocusNode(InteractionNode):
         on_text_motion: Optional[Callable[[int, bool], bool]] = None,
         on_ime_composition: Optional[Callable[[str, int, int], bool]] = None,
         on_ime_commit: Optional[Callable[[], bool]] = None,
+        claims_back: Optional[Callable[[], bool]] = None,
+        on_back: Optional[Callable[[], None]] = None,
     ) -> None:
         super().__init__()
         self.traversable = bool(traversable)
+        # A back action (Escape) goes to the first node on the focused chain
+        # whose claims_back answers True, before the overlay and the navigator.
+        self._claims_back = claims_back
+        self._on_back = on_back
         self._on_focus_change = on_focus_change
         self._on_key = on_key
         self._on_key_up = on_key_up
@@ -1025,6 +1031,36 @@ class FocusNode(InteractionNode):
                 return True
             node = node.parent
         return False
+
+    def back_claimant(self) -> Optional["FocusNode"]:
+        """Return the node on this chain that takes a back action now, or ``None``.
+
+        Walks the same ``parent`` chain as key events. Asking does not change
+        anything, so a backend can ask on the Escape press and act on its release.
+        """
+        node: Optional["FocusNode"] = self
+        while node is not None:
+            claims = node._claims_back
+            if claims is not None and node._on_back is not None:
+                try:
+                    if claims():
+                        return node
+                except Exception:
+                    exception_once(logger, "focus_node_claims_back_exc", "FocusNode claims_back raised")
+            node = node.parent
+        return None
+
+    def handle_back(self) -> None:
+        """Run this node's back action."""
+        if self._on_back is None:
+            return
+        owner_name = type(self.owner).__name__ if self.owner is not None else "<none>"
+        invoke_event_handler(
+            self._on_back,
+            error_key="focus_node_on_back",
+            error_msg="FocusNode on_back raised",
+            owner_name=owner_name,
+        )
 
     def _set_focused(self, value: bool, source: FocusSource = FocusSource.KEYBOARD) -> None:
         if self.state.focused == value:

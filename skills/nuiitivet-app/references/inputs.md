@@ -27,6 +27,12 @@ so it does not look editable. A `Checkbox`, `Switch` or `RadioGroup` given one
 writes nothing on a click: it calls `on_toggle` / `on_change` with the requested
 value and moves only when the owner changes the source.
 
+A value that something else owns (a device, a model, a file) is edited with
+`nv.TextField.deferred(source.map(str), on_commit=apply)`. It shows `source`,
+never writes it, and calls `on_commit` once, on Enter or blur. Escape drops the
+edit. Do not build the draft yourself as a second `State` kept in step with
+`subscribe`; `deferred` is that field.
+
 ## Act on Enter, and on blur
 
 `on_submit` means **Enter only** — every press, including a repeat on an unchanged

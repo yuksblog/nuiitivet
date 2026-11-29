@@ -273,6 +273,39 @@ It can fire more than once with `focused=True`, so branch on `focused` rather
 than counting calls. Writing the text back is safe here and nowhere else: the
 user has left, so nothing reformats under their cursor.
 
+### Editing a value something else owns
+
+A device, a model or a file can own the value instead of your app. Handing it
+every keystroke would send a half-typed `"1."` to the device. Show the owner's
+value with `TextField.deferred`, and apply the text in `on_commit`:
+
+```python
+class Device:
+    def __init__(self):
+        self.exposure = nv.State(100)
+
+    def apply_exposure(self, text: str) -> None:
+        try:
+            self.exposure.value = round(int(text) / 10) * 10
+        except ValueError:
+            pass                       # rejected: the value stays
+
+
+device = Device()
+nv.TextField.deferred(device.exposure.map(str), on_commit=device.apply_exposure)
+```
+
+`on_commit` runs when the user presses `Enter` or leaves the field. The field
+then shows the device's value again: `1005` turns into `1000`, and rejected
+text gives way to the old value. `Escape` drops the edit. An edit still open
+when the field leaves the screen is dropped too. A key shortcut, such as a
+save on `Ctrl+S`, reads the value from before an edit that is still open. The
+full example is
+`samples/design-system/material_widgets/text_field_deferred.py`.
+
+A form saved by a button does not need it. Its fields write into your own
+`State`s, and the button hands them over.
+
 ### Binding a derived value by mistake
 
 A derived `State` has no setter, so binding one as a field's `value` gives a
@@ -283,6 +316,8 @@ nv.TextField(value=self.qty.map(str))   # renders, but cannot be typed into
 ```
 
 Bind the `State` you created, and derive from it — never the other way round.
+A value that something else owns is the exception: edit it with
+`TextField.deferred`.
 
 ## Disabling a Control While Its Handler Runs
 

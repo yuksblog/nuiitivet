@@ -776,6 +776,9 @@ class Window:
         consume the OS/back key or let default handlers run (e.g. ESC-to-exit).
         """
 
+        if self._back_claimant() is not None:
+            return True
+
         overlay = self._overlay
         if overlay is not None:
             try:
@@ -794,10 +797,36 @@ class Window:
 
         return False
 
+    def _back_claimant(self) -> Optional[FocusNode]:
+        """Return the node on the focused chain that takes a back action now, or ``None``.
+
+        An open overlay entry the claimant is not inside goes first: a popup
+        that left focus in a field closes before the field's edit is undone.
+        """
+        node = self._focused_node
+        if node is None:
+            return None
+        try:
+            claimant = node.back_claimant()
+            overlay = self._overlay
+            if claimant is None or overlay is None:
+                return claimant
+            top = overlay.topmost_content_widget()
+            if top is None:
+                return claimant
+            widget = claimant.region
+            while widget is not None and widget is not top:
+                widget = getattr(widget, "_parent", None)
+            return claimant if widget is top else None
+        except Exception:
+            exception_once(logger, "app_back_claimant_exc", "Focused chain back claim raised")
+            return None
+
     async def handle_back_event(self) -> bool:
         """Handle a user back action (e.g. Esc).
 
         Priority:
+        - The focused chain: a node that claims it, such as a field undoing its edit
         - Overlay: close topmost entry if any
         - Navigator: pop one route if possible
 
@@ -808,6 +837,11 @@ class Window:
         This is the keyboard half of what ``Overlay.hit_test`` does for the
         pointer; a pass-through layer (toast, banner) blocks neither.
         """
+
+        claimant = self._back_claimant()
+        if claimant is not None:
+            claimant.handle_back()
+            return True
 
         overlay = self._overlay
         if overlay is not None:

@@ -88,6 +88,7 @@ class EditableText(InteractionHostMixin, Widget):
         on_user_edit: Optional[StrCallback] = None,
         on_focus_change: Optional[FocusChangeCallback] = None,
         on_submit: Optional[StrCallback] = None,
+        on_commit: Optional[StrCallback] = None,
         input_filter: Optional[InputFilterLike] = None,
         multiline: bool = False,
         min_lines: int = 1,
@@ -118,6 +119,13 @@ class EditableText(InteractionHostMixin, Widget):
                 presence makes the field claim the Enter key. Shift+Enter
                 never submits: it breaks the line, or does nothing in a
                 single-line field.
+            on_commit: Callback that makes the field edit a draft. *value* is
+                shown and never written. The user's first edit starts a draft,
+                and a change of *value* does not replace it. Enter, or focus
+                leaving, calls *on_commit* with the draft when it differs from
+                *value*. Escape drops the draft. Either way the field shows
+                *value* again. The field claims Enter and Escape only while a
+                draft is open. Not with *on_submit*.
             input_filter: Rule applied to text as the user types it, a line
                 break included.
             multiline: Whether the text takes several lines. It decides
@@ -165,6 +173,11 @@ class EditableText(InteractionHostMixin, Widget):
         # asking for an action, not the value settling. Its presence is also
         # what makes the field claim the Enter key.
         self._on_submit = on_submit
+        self._on_commit: Optional[StrCallback] = None
+        # Whether the user has edited since the field last showed its source.
+        # Only a field with on_commit keeps a draft.
+        self._drafting = False
+        self._internal_sub: Optional[Disposable] = None
         # Tracks whether the most recent input event committed an IME
         # composition. On macOS the commit arrives as ``on_text`` *before* the
         # Enter key's ``on_key_press`` (the composition is already cleared by
@@ -224,6 +237,11 @@ class EditableText(InteractionHostMixin, Widget):
         # The last text handed to the application, by either shape of the
         # announcement. See ``_announce``.
         self._announced_text = initial_text
+        # What a field given a plain str shows outside a draft.
+        self._literal_text = initial_text
+
+        if on_commit is not None:
+            self._set_on_commit(on_commit)
 
         # Focus handling
         self.add_node(
@@ -234,6 +252,8 @@ class EditableText(InteractionHostMixin, Widget):
                 on_text_motion=self._handle_text_motion,
                 on_ime_composition=self._handle_ime_composition,
                 on_ime_commit=self._commit_composition,
+                claims_back=self._claims_back,
+                on_back=self._drop_draft,
             )
         )
 
@@ -367,50 +387,110 @@ class EditableText(InteractionHostMixin, Widget):
     def on_mount(self) -> None:
         super().on_mount()
         if self._external_str_obs:
-
-            def _on_external_change(new_text: str):
-                current = self._state_internal.value
-                if current.text == new_text:
-                    return
-
-                # Keep the caret where the user left it, clamped into the new
-                # text, rather than forcing it to the end. Normalizing on
-                # write-back (upper-casing, trimming, reformatting) changes the
-                # text under an actively edited field, and sending the caret to
-                # the end on every keystroke would make such a field unusable.
-                new_val = TextEditingValue(
-                    text=new_text,
-                    selection=TextRange(
-                        _clamp_index(current.selection.start, len(new_text)),
-                        _clamp_index(current.selection.end, len(new_text)),
-                    ),
-                )
-                self._state_internal.value = new_val
-                self._announced_text = new_text
-                self._text_changed()
-                # Notify listeners so that decorators (e.g. floating label
-                # state in TextField) can synchronize with externally-driven
-                # value changes. The ``current.text == new_text`` early-return
-                # above guards against write-back loops in two-way bound
-                # scenarios: a State -> on_change -> observable.value
-                # cycle terminates because the second delivery is a no-op.
-                if self._on_change:
-                    invoke_event_handler(
-                        self._on_change,
-                        new_text,
-                        error_key="editable_text_external_on_change",
-                        error_msg="EditableText external on_change raised",
-                        owner_name=type(self).__name__,
-                    )
-
-            self._external_sub = self._external_str_obs.subscribe(_on_external_change)
+            self._external_sub = self._external_str_obs.subscribe(self._on_external_change)
+        if self._on_commit is not None:
+            # A hot reload restores the internal State, a stale draft included.
+            # Outside a draft the field always shows its source.
+            self._internal_sub = self._state_internal.subscribe(self._keep_showing_source)
+            self._keep_showing_source(self._state_internal.value)
 
     def on_unmount(self) -> None:
+        # A hot reload unmounts too, so an open draft is dropped rather than sent half-typed.
+        self._drafting = False
         self._withdraw_ime_caret()
         super().on_unmount()
         if self._external_sub:
             self._external_sub.dispose()
             self._external_sub = None
+        if self._internal_sub:
+            self._internal_sub.dispose()
+            self._internal_sub = None
+
+    def _on_external_change(self, new_text: str) -> None:
+        if self._drafting:
+            return
+        self._adopt_text(new_text)
+
+    def _adopt_text(self, new_text: str) -> None:
+        """Show *new_text*, which came from code rather than from the user."""
+        current = self._state_internal.value
+        if current.text == new_text:
+            return
+
+        # Keep the caret where the user left it, clamped into the new
+        # text, rather than forcing it to the end. Normalizing on
+        # write-back (upper-casing, trimming, reformatting) changes the
+        # text under an actively edited field, and sending the caret to
+        # the end on every keystroke would make such a field unusable.
+        new_val = TextEditingValue(
+            text=new_text,
+            selection=TextRange(
+                _clamp_index(current.selection.start, len(new_text)),
+                _clamp_index(current.selection.end, len(new_text)),
+            ),
+        )
+        self._state_internal.value = new_val
+        self._announced_text = new_text
+        self._text_changed()
+        # Notify listeners so that decorators (e.g. floating label
+        # state in TextField) can synchronize with externally-driven
+        # value changes. The ``current.text == new_text`` early-return
+        # above guards against write-back loops in two-way bound
+        # scenarios: a State -> on_change -> observable.value
+        # cycle terminates because the second delivery is a no-op.
+        if self._on_change:
+            invoke_event_handler(
+                self._on_change,
+                new_text,
+                error_key="editable_text_external_on_change",
+                error_msg="EditableText external on_change raised",
+                owner_name=type(self).__name__,
+            )
+
+    # --- draft ------------------------------------------------------------------
+
+    def _set_on_commit(self, on_commit: StrCallback) -> None:
+        """Make the field edit a draft and hand it to *on_commit*; see ``__init__``."""
+        if self._on_submit is not None:
+            raise ValueError("on_commit and on_submit cannot be combined: Enter commits the draft")
+        self._on_commit = on_commit
+        self._external_writable = None
+
+    def _source_text(self) -> str:
+        source = self._external_str_obs
+        if source is None:
+            return self._literal_text
+        return str(source.value)
+
+    def _keep_showing_source(self, current: TextEditingValue) -> None:
+        if not self._drafting and current.text != self._source_text():
+            self._adopt_text(self._source_text())
+
+    def _claims_back(self) -> bool:
+        return self._drafting and not self._state_internal.value.is_composing
+
+    def _finish_draft(self) -> None:
+        """Hand an open draft to ``on_commit`` when it differs, then show the source."""
+        if not self._drafting:
+            return
+        value = self._state_internal.value
+        if value.is_composing:
+            value = end_composition(value) or value
+        self._drafting = False
+        if self._on_commit is not None and value.text != self._source_text():
+            invoke_event_handler(
+                self._on_commit,
+                value.text,
+                error_key="editable_text_on_commit",
+                error_msg="EditableText on_commit raised",
+                owner_name=type(self).__name__,
+            )
+        self._adopt_text(self._source_text())
+
+    def _drop_draft(self) -> None:
+        """Close an open draft without handing it over, and show the source."""
+        self._drafting = False
+        self._adopt_text(self._source_text())
 
     @property
     def value(self) -> str:
@@ -418,6 +498,8 @@ class EditableText(InteractionHostMixin, Widget):
 
     @value.setter
     def value(self, new_text: str):
+        if self._on_commit is not None:
+            raise AttributeError("a field with on_commit shows its value: assign the State it shows instead")
         current = self._state_internal.value
         if current.text == new_text:
             return
@@ -439,6 +521,10 @@ class EditableText(InteractionHostMixin, Widget):
             return
 
         self._goal_x = None
+        if user_edit and self._on_commit is not None and current.text != new_value.text:
+            # Before the write: the internal State's subscriber reads it. Text
+            # edited back to the source closes the draft, so the field follows again.
+            self._drafting = new_value.is_composing or new_value.text != self._source_text()
         self._state_internal.value = new_value
         if self.state.focused:
             # A rect published by another writer since the focus arrived gives way to the caret.
@@ -705,6 +791,7 @@ class EditableText(InteractionHostMixin, Widget):
             # acquisition correctly shows the focus ring.
             self._focus_from_pointer = False
             self._withdraw_ime_caret()
+            self._finish_draft()
         self.invalidate()
         if self._on_focus_change_callback:
             invoke_event_handler(
@@ -824,11 +911,18 @@ class EditableText(InteractionHostMixin, Widget):
             # either the composition is still active, or it committed on this
             # same keystroke just before the Enter reached us.
             if current_value.is_composing or ime_just_committed:
-                return False
+                # An open draft keeps it, so a dialog's default action cannot fire on the confirmation.
+                return self._drafting
             # Shift+Enter is the line break, and never a submit: a single line
             # has nowhere to break, so there it does nothing.
             if modifier_keys & MOD_SHIFT:
                 return self._insert_line_break(current_value) if self.multiline else False
+            if self._on_commit is not None:
+                # Without a draft Enter is left for a shortcut, a dialog's default action.
+                if not self._drafting:
+                    return False
+                self._finish_draft()
+                return True
             if self._on_submit is None:
                 return False
             # Every press, with no "has it changed?" guard: pressing Enter
