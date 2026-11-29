@@ -143,6 +143,12 @@ RULES: list[tuple[re.Pattern[str], str, str]] = [
      "A field that hands its text over once the user is done is "
      "nv.TextField.deferred(source.map(str), on_commit=fn): Enter or blur commits, "
      "Escape drops the edit, and source is never written."),
+    (re.compile(r"\bonChangeEnd\b|\bonValueChangeFinished\b|\bsliderReleased\b"),
+     "Flutter/Compose/Qt",
+     "A slider reports the end of a gesture with on_change_end=fn: once on release, "
+     "once per arrow key. For a value something else owns, "
+     "nv.HorizontalSlider.deferred(source.map(float), on_commit=fn) never writes source "
+     "and calls on_commit once on release."),
     (re.compile(r"\bTextArea\s*\(|\bmaxLines\s*[:=]|\bsingleLine\s*="),
      "Flutter/Compose/HTML",
      "The text area is nv.TextField.multiline(value=obs, label=...), with the same "
