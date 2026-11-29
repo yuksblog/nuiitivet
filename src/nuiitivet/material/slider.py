@@ -57,6 +57,18 @@ def _clamp(value: float, minimum: float, maximum: float) -> float:
     return max(minimum, min(maximum, value))
 
 
+def _range_state(end: float | ReadOnlyStateProtocol[float]) -> Optional[ReadOnlyStateProtocol[float]]:
+    """Return ``end`` when it is a State, ``None`` when it is a number."""
+    if hasattr(end, "subscribe") and hasattr(end, "value"):
+        return cast("ReadOnlyStateProtocol[float]", end)
+    return None
+
+
+def _range_value(end: float | ReadOnlyStateProtocol[float]) -> float:
+    state = _range_state(end)
+    return float(state.value) if state is not None else float(cast(float, end))
+
+
 class _SliderBase(InteractiveWidget):
     """Shared behavior for slider widgets."""
 
@@ -68,8 +80,8 @@ class _SliderBase(InteractiveWidget):
     def __init__(
         self,
         *,
-        min_value: float,
-        max_value: float,
+        min_value: float | ReadOnlyStateProtocol[float],
+        max_value: float | ReadOnlyStateProtocol[float],
         stops: Optional[int],
         show_value_indicator: bool,
         disabled: bool | ReadOnlyStateProtocol[bool],
@@ -82,8 +94,8 @@ class _SliderBase(InteractiveWidget):
         """Initialize shared slider state.
 
         Args:
-            min_value: Minimum value.
-            max_value: Maximum value.
+            min_value: Minimum value, or a State of it.
+            max_value: Maximum value, or a State of it.
             stops: Discrete stop count. ``None`` means continuous.
             show_value_indicator: Whether to show value indicator during drag.
             disabled: Disabled state.
@@ -93,8 +105,10 @@ class _SliderBase(InteractiveWidget):
             style: Optional SliderStyle override.
             key: Stable widget identity for dev-bridge targeting and hot reload.
         """
-        self._min_value = float(min_value)
-        self._max_value = float(max_value)
+        self._min_state = _range_state(min_value)
+        self._max_state = _range_state(max_value)
+        self._min_value = _range_value(min_value)
+        self._max_value = _range_value(max_value)
         self._stops = int(stops) if stops is not None else None
         self._show_value_indicator = bool(show_value_indicator)
         self._orientation = orientation
@@ -173,6 +187,25 @@ class _SliderBase(InteractiveWidget):
 
     def _cross_axis_size(self, style) -> float:
         return max(style.active_handle_height, style.state_layer_size, 48.0)
+
+    def on_mount(self) -> None:
+        super().on_mount()
+        if self._min_state is not None:
+            self.observe(self._min_state, lambda v: self._set_range(float(v), self._max_value))
+        if self._max_state is not None:
+            self.observe(self._max_state, lambda v: self._set_range(self._min_value, float(v)))
+
+    def _set_range(self, minimum: float, maximum: float) -> None:
+        """Redraw for a new range; the value is not written, since an app may send each write to a device."""
+        if minimum == self._min_value and maximum == self._max_value:
+            return
+        self._min_value = minimum
+        self._max_value = maximum
+        self.invalidate()
+
+    def _drawn_value(self, value: float) -> float:
+        """Return ``value`` clamped into the range, where its handle is drawn."""
+        return _clamp(value, self._min_value, self._max_value)
 
     def _value_to_ratio(self, value: float) -> float:
         span = self._max_value - self._min_value
@@ -744,8 +777,8 @@ class _Slider(_SliderBase):
         value: float | StateProtocol[float] = 0.0,
         *,
         on_change: Optional[ValueCallback[float]] = None,
-        min_value: float = 0.0,
-        max_value: float = 1.0,
+        min_value: float | ReadOnlyStateProtocol[float] = 0.0,
+        max_value: float | ReadOnlyStateProtocol[float] = 1.0,
         stops: Optional[int] = None,
         show_value_indicator: bool = False,
         disabled: bool | ReadOnlyStateProtocol[bool] = False,
@@ -760,8 +793,11 @@ class _Slider(_SliderBase):
         Args:
             value: Current slider value, or a State of it.
             on_change: Callback invoked when value changes.
-            min_value: Minimum value.
-            max_value: Maximum value.
+            min_value: Minimum value, or a State of it.
+            max_value: Maximum value, or a State of it. When either end changes, the
+                handle is redrawn inside the new range. The value stays as it was, and
+                ``on_change`` does not run. While ``max_value`` is not above
+                ``min_value``, the handle sits at the start.
             stops: Discrete stop count. ``None`` means continuous.
             show_value_indicator: Whether to show value indicator during drag.
             disabled: Disabled state.
@@ -780,7 +816,7 @@ class _Slider(_SliderBase):
         else:
             initial = float(value)
 
-        self._value = _clamp(initial, float(min_value), float(max_value))
+        self._value = _clamp(initial, _range_value(min_value), _range_value(max_value))
 
         super().__init__(
             min_value=min_value,
@@ -840,7 +876,7 @@ class _Slider(_SliderBase):
             )
 
     def _step_active_handle(self, delta: float) -> None:
-        self.value = self.value + delta
+        self.value = self._drawn_value(self.value) + delta
         if self._on_change is not None:
             invoke_event_handler(
                 self._on_change,
@@ -854,7 +890,7 @@ class _Slider(_SliderBase):
         return Semantics(
             role=SemanticsRole.SLIDER,
             disabled=self.disabled,
-            numeric_value=self.value,
+            numeric_value=self._drawn_value(self.value),
             min_value=self._min_value,
             max_value=self._max_value,
         )
@@ -877,8 +913,8 @@ class _CenteredSlider(_Slider):
         value: float | StateProtocol[float] = 0.0,
         *,
         on_change: Optional[ValueCallback[float]] = None,
-        min_value: float = -1.0,
-        max_value: float = 1.0,
+        min_value: float | ReadOnlyStateProtocol[float] = -1.0,
+        max_value: float | ReadOnlyStateProtocol[float] = 1.0,
         stops: Optional[int] = None,
         show_value_indicator: bool = False,
         disabled: bool | ReadOnlyStateProtocol[bool] = False,
@@ -893,8 +929,11 @@ class _CenteredSlider(_Slider):
         Args:
             value: Current slider value, or a State of it.
             on_change: Callback invoked when value changes.
-            min_value: Minimum value (default: -1.0).
-            max_value: Maximum value (default: 1.0).
+            min_value: Minimum value (default: -1.0), or a State of it.
+            max_value: Maximum value (default: 1.0), or a State of it. When either end
+                changes, the handle is redrawn inside the new range. The value stays as
+                it was, and ``on_change`` does not run. While ``max_value`` is not above
+                ``min_value``, the handle sits at the start.
             stops: Discrete stop count. ``None`` means continuous.
             show_value_indicator: Whether to show value indicator during drag.
             disabled: Disabled state.
@@ -938,8 +977,8 @@ class _RangeSlider(_SliderBase):
         value_end: float | StateProtocol[float] = 1.0,
         *,
         on_change: Optional[ValueCallback[Tuple[float, float]]] = None,
-        min_value: float = 0.0,
-        max_value: float = 1.0,
+        min_value: float | ReadOnlyStateProtocol[float] = 0.0,
+        max_value: float | ReadOnlyStateProtocol[float] = 1.0,
         stops: Optional[int] = None,
         show_value_indicator: bool = False,
         disabled: bool | ReadOnlyStateProtocol[bool] = False,
@@ -955,8 +994,11 @@ class _RangeSlider(_SliderBase):
             value_start: Start value, or a State of it.
             value_end: End value, or a State of it.
             on_change: Callback invoked when range changes.
-            min_value: Minimum value.
-            max_value: Maximum value.
+            min_value: Minimum value, or a State of it.
+            max_value: Maximum value, or a State of it. When either end changes, the
+                handles are redrawn inside the new range. The values stay as they were,
+                and ``on_change`` does not run. While ``max_value`` is not above
+                ``min_value``, the handles sit at the start.
             stops: Discrete stop count. ``None`` means continuous.
             show_value_indicator: Whether to show value indicator during drag.
             disabled: Disabled state.
@@ -983,8 +1025,8 @@ class _RangeSlider(_SliderBase):
         else:
             end_initial = float(value_end)
 
-        s0 = _clamp(start_initial, float(min_value), float(max_value))
-        e0 = _clamp(end_initial, float(min_value), float(max_value))
+        s0 = _clamp(start_initial, _range_value(min_value), _range_value(max_value))
+        e0 = _clamp(end_initial, _range_value(min_value), _range_value(max_value))
         self._value_start = min(s0, e0)
         self._value_end = max(s0, e0)
 
@@ -1039,7 +1081,7 @@ class _RangeSlider(_SliderBase):
         s = _clamp(float(new_value), self._min_value, self._max_value)
         if self._stops is not None and self._stops >= 2:
             s = self._ratio_to_value(self._value_to_ratio(s))
-        e = self.value_end
+        e = self._drawn_value(self.value_end)
         s = min(s, e)
         self._value_start = s
         if self._value_start_external is not None:
@@ -1057,7 +1099,7 @@ class _RangeSlider(_SliderBase):
         e = _clamp(float(new_value), self._min_value, self._max_value)
         if self._stops is not None and self._stops >= 2:
             e = self._ratio_to_value(self._value_to_ratio(e))
-        s = self.value_start
+        s = self._drawn_value(self.value_start)
         e = max(s, e)
         self._value_end = e
         if self._value_end_external is not None:
@@ -1106,9 +1148,9 @@ class _RangeSlider(_SliderBase):
 
     def _step_active_handle(self, delta: float) -> None:
         if self._active_handle_index == 0:
-            self.value_start = self.value_start + delta
+            self.value_start = self._drawn_value(self.value_start) + delta
         else:
-            self.value_end = self.value_end + delta
+            self.value_end = self._drawn_value(self.value_end) + delta
         if self._on_change is not None:
             invoke_event_handler(
                 self._on_change,
@@ -1122,7 +1164,7 @@ class _RangeSlider(_SliderBase):
         return Semantics(role=SemanticsRole.GROUP, disabled=self.disabled)
 
     def _semantics_parts(self) -> Sequence[Semantics]:
-        start, end = self.value_start, self.value_end
+        start, end = self._drawn_value(self.value_start), self._drawn_value(self.value_end)
         start_label, end_label = _HANDLE_LABELS
         return (
             Semantics(
@@ -1166,8 +1208,8 @@ class HorizontalSlider(_Slider):
         value: float | StateProtocol[float] = 0.0,
         *,
         on_change: Optional[ValueCallback[float]] = None,
-        min_value: float = 0.0,
-        max_value: float = 1.0,
+        min_value: float | ReadOnlyStateProtocol[float] = 0.0,
+        max_value: float | ReadOnlyStateProtocol[float] = 1.0,
         stops: Optional[int] = None,
         show_value_indicator: bool = False,
         disabled: bool | ReadOnlyStateProtocol[bool] = False,
@@ -1181,8 +1223,11 @@ class HorizontalSlider(_Slider):
         Args:
             value: Current slider value, or a State of it.
             on_change: Callback invoked when value changes.
-            min_value: Minimum value.
-            max_value: Maximum value.
+            min_value: Minimum value, or a State of it.
+            max_value: Maximum value, or a State of it. When either end changes, the
+                handle is redrawn inside the new range. The value stays as it was, and
+                ``on_change`` does not run. While ``max_value`` is not above
+                ``min_value``, the handle sits at the start.
             stops: Discrete stop count. ``None`` means continuous.
             show_value_indicator: Whether to show value indicator during drag.
             disabled: Disabled state.
@@ -1215,8 +1260,8 @@ class VerticalSlider(_Slider):
         value: float | StateProtocol[float] = 0.0,
         *,
         on_change: Optional[ValueCallback[float]] = None,
-        min_value: float = 0.0,
-        max_value: float = 1.0,
+        min_value: float | ReadOnlyStateProtocol[float] = 0.0,
+        max_value: float | ReadOnlyStateProtocol[float] = 1.0,
         stops: Optional[int] = None,
         show_value_indicator: bool = False,
         disabled: bool | ReadOnlyStateProtocol[bool] = False,
@@ -1230,8 +1275,11 @@ class VerticalSlider(_Slider):
         Args:
             value: Current slider value, or a State of it.
             on_change: Callback invoked when value changes.
-            min_value: Minimum value.
-            max_value: Maximum value.
+            min_value: Minimum value, or a State of it.
+            max_value: Maximum value, or a State of it. When either end changes, the
+                handle is redrawn inside the new range. The value stays as it was, and
+                ``on_change`` does not run. While ``max_value`` is not above
+                ``min_value``, the handle sits at the start.
             stops: Discrete stop count. ``None`` means continuous.
             show_value_indicator: Whether to show value indicator during drag.
             disabled: Disabled state.
@@ -1264,8 +1312,8 @@ class HorizontalCenteredSlider(_CenteredSlider):
         value: float | StateProtocol[float] = 0.0,
         *,
         on_change: Optional[ValueCallback[float]] = None,
-        min_value: float = -1.0,
-        max_value: float = 1.0,
+        min_value: float | ReadOnlyStateProtocol[float] = -1.0,
+        max_value: float | ReadOnlyStateProtocol[float] = 1.0,
         stops: Optional[int] = None,
         show_value_indicator: bool = False,
         disabled: bool | ReadOnlyStateProtocol[bool] = False,
@@ -1279,8 +1327,11 @@ class HorizontalCenteredSlider(_CenteredSlider):
         Args:
             value: Current slider value, or a State of it.
             on_change: Callback invoked when value changes.
-            min_value: Minimum value (default: -1.0).
-            max_value: Maximum value (default: 1.0).
+            min_value: Minimum value (default: -1.0), or a State of it.
+            max_value: Maximum value (default: 1.0), or a State of it. When either end
+                changes, the handle is redrawn inside the new range. The value stays as
+                it was, and ``on_change`` does not run. While ``max_value`` is not above
+                ``min_value``, the handle sits at the start.
             stops: Discrete stop count. ``None`` means continuous.
             show_value_indicator: Whether to show value indicator during drag.
             disabled: Disabled state.
@@ -1313,8 +1364,8 @@ class VerticalCenteredSlider(_CenteredSlider):
         value: float | StateProtocol[float] = 0.0,
         *,
         on_change: Optional[ValueCallback[float]] = None,
-        min_value: float = -1.0,
-        max_value: float = 1.0,
+        min_value: float | ReadOnlyStateProtocol[float] = -1.0,
+        max_value: float | ReadOnlyStateProtocol[float] = 1.0,
         stops: Optional[int] = None,
         show_value_indicator: bool = False,
         disabled: bool | ReadOnlyStateProtocol[bool] = False,
@@ -1328,8 +1379,11 @@ class VerticalCenteredSlider(_CenteredSlider):
         Args:
             value: Current slider value, or a State of it.
             on_change: Callback invoked when value changes.
-            min_value: Minimum value (default: -1.0).
-            max_value: Maximum value (default: 1.0).
+            min_value: Minimum value (default: -1.0), or a State of it.
+            max_value: Maximum value (default: 1.0), or a State of it. When either end
+                changes, the handle is redrawn inside the new range. The value stays as
+                it was, and ``on_change`` does not run. While ``max_value`` is not above
+                ``min_value``, the handle sits at the start.
             stops: Discrete stop count. ``None`` means continuous.
             show_value_indicator: Whether to show value indicator during drag.
             disabled: Disabled state.
@@ -1363,8 +1417,8 @@ class HorizontalRangeSlider(_RangeSlider):
         value_end: float | StateProtocol[float] = 1.0,
         *,
         on_change: Optional[ValueCallback[Tuple[float, float]]] = None,
-        min_value: float = 0.0,
-        max_value: float = 1.0,
+        min_value: float | ReadOnlyStateProtocol[float] = 0.0,
+        max_value: float | ReadOnlyStateProtocol[float] = 1.0,
         stops: Optional[int] = None,
         show_value_indicator: bool = False,
         disabled: bool | ReadOnlyStateProtocol[bool] = False,
@@ -1379,8 +1433,11 @@ class HorizontalRangeSlider(_RangeSlider):
             value_start: Start value, or a State of it.
             value_end: End value, or a State of it.
             on_change: Callback invoked when range changes.
-            min_value: Minimum value.
-            max_value: Maximum value.
+            min_value: Minimum value, or a State of it.
+            max_value: Maximum value, or a State of it. When either end changes, the
+                handles are redrawn inside the new range. The values stay as they were,
+                and ``on_change`` does not run. While ``max_value`` is not above
+                ``min_value``, the handles sit at the start.
             stops: Discrete stop count. ``None`` means continuous.
             show_value_indicator: Whether to show value indicator during drag.
             disabled: Disabled state.
@@ -1415,8 +1472,8 @@ class VerticalRangeSlider(_RangeSlider):
         value_end: float | StateProtocol[float] = 1.0,
         *,
         on_change: Optional[ValueCallback[Tuple[float, float]]] = None,
-        min_value: float = 0.0,
-        max_value: float = 1.0,
+        min_value: float | ReadOnlyStateProtocol[float] = 0.0,
+        max_value: float | ReadOnlyStateProtocol[float] = 1.0,
         stops: Optional[int] = None,
         show_value_indicator: bool = False,
         disabled: bool | ReadOnlyStateProtocol[bool] = False,
@@ -1431,8 +1488,11 @@ class VerticalRangeSlider(_RangeSlider):
             value_start: Start value, or a State of it.
             value_end: End value, or a State of it.
             on_change: Callback invoked when range changes.
-            min_value: Minimum value.
-            max_value: Maximum value.
+            min_value: Minimum value, or a State of it.
+            max_value: Maximum value, or a State of it. When either end changes, the
+                handles are redrawn inside the new range. The values stay as they were,
+                and ``on_change`` does not run. While ``max_value`` is not above
+                ``min_value``, the handles sit at the start.
             stops: Discrete stop count. ``None`` means continuous.
             show_value_indicator: Whether to show value indicator during drag.
             disabled: Disabled state.
