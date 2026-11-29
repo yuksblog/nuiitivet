@@ -164,7 +164,7 @@ Annotate what a ViewModel receives with the protocols, not the concrete objects:
   `restore()`, `full_screen()`, `center()`, `move_to()`, `resize()`, plus
   `is_open` / `is_visible` (`State`s) and the awaitable `closed`.
 - `nv.AppProtocol` — `exit()`, `set_theme()`, `register_themes()`, plus `badge`
-  (a `State`). This is also the declared return type of `nv.App.of(context)`.
+  and `ui_scale` (`State`s). This is also the declared return type of `nv.App.of(context)`.
 
 Each `nv.X.proxy(self)` returns its Protocol. The concrete objects satisfy them
 structurally, so call sites are unchanged;

@@ -8,6 +8,7 @@ Please refer to the following sections for detailed information:
 - [Size and Position](size_position.md): Understand how to control the dimensions and screen placement of your application window.
 - [App Icon](app_icon.md): Give the app its own Dock / taskbar icon and favicon with `App(icon=...)`.
 - [App Badge](app_badge.md): Show an unread count on the Dock / taskbar icon with `app.badge`.
+- [UI Scale](ui_scale.md): Draw the app at a scale of its own with `App(ui_scale=...)`.
 - [Operations](operations.md): Discover APIs for programmatically controlling the window state (close, maximize, minimize, etc.).
 - [File Dialogs](file_dialogs.md): Show the OS-native open / save / folder dialogs and read the result.
 - [Menu Bar](menu_bar.md): Register a menu bar with `Window(menu=...)` — items, shortcuts, checkable state, and placement.

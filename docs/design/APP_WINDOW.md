@@ -241,7 +241,7 @@ flowchart LR
 
 | Module | Role |
 | --- | --- |
-| `backends/pyglet/runner.py` | `run_app`: the DPI awareness, the clock, the loop, the realise hook, the tray; `_realize_window`: the pyglet window, the App's icon on it, its event wiring, the per-window GPU state, the patches |
+| `backends/pyglet/runner.py` | `run_app`: the DPI awareness, the clock, the loop, the realise hook, the tray; `_realize_window`: the pyglet window, its UI scale ([UI_SCALE.md](UI_SCALE.md)), the App's icon on it, its event wiring, the per-window GPU state, the patches |
 | `backends/pyglet/event_loop.py` | `ResponsiveEventLoop`: draws the open windows on demand, keeps running without windows when told to ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
 | `runtime/window.py` | the host protocol the OS events are dispatched into (The Window) |
 | `runtime/app.py` | the windows to realise, the hook for later ones (The App) |

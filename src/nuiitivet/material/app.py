@@ -29,6 +29,7 @@ class MaterialApp(App):
         exit_policy: ExitPolicy = ExitPolicy.LAST_WINDOW_CLOSED,
         icon: Optional[Union[str, Path]] = None,
         tray: Optional[TrayIcon] = None,
+        ui_scale: Optional[float] = None,
     ) -> None:
         """Initialize a MaterialApp.
 
@@ -43,8 +44,11 @@ class MaterialApp(App):
                 :class:`~nuiitivet.runtime.app.App`.
             tray: A :class:`~nuiitivet.platform.tray.TrayIcon` to show while
                 the app runs; see :attr:`TrayIcon.installed`.
+            ui_scale: The initial value of
+                :attr:`~nuiitivet.runtime.app.App.ui_scale`, ``None`` for the
+                OS scale.
         """
         if theme is None:
             theme = MaterialThemeFactory.light("#6750A4")
 
-        super().__init__(window, theme=theme, exit_policy=exit_policy, icon=icon, tray=tray)
+        super().__init__(window, theme=theme, exit_policy=exit_policy, icon=icon, tray=tray, ui_scale=ui_scale)

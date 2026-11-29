@@ -47,6 +47,12 @@ class AppProtocol(Protocol):
         text, or ``None`` for no badge."""
         ...
 
+    @property
+    def ui_scale(self) -> "MutableStateBase[float | None]":
+        """Device pixels per logical pixel in every window, or ``None`` to
+        follow the OS."""
+        ...
+
 
 class WindowProtocol(Protocol):
     """The window surface a ViewModel depends on.

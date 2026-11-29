@@ -28,6 +28,7 @@ from ..widgeting.context_lookup import find_app_scope, raise_if_premature_lookup
 from ..widgeting.widget import Widget
 from .proxy import AppProxy
 from .renderer import RendererMode, parse_renderer_mode
+from .ui_scale import validate_ui_scale
 from .window import Window
 
 if TYPE_CHECKING:
@@ -106,6 +107,7 @@ class App:
         exit_policy: ExitPolicy = ExitPolicy.LAST_WINDOW_CLOSED,
         icon: Optional[Union[str, Path]] = None,
         tray: Optional[TrayIcon] = None,
+        ui_scale: Optional[float] = None,
     ):
         """Initialize the App (and open its main window).
 
@@ -122,6 +124,11 @@ class App:
                 the app runs. Installed when :meth:`run` starts, removed when
                 it returns; see :attr:`TrayIcon.installed` for whether the
                 platform actually showed it.
+            ui_scale: The initial value of :attr:`ui_scale`.
+
+        Raises:
+            TypeError: If ``ui_scale`` is not a number or ``None``.
+            ValueError: If ``ui_scale`` is not positive and finite.
         """
         if not isinstance(window, Window):
             raise TypeError(
@@ -144,6 +151,8 @@ class App:
         self._tray = tray
         self._badge: State[BadgeValue] = State(None)
         self._badge_binding: Optional[BadgeBinding] = None
+        self._ui_scale: State[Optional[float]] = State(validate_ui_scale(ui_scale))
+        self._ui_scale.subscribe(self._on_ui_scale_changed)
         self._windows: list[Window] = []
         self._main_window: Window | None = None
         # Set by the running backend so a Window opened mid-run gets its OS
@@ -382,6 +391,21 @@ class App:
         count only. A platform that cannot show the badge logs once.
         """
         return self._badge
+
+    @property
+    def ui_scale(self) -> State[Optional[float]]:
+        """Device pixels per logical pixel in every window; ``None`` follows the OS.
+
+        ``1.0`` draws one logical pixel on one device pixel. A write applies
+        to the open windows at once: each keeps its device-pixel size, and
+        its logical size changes. The web backend follows the browser's
+        device pixel ratio.
+        """
+        return self._ui_scale
+
+    def _on_ui_scale_changed(self, _value: Optional[float]) -> None:
+        for window in tuple(self._windows):
+            window._apply_ui_scale()
 
     def _install_badge(self, window_handle: WindowHandle) -> None:
         """Backend hook: show the badge once the loop is up.
