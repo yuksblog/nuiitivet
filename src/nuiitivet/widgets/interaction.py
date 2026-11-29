@@ -13,12 +13,14 @@ from ..input.cursor import MouseCursor
 from ..input.events import FileDropEvent
 from ..input.pointer import PointerEvent, PointerEventType
 from ..input.shortcut import Shortcut, ShortcutBinding, ShortcutScope
+from ..observable import Disposable, StateBase
 from ..widgeting.context_lookup import find_window
 from ..widgeting.widget import Widget
 from ..rendering.sizing import SizingLike
 from nuiitivet.common.back_reference import back_reference, is_bound_to, weak_method_call
 from nuiitivet.common.logging_once import exception_once
 from nuiitivet.widgeting.callbacks import invoke_event_handler, VoidCallback, BoolCallback
+from nuiitivet.widgeting.widget_binding import notify_binding_probe
 
 # PointerEvent-specific callback aliases (defined here to avoid circular imports).
 PointerEventCallback = Union[
@@ -1591,10 +1593,58 @@ class InteractionRegion(InteractionHostMixin, Widget):
     ) -> None:
         self._state = state or InteractionState()
         super().__init__(width=width, height=height, padding=padding)
+        self._mouse_cursor_state: Optional[StateBase[MouseCursor]] = None
+        self._mouse_cursor_subscription: Optional[Disposable] = None
         self.add_child(child)
 
     # InteractionHostMixin provides add_node, get_node, state property, controller property,
     # enable_hover, enable_click, request_focus_from_pointer, on_pointer_event.
+
+    def follow_mouse_cursor(self, source: Union[MouseCursor, StateBase[MouseCursor]]) -> None:
+        """Show ``source`` while the pointer rests on this region.
+
+        A State is read now and followed while the region is mounted. The
+        last source handed in is the one shown. A write to ``mouse_cursor``
+        lasts until the State's next change.
+
+        Args:
+            source: The shape, or a State of the shape.
+        """
+        self._unsubscribe_mouse_cursor()
+        if not isinstance(source, StateBase):
+            self._mouse_cursor_state = None
+            self.mouse_cursor = source
+            return
+        self._mouse_cursor_state = source
+        if self._mounted:
+            self._subscribe_mouse_cursor()
+        else:
+            self.mouse_cursor = source.value
+
+    def on_mount(self) -> None:
+        super().on_mount()
+        self._subscribe_mouse_cursor()
+
+    def on_unmount(self) -> None:
+        self._unsubscribe_mouse_cursor()
+        super().on_unmount()
+
+    def _subscribe_mouse_cursor(self) -> None:
+        state = self._mouse_cursor_state
+        if state is None:
+            return
+        self.mouse_cursor = state.value
+        self._mouse_cursor_subscription = state.subscribe(self._on_mouse_cursor_state)
+
+    def _unsubscribe_mouse_cursor(self) -> None:
+        subscription = self._mouse_cursor_subscription
+        if subscription is not None:
+            self._mouse_cursor_subscription = None
+            subscription.dispose()
+
+    def _on_mouse_cursor_state(self, value: MouseCursor) -> None:
+        notify_binding_probe(self)
+        self.mouse_cursor = value
 
     def layout(self, width: int, height: int) -> None:
         super().layout(width, height)

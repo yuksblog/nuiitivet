@@ -7,12 +7,16 @@ capture owner's during a drag; and that an unchanged shape is not re-sent.
 
 from __future__ import annotations
 
+from typing import cast
+
 from nuiitivet.input.codes import BUTTON_LEFT
 from nuiitivet.input.cursor import MouseCursor
 from nuiitivet.modifiers.cursor import cursor
+from nuiitivet.observable.value import State
 from nuiitivet.runtime import app_events
 from nuiitivet.runtime.pointer import PointerCaptureManager
-from nuiitivet.runtime.window import Window
+from nuiitivet.runtime.window import Window, WindowScope
+from nuiitivet.widgeting.widget import Widget
 from nuiitivet.widgets.box import Box
 from nuiitivet.widgets.clickable import Clickable
 from nuiitivet.widgets.editable_text import EditableText
@@ -197,3 +201,55 @@ def test_a_write_on_a_bare_host_is_kept_for_later():
     button = Clickable(on_click=lambda: None)
     button.mouse_cursor = MouseCursor.NOT_ALLOWED
     assert button.mouse_cursor is MouseCursor.NOT_ALLOWED
+
+
+class _ResolvingApp(_FakeApp):
+    """A window that re-resolves the cursor when a host asks, as ``Window`` does."""
+
+    def _sync_mouse_cursor(self) -> None:
+        app_events.sync_mouse_cursor(self)
+
+
+def _mounted_region(state: State[MouseCursor]) -> tuple[Widget, _ResolvingApp, WindowScope]:
+    """A region following ``state``, mounted under a window that hits it for x < 100."""
+    region = _sized(Box().modifier(cursor(state)))
+    app = _ResolvingApp(_Root([(100, region)]))
+    scope = WindowScope(cast(Window, app), region)  # the fake stands in for a Window
+    scope.mount(app)
+    return region, app, scope
+
+
+def test_a_state_change_under_a_still_pointer_changes_the_shape():
+    shape = State(MouseCursor.DEFAULT)
+    region, app, scope = _mounted_region(shape)
+    app_events.dispatch_mouse_motion(app, 10, 10)
+    assert app.shown == []
+
+    shape.value = MouseCursor.CROSSHAIR
+    assert app.shown == [MouseCursor.CROSSHAIR]
+    shape.value = MouseCursor.RESIZE_UP_DOWN
+    assert app.shown == [MouseCursor.CROSSHAIR, MouseCursor.RESIZE_UP_DOWN]
+
+
+def test_a_state_change_away_from_the_pointer_waits_for_the_hover():
+    shape = State(MouseCursor.DEFAULT)
+    region, app, scope = _mounted_region(shape)
+    app_events.dispatch_mouse_motion(app, 200, 10)
+
+    shape.value = MouseCursor.CROSSHAIR
+    assert app.shown == []
+    assert region.mouse_cursor is MouseCursor.CROSSHAIR
+
+    app_events.dispatch_mouse_motion(app, 10, 10)
+    assert app.shown == [MouseCursor.CROSSHAIR]
+
+
+def test_an_unmounted_region_stops_following_its_state():
+    shape = State(MouseCursor.DEFAULT)
+    region, app, scope = _mounted_region(shape)
+    app_events.dispatch_mouse_motion(app, 10, 10)
+
+    scope.unmount()
+    shape.value = MouseCursor.CROSSHAIR
+    assert region.mouse_cursor is MouseCursor.DEFAULT
+    assert app.shown == []

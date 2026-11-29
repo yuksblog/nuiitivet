@@ -1,4 +1,4 @@
-"""Tests for the ``cursor()`` modifier and the cursor each host answers from its role."""
+"""Tests for the ``cursor()`` modifier, its State form, and the cursor each host answers from its role."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from nuiitivet.input.cursor import MouseCursor
 from nuiitivet.material.buttons import Button, IconButton
 from nuiitivet.material.text_fields import TextField
 from nuiitivet.modifiers.cursor import CursorModifier, cursor
+from nuiitivet.observable.value import State
 from nuiitivet.rendering.sizing import Sizing
 from nuiitivet.widgets.box import Box
 from nuiitivet.widgets.clickable import Clickable
@@ -98,3 +99,94 @@ def test_a_tappable_text_field_icon_shows_the_pointer() -> None:
     assert field.trailing_icon.mouse_cursor is MouseCursor.POINTER
     field.disabled = True
     assert field.trailing_icon.mouse_cursor is MouseCursor.DEFAULT
+
+
+def test_a_state_is_read_when_the_modifier_is_applied() -> None:
+    shape = State(MouseCursor.CROSSHAIR)
+    wrapped = Box().modifier(cursor(shape))
+    assert isinstance(wrapped, InteractionRegion)
+    assert wrapped.mouse_cursor is MouseCursor.CROSSHAIR
+
+
+def test_a_state_is_followed_only_while_mounted() -> None:
+    shape = State(MouseCursor.DEFAULT)
+    wrapped = Box().modifier(cursor(shape))
+
+    shape.value = MouseCursor.TEXT
+    assert wrapped.mouse_cursor is MouseCursor.DEFAULT
+
+    wrapped.mount(None)
+    assert wrapped.mouse_cursor is MouseCursor.TEXT
+    shape.value = MouseCursor.CROSSHAIR
+    assert wrapped.mouse_cursor is MouseCursor.CROSSHAIR
+
+    wrapped.unmount()
+    shape.value = MouseCursor.NOT_ALLOWED
+    assert wrapped.mouse_cursor is MouseCursor.CROSSHAIR
+
+
+def test_a_remount_subscribes_once() -> None:
+    shape = State(MouseCursor.DEFAULT)
+    wrapped = Box().modifier(cursor(shape))
+
+    wrapped.mount(None)
+    wrapped.unmount()
+    wrapped.mount(None)
+    assert len(shape._subs) == 1
+    shape.value = MouseCursor.TEXT
+    assert wrapped.mouse_cursor is MouseCursor.TEXT
+    wrapped.unmount()
+    assert shape._subs == []
+
+
+def test_reapplying_on_a_mounted_region_keeps_one_subscription() -> None:
+    shape = State(MouseCursor.DEFAULT)
+    other = State(MouseCursor.TEXT)
+    wrapped = Box().modifier(cursor(shape))
+    wrapped.mount(None)
+
+    wrapped.modifier(cursor(shape))
+    wrapped.modifier(cursor(shape))
+    assert len(shape._subs) == 1
+
+    wrapped.modifier(cursor(other))
+    assert shape._subs == []
+    assert len(other._subs) == 1
+
+    wrapped.modifier(cursor(MouseCursor.CROSSHAIR))
+    assert other._subs == []
+    wrapped.unmount()
+
+
+def test_a_write_from_code_lasts_until_the_next_change_of_the_state() -> None:
+    shape = State(MouseCursor.DEFAULT)
+    wrapped = Box().modifier(cursor(shape))
+    assert isinstance(wrapped, InteractionRegion)
+    wrapped.mount(None)
+
+    wrapped.mouse_cursor = MouseCursor.NOT_ALLOWED
+    assert wrapped.mouse_cursor is MouseCursor.NOT_ALLOWED
+    shape.value = MouseCursor.CROSSHAIR
+    assert wrapped.mouse_cursor is MouseCursor.CROSSHAIR
+    wrapped.unmount()
+
+
+def test_a_later_cursor_replaces_a_state_before_and_after_mount() -> None:
+    first = State(MouseCursor.CROSSHAIR)
+    wrapped = Box().modifier(cursor(first) | cursor(MouseCursor.TEXT))
+    wrapped.mount(None)
+    first.value = MouseCursor.NOT_ALLOWED
+    assert wrapped.mouse_cursor is MouseCursor.TEXT
+
+    second = State(MouseCursor.RESIZE_UP_DOWN)
+    wrapped.modifier(cursor(first) | cursor(second))
+    assert wrapped.mouse_cursor is MouseCursor.RESIZE_UP_DOWN
+    first.value = MouseCursor.CROSSHAIR
+    assert wrapped.mouse_cursor is MouseCursor.RESIZE_UP_DOWN
+    second.value = MouseCursor.POINTER
+    assert wrapped.mouse_cursor is MouseCursor.POINTER
+
+    wrapped.modifier(cursor(MouseCursor.DEFAULT))
+    second.value = MouseCursor.TEXT
+    assert wrapped.mouse_cursor is MouseCursor.DEFAULT
+    wrapped.unmount()

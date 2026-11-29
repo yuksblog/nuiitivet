@@ -316,7 +316,7 @@ flowchart LR
 
     focusable -- "ensure_interaction_region(widget), once" --> region
     focusable -- "add_node(FocusNode(...)) when none" --> region
-    focusable -- "mouse_cursor = a MouseCursor" --> region
+    focusable -- "follow_mouse_cursor(a MouseCursor or a State of one)" --> region
     clickable -- "is a" --> mixin
     interactive -- "is a" --> clickable
     clickable -- "FocusNode(traversable=...)" --> node
@@ -326,7 +326,7 @@ flowchart LR
 
 | Module | Role |
 | --- | --- |
-| the interaction modifiers | `focusable()`, `clickable()`, `hoverable()`, `cursor()`: wrap any widget in one shared region, then add the node or write the `mouse_cursor` it needs |
+| the interaction modifiers | `focusable()`, `clickable()`, `hoverable()`, `cursor()`: wrap any widget in one shared region, then add the node or hand over the cursor it needs |
 | `Clickable` | the host every control inherits; carries `traversable`, and blocks the Tab walk while disabled |
 | `InteractiveWidget` | the Material host: the state layer, the focus ring, activation on Space and Enter |
 | `InteractionRegion`, `InteractionHostMixin`, `FocusNode` | what the hosts are built from (The Nodes) |
@@ -347,6 +347,8 @@ flowchart LR
 - A `mouse_cursor` written on a host, by `cursor()` or by code, replaces the
   host's own answer.
 - A write to `mouse_cursor` on a mounted host reaches the window at once.
+- The region subscribes to a State handed to `cursor()`, from mount to
+  unmount. The modifier holds no subscription.
 
 ## The Hooks
 
