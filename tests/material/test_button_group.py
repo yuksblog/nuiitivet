@@ -79,16 +79,6 @@ def test_validation_min_items_boundary():
     assert group is not None
 
 
-def test_validation_max_items():
-    with pytest.raises(ValueError, match="at most 5"):
-        StandardButtonGroup(_make_items(6))
-
-
-def test_validation_max_items_boundary():
-    group = StandardButtonGroup(_make_items(5))
-    assert group is not None
-
-
 def test_validation_item_type():
     with pytest.raises(TypeError, match="GroupButton"):
         StandardButtonGroup(["not an item", _make_item()])  # type: ignore[list-item]
@@ -682,6 +672,54 @@ def test_standard_fixed_width_neighbour_is_not_compressed():
     assert widths[0] == pytest.approx(items[0]._base_width)
     assert widths[1] == pytest.approx(items[1]._base_width + g)
     assert widths[2] == pytest.approx(items[2]._base_width - g)
+
+
+# ===========================================================================
+# Item count — no maximum
+# ===========================================================================
+
+
+_STEP_LABELS = ["-10", "-1", "-0.1", "+0.1", "+1", "+10"]
+
+
+def _six_item_group(kind: str) -> tuple[Union[StandardButtonGroup, ConnectedButtonGroup], List[GroupButton]]:
+    items = [_make_item(label) for label in _STEP_LABELS]
+    if kind == "standard":
+        return StandardButtonGroup(items), items
+    if kind == "connected-single":
+        return ConnectedButtonGroup(items, select_mode="single"), items
+    return ConnectedButtonGroup(items, select_mode="multi"), items
+
+
+@pytest.mark.parametrize("kind", ["standard", "connected-single", "connected-multi"])
+def test_six_item_group_lays_out_in_one_row(kind: str) -> None:
+    """Six items build without an error and sit side by side inside the group, one gap apart."""
+    group, items = _six_item_group(kind)
+    _layout_group(group, width=800)
+
+    gap = group._style.item_gap
+    rects = [item.layout_rect for item in items]
+    for prev, cur in zip(rects, rects[1:]):
+        assert prev is not None and cur is not None
+        assert cur[1] == prev[1]
+        assert cur[0] == prev[0] + prev[2] + gap
+    group_rect, last = group.layout_rect, rects[-1]
+    assert group_rect is not None and last is not None
+    assert last[0] + last[2] <= group_rect[0] + group_rect[2]
+
+
+@pytest.mark.parametrize("kind", ["standard", "connected-single", "connected-multi"])
+def test_six_item_group_inner_corners(kind: str) -> None:
+    """In a six-item group the four inner items round every corner alike."""
+    group, items = _six_item_group(kind)
+    _mount_group(group)
+
+    style = items[0]._style
+    assert items[0].corner_radius == _idle_corners(style, "start")
+    for item in items[1:5]:
+        assert item._position == "middle"
+        assert item.corner_radius == _idle_corners(style, "middle")
+    assert items[5].corner_radius == _idle_corners(style, "end")
 
 
 # ===========================================================================

@@ -5,6 +5,9 @@
 Source: <https://m3.material.io/components/button-groups/specs>
 Collected: 2026-04-07
 
+Source: <https://m3.material.io/components/button-groups/guidelines>
+Collected: 2026-11-29
+
 ## Summary
 
 - Tokens and specs provide 10 non-deprecated token sets: 5 `standard` sizes and 5 `connected` sizes.
@@ -12,6 +15,8 @@ Collected: 2026-04-07
 - Connected sets define per-size container height, 2dp between-space, fully rounded container shape, and inner-corner tokens.
 - Measurements specify standard inner padding by size and fixed connected padding of 2dp at all sizes.
 - XS and S connected groups must keep a 48dp minimum width and 48x48dp target area.
+- No page states a minimum or maximum number of buttons; a group stays on one line, and trailing buttons
+  may collapse into an overflow menu.
 
 ## Tokens & Specs
 
@@ -118,6 +123,14 @@ Collected: 2026-04-07
 | Minimum widths                  | Connected S minimum width      | 48dp                                            | Explicit statement in prose.              |
 | Minimum widths                  | Connected XS/S target area     | 48x48dp                                         | Figure + prose in Minimum widths section. |
 
+## Guidelines
+
+| Category     | Item                   | Value                                                   | Notes                                                                          |
+|--------------|------------------------|---------------------------------------------------------|--------------------------------------------------------------------------------|
+| Item count   | Minimum and maximum    | None stated                                             | Overview, guidelines, specs and accessibility pages checked.                   |
+| Resizing     | Line wrapping          | Single line, no wrap                                    | "They shouldn't wrap to a second line." Several groups may be stacked instead. |
+| Presentation | Buttons that don't fit | Trailing buttons collapse into a trailing overflow menu | At smaller breakpoints; they become visible again at larger sizes.             |
+
 ## Implementation Notes
 
 - Use separate token models for `standard` and `connected` variants; they do not share spacing or corner behavior.
@@ -125,3 +138,4 @@ Collected: 2026-04-07
 - For connected groups, enforce 2dp between-space at all sizes, fully rounded outer container shape, and size-driven inner-corner values.
 - Preserve selected inner corner value at `50%` across all connected sizes.
 - Enforce 48dp minimum width and target area rules for connected XS/S variants.
+- Impose no maximum item count; the app decides how many buttons fit its width.

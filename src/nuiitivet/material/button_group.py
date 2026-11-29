@@ -783,7 +783,8 @@ class _ButtonGroupBase(InteractionHostMixin, Box):
     """Internal base for StandardButtonGroup and ConnectedButtonGroup.
 
     Validates items, builds the Row layout, and calls ``set_position()`` on
-    each item during ``on_mount()``.
+    each item during ``on_mount()``. A group needs two or more items: one item
+    is a plain button. Material Design 3 states no item count either way.
 
     The group is also one focus traversal group: a single Tab stop, with Left and
     Right roving the items inside it (the group is always a Row). Roving stops at
@@ -812,7 +813,9 @@ class _ButtonGroupBase(InteractionHostMixin, Box):
         """Initialize the shared button group layout.
 
         Args:
-            items: Between 2 and 5 ``GroupButton`` instances.
+            items: Two or more ``GroupButton`` instances. There is no maximum;
+                the group stays on one line, as Material Design 3 requires, so
+                the app decides how many fit its width.
             adjacent_animation: ``True`` to enable neighbor corner animation
                 (Standard); ``False`` to disable it (Connected).
             persistent_selected_pressed_shape: ``True`` to keep a squarer
@@ -993,13 +996,11 @@ def _validate_items(items: Sequence[object]) -> None:
         items: Sequence to validate.
 
     Raises:
-        ValueError: If the number of items is outside [2, 5].
+        ValueError: If there are fewer than 2 items.
         TypeError: If any element is not a ``GroupButton``.
     """
     if len(items) < 2:
         raise ValueError(f"ButtonGroup requires at least 2 items, got {len(items)}")
-    if len(items) > 5:
-        raise ValueError(f"ButtonGroup requires at most 5 items, got {len(items)}")
     for item in items:
         if not isinstance(item, GroupButton):
             raise TypeError(f"All items must be GroupButton instances, got {type(item).__name__}")
@@ -1039,7 +1040,9 @@ class StandardButtonGroup(_ButtonGroupBase):
         """Initialize StandardButtonGroup.
 
         Args:
-            items: Between 2 and 5 ``GroupButton`` instances.
+            items: Two or more ``GroupButton`` instances. There is no maximum;
+                the group stays on one line, as Material Design 3 requires, so
+                the app decides how many fit its width.
             style: Visual style: ``StandardButtonGroupStyle.filled()``,
                 ``.tonal()`` or ``.outlined()``, each taking an optional size
                 (``filled("m")``). Defaults to the theme's standard button
@@ -1110,7 +1113,9 @@ class ConnectedButtonGroup(_ButtonGroupBase):
         """Initialize ConnectedButtonGroup.
 
         Args:
-            items: Between 2 and 5 ``GroupButton`` instances.
+            items: Two or more ``GroupButton`` instances. There is no maximum;
+                the group stays on one line, as Material Design 3 requires, so
+                the app decides how many fit its width.
             select_mode: ``"single"`` keeps at most one item selected;
                 ``"multi"`` allows any combination.
             style: Visual style: ``ConnectedButtonGroupStyle.filled()``,
