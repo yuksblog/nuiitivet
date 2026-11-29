@@ -68,6 +68,19 @@ if TYPE_CHECKING:
     from .styles.icon_style import IconStyle
     from .styles.divider_style import DividerStyle
     from .styles.toolbar_style import ToolbarStyle
+    from .styles.badge_style import LargeBadgeStyle, SmallBadgeStyle
+    from .styles.checkbox_style import CheckboxStyle
+    from .styles.chip_style import ChipStyle
+    from .styles.dialog_style import DialogStyle
+    from .styles.loading_indicator_style import LoadingIndicatorStyle
+    from .shapes import MaterialShapeId
+    from .styles.menu_style import MenuStyle
+    from .styles.navigation_rail_style import NavigationRailStyle
+    from .styles.radio_button_style import RadioButtonStyle
+    from .styles.slider_style import SliderStyle
+    from .styles.snackbar_style import SnackbarStyle
+    from .styles.switch_style import SwitchStyle
+    from .styles.tooltip_style import RichTooltipStyle, TooltipStyle
     from .styles.progress_indicator_style import (
         CircularProgressIndicatorStyle,
         LinearProgressIndicatorStyle,
@@ -186,6 +199,21 @@ __all__ = [
     "IconStyle",
     "DividerStyle",
     "ToolbarStyle",
+    "SmallBadgeStyle",
+    "LargeBadgeStyle",
+    "CheckboxStyle",
+    "ChipStyle",
+    "DialogStyle",
+    "LoadingIndicatorStyle",
+    "MaterialShapeId",
+    "MenuStyle",
+    "NavigationRailStyle",
+    "RadioButtonStyle",
+    "SliderStyle",
+    "SnackbarStyle",
+    "SwitchStyle",
+    "TooltipStyle",
+    "RichTooltipStyle",
     "CircularProgressIndicatorStyle",
     "LinearProgressIndicatorStyle",
     "Snackbar",
@@ -317,6 +345,21 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "IconStyle": ("styles.icon_style", "IconStyle"),
     "DividerStyle": ("styles.divider_style", "DividerStyle"),
     "ToolbarStyle": ("styles.toolbar_style", "ToolbarStyle"),
+    "SmallBadgeStyle": ("styles.badge_style", "SmallBadgeStyle"),
+    "LargeBadgeStyle": ("styles.badge_style", "LargeBadgeStyle"),
+    "CheckboxStyle": ("styles.checkbox_style", "CheckboxStyle"),
+    "ChipStyle": ("styles.chip_style", "ChipStyle"),
+    "DialogStyle": ("styles.dialog_style", "DialogStyle"),
+    "LoadingIndicatorStyle": ("styles.loading_indicator_style", "LoadingIndicatorStyle"),
+    "MaterialShapeId": ("shapes", "MaterialShapeId"),
+    "MenuStyle": ("styles.menu_style", "MenuStyle"),
+    "NavigationRailStyle": ("styles.navigation_rail_style", "NavigationRailStyle"),
+    "RadioButtonStyle": ("styles.radio_button_style", "RadioButtonStyle"),
+    "SliderStyle": ("styles.slider_style", "SliderStyle"),
+    "SnackbarStyle": ("styles.snackbar_style", "SnackbarStyle"),
+    "SwitchStyle": ("styles.switch_style", "SwitchStyle"),
+    "TooltipStyle": ("styles.tooltip_style", "TooltipStyle"),
+    "RichTooltipStyle": ("styles.tooltip_style", "RichTooltipStyle"),
     "CircularProgressIndicatorStyle": ("styles.progress_indicator_style", "CircularProgressIndicatorStyle"),
     "LinearProgressIndicatorStyle": ("styles.progress_indicator_style", "LinearProgressIndicatorStyle"),
     "Snackbar": ("snackbar", "Snackbar"),

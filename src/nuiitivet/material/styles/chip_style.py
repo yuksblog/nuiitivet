@@ -16,7 +16,9 @@ if TYPE_CHECKING:
 class ChipStyle:
     """Immutable style for Material Design 3 chip widgets.
 
-    Args:
+    Presets: :meth:`assist`, :meth:`input`, :meth:`suggestion`.
+
+    Attributes:
         background: Container background color.
         foreground: Label and icon color.
         border_color: Border color.

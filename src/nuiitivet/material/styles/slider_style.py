@@ -10,7 +10,10 @@ from nuiitivet.theme.types import ColorSpec
 
 @dataclass(frozen=True)
 class SliderStyle:
-    """Immutable style for Slider widgets (MD3 Expressive)."""
+    """Immutable style for Slider widgets (MD3 Expressive).
+
+    Presets: :meth:`xs`, :meth:`s`, :meth:`m`, :meth:`l`, :meth:`xl`.
+    """
 
     active_track_height: float = 16.0
     active_track_leading_shape: float = 8.0

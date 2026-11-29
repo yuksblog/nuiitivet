@@ -14,7 +14,10 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class TooltipStyle:
-    """Immutable style for Material Design 3 plain tooltip widgets."""
+    """Immutable style for Material Design 3 plain tooltip widgets.
+
+    Presets: :meth:`standard`.
+    """
 
     container_color: ColorSpec = ColorRole.INVERSE_SURFACE
     content_color: ColorSpec = ColorRole.INVERSE_ON_SURFACE
@@ -66,7 +69,10 @@ class TooltipStyle:
 
 @dataclass(frozen=True)
 class RichTooltipStyle:
-    """Immutable style for Material Design 3 rich tooltip widgets."""
+    """Immutable style for Material Design 3 rich tooltip widgets.
+
+    Presets: :meth:`standard`.
+    """
 
     container_color: ColorSpec = ColorRole.SURFACE_CONTAINER
     supporting_text_color: ColorSpec = ColorRole.ON_SURFACE_VARIANT

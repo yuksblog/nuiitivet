@@ -12,9 +12,7 @@ def build_root() -> nv.Widget:
             child=nv.Text("Clipped Content"),
         ),
         style=nv.CardStyle.outlined(),
-    ).modifier(
-        nv.clip()
-    )  # 枠からはみ出た部分は描画されない
+    ).modifier(nv.clip())  # on the parent
 
     root = nv.Container(padding=100, child=widget)
     return root

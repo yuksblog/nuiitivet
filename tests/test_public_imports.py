@@ -6,6 +6,8 @@ Invariants:
    system root ``nuiitivet.material``.
 3. ``__all__`` lists contain no duplicates.
 4. Samples import *only* ``import nuiitivet.material as nv`` — no deep imports.
+5. A class that a root class's ``__init__`` or a root function takes is
+   reachable from the root, itself or a subclass.
 
 Invariant 4 binds application code — ``samples/`` here, and apps in the wild. The
 suite deliberately does not follow it: a test imports from the module that
@@ -18,7 +20,14 @@ tests next to it.
 from __future__ import annotations
 
 import ast
+import builtins
+import functools
+import inspect
 import pathlib
+import sys
+import types
+import typing
+from collections.abc import Callable, Iterator
 
 import pytest
 
@@ -87,6 +96,203 @@ def test_material_root_reexports_the_core_tooltip() -> None:
     from nuiitivet.modifiers.tooltip import tooltip
 
     assert md.tooltip is tooltip
+
+
+@functools.cache
+def _module_namespace(module_name: str) -> dict[str, object]:
+    """The module's globals plus the names its ``if TYPE_CHECKING:`` blocks import."""
+    module = sys.modules[module_name]
+    namespace = dict(vars(module))
+    tree = ast.parse(inspect.getsource(module))
+    imports: list[ast.stmt] = [
+        statement
+        for node in ast.walk(tree)
+        if isinstance(node, ast.If) and ast.unparse(node.test) in ("TYPE_CHECKING", "typing.TYPE_CHECKING")
+        for statement in node.body
+        if isinstance(statement, (ast.Import, ast.ImportFrom))
+    ]
+    exec(compile(ast.Module(body=imports, type_ignores=[]), module.__file__ or module_name, "exec"), namespace)
+    return namespace
+
+
+def _annotation_namespace(cls: type) -> dict[str, object]:
+    """The names the annotations of ``cls.__init__`` may use, inherited fields included."""
+    namespace: dict[str, object] = {}
+    for klass in reversed(cls.__mro__):
+        if klass.__module__.split(".")[0] == "nuiitivet":
+            namespace.update(_module_namespace(klass.__module__))
+    return namespace
+
+
+class _UnresolvedName(Exception):
+    pass
+
+
+def _classes_in_value(value: object, namespace: dict[str, object]) -> Iterator[type]:
+    """The classes inside a resolved annotation: a class, a generic alias, a union."""
+    if isinstance(value, str):
+        yield from _classes_in_source(value, namespace)
+    elif isinstance(value, typing.ForwardRef):
+        yield from _classes_in_source(value.__forward_arg__, namespace)
+    elif typing.get_origin(value) is typing.Literal:
+        return
+    elif isinstance(value, (list, tuple)):
+        # The parameter list of ``Callable[[Event], None]``.
+        for element in value:
+            yield from _classes_in_value(element, namespace)
+    elif inspect.isclass(value) and not isinstance(value, types.GenericAlias):
+        yield value
+    else:
+        origin = typing.get_origin(value)
+        if inspect.isclass(origin):
+            yield origin
+        for arg in typing.get_args(value):
+            yield from _classes_in_value(arg, namespace)
+
+
+def _classes_in_source(source: str, namespace: dict[str, object]) -> Iterator[type]:
+    """The classes an annotation string names, walked name by name.
+
+    A whole-string ``eval`` fails on ``"'Symbol' | str"``, which mixes a string
+    and a class under ``|``.
+    """
+
+    def visit(node: ast.expr) -> Iterator[type]:
+        if isinstance(node, ast.Subscript):
+            value = resolve(node.value)
+            if value is typing.Literal:
+                return
+            yield from _classes_in_value(value, namespace)
+            yield from visit(node.slice)
+        elif isinstance(node, (ast.Name, ast.Attribute)):
+            value = resolve(node)
+            if isinstance(node, ast.Name) and not inspect.isclass(value):
+                yield from _classes_in_value(value, _alias_namespace(node.id, namespace))
+            else:
+                yield from _classes_in_value(value, namespace)
+        elif isinstance(node, ast.BinOp):
+            yield from visit(node.left)
+            yield from visit(node.right)
+        elif isinstance(node, (ast.Tuple, ast.List)):
+            for element in node.elts:
+                yield from visit(element)
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            yield from _classes_in_source(node.value, namespace)
+
+    def resolve(node: ast.expr) -> object:
+        try:
+            return eval(ast.unparse(node), {"__builtins__": builtins}, namespace)
+        except NameError as exc:
+            raise _UnresolvedName(f"{ast.unparse(node)} in {source!r}") from exc
+
+    yield from visit(ast.parse(source, mode="eval").body)
+
+
+@functools.cache
+def _assigned_names(module_name: str) -> frozenset[str]:
+    """The names a module assigns at its top level, imports excluded."""
+    module = sys.modules[module_name]
+    names: set[str] = set()
+    for statement in ast.parse(inspect.getsource(module)).body:
+        if isinstance(statement, ast.Assign):
+            names.update(target.id for target in statement.targets if isinstance(target, ast.Name))
+        elif isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
+            names.add(statement.target.id)
+    return frozenset(names)
+
+
+def _alias_namespace(name: str, namespace: dict[str, object]) -> dict[str, object]:
+    """``namespace``, widened by the module that assigns the alias ``name``.
+
+    A forward reference inside an alias (``SizingLike`` holds ``"Sizing"``)
+    resolves in the module that defines the alias, not in the module using it.
+    """
+    alias = namespace.get(name)
+    if not typing.get_args(alias):
+        return namespace
+    widened: dict[str, object] = {}
+    for module_name, module in sorted(sys.modules.items()):
+        if module_name.split(".")[0] != "nuiitivet" or vars(module).get(name) is not alias:
+            continue
+        if name in _assigned_names(module_name):
+            widened.update(_module_namespace(module_name))
+    widened.update(namespace)
+    return widened
+
+
+def _root_classes() -> list[type]:
+    return [obj for obj in (getattr(md, name) for name in md.__all__) if inspect.isclass(obj)]
+
+
+def _is_protocol(cls: type) -> bool:
+    is_protocol = getattr(typing, "is_protocol", None)  # Python 3.13+
+    if is_protocol is not None:
+        return bool(is_protocol(cls))
+    return bool(getattr(cls, "_is_protocol", False))
+
+
+def _is_reachable(cls: type, root_classes: list[type]) -> bool:
+    return any(issubclass(root_class, cls) for root_class in root_classes)
+
+
+def _root_callables(root_classes: list[type]) -> Iterator[tuple[str, Callable[..., object], dict[str, object]]]:
+    """Each root class's ``__init__`` and each root function, with its annotation namespace."""
+    for cls in root_classes:
+        init = getattr(cls, "__init__")
+        if (getattr(init, "__module__", None) or "").split(".")[0] == "nuiitivet":
+            yield cls.__name__, init, _annotation_namespace(cls)
+    for name in md.__all__:
+        function = getattr(md, name)
+        if inspect.isfunction(function) and function.__module__.split(".")[0] == "nuiitivet":
+            yield name, function, _module_namespace(function.__module__)
+
+
+def test_every_class_a_root_callable_takes_is_on_the_root() -> None:
+    """An app passes `style=NavigationRailStyle(...)` only if it can name the class.
+
+    A Protocol is exempt: the app satisfies it with a value it already holds,
+    such as a `State` for a `ReadOnlyStateProtocol`.
+    """
+    root_classes = _root_classes()
+    missing: dict[str, set[str]] = {}
+    unresolved: list[str] = []
+    for owner, function, namespace in _root_callables(root_classes):
+        for parameter in inspect.signature(function).parameters.values():
+            if parameter.annotation is inspect.Parameter.empty:
+                continue
+            try:
+                taken = list(_classes_in_value(parameter.annotation, namespace))
+            except _UnresolvedName as exc:
+                unresolved.append(f"{owner}.{parameter.name}: {exc}")
+                continue
+            for taken_class in taken:
+                if taken_class.__module__.split(".")[0] != "nuiitivet":
+                    continue
+                if _is_protocol(taken_class):
+                    continue
+                if not _is_reachable(taken_class, root_classes):
+                    name = f"{taken_class.__module__}.{taken_class.__qualname__}"
+                    missing.setdefault(name, set()).add(f"{owner}.{parameter.name}")
+    assert unresolved == [], "Annotations the check cannot resolve:\n" + "\n".join(unresolved)
+    assert missing == {}, "Classes a root callable takes but the root lacks:\n" + "\n".join(
+        f"{name} <- {', '.join(sorted(users))}" for name, users in sorted(missing.items())
+    )
+
+
+def test_the_constructor_check_reads_the_parameters_of_a_callable() -> None:
+    from nuiitivet.input.pointer import PointerEvent
+
+    handler = typing.Optional[typing.Callable[[PointerEvent], None]]
+    assert PointerEvent in list(_classes_in_value(handler, {}))
+    namespace = vars(typing) | {"PointerEvent": PointerEvent}
+    assert PointerEvent in list(_classes_in_source("Callable[[PointerEvent], None]", namespace))
+
+
+def test_the_constructor_check_resolves_an_alias_where_it_is_defined() -> None:
+    """`SizingLike` holds the forward reference `"Sizing"`, a name its user need not import."""
+    from nuiitivet.rendering.sizing import Sizing, SizingLike
+
+    assert Sizing in list(_classes_in_source("SizingLike", {"SizingLike": SizingLike}))
 
 
 @pytest.mark.parametrize("module", [core, md], ids=["nuiitivet", "nuiitivet.material"])

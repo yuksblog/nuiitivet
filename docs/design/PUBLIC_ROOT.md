@@ -20,7 +20,7 @@ flowchart LR
     apps -- "import nuiitivet.material as nv" --> material
     material -- "__all__ · getattr(core, name)" --> core
     core & material -- "Fonts · Clocks · Desktop · FileDialog" --> namespaces
-    test -- "__all__ · hasattr(root, name)" --> core & material
+    test -- "__all__ · hasattr(root, name) · the signatures" --> core & material
     test -- "the import statements" --> apps
 ```
 
@@ -35,6 +35,8 @@ flowchart LR
 ### Promises
 
 - Every core symbol is reachable from the Material root.
+- A class that a root class's `__init__` or a root function takes is on the
+  root, or a subclass of it is. The rule skips a Protocol.
 - A function sits flat on the root only as DSL vocabulary. Configuration and
   OS services live on a namespace class.
 

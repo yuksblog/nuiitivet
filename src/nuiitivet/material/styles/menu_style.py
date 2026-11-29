@@ -15,7 +15,10 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class MenuStyle:
-    """Immutable style for Material Design 3 Vertical Menu widgets."""
+    """Immutable style for Material Design 3 Vertical Menu widgets.
+
+    Presets: :meth:`standard`, :meth:`vibrant`.
+    """
 
     background: ColorSpec = ColorRole.SURFACE
     corner_radius: int = 16

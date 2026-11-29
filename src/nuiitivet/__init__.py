@@ -31,7 +31,14 @@ from nuiitivet.layout.deck import Deck
 from nuiitivet.layout.collapsible import Collapsible
 from nuiitivet.layout.scrollable import VerticalScrollable, HorizontalScrollable
 from nuiitivet.layout.for_each import ForEach
-from nuiitivet.scrolling import ScrollbarBehavior
+from nuiitivet.scrolling import (
+    ScrollableStyle,
+    ScrollbarBehavior,
+    ScrollbarStyle,
+    ScrollController,
+    ScrollDirection,
+    ScrollPhysics,
+)
 from nuiitivet.menubar import (
     MenuBar,
     MenuBarArea,
@@ -95,7 +102,7 @@ from nuiitivet.input.codes import (
 )
 from nuiitivet.input.cursor import MouseCursor
 from nuiitivet.input.events import FileDropEvent
-from nuiitivet.input.pointer import PointerEvent, PointerEventType
+from nuiitivet.input.pointer import PointerEvent, PointerEventType, PointerType
 from nuiitivet.input.shortcut import Shortcut, ShortcutBinding, ShortcutScope
 
 # Second argument of every ``on_focus_change`` callback -- ``focusable()`` and
@@ -197,7 +204,12 @@ __all__: list[str] = [
     "Collapsible",
     "VerticalScrollable",
     "HorizontalScrollable",
+    "ScrollableStyle",
     "ScrollbarBehavior",
+    "ScrollbarStyle",
+    "ScrollController",
+    "ScrollDirection",
+    "ScrollPhysics",
     "MenuBar",
     "MenuBarArea",
     "MenuEntry",
@@ -309,6 +321,7 @@ __all__: list[str] = [
     "MouseCursor",
     "PointerEvent",
     "PointerEventType",
+    "PointerType",
     "SemanticsRole",
     "Shortcut",
     "ShortcutBinding",

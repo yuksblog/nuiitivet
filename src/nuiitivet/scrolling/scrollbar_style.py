@@ -8,7 +8,7 @@ dependency.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Dict, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, Optional, Tuple
 
 from nuiitivet.scrolling.scrollbar_theme_data import ScrollbarThemeData
 from nuiitivet.theme.types import ColorSpec
@@ -54,7 +54,7 @@ class ScrollbarStyle:
     thumb_hover: Optional[ColorSpec] = None
     thumb_active: Optional[ColorSpec] = None
 
-    def copy_with(self, **changes) -> "ScrollbarStyle":
+    def copy_with(self, **changes: Any) -> "ScrollbarStyle":
         """Return a copy of this style with the given fields overridden.
 
         Args:

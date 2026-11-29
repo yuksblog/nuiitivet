@@ -6,8 +6,7 @@ def build_root() -> nv.Widget:
         width=150,
         height=150,
         padding=10,
-        # 子が大きい（200x200）-> そのままはみ出して表示される
-        child=nv.Card(
+        child=nv.Card(  # larger than the parent
             width=200,
             height=200,
             child=nv.Text("Overflow Content"),
@@ -21,8 +20,6 @@ def build_root() -> nv.Widget:
 
 
 def main(png: str = ""):
-    # 親の枠（150x150）
-
     app = nv.App(nv.Window(content=build_root, title="Default Overflow", width=400))
     if png:
         app.render_to_png(png)

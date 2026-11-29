@@ -12,6 +12,7 @@ e.g. auto-hide). These are independent axes.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from typing import Any
 
 from nuiitivet.rendering.padding import PaddingLike
 
@@ -38,7 +39,7 @@ class ScrollableStyle:
     scrollbar_padding: PaddingLike = 2
     scrollbar_overlay: bool = True
 
-    def copy_with(self, **changes) -> "ScrollableStyle":
+    def copy_with(self, **changes: Any) -> "ScrollableStyle":
         """Return a copy of this style with the given fields overridden.
 
         Args:
