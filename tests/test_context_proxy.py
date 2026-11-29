@@ -259,6 +259,8 @@ async def test_window_and_app_calls_after_unmount_reach_where_the_widget_was_mou
         app_proxy.badge.value = 3
         assert app.app.badge.value == 3
 
+        assert app_proxy.ui_scale is app.app.ui_scale
+
 
 def test_app_call_after_unmount_reaches_the_host() -> None:
     probe = Container()
@@ -288,6 +290,7 @@ def test_window_and_app_proxies_of_a_widget_never_mounted_drop_the_call(
     assert window.is_open.value is False
     assert window.is_visible.value is False
     assert app.badge.value is None
+    assert app.ui_scale.value is None
     assert [r.getMessage() for r in caplog.records] == [
         "Window.proxy: call dropped, Container is no longer mounted",
         "App.proxy: call dropped, Container is no longer mounted",

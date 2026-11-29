@@ -53,6 +53,15 @@ class AppProxy(ContextProxy[AppProtocol]):
             return State(None)
         return app.badge
 
+    @property
+    def ui_scale(self) -> "MutableStateBase[float | None]":
+        """Device pixels per logical pixel in every window, or ``None`` to
+        follow the OS."""
+        app = self._provider()
+        if app is None:
+            return State(None)
+        return app.ui_scale
+
 
 class WindowProxy(ContextProxy[WindowProtocol]):
     """Forwards :class:`~nuiitivet.runtime.protocols.WindowProtocol` to the window of one widget.

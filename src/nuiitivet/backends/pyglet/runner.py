@@ -44,6 +44,7 @@ from nuiitivet.observable.runtime import set_clock
 from nuiitivet.runtime.threading import set_ui_thread
 from nuiitivet.common.logging_once import debug_once, exception_once, warning_once
 from nuiitivet.runtime.renderer import RendererError, RendererMode
+from nuiitivet.runtime.ui_scale import resolve_ui_scale
 from nuiitivet.widgeting.callbacks import drop_pending_tasks
 
 logger = logging.getLogger(__name__)
@@ -112,6 +113,10 @@ def run_app(app: Any, draw_fps: Optional[float] = None, renderer: RendererMode =
     # Import here so unit tests can monkeypatch a minimal `pyglet` module
     # for raster-frame helpers without needing `pyglet.app.EventLoop`.
     from .event_loop import ResponsiveEventLoop
+
+    # Sizes and pointer positions in device pixels on every platform; the
+    # runner applies the UI scale itself.
+    pyglet.options.dpi_scaling = "platform"
 
     if sys.platform == "win32":
         try:
@@ -369,21 +374,114 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
         )
         raise
 
-    # Check scale immediately and resize if needed
+    def _get_windows_dpi_scale() -> float:
+        if sys.platform != "win32":
+            return 1.0
+        try:
+            hwnd = getattr(window, "_hwnd", None)
+            if not hwnd:
+                try:
+                    user32 = ctypes.windll.user32
+                    get_system_dpi = getattr(user32, "GetDpiForSystem", None)
+                    if get_system_dpi is None:
+                        return 1.0
+                    dpi = int(get_system_dpi())
+                    if dpi <= 0:
+                        return 1.0
+                    return max(1.0, float(dpi) / 96.0)
+                except Exception:
+                    return 1.0
+            user32 = ctypes.windll.user32
+            get_dpi = getattr(user32, "GetDpiForWindow", None)
+            if get_dpi is not None:
+                dpi = int(get_dpi(hwnd))
+                if dpi > 0:
+                    return max(1.0, float(dpi) / 96.0)
+
+            try:
+                monitor = user32.MonitorFromWindow(hwnd, 2)
+            except Exception:
+                monitor = None
+
+            if monitor:
+                try:
+                    shcore = ctypes.windll.shcore
+                    get_dpi_monitor = getattr(shcore, "GetDpiForMonitor", None)
+                    if get_dpi_monitor is None:
+                        return 1.0
+                    dpi_x = ctypes.c_uint()
+                    dpi_y = ctypes.c_uint()
+                    MDT_EFFECTIVE_DPI = 0
+                    res = int(get_dpi_monitor(monitor, MDT_EFFECTIVE_DPI, ctypes.byref(dpi_x), ctypes.byref(dpi_y)))
+                    if res == 0 and dpi_x.value > 0:
+                        return max(1.0, float(dpi_x.value) / 96.0)
+                except Exception:
+                    return 1.0
+                try:
+                    get_scale_factor = getattr(shcore, "GetScaleFactorForMonitor", None)
+                    if get_scale_factor is None:
+                        return 1.0
+                    scale_factor = ctypes.c_int()
+                    res = int(get_scale_factor(monitor, ctypes.byref(scale_factor)))
+                    if res == 0 and scale_factor.value > 0:
+                        return max(1.0, float(scale_factor.value) / 100.0)
+                except Exception:
+                    return 1.0
+            try:
+                gdi32 = ctypes.windll.gdi32
+                target_hwnd = hwnd if hwnd else 0
+                hdc = user32.GetDC(target_hwnd)
+                LOGPIXELSX = 88
+                dpi = int(gdi32.GetDeviceCaps(hdc, LOGPIXELSX))
+                user32.ReleaseDC(target_hwnd, hdc)
+                if dpi > 0:
+                    return max(1.0, float(dpi) / 96.0)
+            except Exception:
+                return 1.0
+            return 1.0
+        except Exception:
+            return 1.0
+
+    def _os_scale() -> float:
+        """The scale the OS chose for this window's display."""
+        try:
+            scale = float(window.get_pixel_ratio())
+        except Exception:
+            debug_once(logger, "pyglet_window_pixel_ratio_exc", "window.get_pixel_ratio() failed")
+            scale = 1.0
+        if sys.platform == "win32" and scale <= 1.0:
+            scale = max(scale, _get_windows_dpi_scale())
+        # An X11 display under 96 dpi reports less than 1.0.
+        return max(1.0, scale)
+
+    def _window_unit_ratio() -> float:
+        """Device pixels per unit of pyglet's set_size and set_location."""
+        if sys.platform != "darwin":
+            return 1.0
+        try:
+            ratio = float(window.get_pixel_ratio())
+        except Exception:
+            return 1.0
+        return ratio if ratio > 0 else 1.0
+
+    def _effective_scale() -> float:
+        ui_scale = getattr(owner_app, "_ui_scale", None)
+        requested = getattr(ui_scale, "value", None)
+        return resolve_ui_scale(requested, _os_scale())
+
+    # The window opens at its logical size times the effective scale.
     try:
-        scale = float(window.get_pixel_ratio())
-        if scale > 1.0:
-            log_w = getattr(win, "width", 800)
-            log_h = getattr(win, "height", 600)
-            phys_w = int(log_w * scale)
-            phys_h = int(log_h * scale)
-
-            if phys_w > window.width:
-                window.set_size(phys_w, phys_h)
-
-            setattr(win, "_scale", max(1.0, scale))
+        scale = _effective_scale()
+        unit_ratio = _window_unit_ratio()
+        win._scale = scale
+        win._window_unit_ratio = unit_ratio
+        log_w = int(getattr(win, "width", 800))
+        log_h = int(getattr(win, "height", 600))
+        fb_w, fb_h = window.get_framebuffer_size()
+        if (int(math.ceil(fb_w / scale - 1e-6)), int(math.ceil(fb_h / scale - 1e-6))) != (log_w, log_h):
+            window.set_size(int(round(log_w * scale / unit_ratio)), int(round(log_h * scale / unit_ratio)))
     except Exception:
-        exception_once(logger, "pyglet_initial_resize_exc", "Failed to adjust initial window size for HiDPI")
+        exception_once(logger, "pyglet_initial_resize_exc", "Failed to size the window for its UI scale")
 
     setattr(win, "_window", window)
     setattr(win, "_event_loop", event_loop)
@@ -417,7 +515,7 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
     try:
         pos = getattr(win, "window_position", None)
         if pos is not None:
-            apply_initial_position(window, pos)
+            apply_initial_position(window, pos, _window_unit_ratio())
     except Exception:
         exception_once(logger, "pyglet_window_position_exc", "Failed to apply initial window position")
 
@@ -511,17 +609,6 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
         logical_shrank = logical_area <= int(prev_logical_area * LOGICAL_SHRINK_THRESHOLD)
         return raw_grew and logical_shrank
 
-    # HiDPI scale
-    try:
-        scale = float(window.get_pixel_ratio())
-    except Exception:
-        debug_once(logger, "pyglet_window_pixel_ratio_exc", "window.get_pixel_ratio() failed")
-        scale = 1.0
-    try:
-        setattr(win, "_scale", max(1.0, scale))
-    except Exception:
-        exception_once(logger, "pyglet_set_app_scale_exc", "Failed to set win._scale")
-
     _install_ime_patch(window, win)
     _install_text_command_patch()
     _install_first_mouse_patch(window, win)
@@ -534,162 +621,38 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
         except Exception:
             exception_once(logger, "pyglet_show_window_exc", "Failed to show the window")
 
-    def _get_windows_dpi_scale() -> float:
-        if sys.platform != "win32":
-            return 1.0
-        try:
-            hwnd = getattr(window, "_hwnd", None)
-            if not hwnd:
-                try:
-                    user32 = ctypes.windll.user32
-                    get_system_dpi = getattr(user32, "GetDpiForSystem", None)
-                    if get_system_dpi is None:
-                        return 1.0
-                    dpi = int(get_system_dpi())
-                    if dpi <= 0:
-                        return 1.0
-                    return max(1.0, float(dpi) / 96.0)
-                except Exception:
-                    return 1.0
-            user32 = ctypes.windll.user32
-            get_dpi = getattr(user32, "GetDpiForWindow", None)
-            if get_dpi is not None:
-                dpi = int(get_dpi(hwnd))
-                if dpi > 0:
-                    return max(1.0, float(dpi) / 96.0)
-
-            try:
-                monitor = user32.MonitorFromWindow(hwnd, 2)
-            except Exception:
-                monitor = None
-
-            if monitor:
-                try:
-                    shcore = ctypes.windll.shcore
-                    get_dpi_monitor = getattr(shcore, "GetDpiForMonitor", None)
-                    if get_dpi_monitor is None:
-                        return 1.0
-                    dpi_x = ctypes.c_uint()
-                    dpi_y = ctypes.c_uint()
-                    MDT_EFFECTIVE_DPI = 0
-                    res = int(get_dpi_monitor(monitor, MDT_EFFECTIVE_DPI, ctypes.byref(dpi_x), ctypes.byref(dpi_y)))
-                    if res == 0 and dpi_x.value > 0:
-                        return max(1.0, float(dpi_x.value) / 96.0)
-                except Exception:
-                    return 1.0
-                try:
-                    get_scale_factor = getattr(shcore, "GetScaleFactorForMonitor", None)
-                    if get_scale_factor is None:
-                        return 1.0
-                    scale_factor = ctypes.c_int()
-                    res = int(get_scale_factor(monitor, ctypes.byref(scale_factor)))
-                    if res == 0 and scale_factor.value > 0:
-                        return max(1.0, float(scale_factor.value) / 100.0)
-                except Exception:
-                    return 1.0
-            try:
-                gdi32 = ctypes.windll.gdi32
-                target_hwnd = hwnd if hwnd else 0
-                hdc = user32.GetDC(target_hwnd)
-                LOGPIXELSX = 88
-                dpi = int(gdi32.GetDeviceCaps(hdc, LOGPIXELSX))
-                user32.ReleaseDC(target_hwnd, hdc)
-                if dpi > 0:
-                    return max(1.0, float(dpi) / 96.0)
-            except Exception:
-                return 1.0
-            return 1.0
-        except Exception:
-            return 1.0
-
     def _update_app_size_from_window(source: str, width: int, height: int) -> None:
         nonlocal last_resize_raw, last_resize_logical, last_pixel_ratio
         nonlocal auto_recreate_always, auto_recreate_probe_used
         changed = True
         try:
-            # Get latest scale
-            current_scale = 1.0
             try:
-                current_scale = float(window.get_pixel_ratio())
+                fb_w, fb_h = window.get_framebuffer_size()
+                raw_w, raw_h = int(fb_w), int(fb_h)
             except Exception:
-                pass
-            last_pixel_ratio = current_scale
-
-            dpi_scale = None
-            if sys.platform == "win32":
-                dpi_scale = _get_windows_dpi_scale()
-                if current_scale <= 1.0 and dpi_scale and dpi_scale > 1.0:
-                    current_scale = dpi_scale
-
-            fb_w = None
-            fb_h = None
-            try:
-                if hasattr(window, "get_framebuffer_size"):
-                    fb_w, fb_h = window.get_framebuffer_size()
-            except Exception:
-                fb_w = None
-                fb_h = None
-
-            derived_scale = None
-            if fb_w and fb_h and int(width) > 0 and int(height) > 0:
-                try:
-                    derived_scale = max(float(fb_w) / float(width), float(fb_h) / float(height))
-                except Exception:
-                    derived_scale = None
-
-            scale = max(1.0, current_scale)
-            if derived_scale and derived_scale > 1.0:
-                if abs(derived_scale - current_scale) < 0.05:
-                    scale = max(scale, derived_scale)
+                raw_w, raw_h = int(width), int(height)
 
             # Ignore minimize/hidden 0-size events to avoid collapsing layout.
-            if int(width) <= 0 or int(height) <= 0:
+            if raw_w <= 0 or raw_h <= 0:
                 return
 
-            # Compute logical size. If framebuffer size is available, detect whether
-            # width/height are already logical or physical.
-            raw_w = int(width)
-            raw_h = int(height)
-            if scale > 1.0:
-                div_w = int(math.ceil(width / scale))
-                div_h = int(math.ceil(height / scale))
-            else:
-                div_w = int(round(width / scale))
-                div_h = int(round(height / scale))
+            try:
+                last_pixel_ratio = float(window.get_pixel_ratio())
+            except Exception:
+                last_pixel_ratio = None
+            scale = _effective_scale()
+            win._window_unit_ratio = _window_unit_ratio()
+            # Rounded up: the render target covers the framebuffer.
+            logical_w = max(1, int(math.ceil(raw_w / scale - 1e-6)))
+            logical_h = max(1, int(math.ceil(raw_h / scale - 1e-6)))
 
-            logical_w = div_w
-            logical_h = div_h
-
-            if fb_w and fb_h and scale > 1.0:
-                try:
-                    phys_candidate = int(raw_w * scale)
-                    # If framebuffer matches width, width is physical.
-                    if abs(fb_w - raw_w) <= abs(fb_w - phys_candidate):
-                        logical_w = div_w
-                        logical_h = div_h
-                    else:
-                        logical_w = raw_w
-                        logical_h = raw_h
-                except Exception:
-                    logical_w = div_w
-                    logical_h = div_h
-            elif sys.platform == "win32" and scale > 1.0:
-                prev_w = int(getattr(win, "width", 0) or 0)
-                prev_h = int(getattr(win, "height", 0) or 0)
-                if prev_w > 0 and prev_h > 0:
-                    raw_delta = abs(raw_w - prev_w) + abs(raw_h - prev_h)
-                    div_delta = abs(div_w - prev_w) + abs(div_h - prev_h)
-                    use_raw = raw_delta <= div_delta
-                else:
-                    use_raw = div_w < 200 or div_h < 200
-                logical_w = raw_w if use_raw else div_w
-                logical_h = raw_h if use_raw else div_h
-
-            # Update win state
-            prev_scale = getattr(win, "_scale", None)
-            win.width = int(max(1, logical_w))
-            win.height = int(max(1, logical_h))
-            setattr(win, "_scale", scale)
+            prev_scale = win._scale
+            win.width = logical_w
+            win.height = logical_h
+            win._scale = scale
+            if prev_scale != scale:
+                # Device-pixel buffers sized at layout re-read the scale.
+                win._last_layout_size = None
 
             if (
                 not auto_recreate_always
@@ -869,8 +832,10 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
             _recreate_gl_context("resize")
         _update_app_size_from_window("on_resize", width, height)
 
+    win._ui_scale_sink = lambda: _update_app_size_from_window("ui_scale", window.width, window.height)
+
     def _to_logical(x: int, y: int) -> tuple[int, int]:
-        scale = max(1.0, float(getattr(win, "_scale", 1.0)))
+        scale = float(win._scale)
         x_log = int(x / scale)
         y_log = int(y / scale)
         y_conv = int(getattr(win, "height", 0)) - y_log
@@ -982,7 +947,9 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
 
     @window.event
     def on_file_drop(x, y, paths):
-        x_log, y_conv = _to_logical(x, y)
+        # AppKit reports a drop in points, the other events in device pixels.
+        ratio = _window_unit_ratio()
+        x_log, y_conv = _to_logical(x * ratio, y * ratio)
         try:
             win._dispatch_file_drop(x_log, y_conv, paths)
         except Exception:
@@ -1230,7 +1197,7 @@ def _draw_raster_frame(app: Any, skia: Any) -> bool:
         img: Any
         render_frame = getattr(app, "_render_display_frame", None)
         if callable(render_frame):
-            scale = max(1.0, float(getattr(app, "_scale", 1.0)))
+            scale = float(getattr(app, "_scale", 1.0))
             snapshot = render_frame(scale=scale)
 
             # Fast path: avoid PNG encode/decode and upload raw pixels directly.
@@ -1371,7 +1338,7 @@ def _install_accessibility(window: Any, win: Any) -> Any:
 
         bridge = AccessKitBridge(
             win,
-            pixel_ratio=lambda: float(window.get_pixel_ratio()),
+            pixel_ratio=lambda: float(win.pixel_ratio),
             defer=lambda run: platform_loop.post_event(window, _ACCESSIBILITY_ACTION_EVENT, run),
         )
         install(window, bridge)

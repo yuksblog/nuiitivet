@@ -94,6 +94,7 @@ def test_concrete_classes_expose_every_protocol_member() -> None:
     for name in ("exit", "set_theme", "register_themes"):
         assert callable(getattr(CoreApp, name))
     assert isinstance(getattr(CoreApp, "badge"), property)
+    assert isinstance(getattr(CoreApp, "ui_scale"), property)
     for name in (
         "close",
         "hide",
@@ -327,10 +328,15 @@ class FakeApp:
         self.themes: list[Any] = []
         self.registry: dict[str, Any] = {}
         self._badge: core.State[int | str | None] = core.State(None)
+        self._ui_scale: core.State[float | None] = core.State(None)
 
     @property
     def badge(self) -> core.State[int | str | None]:
         return self._badge
+
+    @property
+    def ui_scale(self) -> core.State[float | None]:
+        return self._ui_scale
 
     def exit(self, exit_code: int = 0) -> None:
         self.exit_codes.append(exit_code)

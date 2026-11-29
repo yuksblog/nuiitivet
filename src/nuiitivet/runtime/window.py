@@ -410,9 +410,9 @@ class Window:
                 if win is not None:
                     try:
                         wx, wy = win.get_location()
-                        # Note: We assume dx/dy and get_location/set_location use the same units (logical or physical).
-                        # If there is a mismatch (e.g. HiDPI), this might need adjustment.
-                        win.set_location(int(wx + dx), int(wy + dy))
+                        win.set_location(
+                            int(round(wx + self._to_window_units(dx))), int(round(wy + self._to_window_units(dy)))
+                        )
 
                         # Notify the drag area to adjust internal state to prevent jitter
                         if self._window_drag_area:
@@ -641,6 +641,9 @@ class Window:
         self._title_disposable: Optional[Disposable] = None
 
         self._scale = 1.0
+        # Device pixels per unit of the platform's window API: the backing
+        # scale on macOS, where that API counts points; 1.0 elsewhere.
+        self._window_unit_ratio = 1.0
         self._dirty = False
         # Content dirtiness is distinct from ``_dirty``: ``_dirty`` means "a frame
         # was requested", while ``_paint_dirty`` means "the widget tree changed and
@@ -658,6 +661,9 @@ class Window:
         # Installed by the backend once the OS window exists; it shows the
         # shape it is handed. ``None`` while there is no OS window.
         self._mouse_cursor_sink: Optional[Callable[[MouseCursor], None]] = None
+        # Installed by the backend once the OS window exists; it re-reads the
+        # UI scale. ``None`` while there is no OS window.
+        self._ui_scale_sink: Optional[Callable[[], None]] = None
         self._focused_target: Optional[InteractionHostMixin] = None
         self._focused_node: Optional[FocusNode] = None
         # Open blocking overlay entries, innermost last, each paired with the node
@@ -912,12 +918,33 @@ class Window:
 
     @property
     def pixel_ratio(self) -> float:
-        """Device pixels per logical pixel on the display this window is on.
+        """Device pixels per logical pixel in this window: the UI scale.
 
-        ``1.0`` before the window opens. A widget that produces pixels itself
-        multiplies its logical size by this to come out crisp.
+        ``1.0`` before the window opens. It follows the OS unless
+        :attr:`App.ui_scale <nuiitivet.runtime.app.App.ui_scale>` sets it. A
+        widget that produces pixels itself multiplies its logical size by
+        this to come out crisp.
         """
         return float(self._scale)
+
+    def _to_window_units(self, logical: float) -> float:
+        """Convert a logical length into the units of the platform's window API."""
+        return float(logical) * float(self._scale) / float(self._window_unit_ratio or 1.0)
+
+    def _os_window_size_in_units(self, window: Any) -> tuple[int, int]:
+        """Return the OS window's client size in window units; pyglet reports it in device pixels."""
+        ratio = float(self._window_unit_ratio or 1.0)
+        return int(round(window.width / ratio)), int(round(window.height / ratio))
+
+    def _apply_ui_scale(self) -> None:
+        """Hand a change of the app's UI scale to the backend."""
+        sink = self._ui_scale_sink
+        if sink is None:
+            return
+        try:
+            sink()
+        except Exception:
+            exception_once(logger, "window_ui_scale_sink_exc", "UI scale sink raised")
 
     @property
     def modal(self) -> bool:
@@ -1474,10 +1501,10 @@ class Window:
     def _render_to_png_bytes(self, clip: Optional[tuple[float, float, float, float]] = None) -> bytes:
         """Render the root widget to PNG bytes (raster surface).
 
-        Uses `self._scale` when available to generate a high-DPI image. ``clip``
-        is a logical ``(x, y, w, h)`` rect; only that region is rendered.
+        Renders at the window's UI scale. ``clip`` is a logical
+        ``(x, y, w, h)`` rect; only that region is rendered.
         """
-        scale = max(1.0, float(getattr(self, "_scale", 1.0)))
+        scale = float(self._scale)
         img = self._render_snapshot(scale=scale, settle=True, clip=clip)
         data = img.encodeToData()
         if data is None:
@@ -2589,8 +2616,9 @@ class Window:
         try:
             screen = window.screen
             if screen:
-                x = (screen.width - window.width) // 2
-                y = (screen.height - window.height) // 2
+                width, height = self._os_window_size_in_units(window)
+                x = (screen.width - width) // 2
+                y = (screen.height - height) // 2
                 window.set_location(x, y)
         except Exception:
             exception_once(logger, "window_center_exc", "Window.center failed")
@@ -2604,7 +2632,7 @@ class Window:
             # Save current window rect before maximizing
             try:
                 wx, wy = window.get_location()
-                ww, wh = window.width, window.height
+                ww, wh = self._os_window_size_in_units(window)
                 self._saved_window_rect = (wx, wy, ww, wh)
             except Exception:
                 self._saved_window_rect = None
@@ -2707,11 +2735,11 @@ class Window:
             exception_once(logger, "window_move_to_exc", "Window.move_to failed")
 
     def resize(self, width: int, height: int) -> None:
-        """Resize the window."""
+        """Resize the window to ``width`` x ``height`` logical pixels."""
         window = self._window
         if window is None:
             return
         try:
-            window.set_size(int(width), int(height))
+            window.set_size(int(round(self._to_window_units(width))), int(round(self._to_window_units(height))))
         except Exception:
             exception_once(logger, "window_resize_exc", "Window.resize failed")

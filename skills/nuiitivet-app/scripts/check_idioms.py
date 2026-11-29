@@ -118,6 +118,11 @@ RULES: list[tuple[re.Pattern[str], str, str]] = [
      "(State[bool]) reports whether the icon actually shows. Resident app: "
      "exit_policy=nv.ExitPolicy.EXPLICIT + Window(close_action=tray.installed.map(...)) "
      "+ win.hide()/show(). Never import pystray directly."),
+    (re.compile(r"\bpyglet\.options\.dpi_scaling\b|\bSetProcessDpiAwareness(?:Context)?\s*\(|\bQT_SCALE_FACTOR\b"),
+     "overriding the OS display scaling",
+     "The UI scale is built in: nv.App(win, ui_scale=1.0) draws one logical pixel per "
+     "device pixel; None follows the OS. Change it while running with "
+     "nv.App.of(self).ui_scale.value = 1.25. The runner owns pyglet's DPI options."),
     (re.compile(r"\bQFontDatabase\b|\baddApplicationFont\b|\btkinter\.font\b"),
      "foreign font loading",
      "Bundled fonts are built in: nv.Fonts.register(\"assets/fonts/X.ttf\", "

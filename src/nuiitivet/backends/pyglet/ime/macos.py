@@ -1,12 +1,39 @@
 import ctypes
 import logging
 import sys
-from typing import Any
+import weakref
+from typing import Any, Optional
 
 from nuiitivet.common.logging_once import exception_once, warning_once
 
 
 _logger = logging.getLogger(__name__)
+
+
+def caret_in_window_units(win: Any) -> tuple[float, float, float, float]:
+    """Return the caret of ``win`` as ``(x, y, width, height)`` in points, from the content area's top left."""
+    rect = win.ime.cursor_rect
+    to_units = win._to_window_units
+    return (to_units(rect.x), to_units(rect.y), to_units(rect.width), to_units(rect.height))
+
+
+# Maps keyed by PygletTextView pointer: the pyglet window composition
+# events are dispatched to, and the nuiitivet Window the candidate
+# window is positioned from. One entry per OS window.
+_ptr_to_window: dict[int, Any] = {}
+_ptr_to_win: dict[int, "weakref.ReferenceType[Any]"] = {}
+
+
+def _register_view(ptr: int, window: Any, win: Any) -> None:
+    _ptr_to_window[ptr] = window
+    # Weak: a closed Window and its tree are not kept alive by its view.
+    _ptr_to_win[ptr] = weakref.ref(win)
+
+
+def _win_for_view(ptr: int) -> Optional[Any]:
+    ref = _ptr_to_win.get(ptr)
+    return ref() if ref is not None else None
+
 
 # Only run on macOS
 if sys.platform != "darwin":
@@ -35,12 +62,6 @@ else:
 
     class NSRect(ctypes.Structure):
         _fields_ = [("origin", NSPoint), ("size", NSSize)]
-
-    # Maps keyed by PygletTextView pointer: the pyglet window composition
-    # events are dispatched to, and the per-window IMEManager the candidate
-    # window is positioned from. One entry per OS window.
-    _ptr_to_window: dict[int, Any] = {}
-    _ptr_to_ime: dict[int, Any] = {}
 
     # Callback function for setMarkedText:selectedRange:replacementRange:
     # void (*IMP)(id, SEL, id, NSRange, NSRange)
@@ -74,22 +95,15 @@ else:
         rect = NSRect(NSPoint(0, 0), NSSize(0, 0))
 
         # This view's window owns the geometry being asked about, so read that
-        # window's IMEManager — never another window's.
-        ime = _ptr_to_ime.get(self)
-        if ime is None:
+        # window's caret — never another window's.
+        win = _win_for_view(self)
+        if win is None:
             if result_ptr:
                 ctypes.memmove(result_ptr, ctypes.byref(rect), ctypes.sizeof(NSRect))
             return
 
-        # Get window info
-        wx, wy = ime.window_location
-        # ww, wh = ime.window_size
-
-        # Get cursor info
-        cx = ime.cursor_rect.x
-        cy = ime.cursor_rect.y
-        cw = ime.cursor_rect.width
-        ch = ime.cursor_rect.height
+        wx, wy = win.ime.window_location
+        cx, cy, cw, ch = caret_in_window_units(win)
 
         # Get screen height
         try:
@@ -197,8 +211,7 @@ else:
             view = _find_text_view(window)
             if view is not None:
                 ptr = view.ptr.value if hasattr(view, "ptr") else view.value
-                _ptr_to_window[ptr] = window
-                _ptr_to_ime[ptr] = win.ime
+                _register_view(ptr, window, win)
         except Exception:
             exception_once(_logger, "ime_macos_install_patch_exc", "Failed to install IME patch")
 
