@@ -1,7 +1,9 @@
 """Material Design 3 ButtonGroup components.
 
 This module provides:
-- ``GroupButton``: A single interactive segment, shared by both group types.
+- ``GroupButton``: An action item; each click runs a callback.
+- ``GroupToggleButton``: A toggle item; each click flips its selected state.
+- ``_GroupButtonBase``: Internal base class with the shape and width interaction.
 - ``_ButtonGroupBase``: Internal base class with shared validation and mount logic.
 - ``StandardButtonGroup``: Action-oriented group; adjacent shape animation ON.
 - ``ConnectedButtonGroup``: Option-selector group; manages single / multi-select.
@@ -12,6 +14,7 @@ from __future__ import annotations
 
 import logging
 from typing import (
+    Callable,
     List,
     Literal,
     Optional,
@@ -24,6 +27,7 @@ from typing import (
 from nuiitivet.rendering.padding import PaddingLike
 from nuiitivet.animation import Animatable
 from nuiitivet.animation.converter import VectorConverter
+from nuiitivet.common.back_reference import weak_method_call
 from nuiitivet.input.pointer import PointerEvent
 from nuiitivet.layout.layout_utils import expand_layout_children
 from nuiitivet.layout.metrics import align_offset
@@ -36,9 +40,10 @@ from nuiitivet.observable import MutableStateBase, StateBase
 from nuiitivet.rendering.sizing import Sizing, SizingLike
 from nuiitivet.theme.theme import Theme
 from nuiitivet.theme.types import ColorSpec
-from nuiitivet.widgeting.callbacks import invoke_event_handler, BoolCallback
+from nuiitivet.widgeting.callbacks import invoke_event_handler, BoolCallback, VoidCallback
 from nuiitivet.widgets.box import Box
 from nuiitivet.widgets.interaction import FocusNode, FocusNodePolicy, FocusScope, InteractionHostMixin
+from nuiitivet.widgets.semantics import Semantics, SemanticsRole, ToggleState
 
 if TYPE_CHECKING:
     from nuiitivet.material.styles.button_group_style import (
@@ -86,12 +91,12 @@ class _CornerTupleConverter(VectorConverter[Tuple[float, float, float, float]]):
 _CORNER_CONVERTER = _CornerTupleConverter()
 
 # ---------------------------------------------------------------------------
-# GroupButton
+# _GroupButtonBase
 # ---------------------------------------------------------------------------
 
 
-class GroupButton(InteractiveWidget):
-    """A single interactive segment in a ButtonGroup (Standard or Connected).
+class _GroupButtonBase(InteractiveWidget):
+    """Internal base for GroupButton and GroupToggleButton.
 
     Handles position-aware corner-radius shape morphing via ``EXPRESSIVE_FAST_SPATIAL``
     motion on press / release.  ``set_position()`` is called exclusively by the
@@ -99,44 +104,36 @@ class GroupButton(InteractiveWidget):
     public user API.
     """
 
+    #: Whether the item shows the selected look. Only a toggle item sets it,
+    #: so the shape and colour code below needs no branch on the item kind.
+    _selected: bool = False
+
     def __init__(
         self,
-        label: "str | StateBase[str] | None" = None,
-        icon: "Symbol | str | StateBase | None" = None,
+        label: "str | StateBase[str] | None",
+        icon: "Symbol | str | StateBase | None",
         *,
-        selected: "bool | MutableStateBase[bool]" = False,
-        on_change: Optional[BoolCallback] = None,
-        disabled: "bool | MutableStateBase[bool]" = False,
-        width: SizingLike = None,
-        style: "Optional[ButtonGroupStyle]" = None,
-        key: Optional[str] = None,
+        on_click: Optional[VoidCallback],
+        disabled: "bool | MutableStateBase[bool]",
+        width: SizingLike,
+        style: "Optional[ButtonGroupStyle]",
+        key: Optional[str],
     ) -> None:
-        """Initialize GroupButton.
+        """Initialize the shared item.
 
         Args:
             label: Text label, or a State of it.
             icon: Icon symbol, string name, or a State of either.
-            selected: Selected state, or a ``State[bool]`` the button
-                follows. A click writes the new selection to a writable State.
-                A read-only State keeps the look; a click only calls
-                ``on_change``.
-            on_change: Callback invoked with the new selected state after
-                each toggle. In a ``ConnectedButtonGroup`` it runs together
-                with the group's selection enforcement.
+            on_click: Callback invoked on each click.
             disabled: Whether the item ignores pointer events.
-            width: Width sizing. A fixed value is the item's allocated width
-                and sits out the pressed-width interaction. A content-fit item
-                in a ``ConnectedButtonGroup`` becomes ``Sizing.weight(1)`` so
-                such segments share the width equally.
-            style: Visual style override. When omitted the containing
-                group's style is used; a group button standing on its own
-                follows the theme's standard-group style.
+            width: Width sizing.
+            style: Visual style override.
             key: Stable widget identity for dev-bridge targeting and hot reload.
         """
         from nuiitivet.material.styles.button_group_style import StandardButtonGroupStyle
 
         if label is None and icon is None:
-            raise ValueError("GroupButton requires at least one of label or icon")
+            raise ValueError(f"{type(self).__name__} requires at least one of label or icon")
 
         self._has_user_style = style is not None
         #: Set by the containing group, which resolves one style for the whole
@@ -151,17 +148,6 @@ class GroupButton(InteractiveWidget):
         self._style: "ButtonGroupStyle" = effective_style
         self._label = label
         self._icon = icon
-
-        # on_change is interceptable by the containing group
-        self._on_change: Optional[BoolCallback] = on_change
-
-        # Selected state
-        self._selected_external: "Optional[StateBase[bool]]" = None
-        if isinstance(selected, StateBase):
-            self._selected_external = selected
-            self._selected: bool = bool(selected.value)
-        else:
-            self._selected = bool(selected)
 
         # Corner animation state
         self._position: ButtonGroupPosition = "only"
@@ -207,7 +193,7 @@ class GroupButton(InteractiveWidget):
 
         super().__init__(
             child=content,
-            on_click=self._handle_click,
+            on_click=on_click,
             on_press=self._handle_press_down,
             on_release=self._handle_press_up,
             disabled=disabled,
@@ -370,7 +356,7 @@ class GroupButton(InteractiveWidget):
     # ------------------------------------------------------------------
 
     def on_mount(self) -> None:
-        """Subscribe to corner animation and external selected State."""
+        """Subscribe to the corner and width animations."""
         super().on_mount()
 
         # Subscribe to corner animation ticks
@@ -379,13 +365,6 @@ class GroupButton(InteractiveWidget):
         # Subscribe to active-progress ticks: request a parent re-layout so the
         # group recomputes all widths in a single coordinated pass.
         self.bind(self._press_progress.subscribe(self._on_progress_changed))
-
-        # Subscribe to external selected State if provided
-        if self._selected_external is not None:
-            sub = self._selected_external.subscribe(lambda v: self._set_selected(bool(v)))
-            self.bind(sub)
-            if bool(self._selected_external.value) != self._selected:
-                self._set_selected(bool(self._selected_external.value))
 
     # ------------------------------------------------------------------
     # Interaction handlers (pointer events)
@@ -406,52 +385,6 @@ class GroupButton(InteractiveWidget):
         self._own_pressed = False
         self._update_corner_target()
         self._update_active_progress()
-
-    def _handle_click(self) -> None:
-        """Toggle selected state, fire change and click callbacks."""
-        if self.disabled:
-            return
-        new_selected = not self._selected
-        self._set_selected(new_selected)
-        if self._on_change is not None:
-            invoke_event_handler(
-                self._on_change,
-                new_selected,
-                error_key="group_button_on_change",
-                error_msg="GroupButton on_change raised",
-                owner_name=type(self).__name__,
-            )
-
-    # ------------------------------------------------------------------
-    # State management
-    # ------------------------------------------------------------------
-
-    def _set_selected(self, value: bool) -> None:
-        """Update selected state and refresh visual colours.
-
-        Does NOT call ``_on_change``; callers must do so explicitly when needed.
-
-        Args:
-            value: New selected state.
-        """
-        ext = self._selected_external
-        if ext is not None and not isinstance(ext, MutableStateBase):
-            # A read-only State alone decides the look.
-            value = bool(ext.value)
-        self._selected = bool(value)
-
-        # The equality check stops the State's echo from writing back again.
-        if isinstance(ext, MutableStateBase) and bool(ext.value) != self._selected:
-            ext.value = self._selected
-
-        bg, fg, bc, _bw = self._effective_colors()
-        self.bgcolor = bg
-        self.border_color = bc
-        self._apply_foreground(fg)
-        self.state.selected = bool(value)
-        self._update_corner_target()
-        self._update_active_progress()
-        self.invalidate()
 
     # ------------------------------------------------------------------
     # Corner animation helpers
@@ -678,6 +611,188 @@ class GroupButton(InteractiveWidget):
 
 
 # ---------------------------------------------------------------------------
+# GroupButton
+# ---------------------------------------------------------------------------
+
+
+class GroupButton(_GroupButtonBase):
+    """An action item of a ``StandardButtonGroup``.
+
+    Each click runs ``on_click``; the item never shows the selected look. A
+    ``ConnectedButtonGroup`` refuses it. An item that stays selected:
+    ``GroupToggleButton``.
+    """
+
+    def __init__(
+        self,
+        label: "str | StateBase[str] | None" = None,
+        icon: "Symbol | str | StateBase | None" = None,
+        *,
+        on_click: Optional[VoidCallback] = None,
+        disabled: "bool | MutableStateBase[bool]" = False,
+        width: SizingLike = None,
+        style: "Optional[StandardButtonGroupStyle]" = None,
+        key: Optional[str] = None,
+    ) -> None:
+        """Initialize GroupButton.
+
+        Args:
+            label: Text label, or a State of it.
+            icon: Icon symbol, string name, or a State of either.
+            on_click: Callback invoked on each click, sync or async.
+            disabled: Whether the item ignores pointer events.
+            width: Width sizing. A fixed value is the item's allocated width
+                and sits out the pressed-width interaction.
+            style: Visual style override. When omitted the containing
+                group's style is used; a group button standing on its own
+                follows the theme's standard-group style.
+            key: Stable widget identity for dev-bridge targeting and hot reload.
+        """
+        super().__init__(label, icon, on_click=on_click, disabled=disabled, width=width, style=style, key=key)
+
+
+# ---------------------------------------------------------------------------
+# GroupToggleButton
+# ---------------------------------------------------------------------------
+
+
+class GroupToggleButton(_GroupButtonBase):
+    """A toggle item of a ``StandardButtonGroup`` or a ``ConnectedButtonGroup``.
+
+    Each click flips the selected state, which the item shows in the style's
+    selected colours and shape. An item that runs a command and never stays
+    selected: ``GroupButton``.
+    """
+
+    def __init__(
+        self,
+        label: "str | StateBase[str] | None" = None,
+        icon: "Symbol | str | StateBase | None" = None,
+        *,
+        selected: "bool | StateBase[bool]" = False,
+        on_change: Optional[BoolCallback] = None,
+        disabled: "bool | MutableStateBase[bool]" = False,
+        width: SizingLike = None,
+        style: "Optional[ButtonGroupStyle]" = None,
+        key: Optional[str] = None,
+    ) -> None:
+        """Initialize GroupToggleButton.
+
+        Args:
+            label: Text label, or a State of it.
+            icon: Icon symbol, string name, or a State of either.
+            selected: Selected state, or a ``State[bool]`` the button
+                follows. A click writes the new selection to a writable State.
+                A read-only State keeps the look; a click only calls
+                ``on_change``.
+            on_change: Callback invoked with the new selected state after
+                each click. In a single-select ``ConnectedButtonGroup`` the
+                other items are already unselected when it runs.
+            disabled: Whether the item ignores pointer events.
+            width: Width sizing. A fixed value is the item's allocated width
+                and sits out the pressed-width interaction. A content-fit item
+                in a ``ConnectedButtonGroup`` becomes ``Sizing.weight(1)`` so
+                such segments share the width equally.
+            style: Visual style override. When omitted the containing
+                group's style is used; a group button standing on its own
+                follows the theme's standard-group style.
+            key: Stable widget identity for dev-bridge targeting and hot reload.
+        """
+        self._on_change: Optional[BoolCallback] = on_change
+        #: Set by a connected group. Called after the selection changed, by a
+        #: click or through the State, so the group enforces both the same way.
+        self._selection_listener: "Optional[Callable[[GroupToggleButton], None]]" = None
+
+        # Set before ``super().__init__()``, which reads it for the first colours.
+        self._selected_external: "Optional[StateBase[bool]]" = None
+        if isinstance(selected, StateBase):
+            self._selected_external = selected
+            self._selected = bool(selected.value)
+        else:
+            self._selected = bool(selected)
+
+        super().__init__(
+            label,
+            icon,
+            on_click=self._handle_click,
+            disabled=disabled,
+            width=width,
+            style=style,
+            key=key,
+        )
+        self.state.selected = self._selected
+
+    def _semantics(self) -> Optional[Semantics]:
+        return Semantics(
+            role=SemanticsRole.BUTTON,
+            toggled=ToggleState.ON if self._selected else ToggleState.OFF,
+            disabled=self.disabled,
+        )
+
+    def on_mount(self) -> None:
+        """Subscribe to the external selected State."""
+        super().on_mount()
+        if self._selected_external is not None:
+            sub = self._selected_external.subscribe(lambda v: self._set_selected(bool(v)))
+            self.bind(sub)
+            if bool(self._selected_external.value) != self._selected:
+                self._set_selected(bool(self._selected_external.value))
+
+    def _selected_now(self) -> bool:
+        """The selection the item shows once mounted: its State's value, or its own."""
+        ext = self._selected_external
+        return bool(ext.value) if ext is not None else self._selected
+
+    def _handle_click(self) -> None:
+        """Toggle the selected state and report it."""
+        if self.disabled:
+            return
+        new_selected = not self._selected
+        self._set_selected(new_selected)
+        if self._on_change is not None:
+            invoke_event_handler(
+                self._on_change,
+                new_selected,
+                error_key="group_button_on_change",
+                error_msg="GroupToggleButton on_change raised",
+                owner_name=type(self).__name__,
+            )
+
+    def _set_selected(self, value: bool) -> None:
+        """Update selected state and refresh visual colours.
+
+        Does NOT call ``_on_change``; callers must do so explicitly when needed.
+
+        Args:
+            value: New selected state.
+        """
+        ext = self._selected_external
+        if ext is not None and not isinstance(ext, MutableStateBase):
+            # A read-only State alone decides the look.
+            value = bool(ext.value)
+        changed = self._selected != bool(value)
+        self._selected = bool(value)
+
+        # Before the State is written: a single-select group has unselected
+        # the others by the time a subscriber of this State runs.
+        if changed and self._selection_listener is not None:
+            self._selection_listener(self)
+
+        # The equality check stops the State's echo from writing back again.
+        if isinstance(ext, MutableStateBase) and bool(ext.value) != self._selected:
+            ext.value = self._selected
+
+        bg, fg, bc, _bw = self._effective_colors()
+        self.bgcolor = bg
+        self.border_color = bc
+        self._apply_foreground(fg)
+        self.state.selected = self._selected
+        self._update_corner_target()
+        self._update_active_progress()
+        self.invalidate()
+
+
+# ---------------------------------------------------------------------------
 # _ButtonGroupRow
 # ---------------------------------------------------------------------------
 
@@ -698,7 +813,7 @@ class _ButtonGroupRow(Row):
     def layout(self, width: int, height: int) -> None:
         """Lay out children, applying the active/neighbor width interaction."""
         super().layout(width, height)  # establish own geometry + default pass
-        items = [c for c in expand_layout_children(self.children_snapshot()) if isinstance(c, GroupButton)]
+        items = [c for c in expand_layout_children(self.children_snapshot()) if isinstance(c, _GroupButtonBase)]
         if len(items) < 2:
             return
 
@@ -722,7 +837,7 @@ class _ButtonGroupRow(Row):
             item.set_layout_rect(start_edge, y, w, ih)
             x += gap
 
-    def _interaction_widths(self, items: List["GroupButton"]) -> List[float]:
+    def _interaction_widths(self, items: List[_GroupButtonBase]) -> List[float]:
         """Return the per-item widths after applying grow/compress (float, conserved).
 
         A fixed-width item keeps its width throughout: it neither grows when
@@ -754,14 +869,14 @@ class _ButtonGroupRow(Row):
         return widths
 
     @staticmethod
-    def _item_height(item: "GroupButton", content_height: int) -> int:
+    def _item_height(item: _GroupButtonBase, content_height: int) -> int:
         dim = item.height_sizing
         if dim is not None and dim.kind == "fixed":
             return int(dim.value)
         return content_height
 
     @staticmethod
-    def _pad(item: "GroupButton") -> float:
+    def _pad(item: _GroupButtonBase) -> float:
         """Horizontal inner padding = the maximum a neighbor may be compressed by."""
         # A fixed width reserves no side space, so there is nothing to give.
         if _is_fixed_width(item):
@@ -769,7 +884,7 @@ class _ButtonGroupRow(Row):
         return float(getattr(item._style, "inner_padding", 12))
 
 
-def _is_fixed_width(item: "GroupButton") -> bool:
+def _is_fixed_width(item: _GroupButtonBase) -> bool:
     """Whether the caller pinned the item's width with ``width=N``."""
     return item.width_sizing.kind == "fixed"
 
@@ -798,9 +913,13 @@ class _ButtonGroupBase(InteractionHostMixin, Box):
     #: theme.
     _has_user_style: bool
 
+    #: The item classes the group takes. A connected group narrows it to the
+    #: toggle item: it enforces a selection an action item does not have.
+    _ITEM_TYPES: Tuple[type, ...] = (GroupButton, GroupToggleButton)
+
     def __init__(
         self,
-        items: Sequence[GroupButton],
+        items: Sequence[_GroupButtonBase],
         *,
         adjacent_animation: bool,
         persistent_selected_pressed_shape: bool,
@@ -813,9 +932,9 @@ class _ButtonGroupBase(InteractionHostMixin, Box):
         """Initialize the shared button group layout.
 
         Args:
-            items: Two or more ``GroupButton`` instances. There is no maximum;
-                the group stays on one line, as Material Design 3 requires, so
-                the app decides how many fit its width.
+            items: Two or more items of the classes the group takes. There is
+                no maximum; the group stays on one line, as Material Design 3
+                requires, so the app decides how many fit its width.
             adjacent_animation: ``True`` to enable neighbor corner animation
                 (Standard); ``False`` to disable it (Connected).
             persistent_selected_pressed_shape: ``True`` to keep a squarer
@@ -830,9 +949,14 @@ class _ButtonGroupBase(InteractionHostMixin, Box):
             padding: Insets from the allocated rect to the group.
             key: Stable widget identity for dev-bridge targeting and hot reload.
         """
-        _validate_items(items)
+        _validate_items(items, self._ITEM_TYPES)
+        _validate_item_styles(type(self).__name__, items, style)
+        for item in items:
+            # The group an item was last given to owns its selection.
+            if isinstance(item, GroupToggleButton):
+                item._selection_listener = None
 
-        self._items: List[GroupButton] = list(items)
+        self._items: List[_GroupButtonBase] = list(items)
         self._style = style
         self._adjacent_animation = adjacent_animation
         self._persistent_selected_pressed_shape = persistent_selected_pressed_shape
@@ -856,7 +980,7 @@ class _ButtonGroupBase(InteractionHostMixin, Box):
         # take over. Tab does not rove: it leaves the group for the next widget.
         self._focus_node = FocusNode(on_key=self.on_key_event)
         self.add_node(self._focus_node)
-        self._focus_scope = FocusScope(FocusNodePolicy(self._item_focus_nodes), tab_roves=False)
+        self._focus_scope = FocusScope(FocusNodePolicy(weak_method_call(self._item_focus_nodes)), tab_roves=False)
         self.add_node(self._focus_scope)
 
         # Propagate the group's sized style to items now, so the tree measures
@@ -924,7 +1048,7 @@ class _ButtonGroupBase(InteractionHostMixin, Box):
             # Rebuild content so icon/label sizes reflect the assigned style.
             item._rebuild_content()
             # Leading/trailing space is reserved via preferred_size + centring,
-            # not box padding (see GroupButton._side_space).
+            # not box padding (see _GroupButtonBase._side_space).
             item.padding = 0
 
     def _item_size_tokens(self) -> dict[str, int | float]:
@@ -989,21 +1113,45 @@ class _ButtonGroupBase(InteractionHostMixin, Box):
             item.set_position(pos, adjacent_animation=self._adjacent_animation)
 
 
-def _validate_items(items: Sequence[object]) -> None:
+def _validate_items(items: Sequence[object], item_types: Tuple[type, ...]) -> None:
     """Raise if items fail the ButtonGroup constraints.
 
     Args:
         items: Sequence to validate.
+        item_types: The item classes the group takes.
 
     Raises:
         ValueError: If there are fewer than 2 items.
-        TypeError: If any element is not a ``GroupButton``.
+        TypeError: If any element is not one of ``item_types``.
     """
     if len(items) < 2:
         raise ValueError(f"ButtonGroup requires at least 2 items, got {len(items)}")
+    accepted = " or ".join(t.__name__ for t in item_types)
     for item in items:
-        if not isinstance(item, GroupButton):
-            raise TypeError(f"All items must be GroupButton instances, got {type(item).__name__}")
+        if not isinstance(item, item_types):
+            raise TypeError(f"All items must be {accepted} instances, got {type(item).__name__}")
+
+
+def _validate_item_styles(group_name: str, items: Sequence[_GroupButtonBase], group_style: "ButtonGroupStyle") -> None:
+    """Raise if an item carries a style of the other group's kind.
+
+    Each kind carries tokens the other lacks, so an item styled for the other
+    group cannot take this group's size.
+
+    Args:
+        group_name: The group's class name, for the message.
+        items: The group's items.
+        group_style: The group's style, which names the kind it takes.
+
+    Raises:
+        TypeError: If an item's own style is of the other kind.
+    """
+    from nuiitivet.material.styles.button_group_style import ConnectedButtonGroupStyle, StandardButtonGroupStyle
+
+    kind = ConnectedButtonGroupStyle if isinstance(group_style, ConnectedButtonGroupStyle) else StandardButtonGroupStyle
+    for item in items:
+        if item._has_user_style and not isinstance(item._style, kind):
+            raise TypeError(f"{group_name} items take a {kind.__name__}, got {type(item._style).__name__}")
 
 
 # ---------------------------------------------------------------------------
@@ -1031,7 +1179,7 @@ class StandardButtonGroup(_ButtonGroupBase):
 
     def __init__(
         self,
-        items: Sequence[GroupButton],
+        items: "Sequence[GroupButton | GroupToggleButton]",
         *,
         style: "Optional[StandardButtonGroupStyle]" = None,
         padding: PaddingLike = 0,
@@ -1040,9 +1188,10 @@ class StandardButtonGroup(_ButtonGroupBase):
         """Initialize StandardButtonGroup.
 
         Args:
-            items: Two or more ``GroupButton`` instances. There is no maximum;
-                the group stays on one line, as Material Design 3 requires, so
-                the app decides how many fit its width.
+            items: Two or more ``GroupButton`` or ``GroupToggleButton``
+                instances, in any mix. There is no maximum; the group stays on
+                one line, as Material Design 3 requires, so the app decides how
+                many fit its width.
             style: Visual style: ``StandardButtonGroupStyle.filled()``,
                 ``.tonal()`` or ``.outlined()``, each taking an optional size
                 (``filled("m")``). Defaults to the theme's standard button
@@ -1094,6 +1243,8 @@ class ConnectedButtonGroup(_ButtonGroupBase):
     enforced by the group.
     """
 
+    _ITEM_TYPES = (GroupToggleButton,)
+
     @classmethod
     def editable_parameters(cls) -> dict[str, type]:
         """``style`` is picked from :class:`ConnectedButtonGroupStyle`'s presets."""
@@ -1103,7 +1254,7 @@ class ConnectedButtonGroup(_ButtonGroupBase):
 
     def __init__(
         self,
-        items: Sequence[GroupButton],
+        items: Sequence[GroupToggleButton],
         *,
         select_mode: Literal["single", "multi"] = "single",
         style: "Optional[ConnectedButtonGroupStyle]" = None,
@@ -1113,10 +1264,14 @@ class ConnectedButtonGroup(_ButtonGroupBase):
         """Initialize ConnectedButtonGroup.
 
         Args:
-            items: Two or more ``GroupButton`` instances. There is no maximum;
-                the group stays on one line, as Material Design 3 requires, so
-                the app decides how many fit its width.
-            select_mode: ``"single"`` keeps at most one item selected;
+            items: Two or more ``GroupToggleButton`` instances. A
+                ``GroupButton`` raises ``TypeError``. There is no maximum; the
+                group stays on one line, as Material Design 3 requires, so the
+                app decides how many fit its width.
+            select_mode: ``"single"`` keeps at most one item selected:
+                selecting one, by a click or through its State, unselects the
+                others, and of several selected at mount the first stays. An
+                item on a read-only State keeps that State's value.
                 ``"multi"`` allows any combination.
             style: Visual style: ``ConnectedButtonGroupStyle.filled()``,
                 ``.tonal()`` or ``.outlined()``, each taking an optional size
@@ -1143,6 +1298,13 @@ class ConnectedButtonGroup(_ButtonGroupBase):
             padding=padding,
             key=key,
         )
+        for item in self._toggle_items:
+            item._selection_listener = weak_method_call(self._on_item_selection_changed)
+
+    @property
+    def _toggle_items(self) -> List[GroupToggleButton]:
+        """The items, which validation narrowed to the toggle item."""
+        return cast("List[GroupToggleButton]", self._items)
 
     def _resolve_group_style(self) -> "ConnectedButtonGroupStyle":
         from nuiitivet.material.styles.button_group_style import ConnectedButtonGroupStyle
@@ -1156,7 +1318,17 @@ class ConnectedButtonGroup(_ButtonGroupBase):
         return tokens
 
     def on_mount(self) -> None:
-        """Assign positions, set weight widths, and wire group selection logic."""
+        """Settle the selection, assign positions, and set weight widths."""
+        if self._select_mode == "single":
+            # Before the positions snap the shapes, so no item opens morphing
+            # out of a selection it loses here. The items mount after the
+            # group, so their States are read here.
+            selected = [toggle for toggle in self._toggle_items if toggle._selected_now()]
+            for toggle in selected[1:]:
+                toggle._set_selected(False)
+            for toggle in selected[:1]:
+                toggle._set_selected(True)
+
         super().on_mount()  # Calls _ButtonGroupBase.on_mount → set_position()
 
         # Equal-width distribution for connected layout; a fixed width is the
@@ -1167,46 +1339,18 @@ class ConnectedButtonGroup(_ButtonGroupBase):
             item.width_sizing = Sizing.weight(1)
             item.mark_needs_layout()
 
-        # Intercept each item's on_change to apply group selection logic
-        for i, item in enumerate(self._items):
-            original_on_change = item._on_change
-
-            def _make_wrapper(
-                item_idx: int,
-                orig_cb: Optional[BoolCallback],
-            ) -> BoolCallback:
-                def _wrapper(selected: bool) -> None:
-                    # 1. Item-level callback fires first
-                    if orig_cb is not None:
-                        invoke_event_handler(
-                            orig_cb,
-                            selected,
-                            error_key="group_button_item_on_change",
-                            error_msg="GroupButton item on_change raised",
-                            owner_name=type(item).__name__,
-                        )
-                    # 2. Group selection logic
-                    self._handle_group_selection_change(item_idx, selected)
-
-                return _wrapper
-
-            item._on_change = _make_wrapper(i, original_on_change)
-
-    def _handle_group_selection_change(self, changed_idx: int, selected: bool) -> None:
-        """Apply select_mode logic.
-
-        Args:
-            changed_idx: Index of the item whose state just changed.
-            selected: New selected state of the changed item.
-        """
-        if self._select_mode == "single" and selected:
-            for i, item in enumerate(self._items):
-                if i != changed_idx and item._selected:
-                    item._set_selected(False)
+    def _on_item_selection_changed(self, changed: GroupToggleButton) -> None:
+        """Unselect the other items when ``changed`` became selected in single mode."""
+        if self._select_mode != "single" or not changed._selected:
+            return
+        for item in self._toggle_items:
+            if item is not changed and item._selected:
+                item._set_selected(False)
 
 
 __all__ = [
     "GroupButton",
+    "GroupToggleButton",
     "ButtonGroupPosition",
     "StandardButtonGroup",
     "ConnectedButtonGroup",

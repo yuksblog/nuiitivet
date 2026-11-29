@@ -32,6 +32,7 @@ from nuiitivet.material.buttons import (
 from nuiitivet.material.button_group import (
     ConnectedButtonGroup,
     GroupButton,
+    GroupToggleButton,
     StandardButtonGroup,
 )
 from nuiitivet.material.card import Card
@@ -636,8 +637,8 @@ _CUSTOM_CONNECTED_GROUP_STYLE = ConnectedButtonGroupStyle.filled("s").copy_with(
 )
 
 
-def _group_items() -> list[GroupButton]:
-    return [GroupButton(label="a"), GroupButton(label="b")]
+def _group_items() -> list[GroupToggleButton]:
+    return [GroupToggleButton(label="a"), GroupToggleButton(label="b")]
 
 
 def test_standard_button_group_adopts_the_themes_style() -> None:
@@ -765,6 +766,7 @@ def _material_widget_factories() -> list[tuple[str, Callable[[], Widget]]]:
         ("VerticalFloatingToolbar/Text", lambda: VerticalFloatingToolbar([Text("b")])),
         ("Menu", lambda: Menu(items=[MenuItem("a")])),
         ("GroupButton", lambda: GroupButton(label="a")),
+        ("GroupToggleButton", lambda: GroupToggleButton(label="a")),
         ("StandardButtonGroup", lambda: StandardButtonGroup(_group_items())),
         ("ConnectedButtonGroup", lambda: ConnectedButtonGroup(_group_items())),
         ("TextField", lambda: TextField(label="a")),

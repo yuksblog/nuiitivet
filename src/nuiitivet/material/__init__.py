@@ -103,6 +103,7 @@ if TYPE_CHECKING:
     from .sheet import SideSheet, BottomSheet, StandardSideSheet
     from .button_group import (
         GroupButton,
+        GroupToggleButton,
         ButtonGroupPosition,
         StandardButtonGroup,
         ConnectedButtonGroup,
@@ -253,6 +254,7 @@ __all__ = [
     "BottomSheet",
     "StandardSideSheet",
     "GroupButton",
+    "GroupToggleButton",
     "ButtonGroupPosition",
     "StandardButtonGroupStyle",
     "ConnectedButtonGroupStyle",
@@ -399,6 +401,7 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "BottomSheet": ("sheet", "BottomSheet"),
     "StandardSideSheet": ("sheet", "StandardSideSheet"),
     "GroupButton": ("button_group", "GroupButton"),
+    "GroupToggleButton": ("button_group", "GroupToggleButton"),
     "ButtonGroupPosition": ("button_group", "ButtonGroupPosition"),
     "StandardButtonGroupStyle": ("styles.button_group_style", "StandardButtonGroupStyle"),
     "ConnectedButtonGroupStyle": ("styles.button_group_style", "ConnectedButtonGroupStyle"),

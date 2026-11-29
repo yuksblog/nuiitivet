@@ -1,14 +1,15 @@
-"""Tests for GroupButton, StandardButtonGroup, and ConnectedButtonGroup."""
+"""Tests for GroupButton, GroupToggleButton, StandardButtonGroup, and ConnectedButtonGroup."""
 
 from __future__ import annotations
 
-from typing import List, Union
+from typing import Iterator, List, Optional, Type, Union
 
 import pytest
 
 from nuiitivet.input.pointer import PointerEventType
 from nuiitivet.material.button_group import (
     GroupButton,
+    GroupToggleButton,
     ButtonGroupPosition,
     ConnectedButtonGroup,
     StandardButtonGroup,
@@ -18,6 +19,7 @@ from nuiitivet.material.styles.button_group_style import (
     ConnectedButtonGroupStyle,
 )
 from nuiitivet.observable import State, StateBase
+from nuiitivet.widgeting.callbacks import VoidCallback
 from tests.helpers.pointer import send_pointer_event_for_test
 
 # ---------------------------------------------------------------------------
@@ -32,8 +34,8 @@ def _make_item(
     on_change=None,
     disabled: bool = False,
     style=None,
-) -> GroupButton:
-    return GroupButton(
+) -> GroupToggleButton:
+    return GroupToggleButton(
         label,
         selected=selected,
         on_change=on_change,
@@ -42,8 +44,19 @@ def _make_item(
     )
 
 
-def _make_items(n: int) -> List[GroupButton]:
+def _make_items(n: int) -> List[GroupToggleButton]:
     return [_make_item(str(i)) for i in range(n)]
+
+
+#: The groups mounted by the running test. A window holds its tree; here
+#: nothing else holds a group a test mounts without naming it.
+_mounted: List[object] = []
+
+
+@pytest.fixture(autouse=True)
+def _release_mounted_groups() -> Iterator[None]:
+    yield
+    _mounted.clear()
 
 
 def _mount_group(group) -> None:
@@ -56,10 +69,11 @@ def _mount_group(group) -> None:
         def request_focus(self, node, source=None) -> None:
             pass
 
+    _mounted.append(group)
     group.mount(_FakeApp())
 
 
-def _click(item: GroupButton) -> None:
+def _click(item: Union[GroupButton, GroupToggleButton]) -> None:
     send_pointer_event_for_test(item, PointerEventType.PRESS)
     send_pointer_event_for_test(item, PointerEventType.RELEASE)
 
@@ -80,7 +94,7 @@ def test_validation_min_items_boundary():
 
 
 def test_validation_item_type():
-    with pytest.raises(TypeError, match="GroupButton"):
+    with pytest.raises(TypeError, match="GroupToggleButton"):
         StandardButtonGroup(["not an item", _make_item()])  # type: ignore[list-item]
 
 
@@ -275,11 +289,11 @@ def test_standard_neighbor_corners_unaffected_on_press():
 # ===========================================================================
 
 
-def _make_wide_item() -> GroupButton:
+def _make_wide_item() -> GroupToggleButton:
     return _make_item("Wide Label")
 
 
-def _make_wide_items(n: int) -> List[GroupButton]:
+def _make_wide_items(n: int) -> List[GroupToggleButton]:
     """Items sharing a wide, identical-width label so their base widths match.
 
     Equal base widths keep the growth/shrink arithmetic exact: the per-neighbor
@@ -550,7 +564,7 @@ def test_standard_preferred_size_correct_before_mount():
     is not under-measured at the default ("s") size (regression: only width was
     affected because height comes from container_height).
     """
-    items = [GroupButton(icon="event", label="Week") for _ in range(3)]
+    items = [GroupToggleButton(icon="event", label="Week") for _ in range(3)]
     group = StandardButtonGroup(items, style=StandardButtonGroupStyle.filled("l"))
 
     pre = group.preferred_size()
@@ -559,7 +573,7 @@ def test_standard_preferred_size_correct_before_mount():
 
     assert pre == post
     # Larger size really is wider than the default "s" group of the same labels.
-    s_items = [GroupButton(icon="event", label="Week") for _ in range(3)]
+    s_items = [GroupToggleButton(icon="event", label="Week") for _ in range(3)]
     s_group = StandardButtonGroup(s_items, style=StandardButtonGroupStyle.filled("s"))
     assert pre[0] > s_group.preferred_size()[0]
 
@@ -611,12 +625,12 @@ def _layout_group(group, width: int = 600, height: int = 100) -> None:
 
 
 def test_standard_fixed_width_item_lays_out_at_its_value():
-    """``GroupButton(width=N)`` in a Standard group is allocated exactly N.
+    """``GroupToggleButton(width=N)`` in a Standard group is allocated exactly N.
 
     Side space is reserved only for a content-fit item; a fixed width is the
     allocated rect, as it is for every other widget.
     """
-    items = [_make_item("Day"), GroupButton("Week", width=110), _make_item("Month")]
+    items = [_make_item("Day"), GroupToggleButton("Week", width=110), _make_item("Month")]
     group = StandardButtonGroup(items, style=StandardButtonGroupStyle.filled("m"))
     _layout_group(group)
 
@@ -625,10 +639,10 @@ def test_standard_fixed_width_item_lays_out_at_its_value():
 
 
 def test_connected_fixed_width_item_lays_out_at_its_value():
-    """``GroupButton(width=N)`` in a Connected group keeps N; the rest share the remainder."""
+    """``GroupToggleButton(width=N)`` in a Connected group keeps N; the rest share the remainder."""
     from nuiitivet.rendering.sizing import Sizing
 
-    items = [_make_item("Day"), GroupButton("Week", width=110), _make_item("Month")]
+    items = [_make_item("Day"), GroupToggleButton("Week", width=110), _make_item("Month")]
     group = ConnectedButtonGroup(items)
     _layout_group(group)
 
@@ -640,7 +654,7 @@ def test_connected_fixed_width_item_lays_out_at_its_value():
 
 def test_fixed_width_item_below_connected_minimum_keeps_its_value():
     """A fixed width is not raised to the Connected visual minimum."""
-    items = [_make_item("Day"), GroupButton("W", width=30)]
+    items = [_make_item("Day"), GroupToggleButton("W", width=30)]
     group = ConnectedButtonGroup(items)
     _mount_group(group)
 
@@ -649,7 +663,7 @@ def test_fixed_width_item_below_connected_minimum_keeps_its_value():
 
 def test_standard_fixed_width_item_does_not_grow_when_pressed():
     """A pressed fixed-width item keeps its width; its neighbours stay put."""
-    items = [_make_wide_item(), GroupButton("Wide Label", width=110), _make_wide_item()]
+    items = [_make_wide_item(), GroupToggleButton("Wide Label", width=110), _make_wide_item()]
     group = StandardButtonGroup(items)
     _mount_group(group)
 
@@ -661,7 +675,7 @@ def test_standard_fixed_width_item_does_not_grow_when_pressed():
 
 def test_standard_fixed_width_neighbour_is_not_compressed():
     """A pressed item grows only toward a content-fit neighbour."""
-    items = [GroupButton("Wide Label", width=110), _make_wide_item(), _make_wide_item()]
+    items = [GroupToggleButton("Wide Label", width=110), _make_wide_item(), _make_wide_item()]
     group = StandardButtonGroup(items)
     _mount_group(group)
 
@@ -682,7 +696,7 @@ def test_standard_fixed_width_neighbour_is_not_compressed():
 _STEP_LABELS = ["-10", "-1", "-0.1", "+0.1", "+1", "+10"]
 
 
-def _six_item_group(kind: str) -> tuple[Union[StandardButtonGroup, ConnectedButtonGroup], List[GroupButton]]:
+def _six_item_group(kind: str) -> tuple[Union[StandardButtonGroup, ConnectedButtonGroup], List[GroupToggleButton]]:
     items = [_make_item(label) for label in _STEP_LABELS]
     if kind == "standard":
         return StandardButtonGroup(items), items
@@ -871,14 +885,14 @@ def test_corner_animation_tick_invalidates_paint_cache() -> None:
 # ===========================================================================
 
 
-def _assert_agrees(item: GroupButton, state: StateBase[bool]) -> None:
+def _assert_agrees(item: GroupToggleButton, state: StateBase[bool]) -> None:
     assert item._selected is state.value
     assert item.state.selected is state.value
 
 
 def test_click_writes_selection_to_state() -> None:
     state = State(False)
-    item = GroupButton("A", selected=state)
+    item = GroupToggleButton("A", selected=state)
 
     item._handle_click()
     _assert_agrees(item, state)
@@ -891,7 +905,7 @@ def test_click_writes_selection_to_state() -> None:
 
 def test_state_set_from_code_changes_selected_look() -> None:
     state = State(False)
-    item = GroupButton("A", selected=state)
+    item = GroupToggleButton("A", selected=state)
     group = StandardButtonGroup([item, _make_item("B")])
     _mount_group(group)
     unselected_bg = item.bgcolor
@@ -907,7 +921,7 @@ def test_state_set_from_code_changes_selected_look() -> None:
 
 def test_state_reset_after_click_unselects() -> None:
     state = State(False)
-    item = GroupButton("A", selected=state)
+    item = GroupToggleButton("A", selected=state)
     _mount_group(StandardButtonGroup([item, _make_item("B")]))
 
     _click(item)
@@ -917,7 +931,7 @@ def test_state_reset_after_click_unselects() -> None:
 
 def test_state_set_before_mount_applies_on_mount() -> None:
     state = State(False)
-    item = GroupButton("A", selected=state)
+    item = GroupToggleButton("A", selected=state)
     group = StandardButtonGroup([item, _make_item("B")])
 
     state.value = True
@@ -927,7 +941,7 @@ def test_state_set_before_mount_applies_on_mount() -> None:
 
 def test_standard_group_items_write_their_states() -> None:
     states = [State(False) for _ in range(3)]
-    items = [GroupButton(str(i), selected=s) for i, s in enumerate(states)]
+    items = [GroupToggleButton(str(i), selected=s) for i, s in enumerate(states)]
     _mount_group(StandardButtonGroup(items))
 
     _click(items[0])
@@ -941,7 +955,7 @@ def test_standard_group_items_write_their_states() -> None:
 @pytest.mark.parametrize("select_mode", ["single", "multi"])
 def test_connected_group_items_write_their_states(select_mode: str) -> None:
     states = [State(False) for _ in range(3)]
-    items = [GroupButton(str(i), selected=s) for i, s in enumerate(states)]
+    items = [GroupToggleButton(str(i), selected=s) for i, s in enumerate(states)]
     _mount_group(ConnectedButtonGroup(items, select_mode=select_mode))  # type: ignore[arg-type]
 
     _click(items[0])
@@ -960,7 +974,7 @@ def test_read_only_state_decides_look_and_click_only_reports() -> None:
     source = State(0)
     derived = source.map(lambda v: v > 0)
     changes: List[bool] = []
-    item = GroupButton("A", selected=derived, on_change=changes.append)  # type: ignore[arg-type]
+    item = GroupToggleButton("A", selected=derived, on_change=changes.append)
     _mount_group(StandardButtonGroup([item, _make_item("B")]))
 
     item._handle_click()
@@ -973,3 +987,334 @@ def test_read_only_state_decides_look_and_click_only_reports() -> None:
     item._handle_click()
     assert changes == [True, False]
     _assert_agrees(item, derived)
+
+
+# ===========================================================================
+# GroupButton — action item
+# ===========================================================================
+
+
+def _action_group(on_click: Optional[VoidCallback] = None) -> tuple[StandardButtonGroup, List[GroupButton]]:
+    """A mounted standard group of three action items; the middle one runs ``on_click``."""
+    items = [GroupButton("-1"), GroupButton("Wide Label", on_click=on_click), GroupButton("+1")]
+    group = StandardButtonGroup(items)
+    _mount_group(group)
+    return group, items
+
+
+def test_action_item_runs_on_click_on_every_click() -> None:
+    clicks: List[int] = []
+    _group, items = _action_group(lambda: clicks.append(1))
+
+    _click(items[1])
+    _click(items[1])
+    assert clicks == [1, 1]
+
+
+def test_action_item_never_shows_the_selected_look() -> None:
+    _group, items = _action_group(lambda: None)
+    item = items[1]
+    style = item._style
+    idle_bg = item.bgcolor
+
+    _click(item)
+    assert item._selected is False
+    assert item.state.selected is False
+    assert item.bgcolor == idle_bg
+    assert item._corner_anim.target == _idle_corners(style, "middle")
+
+
+@pytest.mark.asyncio
+async def test_action_item_schedules_an_async_on_click() -> None:
+    import asyncio
+
+    clicked = asyncio.Event()
+
+    async def on_click() -> None:
+        await asyncio.sleep(0)
+        clicked.set()
+
+    _group, items = _action_group(on_click)
+
+    _click(items[1])
+    await asyncio.wait_for(clicked.wait(), timeout=1.0)
+
+
+def test_action_item_takes_the_pressed_shape_and_width() -> None:
+    group, items = _action_group(lambda: None)
+    item = items[1]
+    style = item._style
+
+    send_pointer_event_for_test(item, PointerEventType.PRESS)
+    assert item._press_progress.target == pytest.approx(1.0)
+    assert item._corner_anim.target == (style.pressed_inner_corner_radius,) * 4
+    _set_active(item)
+    widths = _computed_widths(group)
+    assert widths[1] > item._base_width
+    assert sum(widths) == pytest.approx(sum(it._base_width for it in items))
+
+    send_pointer_event_for_test(item, PointerEventType.RELEASE)
+    assert item._press_progress.target == pytest.approx(0.0)
+    assert item._corner_anim.target == _idle_corners(style, "middle")
+
+
+def test_action_item_runs_on_click_from_the_keyboard() -> None:
+    clicks: List[int] = []
+    _group, items = _action_group(lambda: clicks.append(1))
+
+    assert items[1].on_key_event("enter") is True
+    assert clicks == [1]
+
+
+def test_disabled_action_item_ignores_clicks() -> None:
+    clicks: List[int] = []
+    item = GroupButton("A", on_click=lambda: clicks.append(1), disabled=True)
+
+    _click(item)
+    assert clicks == []
+
+
+def test_action_item_without_on_click_takes_a_click() -> None:
+    _group, items = _action_group()
+
+    _click(items[0])
+    assert items[0]._selected is False
+
+
+@pytest.mark.parametrize("toggle_argument", [{"selected": True}, {"on_change": lambda _v: None}])
+def test_action_item_takes_no_toggle_argument(toggle_argument: dict) -> None:
+    with pytest.raises(TypeError):
+        GroupButton("A", on_click=lambda: None, **toggle_argument)
+
+
+def test_toggle_item_takes_no_on_click() -> None:
+    with pytest.raises(TypeError):
+        GroupToggleButton("A", on_click=lambda: None)  # type: ignore[call-arg]
+
+
+def test_standard_group_mixes_action_and_toggle_items() -> None:
+    clicks: List[int] = []
+    action = GroupButton("Reset", on_click=lambda: clicks.append(1))
+    toggle = GroupToggleButton("Bold")
+    _mount_group(StandardButtonGroup([toggle, action]))
+
+    _click(toggle)
+    _click(action)
+    assert toggle._selected is True
+    assert action._selected is False
+    assert clicks == [1]
+
+
+@pytest.mark.parametrize(
+    "group, item_style, message",
+    [
+        (StandardButtonGroup, ConnectedButtonGroupStyle.filled(), "take a StandardButtonGroupStyle"),
+        (ConnectedButtonGroup, StandardButtonGroupStyle.filled(), "take a ConnectedButtonGroupStyle"),
+    ],
+)
+def test_group_refuses_an_item_styled_for_the_other_group(
+    group: Type[Union[StandardButtonGroup, ConnectedButtonGroup]],
+    item_style: Union[StandardButtonGroupStyle, ConnectedButtonGroupStyle],
+    message: str,
+) -> None:
+    with pytest.raises(TypeError, match=message):
+        group([GroupToggleButton("A", style=item_style), GroupToggleButton("B")])
+
+
+# ===========================================================================
+# GroupToggleButton — what it publishes
+# ===========================================================================
+
+
+def test_toggle_item_built_selected_publishes_it() -> None:
+    assert GroupToggleButton("A", selected=True).state.selected is True
+    assert GroupToggleButton("A", selected=State(True)).state.selected is True
+    assert GroupToggleButton("A").state.selected is False
+
+
+def test_toggle_item_says_whether_it_is_on() -> None:
+    from nuiitivet.widgets.semantics import SemanticsRole, ToggleState
+
+    item = GroupToggleButton("A")
+    semantics = item._semantics()
+    assert semantics is not None
+    assert (semantics.role, semantics.toggled) == (SemanticsRole.BUTTON, ToggleState.OFF)
+
+    _click(item)
+    semantics = item._semantics()
+    assert semantics is not None
+    assert semantics.toggled is ToggleState.ON
+
+
+def test_action_item_says_it_is_a_plain_button() -> None:
+    from nuiitivet.widgets.semantics import SemanticsRole
+
+    semantics = GroupButton("A", on_click=lambda: None)._semantics()
+    assert semantics is not None
+    assert (semantics.role, semantics.toggled, semantics.selected) == (SemanticsRole.BUTTON, None, None)
+
+
+# ===========================================================================
+# ConnectedButtonGroup — single selection through every path
+# ===========================================================================
+
+
+def test_single_select_keeps_the_first_of_several_selected_at_mount() -> None:
+    states = [State(True), State(True), State(True)]
+    items = [GroupToggleButton(str(i), selected=s) for i, s in enumerate(states)]
+    _mount_group(ConnectedButtonGroup(items))
+
+    assert [item._selected for item in items] == [True, False, False]
+    assert [s.value for s in states] == [True, False, False]
+
+
+def test_single_select_reads_states_set_before_mount() -> None:
+    states = [State(False), State(False), State(False)]
+    items = [GroupToggleButton(str(i), selected=s) for i, s in enumerate(states)]
+    group = ConnectedButtonGroup(items)
+
+    states[1].value = True
+    states[2].value = True
+    _mount_group(group)
+
+    assert [item._selected for item in items] == [False, True, False]
+    assert [s.value for s in states] == [False, True, False]
+
+
+def test_single_select_literal_values_keep_the_first() -> None:
+    items = [GroupToggleButton("A", selected=True), GroupToggleButton("B", selected=True)]
+    _mount_group(ConnectedButtonGroup(items))
+
+    assert [item._selected for item in items] == [True, False]
+
+
+def test_single_select_follows_a_state_written_from_code() -> None:
+    states = [State(True), State(False)]
+    items = [GroupToggleButton(str(i), selected=s) for i, s in enumerate(states)]
+    _mount_group(ConnectedButtonGroup(items))
+
+    states[1].value = True
+
+    assert [item._selected for item in items] == [False, True]
+    assert [s.value for s in states] == [False, True]
+
+
+def test_multi_select_leaves_states_written_from_code_alone() -> None:
+    states = [State(True), State(True)]
+    items = [GroupToggleButton(str(i), selected=s) for i, s in enumerate(states)]
+    _mount_group(ConnectedButtonGroup(items, select_mode="multi"))
+
+    assert [s.value for s in states] == [True, True]
+
+
+def test_single_select_has_unselected_the_others_when_on_change_runs() -> None:
+    seen: List[List[bool]] = []
+    items: List[GroupToggleButton] = [GroupToggleButton("A", selected=True)]
+    items.append(GroupToggleButton("B", on_change=lambda _selected: seen.append([item._selected for item in items])))
+    _mount_group(ConnectedButtonGroup(items))
+
+    _click(items[1])
+
+    assert seen == [[False, True]]
+
+
+def test_single_select_states_never_show_two_selected_on_a_click() -> None:
+    states = [State(True), State(False)]
+    items = [GroupToggleButton(str(i), selected=s) for i, s in enumerate(states)]
+    _mount_group(ConnectedButtonGroup(items))
+    seen: List[List[bool]] = []
+    subscription = states[1].subscribe(lambda _value: seen.append([s.value for s in states]))
+
+    _click(items[1])
+
+    assert seen == [[False, True]]
+    subscription.dispose()
+
+
+def test_single_select_item_unselected_at_mount_opens_in_its_idle_shape() -> None:
+    items = [GroupToggleButton("A", selected=True), GroupToggleButton("B", selected=True), GroupToggleButton("C")]
+    _mount_group(ConnectedButtonGroup(items))
+
+    idle = _idle_corners(items[1]._style, "middle")
+    assert items[1].corner_radius == idle
+    assert items[1]._corner_anim.target == idle
+
+
+def test_item_moved_to_a_standard_group_leaves_the_connected_groups_rule() -> None:
+    items = [GroupToggleButton("A"), GroupToggleButton("B")]
+    connected = ConnectedButtonGroup(items)
+    _mount_group(StandardButtonGroup(items))
+
+    _click(items[0])
+    _click(items[1])
+
+    assert [item._selected for item in items] == [True, True]
+    assert connected is not None
+
+
+def test_state_that_refuses_the_selection_leaves_the_item_unselected() -> None:
+    state = State(False)
+    item = GroupToggleButton("A", selected=state)
+    _mount_group(StandardButtonGroup([item, _make_item("B")]))
+
+    def refuse(value: bool) -> None:
+        if value:
+            state.value = False
+
+    subscription = state.subscribe(refuse)
+    _click(item)
+
+    _assert_agrees(item, state)
+    assert item.state.selected is False
+    subscription.dispose()
+
+
+def test_group_with_a_subclassed_style_takes_an_item_of_the_base_style() -> None:
+    from dataclasses import dataclass
+
+    @dataclass(frozen=True)
+    class BrandStyle(StandardButtonGroupStyle):
+        pass
+
+    group_style = BrandStyle(**vars(StandardButtonGroupStyle.filled()))
+    items = [GroupToggleButton("A", style=StandardButtonGroupStyle.tonal()), GroupToggleButton("B")]
+
+    assert StandardButtonGroup(items, style=group_style) is not None
+
+
+def test_remounting_a_connected_group_stacks_nothing_on_its_items() -> None:
+    changes: List[bool] = []
+    items = [GroupToggleButton("A", on_change=changes.append), GroupToggleButton("B", selected=True)]
+    group = ConnectedButtonGroup(items)
+
+    _mount_group(group)
+    group.unmount()
+    _mount_group(group)
+    _click(items[0])
+
+    assert items[0]._on_change == changes.append
+    assert changes == [True]
+    assert [item._selected for item in items] == [True, False]
+
+
+@pytest.mark.parametrize("kind", ["standard", "connected"])
+def test_dropped_group_is_freed_without_the_collector(kind: str) -> None:
+    import gc
+    import weakref
+
+    items = [GroupToggleButton("A"), GroupToggleButton("B")]
+    group = StandardButtonGroup(items) if kind == "standard" else ConnectedButtonGroup(items)
+    ref = weakref.ref(group)
+
+    gc.disable()
+    try:
+        del group
+        assert ref() is None
+    finally:
+        gc.enable()
+    _click(items[0])
+
+
+def test_connected_group_refuses_an_action_item() -> None:
+    with pytest.raises(TypeError, match="must be GroupToggleButton instances, got GroupButton"):
+        ConnectedButtonGroup([GroupToggleButton("A"), GroupButton("B")])  # type: ignore[list-item]

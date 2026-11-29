@@ -105,9 +105,13 @@ M3 Expressive split button — a leading action button joined to a trailing butt
 
 Group related actions. `StandardButtonGroup` keeps spacing between buttons; `ConnectedButtonGroup` connects them as a single segmented control.
 
+Pick each button by what a click does. A `GroupButton` runs `on_click` on every
+click. A `GroupToggleButton` stays selected until the next click.
+
 ![ButtonGroup](../../assets/material_widgets_button_group.png)
 
-[API Reference](../../api/material.md#nuiitivet.material.StandardButtonGroup)
+API References: [StandardButtonGroup](../../api/material.md#nuiitivet.material.StandardButtonGroup) ・ [ConnectedButtonGroup](../../api/material.md#nuiitivet.material.ConnectedButtonGroup) ・ [GroupButton](../../api/material.md#nuiitivet.material.GroupButton) ・
+[GroupToggleButton](../../api/material.md#nuiitivet.material.GroupToggleButton)
 
 ---
 
