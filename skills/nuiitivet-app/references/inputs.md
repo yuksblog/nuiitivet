@@ -16,7 +16,10 @@ nv.TextField.multiline(value=self.notes, label="Notes")  # the text area, same a
 `nv.HorizontalSlider(value=self.level)` all write the edit straight back. There is
 no separate opt-in, and no `on_change` is needed to keep the `State` in sync.
 Use `on_change` only for a *side effect* of the change; anything you can derive
-(`query.debounce(0.3).switch_map(...)`) belongs on the `State`.
+(`query.debounce(0.3).switch_map(...)`) belongs on the `State`. `on_change` also
+fires when code assigns the `State`. To react only to the user's edits, such as
+in a field a slider also writes, use `on_user_edit`. Unlike `on_change`, it also
+fires on IME text the user has not confirmed yet.
 
 A read-only source — anything from `.map(...)`, `.compute(...)`, `combine(...)` —
 has no setter. A `TextField` or a slider can only display it; add `disabled=True`
