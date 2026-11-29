@@ -129,6 +129,10 @@ RULES: list[tuple[re.Pattern[str], str, str]] = [
     (re.compile(r"\bonEditingComplete\b"), "Flutter",
      "Finishing a value on blur is nv.TextField(on_focus_change=fn), called as "
      "(focused, source). on_submit is Enter only and never fires on blur."),
+    (re.compile(r"\bonChanged\b"), "Flutter",
+     "A text field's on_change also fires when code assigns the bound State; "
+     "nv.TextField(on_user_edit=fn) reacts to the user's edits alone. A slider's "
+     "on_change already reports the user only."),
     (re.compile(r"\bTextArea\s*\(|\bmaxLines\s*[:=]|\bsingleLine\s*="),
      "Flutter/Compose/HTML",
      "The text area is nv.TextField.multiline(value=obs, label=...), with the same "

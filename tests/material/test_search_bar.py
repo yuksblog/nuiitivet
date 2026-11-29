@@ -285,6 +285,18 @@ class TestSearchBar:
         _mount(bar)
         assert bar.build()._core is bar.build()._core
 
+    def test_on_user_edit_reports_typing_and_not_a_write_by_the_app(self):
+        query: State[str] = State("")
+        edits: list[str] = []
+        bar = _mount(SearchBar(query, on_user_edit=edits.append))
+        try:
+            bar._core._editable._handle_text("k")
+            query.value = "kiwi"
+        finally:
+            bar.unmount()
+
+        assert edits == ["k"]
+
 
 class TestDockedSearchBar:
     def _docked(self) -> DockedSearchBar:
@@ -347,6 +359,23 @@ class TestDockedSearchBar:
             assert docked.value == "apricot"
         finally:
             docked.unmount()
+
+    def test_on_user_edit_reports_typing_and_the_container_still_reopens(self):
+        query: State[str] = State("")
+        edits: list[str] = []
+        docked = _mount(DockedSearchBar(query, content=Box(width=200, height=100), on_user_edit=edits.append))
+        try:
+            _announce_focus(docked, True)
+            docked.is_open.value = False
+
+            docked._core._editable._handle_text("k")
+            assert docked.is_open.value is True
+
+            query.value = "kiwi"
+        finally:
+            docked.unmount()
+
+        assert edits == ["k"]
 
     def test_a_write_through_the_bound_state_does_not_reopen_it(self):
         query: State[str] = State("")

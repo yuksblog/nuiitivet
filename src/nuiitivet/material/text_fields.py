@@ -133,6 +133,7 @@ class TextField(InteractiveWidget):
         value: Union[str, ReadOnlyStateProtocol[str]] = "",
         *,
         on_change: Optional[StrCallback] = None,
+        on_user_edit: Optional[StrCallback] = None,
         on_submit: Optional[StrCallback] = None,
         on_focus_change: Optional[FocusChangeCallback] = None,
         input_filter: Optional[InputFilterLike] = None,
@@ -157,16 +158,23 @@ class TextField(InteractiveWidget):
         Args:
             value: Initial text, or the State holding the field's value.
                 Edits are written back to a writable State.
-            on_change: Callback invoked with the text as it changes, for a
-                side effect of the change. The State bound to *value* is
-                already updated without it, and carries the same signal: the
-                two are announced together, so neither reports the provisional
-                text of an unconfirmed IME composition.
+            on_change: Callback invoked with the text as it changes, by the
+                user or by code, for a side effect of the change. The State
+                bound to *value* is already updated without it, and carries
+                the same signal: the two are announced together, so neither
+                reports the provisional text of an unconfirmed IME
+                composition.
+            on_user_edit: Callback invoked with the text the user produced by
+                typing, an IME composition, a paste or a delete, and never for
+                an assignment by code. Unlike *on_change*, it reports the
+                provisional text of an unconfirmed composition too.
             on_submit: Callback invoked with the text when the user presses
                 Enter. Fires on every press, including a repeat on an unchanged
                 value, and never on focus loss -- it reports a request to act,
                 not a value settling. To react to the user leaving the field,
-                use *on_focus_change*. Shift+Enter never submits.
+                use *on_focus_change*. Setting it takes Enter from the screen's
+                shortcuts, such as a dialog's default action. Shift+Enter never
+                submits.
             on_focus_change: Callback invoked as focus arrives and leaves,
                 with ``(focused, source)`` -- the same signature as the
                 ``focusable()`` modifier. This is where blur-triggered work
@@ -307,6 +315,8 @@ class TextField(InteractiveWidget):
         self._editable = EditableText(
             value=value,
             on_change=self._handle_editable_change,
+            # Passed straight through: nothing in the field reacts to it.
+            on_user_edit=on_user_edit,
             on_focus_change=self._on_editable_focus_change,
             # Only forward a handler when there is something to submit to.
             # EditableText claims Enter iff it has an on_submit, and declines it
@@ -375,6 +385,7 @@ class TextField(InteractiveWidget):
         min_lines: int = 1,
         max_lines: Optional[int] = None,
         on_change: Optional[StrCallback] = None,
+        on_user_edit: Optional[StrCallback] = None,
         on_submit: Optional[StrCallback] = None,
         on_focus_change: Optional[FocusChangeCallback] = None,
         input_filter: Optional[InputFilterLike] = None,
@@ -409,10 +420,14 @@ class TextField(InteractiveWidget):
             max_lines: Lines shown before the field scrolls, at least
                 *min_lines*; ``None`` grows without bound. Neither bounds the
                 text's own line count: that is an *input_filter*.
-            on_change: Callback invoked with the text as it changes, for a
-                side effect of the change. Not during an IME composition.
+            on_change: Callback invoked with the text as it changes, by the
+                user or by code, for a side effect of the change. Not during
+                an IME composition.
+            on_user_edit: Callback invoked with the text the user produced,
+                composition included, and never for an assignment by code.
             on_submit: Callback invoked with the text on a bare Enter, on
-                every press, and never on focus loss.
+                every press, and never on focus loss. Setting it takes Enter
+                from the screen's shortcuts.
             on_focus_change: Callback invoked as focus arrives and leaves,
                 with ``(focused, source)``.
             input_filter: Rule applied to text as the user types it, a line
@@ -438,6 +453,7 @@ class TextField(InteractiveWidget):
         field = cls(
             value,
             on_change=on_change,
+            on_user_edit=on_user_edit,
             on_submit=on_submit,
             on_focus_change=on_focus_change,
             input_filter=input_filter,

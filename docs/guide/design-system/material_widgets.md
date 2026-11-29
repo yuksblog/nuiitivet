@@ -133,19 +133,11 @@ API References: [HorizontalSlider](../../api/material.md#nuiitivet.material.Hori
 
 ## TextField
 
-Text input, with leading icons, supporting text and error states. The filled and outlined variants come from `style`; `TextField.multiline` is the text area.
+A Material text input field, with features such as leading icons and supporting text.
 
 ![TextField](../../assets/material_widgets_text_field.png)
 
-A `State` passed as `value` is the field's value — it is displayed, and what the user types is written into it. A read-only source (`.map(...)`, a computed value) has nowhere to write, so it only displays; pair it with `disabled=True`.
-
-```python
-nv.TextField(value=self.query, label="Search")
-nv.TextField(value=self.pin, input_filter=nv.digits_only() | nv.max_length(4))
-nv.TextField.multiline(value=self.notes, label="Notes", max_lines=4)
-```
-
-Derive what the text means from the `State`; `on_change` is for a side effect only. `on_submit` fires on every `Enter` and never on focus loss, and setting it takes `Enter` from the screen's shortcuts ([Interaction modifiers](../modifiers/interaction.md)); work for when the user leaves the field goes in `on_focus_change`. In a multi-line field `Shift+Enter` breaks the line and `Enter` still submits. Restricting what can be typed, and finishing a half-typed value on the way out, are recipes in [Typed Values from Text Input](../state-management/patterns_and_recipes.md#typed-values-from-text-input).
+A `State` passed as `value` receives what the user types. No `on_change` is needed to copy the text into it. Recipes such as turning the text into a number and restricting what can be typed are in [Typed Values from Text Input](../state-management/patterns_and_recipes.md#typed-values-from-text-input).
 
 [API Reference](../../api/material.md#nuiitivet.material.TextField)
 
@@ -157,60 +149,9 @@ A search input. `DockedSearchBar` is the same bar with a panel anchored below it
 
 ![SearchBar](../../assets/material_widgets_search_bar.png)
 
-`value` binds exactly as `TextField`'s does — pass a `State` and what the user types is written into it.
+`DockedSearchBar` shows one widget in its panel, passed as `content`. Bind that widget to your own `State`s to change what it shows. The bar itself only opens and closes the panel.
 
-```python
-nv.SearchBar(self.query, placeholder="Search fruit", width=440)
-```
-
-**`DockedSearchBar`** puts one widget in that panel, as `content`. It holds whatever the query currently calls for — recent searches, suggestions, results, a spinner, "no matches" — and you swap what is inside it from your own `State`s:
-
-```python
-nv.DockedSearchBar(
-    self.query,
-    placeholder="Search fruit",
-    content=nv.Column(
-        children=[nv.ForEach(self.matches, lambda item, index: nv.Text(item))],
-    ),
-    on_submit=self.search,
-    width=440,
-)
-```
-
-`content` stays live while the panel is closed, so whatever drives it keeps running. Gate that with your own `State` if it is expensive.
-
-### Opening and closing the panel
-
-The widget drives one `State` from these triggers:
-
-| Trigger | Effect |
-| --- | --- |
-| The bar takes focus | Open — including on an empty query, where MD3 shows recent searches |
-| A tap on the bar | Open — so a click brings a closed panel back even while the bar keeps focus |
-| The user edits the text | Open, even if it was just closed |
-| `Enter` | Close, unless you pass `close_on_enter=False` |
-| `Escape` | Close, leaving the bar focused — typing reopens it. With the panel closed, `Escape` is left for an enclosing handler |
-| Focus leaves, or a tap outside | Close. The bar itself is not outside: clicking into the text moves the caret and the panel stays up |
-
-That default gives you the usual desktop loop for free: `Enter` puts the panel away, `on_submit` renders results on the page, and typing again brings the panel back. The close runs *before* `on_submit`, so a search that wants the panel to stay up can reopen it from inside its own callback. To keep the results *in* the panel instead, pass `close_on_enter=False` and swap `content` when the search returns.
-
-Only *user* edits reopen it. Assigning to the bound `State` does not, so filling the bar in after the user picks something leaves the panel closed:
-
-```python
-def pick(self, item: str) -> None:
-    self.query.value = item      # the panel stays closed
-    self.search(item)
-```
-
-Pass `is_open=self.panel_open` to drive the panel from your own `State[bool]`, or to react to it opening and closing. Writing to it opens and closes the panel directly; omit it and the widget keeps its own, readable as `bar.is_open`.
-
-In a window too short for the panel, it keeps its minimum height and extends past the bottom edge rather than covering the bar.
-
-**There is no full-screen search widget.** Lay the screen out yourself and put a `SearchBar` in it; the bar keeps its focus animation there.
-
-**Not supported:** an avatar slot, multiple trailing actions, and a disabled state. `trailing_icon` is a single generic slot — clearing the query is one thing you can wire it to, not built-in behaviour.
-
-[API Reference](../../api/material.md#nuiitivet.material.SearchBar)
+API References: [SearchBar](../../api/material.md#nuiitivet.material.SearchBar) ・ [DockedSearchBar](../../api/material.md#nuiitivet.material.DockedSearchBar)
 
 ---
 

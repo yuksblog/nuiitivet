@@ -113,7 +113,7 @@ class _SearchBarCore(InteractiveWidget):
         trailing_icon: IconLike = None,
         on_tap_trailing_icon: Optional[Callable[[], None]] = None,
         on_change: Optional[StrCallback] = None,
-        on_user_edit: Optional[Callable[[str], None]] = None,
+        on_user_edit: Optional[StrCallback] = None,
         on_submit: Optional[StrCallback] = None,
         on_focus_change: Optional[FocusChangeCallback] = None,
         input_filter: Optional[InputFilterLike] = None,
@@ -668,6 +668,9 @@ class SearchBar(ComposableWidget):
     There is no full-screen search widget. To build one, lay out your own
     screen and place a ``SearchBar`` in it; the bar brings its own margin
     animation with it.
+
+    The bar has no avatar slot and no disabled state. Its one trailing slot,
+    ``trailing_icon``, is generic: clearing the query is one use of it.
     """
 
     def __init__(
@@ -680,6 +683,7 @@ class SearchBar(ComposableWidget):
         trailing_icon: IconLike = None,
         on_tap_trailing_icon: Optional[Callable[[], None]] = None,
         on_change: Optional[StrCallback] = None,
+        on_user_edit: Optional[StrCallback] = None,
         on_submit: Optional[StrCallback] = None,
         on_focus_change: Optional[FocusChangeCallback] = None,
         input_filter: Optional[InputFilterLike] = None,
@@ -700,9 +704,12 @@ class SearchBar(ComposableWidget):
             on_tap_trailing_icon: Makes the trailing icon a tappable icon button.
                 The slot is generic — clearing the query is one use of it, not a
                 built-in behaviour.
-            on_change: Callback invoked with the query as it changes, for a side
-                effect of the change. The State bound to *value* carries the
-                same signal without it.
+            on_change: Callback invoked with the query as it changes, by the
+                user or by code assigning the bound State, for a side effect of
+                the change. The State bound to *value* carries the same signal
+                without it.
+            on_user_edit: Callback invoked with the query the user produced,
+                composition included, and never for an assignment by code.
             on_submit: Callback invoked with the query when Enter is pressed.
                 Fires on every press, including a repeat on an unchanged query,
                 and never on focus loss.
@@ -735,6 +742,7 @@ class SearchBar(ComposableWidget):
             trailing_icon=trailing_icon,
             on_tap_trailing_icon=on_tap_trailing_icon,
             on_change=on_change,
+            on_user_edit=on_user_edit,
             on_submit=on_submit,
             on_focus_change=on_focus_change,
             input_filter=input_filter,
@@ -764,7 +772,8 @@ class DockedSearchBar(ComposableWidget):
     application swaps what is inside it from its own States; the widget
     only shows and hides the container. That also means the query pipeline
     keeps running while the container is closed, so gate it yourself if that
-    matters.
+    matters. In a window too short for it, the container keeps its minimum
+    height and extends past the bottom edge; it never covers the bar.
 
     **When the container opens and closes.** The state is a single State,
     writable at any time by the application, that this widget drives from
@@ -815,6 +824,7 @@ class DockedSearchBar(ComposableWidget):
         trailing_icon: IconLike = None,
         on_tap_trailing_icon: Optional[Callable[[], None]] = None,
         on_change: Optional[StrCallback] = None,
+        on_user_edit: Optional[StrCallback] = None,
         on_submit: Optional[StrCallback] = None,
         on_focus_change: Optional[FocusChangeCallback] = None,
         input_filter: Optional[InputFilterLike] = None,
@@ -841,9 +851,12 @@ class DockedSearchBar(ComposableWidget):
             on_tap_leading_icon: Makes the leading icon a tappable icon button.
             trailing_icon: Icon source for the trailing slot.
             on_tap_trailing_icon: Makes the trailing icon a tappable icon button.
-            on_change: Callback invoked with the query as it changes, for a side
-                effect of the change. The State bound to *value* carries the
-                same signal without it.
+            on_change: Callback invoked with the query as it changes, by the
+                user or by code assigning the bound State, for a side effect of
+                the change. The State bound to *value* carries the same signal
+                without it.
+            on_user_edit: Callback invoked with the query the user produced,
+                composition included, and never for an assignment by code.
             on_submit: Callback invoked with the query when Enter is pressed.
                 Fires on every press, including a repeat on an unchanged query,
                 and never on focus loss.
@@ -862,6 +875,7 @@ class DockedSearchBar(ComposableWidget):
         self._width = width
         self._style = style if style is not None else DockedSearchBarStyle()
         self._close_on_enter = bool(close_on_enter)
+        self._on_user_edit = on_user_edit
         self._on_submit = on_submit
         self._on_focus_change = on_focus_change
 
@@ -955,14 +969,22 @@ class DockedSearchBar(ComposableWidget):
                 owner_name=type(self).__name__,
             )
 
-    def _handle_user_edit(self, _text: str) -> None:
-        """Reopen the container for text the user typed.
+    def _handle_user_edit(self, text: str) -> None:
+        """Reopen the container for text the user typed, then tell the application.
 
         Focus does not change when the container was closed by Enter or by the
         application, so this is the only trigger that can bring it back while
         the user keeps working in the bar.
         """
         self._is_open.value = True
+        if self._on_user_edit is not None:
+            invoke_event_handler(
+                self._on_user_edit,
+                text,
+                error_key="docked_search_bar_on_user_edit",
+                error_msg="DockedSearchBar on_user_edit raised",
+                owner_name=type(self).__name__,
+            )
 
     def _handle_submit(self, text: str) -> None:
         """Close the container, then hand the query to the application.
