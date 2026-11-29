@@ -89,11 +89,48 @@ def build_root() -> nv.Widget:
 
 The hand still shows over the *Details* button inside the card. A cursor set with the modifier stays while the widget is disabled.
 
-The same value is the widget's `mouse_cursor` property. Writing it from code changes the cursor at once, with the pointer sitting still:
+Pass `cursor` a `State` of a `MouseCursor` when the cursor depends on where the
+pointer is inside the widget. The frame below shows the move cursor over its
+middle and a diagonal resize cursor over each corner. The `on_move` handler of
+[`pointer_input`](#raw-pointer-input) sets the State on every move:
 
 ```python
-divider.mouse_cursor = nv.MouseCursor.DEFAULT  # the panel is locked
+import nuiitivet.material as nv
+
+SIZE = 200
+CORNER = 40
+
+
+def build_root() -> nv.Widget:
+    # the cursor over the frame
+    shape = nv.State(nv.MouseCursor.MOVE)
+
+    def on_move(e: nv.PointerEvent) -> None:
+        left, right = e.local_x < CORNER, e.local_x >= SIZE - CORNER
+        top, bottom = e.local_y < CORNER, e.local_y >= SIZE - CORNER
+        if (left and top) or (right and bottom):
+            shape.value = nv.MouseCursor.RESIZE_UP_LEFT_DOWN_RIGHT
+        elif (right and top) or (left and bottom):
+            shape.value = nv.MouseCursor.RESIZE_UP_RIGHT_DOWN_LEFT
+        else:
+            shape.value = nv.MouseCursor.MOVE
+
+    frame = nv.Container(
+        width=SIZE,
+        height=SIZE,
+        alignment="center",
+        child=nv.Text("Point at a corner"),
+    ).modifier(
+        nv.background("#E3F2FD")
+        | nv.border("#1976D2", width=2)
+        | nv.cursor(shape)
+        | nv.pointer_input(on_move=on_move)
+    )
+
+    return nv.Container(padding=32, child=frame)
 ```
+
+![Cursor from a State](../../assets/modifier_interaction_cursor_state.png)
 
 ## Focusable
 
@@ -242,17 +279,20 @@ desyncs on focus change and window deactivation). The one case it misses is the
 pointer sitting **still** while the user presses a modifier key: no pointer event
 is generated. `on_modifier_keys_change` fills that gap — it fires whenever the
 held modifier-key mask changes while the pointer is inside or captured,
-delivering a `PointerEvent` synthesized at the current position:
+delivering a `PointerEvent` synthesized at the current position. Here it sets
+the `State` passed to [`cursor`](#cursor):
 
 ```python
 import nuiitivet.material as nv
 
+shape = nv.State(nv.MouseCursor.DEFAULT)
+
 def on_modifier_keys_change(e: nv.PointerEvent) -> None:
     # the pointer sits still, and the cursor still switches
     picking = e.modifier_keys & nv.MOD_ALT
-    surface.mouse_cursor = nv.MouseCursor.CROSSHAIR if picking else nv.MouseCursor.DEFAULT
+    shape.value = nv.MouseCursor.CROSSHAIR if picking else nv.MouseCursor.DEFAULT
 
-surface.modifier(nv.pointer_input(on_modifier_keys_change=on_modifier_keys_change))
+surface.modifier(nv.cursor(shape) | nv.pointer_input(on_modifier_keys_change=on_modifier_keys_change))
 ```
 
 It fires during a capture too (i.e. mid-drag, even when the pointer is outside
