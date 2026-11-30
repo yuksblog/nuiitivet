@@ -424,3 +424,27 @@ def test_request_reload_sets_the_flag_and_acknowledges_the_file(tmp_path: Path) 
 
     assert controller._pending.is_set()
     assert controller._watcher._mtimes[file] == file.stat().st_mtime
+
+
+def test_a_successful_reload_closes_every_windows_jump_list() -> None:
+    """A list left open would name lines and widgets of the tree the reload replaced."""
+
+    class _Jump:
+        def __init__(self) -> None:
+            self.reloaded: list[Any] = []
+
+        def on_reload(self, window: Any) -> None:
+            self.reloaded.append(window)
+
+    app = _FakeApp()
+    second = _fake_window(2, inert=False)
+    app._source_jump = _Jump()  # type: ignore[attr-defined]
+    second._source_jump = _Jump()
+    app.app.windows = [app, second]
+    controller = _make_controller(None, app)
+
+    with _patched_reload(reload=ReloadResult(reloaded=["pkg"], new_factory=_fake_factory)):
+        controller._do_reload()
+
+    assert app._source_jump.reloaded == [app]  # type: ignore[attr-defined]
+    assert second._source_jump.reloaded == [second]

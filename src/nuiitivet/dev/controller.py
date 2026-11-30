@@ -169,6 +169,7 @@ class HotReloadController:
         app.invalidate()
         self._reload_secondary_windows(result.changed)
         self._edit_landed()
+        self._close_jump_lists()
         # The snapshots hold what the old tree held; counted, they would read as left behind.
         del snapshot, nav_snapshot, overlay_snapshot
         stale = self._stale_instances(result, result.reloaded)
@@ -247,6 +248,17 @@ class HotReloadController:
             self._edits.after_reload([getattr(w, "root", None) for w in self._windows()])
         except Exception:
             logger.debug("hot reload: checking the pending edit failed", exc_info=True)
+
+    def _close_jump_lists(self) -> None:
+        """Tell each window's source jump that its tree was rebuilt."""
+        for window in self._windows():
+            jump = getattr(window, "_source_jump", None)
+            if jump is None:
+                continue
+            try:
+                jump.on_reload(window)
+            except Exception:
+                logger.debug("hot reload: closing a source-jump list failed", exc_info=True)
 
     def _edit_failed(self, traceback_text: str) -> None:
         if self._edits is not None:

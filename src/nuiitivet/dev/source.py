@@ -46,6 +46,14 @@ class Frame(NamedTuple):
     label a button builds for itself -- in its constructor, or later during
     layout -- has no user call of its own, and no frame of its site is
     ``direct``.
+
+    ``scope`` is the line the frame's function starts on. With ``file`` and
+    ``function`` it names the function, where two ``build`` methods or two
+    lambdas share a file.
+
+    ``chained`` is whether the frame called the one before it in the site
+    directly. It is ``False`` for a frame the framework ran the inner one from:
+    the function an event loop runs inside, the caller of a builder.
     """
 
     file: str
@@ -55,6 +63,8 @@ class Frame(NamedTuple):
     end_column: Optional[int]
     function: str
     direct: bool = True
+    scope: int = 0
+    chained: bool = True
 
 
 #: A widget's construction site: user frames, innermost first.
@@ -130,15 +140,20 @@ def _capture(widget: Any) -> Site:
     # (``Column.builder(...)``) is part of the chain: the call naming the
     # factory is the one that built it.
     constructing = True
+    # No frame outside the user's files since the last one kept.
+    chained = True
     for _ in range(_MAX_DEPTH):
         if frame is None:
             break
         code = frame.f_code
         if _is_user_file(code.co_filename):
-            line, column, end_line, end_column = _span(frame)
-            frames.append(Frame(code.co_filename, line, column, end_line, end_column, code.co_name, constructing))
+            span = _span(frame)
+            frames.append(Frame(code.co_filename, *span, code.co_name, constructing, code.co_firstlineno, chained))
             if len(frames) >= _MAX_FRAMES:
                 break
+            chained = True
+        elif frames:
+            chained = False
         own = (code.co_name == "__init__" and frame.f_locals.get("self") is widget) or _own_classmethod(frame, widget)
         constructing = constructing and own
         frame = frame.f_back
@@ -234,12 +249,18 @@ def construction_frame(node: Any) -> Optional[Frame]:
     one a human recognises as building it -- is the frame that called it.
     ``None`` for a widget no user call built -- one its parent made for itself.
     """
-    for frame in site_of(node):
+    outward = _from_the_call(site_of(node))
+    return outward[0] if outward else None
+
+
+def _from_the_call(site: Site) -> Site:
+    """``site`` from the call that built the widget outward; empty when no user call built it."""
+    for index, frame in enumerate(site):
         if not frame.direct:
-            return None
+            return ()
         if frame.function != "__init__":
-            return frame
-    return None
+            return site[index:]
+    return ()
 
 
 def site_owner(node: Any) -> Any:
@@ -295,16 +316,45 @@ def widgets_built_at(root: Any, frame: Frame, type_name: Optional[str] = None) -
     return found
 
 
-def absolute_target(node: Any) -> Optional[tuple[str, int]]:
-    """``(absolute path, line)`` an editor should open for ``node``, or ``None``.
+class Target(NamedTuple):
+    """One place a jump from a widget can open.
 
-    The absolute path, unlike :func:`payload`'s: an editor is launched from the
-    dev process and must not depend on where that process was started.
+    ``file`` is absolute, unlike :func:`payload`'s: an editor is launched from
+    the dev process and must not depend on where that process was started.
+    ``widget`` is the widget the call at ``line`` built: the picked widget, or
+    the ancestor the target comes from.
     """
-    site = site_of(node)
-    if not site:
-        return None
-    return (site[0].file, site[0].line)
+
+    file: str
+    line: int
+    function: str
+    widget: Any
+
+
+def jump_targets(node: Any) -> list[Target]:
+    """The places a jump from ``node`` can open, innermost first.
+
+    The frames of ``node``'s own site come first. Then come the ancestors a
+    user call built, nearest first, each from that call outward. A site counts
+    as far as its frames called one another directly: the function an event
+    loop runs inside is on the stack of every widget built later, and built
+    none of them. A function appears once, at the line met first. Empty when
+    neither ``node`` nor an ancestor has such a frame.
+    """
+    from nuiitivet._interaction.perception import ancestors
+
+    targets: list[Target] = []
+    seen: set[tuple[str, str, int]] = set()
+    for widget in (node, *ancestors(node)):
+        for frame in site_of(widget) if widget is node else _from_the_call(site_of(widget)):
+            if not (frame.direct or frame.chained):
+                break
+            function = (frame.file, frame.function, frame.scope)
+            if function in seen:
+                continue
+            seen.add(function)
+            targets.append(Target(frame.file, frame.line, frame.function, widget))
+    return targets
 
 
 def _relative(filename: str) -> str:

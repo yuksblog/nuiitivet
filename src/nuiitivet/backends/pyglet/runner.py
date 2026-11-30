@@ -80,8 +80,9 @@ def _env_flag(name: str, default: bool = False) -> bool:
 
 # The dev-only input layers, in the order an event is offered to them. The
 # source jump goes first so its chord means the same thing inside a mode as
-# outside one; it never consumes a key, so the order is moot for the keyboard.
-# The two modes are never latched at once, so their order is moot as well.
+# outside one, and so the keys that drive its open list reach the list, not
+# the mode behind it. The two modes are never latched at once, so their order
+# is moot.
 _DEV_INPUT_LAYERS = ("_source_jump", "_comment_mode", "_layout_edit_mode")
 
 
@@ -937,6 +938,9 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
     def on_mouse_scroll(x, y, scroll_x, scroll_y):
         x_log, y_conv = _to_logical(x, y)
         scroll_x_n, scroll_y_n = _normalize_scroll_delta(scroll_x, scroll_y)
+        # Dev-only: the wheel must not move the app under an open list.
+        if _dev_consumed(win, "on_mouse_scroll", win, x_log, y_conv, scroll_x_n, scroll_y_n):
+            return True
         handler = None
         try:
             handler = win._dispatch_mouse_scroll(x_log, y_conv, scroll_x_n, scroll_y_n)

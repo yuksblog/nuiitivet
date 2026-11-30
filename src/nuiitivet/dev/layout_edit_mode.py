@@ -28,7 +28,7 @@ from nuiitivet.layout.stack import Stack
 from nuiitivet.widgets.text_editing import TextEditingValue
 
 from . import align, landing, reorder, spacing, toolbar
-from .gesture import accel_held, child_toward, chord_held, invalidate, parent_of, pick, travelled, weak
+from .gesture import accel_held, child_toward, chord_held, invalidate, parent_of, pick, travelled, weak, window_of
 from .hud import SEPARATOR, Placement, Splash
 from .inline_field import InlineField, Slot, measure
 from .presets import Choice, Family, families_of
@@ -784,7 +784,7 @@ class LayoutEditMode:
 
         A press anywhere else closes an open list. ``True`` when the bar took the press.
         """
-        self._window = _window_of(app)
+        self._window = window_of(app)
         bar = self.toolbar
         found = toolbar.hit(bar, measure, self._window, x, y) if bar is not None else None
         if bar is None or found is None:
@@ -802,7 +802,7 @@ class LayoutEditMode:
 
     def _hover_toolbar(self, app: Any, x: float, y: float) -> bool:
         """Over a box or the open list: highlight the row under the pointer, and hover nothing beneath."""
-        self._window = _window_of(app)
+        self._window = window_of(app)
         bar = self.toolbar
         found = toolbar.hit(bar, measure, self._window, x, y) if bar is not None else None
         if found is None:
@@ -2010,11 +2010,6 @@ def _measured(keyword: str, value: Spacing) -> dict[str, int]:
     if keyword == "gap":
         return {"gap": int(value) if isinstance(value, int) else 0}
     return dict(zip(spacing.SIDES, spacing.every_side(value)))
-
-
-def _window_of(app: Any) -> tuple[float, float]:
-    """The window's size, ``(0, 0)`` when the app does not say."""
-    return (float(getattr(app, "width", 0) or 0), float(getattr(app, "height", 0) or 0))
 
 
 def _row_of(bar: Toolbar, box: int) -> int:

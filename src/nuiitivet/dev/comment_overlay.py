@@ -19,8 +19,10 @@ from nuiitivet._interaction.perception import visible_rect
 from nuiitivet.material.symbols.material_symbols import Symbols
 from nuiitivet.widgets.text_lines import break_lines
 
+from . import source_jump
 from .comment_mode import ANSWER_WIDTH, BADGE_RADIUS, FIELD_LEAST, SEND_PEEK, UNDER_GAP, send_button_rect
 from .hud import (
+    CAPTION_BG,
     CAPTION_INK,
     FONT_SIZE,
     ICON_GUTTER,
@@ -126,11 +128,13 @@ def paint_comments(app: Any, canvas: Any, width: int, height: int) -> None:
         marks = comments.marks() if comments is not None and active else []
         jump_target = jump.hovered if jump is not None else None
         jump_notice = jump.notice if jump is not None else None
+        jump_menu = jump.menu if jump is not None else None
         editing = getattr(app, "_layout_edit_mode", None)
         # With no mode latched the notice box is free for the jump's notice.
         alone = not active and not (editing is not None and editing.active)
         splash = mode.splash if mode is not None else None
-        if not active and not marks and jump_target is None and not jump_notice and not splash:
+        idle = jump_target is None and not jump_notice and jump_menu is None
+        if not active and not marks and idle and not splash:
             return
 
         from nuiitivet.rendering.skia.skia_module import get_skia
@@ -156,14 +160,41 @@ def paint_comments(app: Any, canvas: Any, width: int, height: int) -> None:
             _paint_under_mark(skia, canvas, thread, writing, rects, font, typeface, window)
             if mode.help:
                 paint_sheet(skia, canvas, "COMMENT MODE", HELP, font, typeface, *window)
+        # A row of the open list has its own text: the widget its call built is bracketed bare.
+        on_row = jump_menu is not None and jump_menu.highlighted is not None
         if jump_target is not None:
-            _paint_jump(skia, canvas, jump_target, jump_notice, font, typeface, window)
-        elif alone and jump_notice:
+            _paint_jump(skia, canvas, jump_target, jump_notice, not on_row, font, typeface, window)
+        if alone and jump_notice and (jump_target is None or on_row):
             _paint_home(skia, canvas, [jump_notice], font, typeface, width, height)
         if splash:
             paint_splash(skia, canvas, splash, font, typeface, *window)
     except Exception:
         logger.debug("comment_overlay: paint failed", exc_info=True)
+
+
+def paint_jump_list(app: Any, canvas: Any, width: int, height: int) -> None:
+    """Paint the source jump's open list.
+
+    Called from the live frame paths after both modes have painted: the list
+    takes every click, so nothing a mode draws may cover it. Failures are
+    swallowed.
+    """
+    if not _enabled():
+        return
+    jump = getattr(app, "_source_jump", None)
+    menu = jump.menu if jump is not None else None
+    if menu is None:
+        return
+    try:
+        from nuiitivet.rendering.skia.skia_module import get_skia
+
+        skia = get_skia(raise_if_missing=False)
+        if skia is None:
+            return
+        font, _typeface = hud_font(skia)
+        _paint_jump_menu(skia, canvas, menu, font, (float(width), float(height)))
+    except Exception:
+        logger.debug("comment_overlay: painting the jump list failed", exc_info=True)
 
 
 def _paint_marks(
@@ -455,11 +486,12 @@ def _paint_jump(
     canvas: Any,
     target: Any,
     notice: Optional[str],
+    captioned: bool,
     font: Any,
     typeface: Any,
     window: tuple[float, float],
 ) -> None:
-    """Bracket the widget a chorded click would open, and say what the last jump did.
+    """Bracket the widget a jump is about, and with ``captioned`` name it or say what the last jump did.
 
     The notice replaces the caption until the next pointer move clears it.
     """
@@ -468,8 +500,44 @@ def _paint_jump(
         return
     x, y, _w, _h = rect
     paint_brackets(skia, canvas, rect, 0.8, _JUMP_ACCENT)
+    if not captioned:
+        return
     text = notice if notice else describe_node(target, site=True)
     paint_caption(skia, canvas, text, font, typeface, x, y - 22.0, window)
+
+
+def _paint_jump_menu(skia: Any, canvas: Any, menu: Any, font: Any, window: tuple[float, float]) -> None:
+    """The list a jump opened: a row per place, its file and line, then its code.
+
+    The geometry is :mod:`.source_jump`'s, so a click lands where the row is drawn.
+    """
+    from nuiitivet.rendering.skia.font import make_text_blob
+
+    if font is None:
+        return
+    rows = source_jump.row_rects(menu, measure, window)
+    x, y, w, row_h = rows[0]
+    box = skia.Rect.MakeXYWH(x, y, w, row_h * len(rows))
+    fill = skia.Paint(AntiAlias=True)
+    fill.setColor(skia.Color(*CAPTION_BG))
+    canvas.drawRoundRect(box, 5.0, 5.0, fill)
+    wash = skia.Paint(AntiAlias=True)
+    wash.setColor(color(skia, _JUMP_ACCENT, 0.3))
+    ink = skia.Paint(AntiAlias=True)
+    ink.setColor(color(skia, CAPTION_INK, 1.0))
+    code_x = source_jump.code_offset(menu, measure)
+    for index, (place, (rx, ry, rw, rh)) in enumerate(zip(menu.places, rows)):
+        if index == menu.highlighted:
+            canvas.drawRect(skia.Rect.MakeXYWH(rx, ry, rw, rh), wash)
+        for text, at in ((place.where, rx + PAD), (place.code, rx + code_x)):
+            blob = make_text_blob(text, font)
+            if blob is not None:
+                canvas.drawTextBlob(blob, at, ry + rh / 2.0 + FONT_SIZE / 2.5, ink)
+    edge = skia.Paint(AntiAlias=True)
+    edge.setStyle(skia.Paint.kStroke_Style)
+    edge.setStrokeWidth(1.5)
+    edge.setColor(color(skia, _JUMP_ACCENT, 0.95))
+    canvas.drawRoundRect(box, 5.0, 5.0, edge)
 
 
 def describe_node(node: Any, *, site: bool = False) -> str:
@@ -490,13 +558,14 @@ def describe_node(node: Any, *, site: bool = False) -> str:
 
 
 def _origin(node: Any) -> Optional[str]:
-    """``file:line`` for the node's construction site, or ``None``."""
-    from nuiitivet.dev.source import site_of
+    """``file:line`` of the innermost place a jump from the node opens, then how many more it lists; or ``None``."""
+    from nuiitivet.dev.source import jump_targets
 
-    site = site_of(node)
-    if not site:
+    targets = jump_targets(node)
+    if not targets:
         return None
-    return f"{os.path.basename(site[0].file)}:{site[0].line}"
+    where = f"{os.path.basename(targets[0].file)}:{targets[0].line}"
+    return where if len(targets) == 1 else f"{where}  +{len(targets) - 1}"
 
 
 def _paint_hud(
@@ -532,4 +601,5 @@ __all__ = [
     "describe_node",
     "paint_brackets",
     "paint_comments",
+    "paint_jump_list",
 ]

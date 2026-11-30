@@ -104,6 +104,11 @@ def invalidate(app: Any) -> None:
         logger.debug("dev input: invalidate failed", exc_info=True)
 
 
+def window_of(app: Any) -> tuple[float, float]:
+    """The window's size, ``(0, 0)`` when the app does not say."""
+    return (float(getattr(app, "width", 0) or 0), float(getattr(app, "height", 0) or 0))
+
+
 def weak(obj: Any) -> Optional[Callable[[], Any]]:
     """A weak reference to ``obj``, or ``None`` for ``None`` and the unreferenceable."""
     if obj is None:
@@ -124,4 +129,5 @@ __all__ = [
     "pick",
     "travelled",
     "weak",
+    "window_of",
 ]

@@ -1630,6 +1630,7 @@ class Window:
         try:
             comment_overlay.paint_comments(self, canvas, self.width, self.height)
             layout_edit_overlay.paint_layout_edit(self, canvas, self.width, self.height)
+            comment_overlay.paint_jump_list(self, canvas, self.width, self.height)
         except Exception:
             exception_once(logger, "app_snapshot_dev_comment_overlay_exc", "dev comment overlay paint raised")
 
