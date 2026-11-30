@@ -105,6 +105,13 @@ RULES: list[tuple[re.Pattern[str], str, str]] = [
      "OS notifications are built in: nv.Desktop.notify(title, body) — fire-and-forget, "
      "never raises, safe from any thread. In-window feedback is "
      "nv.Overlay.of(self).snackbar(...)."),
+    (re.compile(r"\bos\.startfile\s*\(|[\"']xdg-open[\"']|"
+                r"\b(?:run|Popen|call|check_call|check_output)\(\s*[\[(]\s*[\"']open[\"']|"
+                r"\bwebbrowser\.open\(.*\.as_uri\(\)"),
+     "hand-rolled OS open",
+     "Opening a path with the OS is built in: nv.Desktop.open(path) — a file in its "
+     "default app, a folder in the file manager, on every OS; FileNotFoundError for a "
+     "missing path."),
     (re.compile(r"\bfiledialog\b|\bask(?:openfilename|openfilenames|saveasfilename|directory)\s*\(|"
                 r"\bQFileDialog\b|\bNS(?:Open|Save)Panel\b"),
      "foreign file-dialog toolkits",

@@ -50,6 +50,13 @@ would be wrong.
 
 ### The example
 
+**The scene is decided first, as the problem the reader has.** Before any
+prose, name the moment the reader is stuck without the tool: a worker
+finishes a file and no handler of the screen is running; the app has a file
+to show, and each OS opens it with its own API. The reader pictures the
+scene before the call and knows why the feature exists. A scene is a problem;
+a setup that poses none is not one.
+
 **The example needs the tool.** A Save button whose handler could show the
 snackbar on its next line needs neither a `State` nor a `Topic`, and the
 reader asks why the page exists. Pick the scene where the reader is stuck
@@ -62,6 +69,12 @@ on the scene.
 
 **The page rests on nothing its section treats as optional.** A page that
 explains events through a ViewModel loses the reader who never adopted one.
+
+**A step shows the tool's lines; what the sample builds around them stays in
+the sample.** The button that triggers the call, its handler, the snackbar
+for an error the reader would catch anyway: none of these is where the
+reader was stuck. Each step says what its lines do, and the steps together
+solve the scene's problem. A tool that is one call is shown as that call.
 
 **Real code over illustrative code.** `filter(str.isdigit, initial="1")`
 teaches more than `filter(_is_int, initial="0")` with an invented helper.
@@ -281,6 +294,11 @@ does not need. An action joined to its result is one fact ("Press Import,
 and a snackbar appears for each file"). So is a statement with its examples
 after a colon.
 
+**A pair keeps one order.** Two terms named together (a file or a folder)
+appear in the same order in every sentence, the title's order when a title
+names them. A reader who meets the pair reversed stops to ask whether the
+order means something.
+
 **Within a section, what it does before how and the concrete before the
 abstract**, each only when the reader lacks it.
 
@@ -340,8 +358,11 @@ Every code example is backed by an executable file.
     (`from nuiitivet.material.buttons import Button`). Every public symbol,
     modifiers included (`nv.background`, `nv.corner_radius`), is reachable
     from `nv`; `tests/test_public_imports.py` enforces it.
-  - Guide code blocks match the sample (the Imports section of
-    `docs/guide/index.md`).
+  - Guide code blocks make the calls the sample makes (the Imports section
+    of `docs/guide/index.md`). A value the block does not define, such as a
+    module constant, is written as the literal the reader pictures:
+    `nv.Desktop.open("exports/report.txt")`, not
+    `nv.Desktop.open(EXPORT_DIR / "report.txt")`.
   - A symbol not reachable as `nv.<Name>` is a bug in
     `src/nuiitivet/material/__init__.py`, not a reason to deep-import.
 - **Root factory** (hot reload): `Window(content=...)` takes a factory the dev
@@ -425,6 +446,29 @@ three actions, an opening that summarises the page, a key the reader presses
 only in another case. Before the draft reaches the user, hand it to a
 subagent that has no other context.
 
+Two agents review, in this order: one that reads the page as a user, then one
+that holds the checklist against it. A reviewer that knows the rules reads by
+the rules: it passes a step that explains the sample instead of the feature,
+and proposes more of the sample.
+
+### Reading as a user
+
+Give it the page and nothing else: no skill, no reference, no checklist. Run
+it on Opus. Ask it, after one reading:
+
+1. What the feature does, in one or two sentences of its own.
+2. When an app needs it: the scene, the problem it solves.
+3. What it would write to use it in its own app.
+4. Each sentence it read twice or stumbled on.
+5. Each sentence or code line it could delete without losing anything.
+
+Compare answers 1 to 3 with the scene and the feature decided first. Where
+they differ, the page says something the author did not mean. Fix that, and
+the stumbles and deletions inside the agreed edit, before the checklist
+review.
+
+### Holding the checklist
+
 Name the files it may read: this skill file, the page, the docs pages a
 reader has passed before it, and the reference of the symbols the page names.
 The reference is the docstrings as the API pages show them. Write it to a
@@ -468,7 +512,7 @@ reviewed.
 
 - [ ] No design rationale, no doctrine headings — the reader is a user; the surprise or the limit a user meets is here even when a design rule produced it
 - [ ] Each surprise differs from what the OS or the browser does; a behaviour that matches them is deleted
-- [ ] The example needs the tool, in a scene every reader has met; nothing the section treats as optional is assumed
+- [ ] The scene was named first, as the problem the reader is stuck on without the tool, in a scene every reader has met; the steps together solve it, each showing the tool's lines and not what the sample builds around them; nothing the section treats as optional is assumed
 - [ ] Each surprise sits where the reader meets it, as what they see: in the step, under "Keep in mind", in the way, in the last lists, or under an "If …" heading; a "Keep in mind" heading is the fact, the rule or the request, with no workaround for a correct behaviour; at most two callouts on the page, each in the step whose line it warns about, naming what to do or avoid there; what the reader needs to know without acting on it at that line is under "Keep in mind"
 - [ ] The outline was written in the reply before the edit, each level marked sequence or set; every heading in the diff is one of its nodes and names a task; `grep -n '^#' docs/guide/<page>.md`, read top to bottom: a sequence with no missing step, a set with no overlapping choice, on the whole page
 - [ ] Each step one action, one thing the reader sets out to do; its ways sit one level below while each is a few lines; ways that outgrew the step moved to a reference of ways after the round, its cases one level below, and the step shows one and names that section
@@ -482,9 +526,10 @@ reviewed.
 - [ ] Each sentence starts from what the app author wants, writes or sees, and names the line they write; none says how a framework type works inside
 - [ ] Short sentences, one fact each, dense throughout; a fact repeated only where two places are far apart
 - [ ] Each sentence checked against `docs/design/` and the docstrings, both open beside the draft; what either already says is deleted
+- [ ] Each pair of terms in one order on the whole page and in every text of the change: grep for each pair
 - [ ] Each paragraph opens with the thing and its verb; one fact per sentence, no two that stand alone joined by "and" or a colon
 - [ ] Lines wrap by the rendered width, a link counted as its text: `uv run python scripts/docs/check_wrap.py docs/guide/<page>.md` prints nothing
-- [ ] Sample exists and runs; guide code blocks match it
+- [ ] Sample exists and runs; guide code blocks make its calls, with literals for the values the block does not define
 - [ ] Root is a factory passed uncalled, never an instance; a new sample uses a module-level `build_root`
 - [ ] Every new or changed sample verified end-to-end under `python -m nuiitivet.dev run`: an edit to the UI hot-reloads into the live tree
 - [ ] Only `import nuiitivet.material as nv` — no `import nuiitivet`, no deep import
@@ -494,4 +539,5 @@ reviewed.
 - [ ] Next Steps carries only the next page plus the overview; no back-link, no see-also callout
 - [ ] One entrance to a concept page; many only to a lookup page
 - [ ] `uv run mkdocs build --strict` passes
+- [ ] A fresh-context subagent on Opus, given only the page, said what the feature does, when an app needs it and what to write; its answers match the scene and the feature decided first; its stumbles and deletions inside the agreed edit are fixed
 - [ ] A fresh-context subagent on Opus, given only this skill, the page, the docs pages before it and the reference of the symbols the page names, held the checklist against the whole page, with no word of which lines changed; its findings inside the agreed edit are fixed, the others reported

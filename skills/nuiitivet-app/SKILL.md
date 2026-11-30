@@ -176,6 +176,7 @@ catalog below), not a job for `Container` — its box is layout-only.
 | System tray icon / resident app | `TrayIcon` | `nv.App(win, tray=nv.TrayIcon(icon="tray.png", menu=[...]))` |
 | Native open / save / folder dialog | `FileDialog` | `path = await nv.FileDialog.open_file(file_types=["txt", "md"])` |
 | OS desktop notification | `Desktop.notify` | `nv.Desktop.notify("Import done", "1,000 rows written")` |
+| Open a file / folder with the OS | `Desktop.open` | `nv.Desktop.open(export_dir)` |
 | Bundled / custom font | `Fonts` | `nv.Fonts.register("assets/fonts/X.ttf", family_name="X")` |
 
 A row names what to reach for. How an input or a desktop row behaves is in

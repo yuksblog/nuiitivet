@@ -23,6 +23,7 @@ desktop too.
 | `App.run(draw_fps=..., renderer=...)` | No effect: frames come with the display's refresh, drawn by CanvasKit |
 | `nv.FileDialog.open_file(title=..., initial_dir=...)` | The browser's picker has its own title and opens where it last did |
 | `nv.Desktop.notify(...)` | Nothing |
+| `nv.Desktop.open(...)` | Nothing |
 | `nv.MenuBar` | Drawn in the page, as on the desktop |
 
 ## What you will notice

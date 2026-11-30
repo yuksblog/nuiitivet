@@ -65,6 +65,10 @@ agent's instruction.
 - Extend by rewriting, not appending: draft fresh from the signature and the
   code, then merge in the facts only the old text had. Appended text matches
   the old text, not the code
+- A pair keeps one order. Two terms named together (a file or a folder)
+  appear in the same order in every sentence, the title's order when a title
+  names them. A reader who meets the pair reversed stops to ask whether the
+  order means something.
 - A callable documents its own arguments: `__init__` and every public method
   carry their own `Args:`. The class docstring holds no parameter list and
   names the other constructors ("From a data collection: `builder`"). A
@@ -95,6 +99,7 @@ agent's instruction.
 - [ ] Comments and docstrings: short sentences, one fact each, dense throughout
 - [ ] Each comment and docstring sentence checked against `docs/design/` and the code, both open beside the draft; what either already says is deleted
 - [ ] Docstrings: `Args:` on the callable, no parameter list on the class
+- [ ] Each pair of terms in one order in every docstring and comment of the change: grep for each pair
 
 ### Structure
 

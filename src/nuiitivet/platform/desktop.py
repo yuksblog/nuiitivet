@@ -9,11 +9,14 @@ distinct from in-app concepts (an OS notification is not a ``Toast``, and
 
 from __future__ import annotations
 
+import os
+
 from .notification import notify as _notify
+from .shell_open import open_path as _open_path
 
 
 class Desktop:
-    """Operating-system desktop integration (notifications, ...)."""
+    """Operating-system desktop integration: notifications, opening a path."""
 
     @staticmethod
     def notify(title: str, body: str = "") -> None:
@@ -30,3 +33,22 @@ class Desktop:
             body: Text shown under the title; none when empty.
         """
         _notify(title, body)
+
+    @staticmethod
+    def open(path: str | os.PathLike[str]) -> None:
+        """Open a file in its default app, or a folder in the file manager.
+
+        Returns at once; the app opens on its own a moment later. A launch
+        that fails after the return is logged, not raised. Safe to call from
+        any thread. Does nothing in a browser.
+
+        Args:
+            path: The file or folder to open. A relative path is resolved
+                against the current working directory.
+
+        Raises:
+            FileNotFoundError: ``path`` does not exist. Nothing is launched.
+            OSError: The OS launcher is not installed: ``xdg-open`` on
+                Linux, ``open`` on macOS.
+        """
+        _open_path(path)
