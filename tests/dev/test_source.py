@@ -18,6 +18,7 @@ from nuiitivet.dev import source
 from nuiitivet.layout.column import Column
 from nuiitivet.layout.container import Container
 from nuiitivet.modifiers.background import background
+from nuiitivet.widgeting.widget import ComposableWidget
 from nuiitivet.widgets.text import TextBase as Text
 
 
@@ -393,20 +394,156 @@ def test_payload_paths_are_relative_to_the_working_directory(
     assert not os.path.isabs(entries[0]["file"])
 
 
-def test_the_editor_target_is_absolute(recording: None) -> None:
+# --- jump targets -----------------------------------------------------------
+
+
+def _primary_button(label: str) -> Any:
+    return Text(label)
+
+
+def _toolbar() -> Any:
+    return _primary_button("Save")
+
+
+class _Card(ComposableWidget):
+    """A custom widget: its title is built in ``build``, which the framework calls."""
+
+    def __init__(self, title: str) -> None:
+        super().__init__()
+        self.title = title
+
+    def build(self) -> Any:
+        return Column(children=[Text(self.title)])
+
+
+def _page() -> tuple[Any, int]:
+    card = _Card("Settings")
+    line = _line_above()
+    return (Column(children=[card]), line)
+
+
+def test_a_widget_built_in_a_factory_function_reaches_the_call_of_the_factory(recording: None) -> None:
+    node = _primary_button("Save")
+    called = _line_above()
+
+    targets = source.jump_targets(node)
+
+    assert [target.function for target in targets] == [
+        "_primary_button",
+        "test_a_widget_built_in_a_factory_function_reaches_the_call_of_the_factory",
+    ]
+    assert targets[1].line == called
+    assert all(target.widget is node for target in targets)
+
+
+def test_a_helper_that_calls_a_helper_lists_both_and_then_their_caller(recording: None) -> None:
+    node = _toolbar()
+
+    targets = source.jump_targets(node)
+
+    assert [target.function for target in targets] == [
+        "_primary_button",
+        "_toolbar",
+        "test_a_helper_that_calls_a_helper_lists_both_and_then_their_caller",
+    ]
+
+
+def test_a_widget_built_in_a_custom_widgets_build_reaches_the_call_that_built_the_custom_widget(
+    recording: None,
+) -> None:
+    """The page's call is the site of an ancestor: ``build`` is run by the framework, later."""
+    from nuiitivet.testing import mount
+
+    root, called = _page()
+    called_page = _line_above()
+    with mount(root) as host:
+        host.layout(300, 200)
+        host.settle()
+        [card] = [n for n in _walk(root) if isinstance(n, _Card)]
+        [title] = [n for n in _walk(root) if isinstance(n, Text)]
+
+        targets = source.jump_targets(title)
+
+    # The card's own constructor is not a place. Nor is the line of this
+    # test the mount ran from: the test is listed as the caller of ``_page``.
+    assert [target.function for target in targets] == [
+        "build",
+        "_page",
+        "test_a_widget_built_in_a_custom_widgets_build_reaches_the_call_that_built_the_custom_widget",
+    ]
+    assert targets[0].widget is title
+    assert (targets[1].line, targets[1].widget) == (called, card)
+    assert targets[2].line == called_page
+
+
+def test_the_function_the_event_loop_runs_inside_is_not_a_place(recording: None) -> None:
+    """An app's ``main`` is on the stack of every widget built after ``run()``, and built none of them."""
+    from nuiitivet.testing import mount
+
+    root, _called = _page()
+    with mount(root) as host:
+        host.layout(300, 200)
+        host.settle()
+        [title] = [n for n in _walk(root) if isinstance(n, Text)]
+
+    functions = [frame.function for frame in source.site_of(title)]
+    assert functions[0] == "build" and len(functions) > 1, "the site still records the far frame"
+    assert [frame.chained for frame in source.site_of(title)][:2] == [True, False]
+
+
+def test_a_function_is_listed_once_at_the_innermost_line(recording: None) -> None:
+    leaf = Text("AAA")
+    built = _line_above()
+    Column(
+        children=[leaf],
+    )
+
+    targets = source.jump_targets(leaf)
+
+    assert [(target.function, target.line) for target in targets] == [
+        ("test_a_function_is_listed_once_at_the_innermost_line", built)
+    ]
+
+
+def test_two_functions_of_one_name_are_two_places(recording: None) -> None:
+    inner = lambda: Text("AAA")  # noqa: E731
+    outer = lambda: inner()  # noqa: E731
+
+    node = outer()
+
+    assert [target.function for target in source.jump_targets(node)] == [
+        "<lambda>",
+        "<lambda>",
+        "test_two_functions_of_one_name_are_two_places",
+    ]
+
+
+def test_a_widget_without_a_site_takes_its_ancestors() -> None:
+    """A label built during layout, with no user frame on the stack, still opens the call that built its owner."""
+    leaf = Text("AAA")
+    source.install()
+    try:
+        column = Column(children=[leaf])
+    finally:
+        source.uninstall()
+
+    targets = source.jump_targets(leaf)
+
+    assert [target.widget for target in targets] == [column]
+
+
+def test_a_jump_target_is_absolute(recording: None) -> None:
     """An editor is launched from the dev process and must not depend on its cwd."""
     node = Text("AAA")
 
-    target = source.absolute_target(node)
+    [target] = source.jump_targets(node)
 
-    assert target is not None
-    path, line = target
-    assert os.path.isabs(path)
-    assert line > 0
+    assert os.path.isabs(target.file)
+    assert target.line > 0
 
 
-def test_no_editor_target_without_a_site() -> None:
-    assert source.absolute_target(Container()) is None
+def test_no_jump_target_without_a_site() -> None:
+    assert source.jump_targets(Container()) == []
 
 
 def test_a_classmethod_factory_on_the_widgets_own_class_is_part_of_its_construction() -> None:

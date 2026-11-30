@@ -213,6 +213,7 @@ def _paint_dev_comment_overlay(app: Any, canvas: Any) -> None:
     try:
         comment_overlay.paint_comments(app, canvas, int(app.width), int(app.height))
         layout_edit_overlay.paint_layout_edit(app, canvas, int(app.width), int(app.height))
+        comment_overlay.paint_jump_list(app, canvas, int(app.width), int(app.height))
     except Exception:
         exception_once(logger, "gpu_frame_dev_comment_overlay_exc", "dev comment overlay paint raised")
 

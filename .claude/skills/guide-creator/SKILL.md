@@ -442,6 +442,14 @@ it carries is not missing from the page. A sentence of the page that says
 what the reference says is a miss. Without the reference the reviewer asks
 the page for every fact a docstring holds, and the page fills up with them.
 
+The agent reviews the whole page, not the lines the edit touched. An edit
+breaks a level it did not rewrite: a new section joins a set on another
+axis, a new sentence gives a step a second action. Do not tell the agent
+which lines changed, and do not ask it to report less on the older passages.
+
+Run the agent on Opus: pass `model: "opus"`. An agent given no model runs on
+the session's model, whichever that is.
+
 Tell it to hold every item of the checklist below against the page, to sort
 every sentence into the author's view or the framework's view, and to report
 each miss by heading and sentence. It skips the items that need a tool or a
@@ -486,4 +494,4 @@ reviewed.
 - [ ] Next Steps carries only the next page plus the overview; no back-link, no see-also callout
 - [ ] One entrance to a concept page; many only to a lookup page
 - [ ] `uv run mkdocs build --strict` passes
-- [ ] A fresh-context subagent, given only this skill, the page, the docs pages before it and the reference of the symbols the page names, held the checklist against it; its findings inside the agreed edit are fixed, the others reported
+- [ ] A fresh-context subagent on Opus, given only this skill, the page, the docs pages before it and the reference of the symbols the page names, held the checklist against the whole page, with no word of which lines changed; its findings inside the agreed edit are fixed, the others reported

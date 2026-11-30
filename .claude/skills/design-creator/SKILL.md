@@ -1,6 +1,6 @@
 ---
 name: design-creator
-description: Create or update a design document in docs/design/: the sections a design doc carries, the sentence test that decides where a fact lives, the order a promise rests on, standing alone, diagrams, the checklist.
+description: Create or update a design document in docs/design/: the sections a design doc carries, the sentence test that decides where a fact lives, the order a promise rests on, standing alone, diagrams, the review by a fresh reader, the checklist.
 ---
 
 # Design Creator
@@ -135,6 +135,39 @@ does not parse: `style`, `call`, `interpolate`, `end`, `class`, `click`,
 (`mbstyle`, `safecall`, `lerp`). A `;` inside a label breaks a
 `sequenceDiagram`.
 
+## Review by a Fresh Reader
+
+The author's own reread misses what the author folded in: a promise that is
+one function's fact, a box with no row, a word that names a frame in one
+sentence and a line in the next. Before the draft reaches the user, hand it
+to a subagent that has no other context.
+
+Name the files it may read: this skill file, the page, the guide pages of
+the same subject, and the modules the page names. It reads the modules to
+check each promise, each row and each edge label against the code.
+
+The agent reviews the whole page, not the lines the edit touched. An edit
+breaks a level it did not rewrite: a new section joins a set on another
+axis, a new sentence gives a step a second action. Do not tell the agent
+which lines changed, and do not ask it to report less on the older passages.
+
+Run the agent on Opus: pass `model: "opus"`. An agent given no model runs on
+the session's model, whichever that is.
+
+Tell it to hold every item of the checklist below against the page, to apply
+the sentence test to every promise, and to report each miss by heading and
+sentence. It skips the items that need a tool; those stay with the author.
+
+Fix what it finds inside the edit the user agreed to. A finding that changes
+the page's shape (a heading renamed, subjects reordered or split, a box
+added to another subject's Structure) is reported as a proposal, with the
+sentence that would change. A finding on a passage the user wrote changes
+the flagged words only: every point the user made is still there as a
+sentence afterwards.
+
+A page the agent passes is not finished; a page it has not read is not
+reviewed.
+
 ## Checklist
 
 - [ ] The outline was written in the reply before the edit; every heading in the diff is one of its nodes; `grep -n '^##' docs/design/<page>.md`, read top to bottom, shows each subject's Structure, its Sequence where it has one, and its Promises, and divides on one axis at each level
@@ -147,3 +180,4 @@ does not parse: `style`, `call`, `interpolate`, `end`, `class`, `click`,
 - [ ] One fact per sentence; no two that stand alone joined by "and" or a colon
 - [ ] Lines wrap by the rendered width, a link counted as its text: `uv run python scripts/docs/check_wrap.py docs/design/<page>.md` prints nothing
 - [ ] `uv run --group docs mkdocs build --strict` passes
+- [ ] A fresh-context subagent on Opus, given only this skill, the page, the guide pages of the same subject and the modules the page names, held the checklist against the whole page, with no word of which lines changed; its findings inside the agreed edit are fixed, the others reported

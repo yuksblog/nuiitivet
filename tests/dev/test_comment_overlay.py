@@ -942,3 +942,103 @@ def test_the_thread_icons_are_material_symbols_the_packaged_font_carries() -> No
     _font, typeface = symbol_font(14.0)
     assert typeface is not None
     assert all(typeface.unicharToGlyph(ord(icon)) != 0 for icon in so.ICONS.values())
+
+
+# --- the source jump's list ---------------------------------------------------
+
+
+def _built_in_a_helper() -> Any:
+    return Text("AAA")
+
+
+def test_the_jump_caption_counts_the_places_a_click_would_list() -> None:
+    """One place opens at once; more open a list, and the caption says so before the click."""
+    from nuiitivet.dev import source
+
+    source.install()
+    try:
+        alone = Text("AAA")
+        helped = _built_in_a_helper()
+    finally:
+        source.uninstall()
+
+    assert "+" not in so.describe_node(alone, site=True)
+    assert so.describe_node(helped, site=True).endswith("  +1")
+
+
+def test_the_open_list_paints_its_rows_and_takes_the_caption_away(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The caption would name one place while the list offers several."""
+    from nuiitivet.dev import source
+    from nuiitivet.dev.source_jump import SourceJump
+
+    monkeypatch.setattr("nuiitivet.dev.source_jump.open_at", lambda path, line: None)
+    captions: list[str] = []
+    monkeypatch.setattr(so, "paint_caption", lambda _s, _c, text, *a, **k: captions.append(text))
+    source.install()
+    try:
+        # Padded, so the list opens clear of the window's top and its first row stays under the click.
+        with mount(Column(children=[_built_in_a_helper()], padding=40)) as host:
+            host.layout(300, 200)
+            host.settle()
+            jump = SourceJump()
+            app = _App(host.root, jump=jump)
+            app.modifier_keys = _ENTER
+            jump.on_mouse_motion(app, 45, 45)
+            so.paint_comments(app, _Canvas(), app.width, app.height)
+            assert len(captions) == 1
+
+            jump.on_mouse_press(app, 45, 45, _ENTER)
+            jump.on_mouse_release(app, 45, 45, _ENTER)
+            assert jump.menu is not None and jump.menu.highlighted == 0
+            under = _Canvas()
+            so.paint_comments(app, under, app.width, app.height)
+            canvas = _Canvas()
+            so.paint_jump_list(app, canvas, app.width, app.height)
+    finally:
+        source.uninstall()
+
+    assert len(captions) == 1, "no caption beside an open list"
+    # The list is its own pass, after both modes: nothing a mode draws may cover it.
+    assert under.calls.count("drawTextBlob") == 0
+    # Two texts a row: where it is, and its code.
+    assert canvas.calls.count("drawTextBlob") == 2 * len(jump.menu.places)
+
+
+def test_no_list_paints_nothing_in_the_lists_pass() -> None:
+    from nuiitivet.dev.source_jump import SourceJump
+
+    with mount(Column(children=[Text("AAA")])) as host:
+        host.layout(300, 200)
+        app = _App(host.root, jump=SourceJump())
+        canvas = _Canvas()
+
+        so.paint_jump_list(app, canvas, app.width, app.height)
+
+    assert canvas.calls == []
+
+
+def test_the_notice_of_a_row_opened_paints_beside_the_open_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The list stays and takes the caption's place, so the notice goes to the box at the bottom-left."""
+    from nuiitivet.dev import source
+    from nuiitivet.dev.source_jump import SourceJump
+
+    monkeypatch.setattr("nuiitivet.dev.source_jump.open_at", lambda path, line: "no editor")
+    homes: list[list[str]] = []
+    monkeypatch.setattr(so, "_paint_home", lambda _s, _c, notices, *a: homes.append(notices))
+    source.install()
+    try:
+        with mount(Column(children=[_built_in_a_helper()], padding=40)) as host:
+            host.layout(300, 200)
+            host.settle()
+            jump = SourceJump()
+            app = _App(host.root, jump=jump)
+            for _click in range(2):
+                jump.on_mouse_press(app, 45, 45, _ENTER)
+                jump.on_mouse_release(app, 45, 45, _ENTER)
+            assert jump.menu is not None
+
+            so.paint_comments(app, _Canvas(), app.width, app.height)
+    finally:
+        source.uninstall()
+
+    assert homes == [["no editor"]]
