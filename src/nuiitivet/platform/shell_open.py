@@ -62,7 +62,9 @@ def _spawn(executable: str, target: str) -> int:
             [executable, target],
             os.environ,
             file_actions=[(os.POSIX_SPAWN_DUP2, fd, stream) for stream in (0, 1, 2)],
-            setsid=True,
+            # Its own process group keeps the terminal's Ctrl+C from reaching it.
+            # setsid would too, but some Linux builds of Python lack it.
+            setpgroup=0,
         )
 
 

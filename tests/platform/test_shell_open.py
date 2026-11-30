@@ -157,7 +157,7 @@ def test_spawned_launcher_is_detached_and_reaped_off_the_caller(fake_os, tmp_pat
     fake = fake_os("darwin")
     Desktop.open(tmp_path)
     kwargs = fake.spawn_kwargs[0]
-    assert kwargs["setsid"] is True
+    assert kwargs["setpgroup"] == 0
     assert [action[2] for action in kwargs["file_actions"]] == [0, 1, 2]
     assert fake.threads[0]["daemon"] is True
     assert fake.reaped == [_PID]
@@ -184,8 +184,10 @@ def test_browser_does_nothing(fake_os, tmp_path: Path):
 
 
 @pytest.mark.skipif(not hasattr(os, "posix_spawn"), reason="POSIX only")
-def test_real_spawn_detaches_and_is_reaped(tmp_path: Path):
-    pid = so._spawn("/bin/sh", str(tmp_path))
+def test_real_spawn_runs_in_its_own_process_group_and_is_reaped():
+    pid = so._spawn("/bin/sleep", "1")
+    assert os.getpgid(pid) == pid
+    assert os.getpgid(pid) != os.getpgrp()
     so._reap(pid)
     with pytest.raises(ChildProcessError):
         os.waitpid(pid, 0)
