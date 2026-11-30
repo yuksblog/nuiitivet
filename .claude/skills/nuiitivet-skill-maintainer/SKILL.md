@@ -97,6 +97,10 @@ published skill and for the MCP server text.
   survive being read as a fragment. Name the file or the heading.
 - **Wrong code is labelled, and sits next to the right code.** An unlabelled
   bad snippet gets copied.
+- **A pair keeps one order.** Two terms named together (a file or a folder)
+  appear in the same order in every sentence, the title's order when a title
+  names them. A reader who meets the pair reversed stops to ask whether the
+  order means something.
 - **One rule, one canonical statement.** The same rule reworded in two places
   contradicts itself the moment one copy is edited. The prose ↔
   `check_idioms.py` pair is the deliberate exception (The One Rule).
@@ -152,6 +156,7 @@ Run each item; never assert it.
   habit it replaces (Guardrails); a parameter explained is a docstring copy.
 - [ ] Each sentence checked against the docstrings and the tool output, both
   open beside the draft; what either already says is deleted.
+- [ ] Each pair of terms in one order across every skill text of the change: grep for each pair
 - [ ] Every prohibition has its replacement adjacent; no hedge in a rule
   (Wording).
 - [ ] Short sentences, one fact each, dense throughout; a fact repeated only

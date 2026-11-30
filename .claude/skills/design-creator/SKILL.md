@@ -105,6 +105,11 @@ does not need. An action joined to its result is one fact ("Press Import,
 and a snackbar appears for each file"). So is a statement with its examples
 after a colon.
 
+**A pair keeps one order.** Two terms named together (a file or a folder)
+appear in the same order in every sentence, the title's order when a title
+names them. A reader who meets the pair reversed stops to ask whether the
+order means something.
+
 **Wrap by the rendered width.** A link counts as its text; the URL adds
 nothing. Counting the URL breaks a short sentence in two around its link.
 
@@ -178,6 +183,7 @@ reviewed.
 - [ ] No link into `docs/guide/`, no issue number: `uv run pytest tests/test_design_docs_stand_alone.py`
 - [ ] Structure drawn as `mermaid`; every new diagram rendered once
 - [ ] One fact per sentence; no two that stand alone joined by "and" or a colon
+- [ ] Each pair of terms in one order on the whole page and in every text of the change: grep for each pair
 - [ ] Lines wrap by the rendered width, a link counted as its text: `uv run python scripts/docs/check_wrap.py docs/design/<page>.md` prints nothing
 - [ ] `uv run --group docs mkdocs build --strict` passes
 - [ ] A fresh-context subagent on Opus, given only this skill, the page, the guide pages of the same subject and the modules the page names, held the checklist against the whole page, with no word of which lines changed; its findings inside the agreed edit are fixed, the others reported

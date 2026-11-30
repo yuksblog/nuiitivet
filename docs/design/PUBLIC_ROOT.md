@@ -88,16 +88,18 @@ flowchart LR
     font[rendering/skia/font.py]
     runtime[observable/runtime.py]
     notify[platform/notification.py]
+    shellopen[platform/shell_open.py]
     backend[the dialog backends]
     apps[the apps and the samples]
 
     apps -- "Fonts.set_default_family(name) · Fonts.register(path, family)" --> fonts
     apps -- "Clocks.get() · Clocks.set(clock)" --> clocks
-    apps -- "Desktop.notify(title, body)" --> desktop
+    apps -- "Desktop.notify(title, body) · Desktop.open(path)" --> desktop
     apps -- "FileDialog.open_file(...) · open_files · save_file · open_directory" --> dialog
     fonts -- "set_default_font_family · register_font" --> font
     clocks -- "get_clock() · set_clock(clock)" --> runtime
-    desktop -- "the platform's notification" --> notify
+    desktop -- "notify(title, body)" --> notify
+    desktop -- "open_path(path)" --> shellopen
     dialog -- "the platform's dialog" --> backend
 ```
 
@@ -105,11 +107,12 @@ flowchart LR
 | --- | --- |
 | `rendering/fonts.py` | `Fonts`, the font configuration ([TYPOGRAPHY.md](TYPOGRAPHY.md)) |
 | `observable/clocks.py` | `Clocks`, the clock seam a test swaps ([OBSERVABLE.md](OBSERVABLE.md)) |
-| `platform/desktop.py` | `Desktop`, the OS notification |
+| `platform/desktop.py` | `Desktop`, the OS notification and opening a path with the OS |
 | `platform/file_dialog.py` | `FileDialog`, the OS file dialogs |
 | `rendering/skia/font.py` | the implementation behind `Fonts` |
 | `observable/runtime.py` | the implementation behind `Clocks` |
-| `platform/notification.py` | the implementation behind `Desktop` |
+| `platform/notification.py` | the implementation behind `Desktop.notify` |
+| `platform/shell_open.py` | the implementation behind `Desktop.open` |
 | the dialog backends | the implementation behind `FileDialog` |
 | the apps and the samples | configure at startup, or call from a handler |
 

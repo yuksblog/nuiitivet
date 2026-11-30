@@ -179,6 +179,7 @@ nav:
           - Menu Bar: guide/window/menu_bar.md
           - Multiple Windows: guide/window/multi_window.md
           - Desktop Notifications: guide/window/notifications.md
+          - Opening Files and Folders: guide/window/open_path.md
           - Tray Icon: guide/window/tray_icon.md
           - Screen Reader: guide/window/screen_reader.md
       - Modifiers:

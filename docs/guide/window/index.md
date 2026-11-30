@@ -14,5 +14,6 @@ Please refer to the following sections for detailed information:
 - [Menu Bar](menu_bar.md): Register a menu bar with `Window(menu=...)` — items, shortcuts, checkable state, and placement.
 - [Multiple Windows](multi_window.md): Open secondary windows with `nv.Window` — lifecycle, parent/modal windows, and the app exit policy.
 - [Desktop Notifications](notifications.md): Raise an OS notification with `nv.Desktop.notify` — from an event handler or a worker thread.
+- [Opening Files and Folders](open_path.md): Open a file in its default app, or a folder in the file manager, with `nv.Desktop.open`.
 - [Tray Icon](tray_icon.md): Put the app in the system tray with `App(tray=nv.TrayIcon(...))` — menus, close-to-tray, and hide/show.
 - [Screen Reader](screen_reader.md): What a screen reader reads, and the labels `nv.semantics` adds where a control has no words.

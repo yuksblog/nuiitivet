@@ -1,7 +1,8 @@
 # Desktop integration
 
 What the app shows outside its widget tree: more windows, the application menu
-bar, the system tray, native file dialogs, file drops, OS notifications, fonts.
+bar, the system tray, native file dialogs, file drops, OS notifications,
+opening a path with the OS, fonts.
 
 ## Windows
 
@@ -109,6 +110,19 @@ it never blocks, never raises, and is safe from any thread — the natural last
 line of a worker job. Delivery is best-effort (the OS may suppress it), so keep
 the result visible in the app too; in-app feedback is a snackbar, not this.
 
+## Opening a file or a folder with the OS
+
+```python
+try:
+    nv.Desktop.open(export_dir)        # file: its default app; folder: the file manager
+except FileNotFoundError:
+    nv.Overlay.of(self).snackbar("Nothing exported yet")
+```
+
+Never hand-roll `os.startfile` / `open` / `xdg-open`, nor
+`webbrowser.open(path.as_uri())`, which may open a browser: `nv.Desktop.open`
+dispatches per OS.
+
 ## Fonts
 
 ```python
@@ -133,6 +147,7 @@ font files carry over as they are. The rest:
 | `nv.App(..., icon=...)` | The tab's favicon |
 | A second `nv.Window(...).open()` | Not shown |
 | `nv.Desktop.notify(...)` | Nothing |
+| `nv.Desktop.open(...)` | Nothing, not even `FileNotFoundError` |
 | A system font name | The shipped text font |
 | `threading.Thread`, `asyncio.to_thread` | `RuntimeError: can't start new thread`; see `@nv.worker` and `@nv.server` in references/state.md |
 | `nv.FileDialog.open_file()` / `open_files()` / `open_directory()` | The browser's picker, from a click or key handler only; `nv.FileDialogError` elsewhere, e.g. a timer. `title` and `initial_dir` are ignored. The returned path is a copy in the page's memory, read as on the desktop |
