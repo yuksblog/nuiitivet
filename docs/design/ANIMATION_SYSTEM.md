@@ -66,13 +66,13 @@ flowchart LR
     widgets -- "subscribe(cb) · map(fn) · value" --> animatable
     animatable -- "create_state(value, target) · step(state, dt) · retarget(state, target)" --> motion
     animatable -- "to_vector(value) · from_vector(vector)" --> converter
-    animatable -- "schedule_interval(_tick, 1/60) · unschedule(_tick)" --> clock
+    animatable -- "schedule_interval(_FrameTicker._tick, 1/60) · unschedule(_FrameTicker._tick)" --> clock
     animatable -- "the published value" --> value
 ```
 
 | Module | Role |
 | --- | --- |
-| `animation/animatable.py` | `Animatable`: the value, the target, the motion state, the ticker |
+| `animation/animatable.py` | `Animatable`: the value, the target, the motion state; `_FrameTicker`: one interval per clock, stepping each running `Animatable` |
 | `animation/motion.py` | advances a state (The Motions) |
 | `animation/converter.py` | maps a domain value to a vector of floats and back |
 | `observable/runtime.py` | the clock ([OBSERVABLE.md](OBSERVABLE.md)) |
@@ -96,22 +96,24 @@ sequenceDiagram
         A->>A: value = v
     else
         A->>M: create_state(current, target), or retarget(state, target)
-        A->>K: schedule_interval(_tick, 1/60), once
+        A->>K: schedule_interval(_FrameTicker._tick, 1/60), when the first animatable starts on this clock
         loop each tick
-            K->>A: _tick(dt)
+            K->>A: _FrameTicker._tick(dt)
+            A->>A: _tick(dt), on each running animatable
             A->>M: step(state, dt)
             A->>C: from_vector(state.value)
             A->>A: publish the value
         end
         A->>C: from_vector(state.target), on done
         A->>A: publish the exact target
-        A->>K: unschedule(_tick)
+        A->>K: unschedule(_FrameTicker._tick), when the last animatable on this clock stops
     end
 ```
 
 ### Promises
 
 - An animatable ticks only while its value differs from its target.
+- The animatables started on one installed clock step from one interval.
 - Without a motion the value jumps to the target.
 - The last published value is the exact target.
 
