@@ -74,18 +74,23 @@ class SubscriptionLeakWarning(Warning):
 class _Record:
     """One subscription, and where it was made."""
 
-    __slots__ = ("disposable", "site", "claimed")
+    __slots__ = ("_resolve", "site", "claimed")
 
-    def __init__(self, disposable: Disposable, site: str) -> None:
-        # A strong reference, deliberately. Under a weak one the leak that
-        # matters most -- ``obs.subscribe(...)`` with the return value
-        # discarded -- is collected the instant it is created, and the check
-        # would report a clean bill of health on exactly the shape it exists to
-        # find. The cost is that a widget stays alive until the registry is
-        # cleared, which is the end of the test.
-        self.disposable = disposable
+    def __init__(self, disposable: Disposable, site: str, retain: bool) -> None:
+        self._resolve: Callable[[], Optional[Disposable]]
+        if retain:
+            # State still retains its subscriber when the handle is dropped.
+            # Keep the handle so teardown can inspect and report that leak.
+            self._resolve = lambda: disposable
+        else:
+            # A Topic's handle may be the only owner of its callable.
+            self._resolve = weakref.ref(disposable)
         self.site = site
         self.claimed = False
+
+    @property
+    def disposable(self) -> Optional[Disposable]:
+        return self._resolve()
 
 
 class _Registry:
@@ -94,8 +99,8 @@ class _Registry:
     def __init__(self) -> None:
         self.records: List[_Record] = []
 
-    def record(self, disposable: Disposable) -> None:
-        self.records.append(_Record(disposable, _capture_site()))
+    def record(self, disposable: Disposable, retain: bool) -> None:
+        self.records.append(_Record(disposable, _capture_site(), retain))
 
     def unclaimed_undisposed(self) -> List[_Record]:
         """Subscriptions still open and not yet reported by an earlier teardown.
@@ -105,7 +110,12 @@ class _Registry:
         first's findings again at the second's teardown. With one harness -- the
         overwhelming case -- the first pass takes everything.
         """
-        return [r for r in self.records if not r.claimed and not r.disposable.is_disposed]
+        records = []
+        for record in self.records:
+            disposable = record.disposable
+            if not record.claimed and disposable is not None and not disposable.is_disposed:
+                records.append(record)
+        return records
 
     @staticmethod
     def claim(records: List[_Record]) -> None:
@@ -237,7 +247,7 @@ def attribute(disposable: Disposable) -> Tuple[Any, Any, Any]:
 
 
 def _classify(record: _Record) -> Tuple[str, Optional[Any]]:
-    """``("widget" | "live" | "internal" | "listener" | "unattributed", owner)``.
+    """``("widget" | "live" | "internal" | "listener" | "unattributed" | "expired", owner)``.
 
     ``internal`` is an edge of the observable graph itself -- ``Computed``'s
     subscription to its dependencies, ``Debounced``'s to its source. Those are
@@ -263,7 +273,10 @@ def _classify(record: _Record) -> Tuple[str, Optional[Any]]:
     dead tree. A lambda over the same widget is not one: it is called whatever
     the widget's state.
     """
-    state, callback, owner = attribute(record.disposable)
+    disposable = record.disposable
+    if disposable is None:
+        return "expired", None
+    state, callback, owner = attribute(disposable)
     if is_internal_subscription(callback):
         return "internal", owner
     if isinstance(state, Topic) and isinstance(getattr(callback, "__self__", None), Listener):

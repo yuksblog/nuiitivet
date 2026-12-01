@@ -13,7 +13,7 @@ CompareFunc = Callable[[T, T], bool]
 T_co = TypeVar("T_co", covariant=True)
 
 
-# Called with every Disposable as it is constructed, when something is watching.
+# Called with every Disposable and its retention preference, when something is watching.
 #
 # ``None`` in production, and the ``is not None`` below is the whole cost there.
 # It is installed by ``nuiitivet.testing`` alone
@@ -24,10 +24,10 @@ T_co = TypeVar("T_co", covariant=True)
 # and both in ``timed.py`` -- returns a ``Disposable`` built here, and
 # ``Animatable.subscribe`` delegates to the first, so watching this constructor
 # watches all of them without patching any.
-_subscription_tracker: Optional[Callable[["Disposable"], None]] = None
+_subscription_tracker: Optional[Callable[["Disposable", bool], None]] = None
 
 
-def _set_subscription_tracker(tracker: Optional[Callable[["Disposable"], None]]) -> None:
+def _set_subscription_tracker(tracker: Optional[Callable[["Disposable", bool], None]]) -> None:
     """Test-support only: install or clear the subscription tracker."""
     global _subscription_tracker
     _subscription_tracker = tracker
@@ -67,11 +67,11 @@ def _already_disposed() -> None:
 
 
 class Disposable:
-    def __init__(self, dispose_fn: Callable[[], None]):
+    def __init__(self, dispose_fn: Callable[[], None], *, _retain_for_tracking: bool = True) -> None:
         self._dispose_fn = dispose_fn
         self._disposed = False
         if _subscription_tracker is not None:
-            _subscription_tracker(self)
+            _subscription_tracker(self, _retain_for_tracking)
 
     @property
     def is_disposed(self) -> bool:

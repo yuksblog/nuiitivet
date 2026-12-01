@@ -134,7 +134,8 @@ class Topic(Generic[T]):
         def _dispose() -> None:
             self._unsubscribe(callback)
 
-        return Disposable(_dispose)
+        # Tracking must not keep the callable alive through its disposable.
+        return Disposable(_dispose, _retain_for_tracking=False)
 
     def _unsubscribe(self, callback: object) -> None:
         with self._lock:
