@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Callable, Optional, TypeVar, Any, cast
+import threading
+from typing import Any, Callable, Dict, Optional, TypeVar, cast
 
 from nuiitivet.observable.protocols import StateBase
 from nuiitivet.observable.value import _StateValue
@@ -13,6 +14,67 @@ from .motion import Motion, MotionState
 
 T = TypeVar("T")
 V = TypeVar("V")
+
+_FRAME_INTERVAL = 1 / 60.0
+
+
+class _FrameTicker:
+    """One interval on one clock that steps every running ``Animatable``.
+
+    A timer per animation makes pyglet's rescheduling of late timers quadratic
+    in the number of animations.
+    """
+
+    def __init__(self, clock: runtime.Clock) -> None:
+        self._clock = clock
+        self._running: Dict["Animatable[Any]", None] = {}
+        # The fallback clock fires on its own thread while the UI thread starts animations.
+        self._lock = threading.RLock()
+        # One bound object, so a clock that matches callbacks by identity can unschedule it.
+        self._callback: runtime.ClockCallback = self._tick
+
+    @property
+    def clock(self) -> runtime.Clock:
+        return self._clock
+
+    def add(self, animatable: "Animatable[Any]") -> None:
+        with self._lock:
+            if not self._running:
+                self._clock.schedule_interval(self._callback, _FRAME_INTERVAL)
+            self._running[animatable] = None
+
+    def remove(self, animatable: "Animatable[Any]") -> None:
+        with self._lock:
+            if animatable not in self._running:
+                return
+            del self._running[animatable]
+            if self._running:
+                return
+            self._clock.unschedule(self._callback)
+            current = runtime.clock
+            if current is not self._clock:
+                # The fallback clock hands its timers to the UI clock when the app starts.
+                current.unschedule(self._callback)
+
+    def _tick(self, dt: float) -> None:
+        with self._lock:
+            running = list(self._running)
+        for animatable in running:
+            # An earlier animation's subscriber may have stopped this one.
+            if animatable in self._running:
+                animatable._tick(dt)
+
+
+_current_ticker: Optional[_FrameTicker] = None
+
+
+def _ticker_for_current_clock() -> _FrameTicker:
+    """The ticker of the installed clock; animations on a replaced clock stay with its ticker."""
+    global _current_ticker
+    clock = runtime.clock
+    if _current_ticker is None or _current_ticker.clock is not clock:
+        _current_ticker = _FrameTicker(clock)
+    return _current_ticker
 
 
 class Animatable(StateBase[T]):
@@ -60,7 +122,7 @@ class Animatable(StateBase[T]):
         self._target = initial_value
         self._motion = motion
         self._state: Optional[MotionState] = None
-        self._ticker: Optional[Callable[[float], None]] = None
+        self._ticker: Optional[_FrameTicker] = None
 
         if self._motion is not None:
             initial_vector = self._converter.to_vector(initial_value)
@@ -155,15 +217,16 @@ class Animatable(StateBase[T]):
     def _start_ticking(self) -> None:
         if self._ticker is not None:
             return
-        ticker = self._tick
-        runtime.clock.schedule_interval(ticker, 1 / 60.0)
+        ticker = _ticker_for_current_clock()
+        ticker.add(self)
         self._ticker = ticker
 
     def _stop_ticking(self) -> None:
-        if self._ticker is None:
+        ticker = self._ticker
+        if ticker is None:
             return
-        runtime.clock.unschedule(self._ticker)
         self._ticker = None
+        ticker.remove(self)
 
     def _tick(self, dt: float) -> None:
         if self._motion is None or self._state is None:
