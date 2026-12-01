@@ -12,7 +12,8 @@ from nuiitivet.navigation.layer_composer import (
     NavigationLayerCompositionContext,
     NavigationTransitionKind,
 )
-from nuiitivet.rendering.skia.color import make_opacity_paint
+from nuiitivet.rendering.skia.color import save_opacity_layer
+from nuiitivet.widgeting.paint_reach import subtree_paint_bounds
 from nuiitivet.transition.spec import TransitionPhase, TransitionSpec
 from nuiitivet.widgeting.widget import Widget
 
@@ -55,16 +56,11 @@ def _paint_widget_with_visual_params(
 
     saved_outer = False
     saved_layer = False
+    painted = False
     try:
         if hasattr(canvas, "save"):
             canvas.save()
             saved_outer = True
-
-        if needs_opacity:
-            layer_paint = make_opacity_paint(clamped_opacity)
-            if layer_paint is not None and hasattr(canvas, "saveLayer"):
-                canvas.saveLayer(None, layer_paint)
-                saved_layer = True
 
         if needs_transform:
             if (float(dx), float(dy)) != (0.0, 0.0) and hasattr(canvas, "translate"):
@@ -77,6 +73,12 @@ def _paint_widget_with_visual_params(
                 canvas.scale(float(sx), float(sy))
                 canvas.translate(-ox, -oy)
 
+        if needs_opacity and hasattr(canvas, "saveLayer"):
+            # Saved under the transform, the layer covers the page's rect and overflow wherever they land.
+            bounds = subtree_paint_bounds(widget, x, y, width, height)
+            saved_layer = save_opacity_layer(canvas, clamped_opacity, bounds)
+
+        painted = True
         widget.paint(canvas, x, y, width, height)
     except Exception:
         exception_once(
@@ -84,7 +86,6 @@ def _paint_widget_with_visual_params(
             "material_navigation_layer_paint_exc",
             "Material navigation layer paint raised",
         )
-        widget.paint(canvas, x, y, width, height)
     finally:
         if saved_layer:
             try:
@@ -96,6 +97,9 @@ def _paint_widget_with_visual_params(
                 canvas.restore()
             except Exception:
                 pass
+    if not painted:
+        # The transform or the layer failed; the page still shows, untransformed.
+        widget.paint(canvas, x, y, width, height)
 
 
 @dataclass(frozen=True, slots=True)

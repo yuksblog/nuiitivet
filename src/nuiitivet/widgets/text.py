@@ -3,6 +3,7 @@
 Displays a string or State-like value and invalidates when the value changes.
 """
 
+from nuiitivet.widgeting.paint_reach import DrawnReach, KeptReach, drawn_outsets
 from nuiitivet.widgeting.paint_replay import replay_safe
 import logging
 import math
@@ -55,11 +56,13 @@ def _quotation_marks(excluding: str) -> frozenset[str]:
 
 
 class _Run(NamedTuple):
-    """One laid-out line: its text blob and the horizontal extent of its ink."""
+    """One laid-out line: its text blob and the extent of its ink, from the pen and the baseline."""
 
     blob: Optional[object]
     ink_left: float
     ink_right: float
+    ink_top: float
+    ink_bottom: float
 
 
 class _PaintCache(NamedTuple):
@@ -151,6 +154,8 @@ class TextBase(Widget):
         self._label_unsub = None
 
         self._paint_cache = None
+        # The rect size of the last paint, and how far its glyphs reached past that rect.
+        self._ink_reach: Optional[KeptReach] = None
         self._look: ThemeKept[_Look] = ThemeKept()
 
     @staticmethod
@@ -495,7 +500,10 @@ class TextBase(Widget):
             self._paint_cache = cache
 
         runs = cache.runs
-        if not runs or canvas is None:
+        if not runs:
+            self._ink_reach = DrawnReach(self, x, y, width, height).kept()
+            return
+        if canvas is None:
             return
         paint = shared_paint(look.color)
         if paint is None:
@@ -506,10 +514,19 @@ class TextBase(Widget):
             canvas.save()
             canvas.clipRect(self._clip_rect(len(runs), cx, cy, cw, ch))
 
-        self._paint_lines(canvas, cache, cx, cy, cw, ch, alignment, paint)
+        ink = self._paint_lines(canvas, cache, cx, cy, cw, ch, alignment, paint)
 
         if clip:
             canvas.restore()
+            # The clip cuts sideways at the content box; only the line-height band above and below can escape.
+            ink = (max(ink[0], cx), ink[1], min(ink[2], cx + cw), ink[3])
+        reach = DrawnReach(self, x, y, width, height)
+        reach.add(*ink)
+        self._ink_reach = reach.kept()
+
+    def _drawn_outsets(self) -> Optional[Tuple[int, int, int, int]]:
+        # Glyphs overhang the box and wrapped lines spill past it, known once painted at this size.
+        return drawn_outsets(self, self._ink_reach)
 
     def _resolve_look(self) -> _Look:
         from nuiitivet.theme.theme import Theme
@@ -543,8 +560,8 @@ class TextBase(Widget):
 
         runs: List[_Run] = []
         for line in lines:
-            ink_left, _, ink_right, _ = measure_text_ink_bounds(tf, font_size, line, tracking)
-            runs.append(_Run(make_text_blob(line, font, tracking), ink_left, ink_right))
+            ink_left, ink_top, ink_right, ink_bottom = measure_text_ink_bounds(tf, font_size, line, tracking)
+            runs.append(_Run(make_text_blob(line, font, tracking), ink_left, ink_right, ink_top, ink_bottom))
         ascent, descent = self._font_vmetrics(font, font_size)
         return _PaintCache(key, tf, runs, ascent, descent)
 
@@ -565,19 +582,32 @@ class TextBase(Widget):
         # A font taller than the line height puts ink past the first and the last line box.
         return make_rect(cx, cy - line_h, cw, ch + 2 * line_h)
 
-    def _paint_lines(self, canvas, cache: _PaintCache, cx, cy, cw, ch, alignment, paint) -> None:
-        """Draw the lines stacked in line boxes, the stack centred in the content box."""
+    def _paint_lines(
+        self, canvas, cache: _PaintCache, cx, cy, cw, ch, alignment, paint
+    ) -> Tuple[float, float, float, float]:
+        """Draw the lines stacked in line boxes, the stack centred in the content box.
+
+        Returns the ``(left, top, right, bottom)`` of the ink drawn.
+        """
         line_h = float(self.type_scale.line_height)
         block_h = line_h * len(cache.runs)
         top = float(cy) + (ch - block_h) / 2.0
         # The font's ascent and descent, not the line's ink, are centred in the line box.
         baseline_offset = (line_h - (cache.ascent + cache.descent)) / 2.0 + cache.ascent
 
+        left = ink_top = math.inf
+        right = ink_bottom = -math.inf
         for i, run in enumerate(cache.runs):
             if run.blob is None:
                 continue
+            tx = self._aligned_x(run, cx, cw, alignment)
             ty = top + i * line_h + baseline_offset
-            canvas.drawTextBlob(run.blob, self._aligned_x(run, cx, cw, alignment), ty, paint)
+            canvas.drawTextBlob(run.blob, tx, ty, paint)
+            left, right = min(left, tx + run.ink_left), max(right, tx + run.ink_right)
+            ink_top, ink_bottom = min(ink_top, ty + run.ink_top), max(ink_bottom, ty + run.ink_bottom)
+        if left > right:
+            return (float(cx), float(cy), float(cx), float(cy))
+        return (left, ink_top, right, ink_bottom)
 
     @property
     def semantics_node(self) -> SemanticsNode:
@@ -615,6 +645,7 @@ class TextBase(Widget):
                 notify_binding_probe(self)
                 try:
                     self._paint_cache = None
+                    self._ink_reach = None
                     # Label changes affect measured width/height, so request
                     # layout when possible and always schedule a redraw.
                     if self.needs_layout:
@@ -650,5 +681,6 @@ class TextBase(Widget):
             self._label_unsub = None
 
         self._paint_cache = None
+        self._ink_reach = None
         self._look.clear()
         super().on_unmount()

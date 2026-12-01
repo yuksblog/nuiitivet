@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from typing import Any, Callable, Optional, Sequence, Tuple, Union, cast
 import logging
 
@@ -32,6 +33,7 @@ from nuiitivet.material.badge import LargeBadge, SmallBadge
 from nuiitivet.material.motion import EXPRESSIVE_DEFAULT_SPATIAL, EXPRESSIVE_DEFAULT_EFFECTS
 from nuiitivet.modifiers.transform import rotate
 from nuiitivet.widgeting.callbacks import ValueCallback, invoke_event_handler
+from nuiitivet.widgeting.paint_reach import subtree_paint_bounds
 from nuiitivet.widgeting.paint_replay import replay_safe
 
 logger = logging.getLogger(__name__)
@@ -641,6 +643,23 @@ class _RailItemButton(InteractiveWidget):
         radii = [radius, radius, radius, radius]
 
         draw_round_rect(canvas, rect, radii, paint)
+
+    def _drawn_outsets(self) -> Optional[Tuple[int, int, int, int]]:
+        # The badge is painted without being a child, so a walk over the children misses it.
+        own = super()._drawn_outsets()
+        badge, rect, mine = self._badge_widget, self._badge_rect, self.layout_rect
+        if own is None or badge is None or rect is None or mine is None:
+            return own
+        reach = subtree_paint_bounds(badge, *rect)
+        if reach is None:
+            return None
+        left, top, right, bottom = reach
+        return (
+            max(own[0], math.ceil(-left)),
+            max(own[1], math.ceil(-top)),
+            max(own[2], math.ceil(right - mine[2])),
+            max(own[3], math.ceil(bottom - mine[3])),
+        )
 
     @replay_safe
     def draw_children(self, canvas, x: int, y: int, width: int, height: int):

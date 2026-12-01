@@ -97,3 +97,46 @@ def test_push_transition_pixels_vary_with_progress() -> None:
     hashes = {p: _pixel_hash(p) for p in (0.0, 0.5, 1.0)}
     # A rendered fade means each progress step produces distinct pixels.
     assert len(set(hashes.values())) == 3, f"transition did not animate: {hashes}"
+
+
+class _CountingPage(nv.Widget):
+    """A page that counts its paints and can fail during one."""
+
+    def __init__(self, fail: bool) -> None:
+        super().__init__()
+        self.paints = 0
+        self._fail = fail
+
+    def paint(self, canvas, x, y, width, height) -> None:
+        self.paints += 1
+        if self._fail:
+            raise RuntimeError("page paint failed")
+
+
+def test_a_page_whose_paint_fails_during_a_fade_is_not_painted_twice() -> None:
+    from unittest.mock import MagicMock
+
+    from nuiitivet.material.navigation_visual_state import _paint_widget_with_visual_params
+
+    page = _CountingPage(fail=True)
+    _paint_widget_with_visual_params(
+        MagicMock(), page, 0, 0, 100, 100, opacity=0.5, scale=(1.0, 1.0), translation=(0.0, 0.0)
+    )
+
+    assert page.paints == 1
+
+
+def test_a_page_whose_transform_fails_is_painted_once_untransformed() -> None:
+    from unittest.mock import MagicMock
+
+    from nuiitivet.material.navigation_visual_state import _paint_widget_with_visual_params
+
+    canvas = MagicMock()
+    canvas.translate.side_effect = RuntimeError("no transform")
+    page = _CountingPage(fail=False)
+    _paint_widget_with_visual_params(
+        canvas, page, 0, 0, 100, 100, opacity=1.0, scale=(1.0, 1.0), translation=(5.0, 0.0)
+    )
+
+    assert page.paints == 1
+    assert canvas.save.call_count == canvas.restore.call_count

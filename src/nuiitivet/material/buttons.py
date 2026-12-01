@@ -44,7 +44,8 @@ from nuiitivet.rendering.shadow import Shadows
 from nuiitivet.layout.measure import preferred_size as measure_preferred_size
 from nuiitivet.rendering.padding import PaddingLike, parse_padding
 from nuiitivet.rendering.sizing import SizingLike
-from nuiitivet.rendering.skia.color import make_opacity_paint
+from nuiitivet.rendering.skia.color import save_opacity_layer
+from nuiitivet.widgeting.paint_reach import subtree_paint_bounds
 from nuiitivet.widgeting.widget import Widget
 
 if TYPE_CHECKING:
@@ -648,9 +649,8 @@ class MaterialButtonBase(InteractiveWidget):
         layer_count = 0
         if self.disabled and self.disabled_opacity < 1.0:
             try:
-                opacity_paint = make_opacity_paint(self.disabled_opacity)
-                if opacity_paint is not None:
-                    canvas.saveLayer(None, opacity_paint)
+                bounds = subtree_paint_bounds(self, x, y, width, height)
+                if save_opacity_layer(canvas, self.disabled_opacity, bounds):
                     layer_count += 1
             except Exception:
                 exception_once(logger, "button_apply_disabled_layer_exc", "Failed to apply disabled opacity layer")
@@ -1401,6 +1401,12 @@ class _FabBase(MaterialButtonBase):
         if abs(self._press_scale_y_anim.target - target[1]) > 1e-6:
             self._press_scale_y_anim.target = target[1]
         return float(self._press_scale_x_anim.value), float(self._press_scale_y_anim.value)
+
+    def _drawn_outsets(self) -> Optional[Tuple[int, int, int, int]]:
+        # The release springs past full size for a moment.
+        if self._press_scale_x_anim.value > 1.0 or self._press_scale_y_anim.value > 1.0:
+            return None
+        return super()._drawn_outsets()
 
     def paint(self, canvas, x: int, y: int, width: int, height: int):
         self._sync_state_tokens()

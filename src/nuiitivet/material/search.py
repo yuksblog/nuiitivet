@@ -81,6 +81,7 @@ from nuiitivet.widgets.semantics import SemanticsNode
 # refactor of text_fields.py, which is out of scope here.
 from nuiitivet.material.text_fields import _build_text_field_icon
 from nuiitivet.material.theme.form_factor import default_form_factor, density_shrink, form_factor_of
+from nuiitivet.widgeting.paint_reach import DrawnReach, KeptReach, drawn_outsets
 from nuiitivet.widgeting.paint_replay import replay_safe
 
 if TYPE_CHECKING:
@@ -102,6 +103,8 @@ class _SearchBarCore(InteractiveWidget):
     the animated outer margin, and a state layer painted over that margin would
     extend past the bar.
     """
+
+    _drawn_reach: Optional[KeptReach] = None
 
     def __init__(
         self,
@@ -389,19 +392,25 @@ class _SearchBarCore(InteractiveWidget):
 
         self.draw_state_layer(canvas, x, y, width, height)
 
+        reach = DrawnReach(self, x, y, width, height)
         if self._editable.value:
             self._draw_editable(canvas, x, y)
         else:
-            self._draw_placeholder(canvas, x, y, width, height)
+            self._draw_placeholder(canvas, x, y, width, height, reach=reach)
             # The cursor still belongs on screen while the bar is focused and
             # empty, so the editable paints underneath the placeholder text.
             if self._editable.state.focused:
                 self._draw_editable(canvas, x, y)
 
         self._draw_icons(canvas, x, y)
+        self._drawn_reach = reach.kept()
 
         if self.should_show_focus_ring:
             self.draw_focus_indicator(canvas, x, y, width, height)
+
+    def _drawn_outsets(self) -> Optional[Tuple[int, int, int, int]]:
+        # A long placeholder runs past the bar.
+        return drawn_outsets(self, self._drawn_reach)
 
     def _draw_editable(self, canvas, x: int, y: int) -> None:
         rect = self._editable.layout_rect
@@ -411,7 +420,9 @@ class _SearchBarCore(InteractiveWidget):
         self._editable.set_last_rect(x + rel_x, y + rel_y, w, h)
         self._editable.paint(canvas, x + rel_x, y + rel_y, w, h)
 
-    def _draw_placeholder(self, canvas, x: int, y: int, width: int, height: int) -> None:
+    def _draw_placeholder(
+        self, canvas, x: int, y: int, width: int, height: int, *, reach: Optional[DrawnReach] = None
+    ) -> None:
         if not self._placeholder:
             return
 
@@ -430,6 +441,8 @@ class _SearchBarCore(InteractiveWidget):
         baseline = y + (height - (-metrics.fAscent + metrics.fDescent)) / 2.0 - metrics.fAscent
         text_left, _ = self._slot_bounds(width)
         canvas.drawTextBlob(blob, x + text_left, baseline, paint)
+        if reach is not None:
+            reach.add_blob(blob, x + text_left, baseline)
 
     def _draw_icons(self, canvas, x: int, y: int) -> None:
         for icon in (self.leading_icon, self.trailing_icon):

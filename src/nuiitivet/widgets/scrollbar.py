@@ -459,6 +459,18 @@ class _ScrollbarBase(InteractionHostMixin, Widget):
             self.thumb_rect = (thumb_axis, bar_y, thumb_length, bar_h)
         self.set_last_rect(bar_x, bar_y, bar_w, bar_h)
 
+    def _drawn_outsets(self) -> Optional[Tuple[int, int, int, int]]:
+        # The minimum thumb length outruns a track shorter than it, at either end.
+        rect = self.layout_rect
+        if rect is None:
+            return None
+        left, top, right, bottom = self.paint_outsets()
+        if self.direction is ScrollDirection.VERTICAL:
+            spill = max(0, self.min_thumb_length - rect[3])
+            return (left, max(top, spill), right, max(bottom, spill))
+        spill = max(0, self.min_thumb_length - rect[2])
+        return (max(left, spill), top, max(right, spill), bottom)
+
     # Removed manual event handling methods (on_pointer_event, etc.)
 
     def _point_in_bar(self, x: float, y: float, *, include_slop: bool = True) -> bool:

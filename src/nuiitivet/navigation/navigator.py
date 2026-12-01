@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 import inspect
 import logging
-from typing import Any, Callable, Literal, Mapping, Tuple, TypeVar, Union
+from typing import Any, Callable, Literal, Mapping, Optional, Tuple, TypeVar, Union
 
 from nuiitivet.common.logging_once import exception_once
 from nuiitivet.widgeting.callbacks import spawn_task
@@ -649,6 +649,10 @@ class Navigator(ComposableWidget):
                 widget.set_layout_rect(0, 0, width, height)
             except Exception:
                 exception_once(_logger, "navigator_layout_route_widget_exc", "Route widget layout failed")
+
+    def _drawn_outsets(self) -> Optional[Tuple[int, int, int, int]]:
+        # The layer composer moves the screens of a transition.
+        return None if self._transition is not None else super()._drawn_outsets()
 
     def paint(self, canvas, x: int, y: int, width: int, height: int) -> None:
         self.set_last_rect(x, y, width, height)
