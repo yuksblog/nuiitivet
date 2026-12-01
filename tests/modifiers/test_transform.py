@@ -682,3 +682,57 @@ def test_paint_outsets_are_zero_without_transforms():
     box.layout(100, 50)
 
     assert box.paint_outsets() == (0, 0, 0, 0)
+
+
+class _Shadowed(Box):
+    """A box that reports a shadow reaching 10 px past its bottom edge."""
+
+    def paint_outsets(self):
+        return (0, 0, 0, 10)
+
+
+def test_a_moved_child_keeps_its_own_overflow_in_the_box_outsets():
+    box = TransformBox(_Shadowed(), translation=(30, 0))
+    box.layout(100, 50)
+    box.set_layout_rect(0, 0, 100, 50)
+
+    assert box.paint_outsets() == (0, 0, 30, 10)
+
+
+def test_an_unmoved_child_reports_its_overflow_through_the_box():
+    box = TransformBox(_Shadowed(), opacity=0.5)
+    box.layout(100, 50)
+    box.set_layout_rect(0, 0, 100, 50)
+
+    assert box.paint_outsets() == (0, 0, 0, 10)
+
+
+class _HintReader(Box):
+    """Records whether its paint was told it lies wholly inside the clip."""
+
+    inside_clip = None
+
+    def paint(self, canvas, x, y, width, height):
+        self.inside_clip = bool(self._take_paint_hints() & 1)
+
+
+def test_an_opacity_only_box_hands_the_inside_clip_hint_to_its_child():
+    child = _HintReader()
+    box = TransformBox(child, opacity=0.5)
+    box.layout(100, 50)
+    box._give_paint_hints(1)
+
+    box.paint(MagicMock(), 0, 0, 100, 50)
+
+    assert child.inside_clip is True
+
+
+def test_a_moving_box_keeps_the_inside_clip_hint_from_its_child():
+    child = _HintReader()
+    box = TransformBox(child, opacity=0.5, translation=(30, 0))
+    box.layout(100, 50)
+    box._give_paint_hints(1)
+
+    box.paint(MagicMock(), 0, 0, 100, 50)
+
+    assert child.inside_clip is False

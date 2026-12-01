@@ -606,6 +606,12 @@ class _SliderBase(InteractiveWidget):
         except Exception:
             exception_once(_logger, "slider_paint_exc", "Slider paint raised")
 
+    def _drawn_outsets(self) -> Optional[Tuple[int, int, int, int]]:
+        # The value bubble stands far outside the track while the handle is dragged.
+        if self._show_value_indicator and self.state.dragging:
+            return None
+        return super()._drawn_outsets()
+
     def _draw_value_indicator(self, canvas, cx: float, cy: float, value: float) -> None:
         from nuiitivet.material.theme.color_role import ColorRole
         from nuiitivet.material.theme.theme_data import MaterialThemeData

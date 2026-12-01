@@ -442,6 +442,9 @@ class _SplitTrailingButton(InteractiveWidget):
     # Paint: icon rotation
     # ------------------------------------------------------------------
 
+    def _drawn_outsets(self) -> Optional[Tuple[int, int, int, int]]:
+        return None if abs(self._rotation_anim.value) >= 0.01 else super()._drawn_outsets()
+
     def draw_children(self, canvas: Any, x: int, y: int, width: int, height: int) -> None:
         """Draw children with icon rotation applied.
 

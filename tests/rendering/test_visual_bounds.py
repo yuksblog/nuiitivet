@@ -24,3 +24,8 @@ def test_rotation_rounds_outwards() -> None:
 
 def test_shrinking_never_reports_negative_outsets() -> None:
     assert transformed_outsets(100, 50, scale=(0.5, 0.5)) == (0, 0, 0, 0)
+
+
+def test_content_past_the_rect_moves_with_the_transform():
+    # A 10 px shadow below a box slid 30 px right lands 30 px right and still 10 px below.
+    assert transformed_outsets(100, 50, translate=(30, 0), outsets=(0, 0, 0, 10)) == (0, 0, 30, 10)

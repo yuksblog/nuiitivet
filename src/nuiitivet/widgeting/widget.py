@@ -256,6 +256,13 @@ class Widget(
     def paint_outsets(self) -> Tuple[int, int, int, int]:
         return (0, 0, 0, 0)
 
+    def _drawn_outsets(self) -> Optional[Tuple[int, int, int, int]]:
+        """How far this widget's own pixels reach past its layout rect; ``None`` when it cannot say.
+
+        ``None`` also when it paints a child away from the child's layout rect.
+        """
+        return self.paint_outsets()
+
 
 class ComposableWidget(BuilderHostMixin, Widget):
     """Widget base that participates in build/recomposition.

@@ -139,6 +139,8 @@ class WidgetKernel:
     # ``_replay_key``: the size and scale of that paint, ``None`` before the first.
     # ``_replay_skip``: not recorded until a layout mark at or below it.
     _replay_dirty: bool = True
+    # ``_paint_generation``: advanced with ``_replay_dirty``, so a paint can tell whether what it measured still holds.
+    _paint_generation: int = 0
     _replay_picture: Any = None
     _replay_origin: Optional[Tuple[float, float]] = None
     _replay_key: Optional[tuple] = None
@@ -201,6 +203,7 @@ class WidgetKernel:
         node: Any = self
         while node is not None:
             node._replay_dirty = True
+            node._paint_generation += 1
             node = getattr(node, "_parent", None)
 
     @property

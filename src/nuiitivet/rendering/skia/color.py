@@ -225,6 +225,32 @@ def make_opacity_paint(opacity: float):
         return None
 
 
+def save_opacity_layer(
+    canvas: Any, opacity: float, bounds: Optional[Tuple[float, float, float, float]]
+) -> bool:
+    """Save a layer that composites what is drawn until the matching ``restore`` at ``opacity``.
+
+    Args:
+        canvas: The canvas to save the layer on.
+        opacity: The layer's opacity, 0 to 1.
+        bounds: ``(left, top, right, bottom)`` in the canvas's current
+            coordinates; drawing outside it is cut. ``None`` covers the clip.
+
+    Returns:
+        Whether a layer was saved; the caller restores only then.
+    """
+    paint = make_opacity_paint(opacity)
+    if paint is None:
+        return False
+    rect = None
+    if bounds is not None:
+        skia = get_skia(raise_if_missing=False)
+        if skia is not None:
+            rect = skia.Rect.MakeLTRB(*bounds)
+    canvas.saveLayer(rect, paint)
+    return True
+
+
 def make_tint_paint(rgba: Tuple[int, int, int, int]):
     """Create a saveLayer paint that recolours what the layer holds to one colour.
 
@@ -255,5 +281,6 @@ __all__ = [
     "shared_paint",
     "rgba_to_skia_color",
     "make_opacity_paint",
+    "save_opacity_layer",
     "make_tint_paint",
 ]

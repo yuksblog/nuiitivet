@@ -42,6 +42,7 @@ from nuiitivet.material.theme.color_role import ColorRole
 from nuiitivet.material.theme.form_factor import default_form_factor, density_shrink, form_factor_of
 from nuiitivet.animation import Animatable, RgbaTupleConverter
 from nuiitivet.material.motion import EXPRESSIVE_DEFAULT_EFFECTS
+from nuiitivet.widgeting.paint_reach import DrawnReach, KeptReach, drawn_outsets
 from nuiitivet.widgeting.paint_replay import replay_safe
 
 if TYPE_CHECKING:
@@ -123,6 +124,8 @@ class TextField(InteractiveWidget):
     For a field that takes several lines: `multiline`. For a field that
     hands its text over once the user is done: `deferred`.
     """
+
+    _drawn_reach: Optional[KeptReach] = None
 
     @classmethod
     def editable_parameters(cls) -> dict[str, type]:
@@ -1117,17 +1120,25 @@ class TextField(InteractiveWidget):
             error_h = 0
 
         self._draw_container(canvas, cx, cy, cw, ch, text_x_abs=text_x)
+        reach = DrawnReach(self, x, y, width, height)
+        stroke = self._anim_indicator_width.value / 2.0
+        reach.add(cx - stroke, cy - stroke, cx + cw + stroke, cy + ch + stroke)
 
         if not self.disabled:
             self.draw_state_layer(canvas, cx, cy, cw, ch)
 
         self._draw_editable(canvas, x, y)
-        self._draw_label(canvas, text_x, text_y, text_h, cy)
+        self._draw_label(canvas, text_x, text_y, text_h, cy, reach=reach)
         self._draw_icons(canvas, x, y)
-        self._draw_supporting_text(canvas, cx, cy, ch)
+        self._draw_supporting_text(canvas, cx, cy, ch, reach=reach)
+        self._drawn_reach = reach.kept()
 
         if self.should_show_focus_ring:
             self.draw_focus_indicator(canvas, cx, cy, cw, ch)
+
+    def _drawn_outsets(self) -> Optional[Tuple[int, int, int, int]]:
+        # The floating label straddles the outline, and a long label or supporting text runs past the field.
+        return drawn_outsets(self, self._drawn_reach)
 
     def _draw_editable(self, canvas, x: int, y: int) -> None:
         rect = self._editable.layout_rect
@@ -1241,7 +1252,7 @@ class TextField(InteractiveWidget):
         path.arcTo(skia.Rect.MakeXYWH(cx, cy, d, d), 180, 90, False)
         return path
 
-    def _draw_label(self, canvas, text_x, text_y, text_h, cy):
+    def _draw_label(self, canvas, text_x, text_y, text_h, cy, *, reach: Optional[DrawnReach] = None):
         if not self.label:
             return
 
@@ -1285,6 +1296,8 @@ class TextField(InteractiveWidget):
             blob = make_text_blob(self.label, label_font)
             if blob:
                 canvas.drawTextBlob(blob, text_x, current_label_y, paint_label)
+                if reach is not None:
+                    reach.add_blob(blob, text_x, current_label_y)
 
     def _draw_icons(self, canvas, x, y):
         tint = None
@@ -1303,7 +1316,7 @@ class TextField(InteractiveWidget):
                 if tint is not None:
                     canvas.restore()
 
-    def _draw_supporting_text(self, canvas, cx, cy, ch):
+    def _draw_supporting_text(self, canvas, cx, cy, ch, *, reach: Optional[DrawnReach] = None):
         if not self.supporting_text:
             return
 
@@ -1326,6 +1339,8 @@ class TextField(InteractiveWidget):
             blob = make_text_blob(self.supporting_text, supporting_font)
             if blob:
                 canvas.drawTextBlob(blob, cx + 16, supporting_y, paint_supporting)
+                if reach is not None:
+                    reach.add_blob(blob, cx + 16, supporting_y)
 
     def _copy_to_clipboard(self, text: str) -> None:
         get_system_clipboard().set_text(text)

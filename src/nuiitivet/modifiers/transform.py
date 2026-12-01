@@ -9,7 +9,9 @@ from nuiitivet.layout.alignment import alignment_to_point, normalize_alignment
 from nuiitivet.observable import StateBase
 from nuiitivet.widgeting.unlaid_child import warn_child_without_rect
 from ..rendering.sizing import SizingLike
+from ..rendering.skia.color import save_opacity_layer
 from ..rendering.visual_bounds import transformed_outsets
+from ..widgeting.paint_reach import subtree_paint_bounds
 from ..widgeting.modifier import ModifierElement
 from ..widgeting.paint_replay import replay_safe
 from ..widgeting.widget import Widget
@@ -236,6 +238,7 @@ class TransformBox(Widget):
         # this widget can be seen at all has to know where they end up.
         rect = self.layout_rect
         width, height = (rect[2], rect[3]) if rect is not None else (0, 0)
+        child = self._child()
         return transformed_outsets(
             width,
             height,
@@ -243,7 +246,20 @@ class TransformBox(Widget):
             scale=(self._scale_x, self._scale_y),
             rotation=self._rotation,
             origin=self._resolve_origin(width, height),
+            outsets=child.paint_outsets() if child is not None else (0, 0, 0, 0),
         )
+
+    def _moves_child(self) -> bool:
+        return (
+            self._rotation != 0.0
+            or self._scale_x != 1.0
+            or self._scale_y != 1.0
+            or self._translate_x != 0.0
+            or self._translate_y != 0.0
+        )
+
+    def _drawn_outsets(self) -> Optional[Tuple[int, int, int, int]]:
+        return None if self._moves_child() else super()._drawn_outsets()
 
     @replay_safe
     def paint(self, canvas, x: int, y: int, width: int, height: int) -> None:
@@ -271,20 +287,9 @@ class TransformBox(Widget):
 
         # Apply transforms
         ox, oy = self._resolve_origin(width, height)
-        needs_opacity = self._opacity < 1.0
+        layer_saved = False
         try:
             canvas.save()
-            # Apply opacity as a layer if needed
-            if needs_opacity:
-                try:
-                    from ..rendering.skia.color import make_opacity_paint
-
-                    layer_paint = make_opacity_paint(self._opacity)
-                    if layer_paint is not None:
-                        canvas.saveLayer(None, layer_paint)
-                except Exception:
-                    exception_once(logger, "transform_box_opacity_exc", "Failed to apply opacity layer")
-
             # Apply geometric transforms relative to origin
             if self._translate_x != 0.0 or self._translate_y != 0.0:
                 canvas.translate(self._translate_x, self._translate_y)
@@ -297,13 +302,24 @@ class TransformBox(Widget):
                     canvas.scale(self._scale_x, self._scale_y)
                 canvas.translate(-(x + ox), -(y + oy))
 
+            if self._opacity < 1.0:
+                # Saved under the transform, the layer covers the child's rect and overflow wherever they land.
+                try:
+                    bounds = subtree_paint_bounds(child, x, y, width, height)
+                    layer_saved = save_opacity_layer(canvas, self._opacity, bounds)
+                except Exception:
+                    exception_once(logger, "transform_box_opacity_exc", "Failed to apply opacity layer")
+
             child.set_last_rect(x, y, width, height)
+            if hints and not self._moves_child():
+                # Opacity alone leaves the child where it was laid out.
+                child._give_paint_hints(hints)
             child.paint(canvas, x, y, width, height)
         except Exception:
             exception_once(logger, "transform_box_paint_exc", "TransformBox paint raised")
         finally:
             try:
-                if needs_opacity:
+                if layer_saved:
                     canvas.restore()  # Restore opacity layer
                 canvas.restore()  # Restore geometric transforms
             except Exception:

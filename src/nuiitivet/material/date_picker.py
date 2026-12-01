@@ -52,6 +52,7 @@ from nuiitivet.observable import (
 )
 from nuiitivet.overlay import OverlayAware
 from nuiitivet.widgeting.callbacks import StrCallback, ValueCallback, invoke_event_handler
+from nuiitivet.widgeting.paint_reach import DrawnReach, KeptReach, drawn_outsets
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
 from nuiitivet.widgets.box import Box
 from nuiitivet.widgets.interaction import FocusChangeCallback, VoidCallback
@@ -676,6 +677,7 @@ class _MenuListItem(InteractiveWidget):
         # robust glyph-rendering path (one instance, painted directly) rather
         # than duplicating Material Symbols font resolution here.
         self._check_icon: Optional[Icon] = None
+        self._drawn_reach: Optional[KeptReach] = None
         if is_selected:
             icon = Icon("check", size=self._CHECK_ICON_SIZE)
             icon._parent = self  # parent link so Theme.of() resolves during paint
@@ -698,6 +700,8 @@ class _MenuListItem(InteractiveWidget):
         from nuiitivet.theme.resolver import resolve_color_to_rgba
 
         style = self._style
+        reach = DrawnReach(self, x, y, width, height)
+        self._drawn_reach = reach.kept()
 
         # Leading check glyph (selected row only), vertically centred in the row.
         if self._check_icon is not None:
@@ -731,8 +735,14 @@ class _MenuListItem(InteractiveWidget):
                 tp = make_paint(color=text_color, style="fill", aa=True)
                 if tp:
                     canvas.drawTextBlob(blob, draw_x, draw_y, tp)
+                    reach.add_blob(blob, draw_x, draw_y)
+                    self._drawn_reach = reach.kept()
         except Exception:
             exception_once(_logger, "menu_item_text_exc", "Failed to draw menu item text")
+
+    def _drawn_outsets(self) -> Optional[Tuple[int, int, int, int]]:
+        # A label wider than the row runs past it.
+        return drawn_outsets(self, self._drawn_reach)
 
 
 class _MonthList(ComposableWidget):

@@ -47,7 +47,9 @@ from nuiitivet.animation.transition_pattern import TransitionVisuals
 from nuiitivet.common.logging_once import exception_once
 from nuiitivet.observable import StateBase
 from nuiitivet.observable.computed import ComputedState
+from nuiitivet.rendering.skia.color import save_opacity_layer
 from nuiitivet.rendering.visual_bounds import transformed_outsets
+from nuiitivet.widgeting.paint_reach import subtree_paint_bounds
 from nuiitivet.widgeting.modifier import Modifier, ModifierElement
 from nuiitivet.widgeting.widget import Widget
 
@@ -221,9 +223,11 @@ class _AnimatedVisibleBox(Widget):
     def paint_outsets(self) -> Tuple[int, int, int, int]:
         # A slide or scale moves the child's pixels; a container deciding
         # whether this widget can be seen at all has to know where they end up.
+        child = self._child()
+        inner = child.paint_outsets() if child is not None else (0, 0, 0, 0)
         visuals = self._resolve_visuals()
         if visuals is None or not _has_visual_effect(visuals):
-            return super().paint_outsets()
+            return inner
         rect = self.layout_rect
         width, height = (rect[2], rect[3]) if rect is not None else (0, 0)
         return transformed_outsets(
@@ -234,7 +238,22 @@ class _AnimatedVisibleBox(Widget):
                 visuals.scale_x if visuals.scale_x is not None else 1.0,
                 visuals.scale_y if visuals.scale_y is not None else 1.0,
             ),
+            outsets=inner,
         )
+
+    def _drawn_outsets(self) -> Optional[Tuple[int, int, int, int]]:
+        visuals = self._resolve_visuals()
+        if visuals is None:
+            return super()._drawn_outsets()
+        rect = self.layout_rect
+        width, height = (rect[2], rect[3]) if rect is not None else (0, 0)
+        scale = (
+            visuals.scale_x if visuals.scale_x is not None else 1.0,
+            visuals.scale_y if visuals.scale_y is not None else 1.0,
+        )
+        if scale != (1.0, 1.0) or _translation(visuals, width, height) != (0.0, 0.0):
+            return None
+        return super()._drawn_outsets()
 
     @replay_safe
     def paint(self, canvas, x: int, y: int, width: int, height: int) -> None:
@@ -264,23 +283,9 @@ class _AnimatedVisibleBox(Widget):
         sy = visuals.scale_y if visuals.scale_y is not None else 1.0
         tx, ty = _translation(visuals, width, height)
 
-        needs_opacity = op < 1.0
+        layer_saved = False
         try:
             canvas.save()
-            if needs_opacity:
-                try:
-                    from nuiitivet.rendering.skia.color import make_opacity_paint
-
-                    layer_paint = make_opacity_paint(op)
-                    if layer_paint is not None:
-                        canvas.saveLayer(None, layer_paint)
-                except Exception:
-                    exception_once(
-                        logger,
-                        "visible_opacity_layer_exc",
-                        "_AnimatedVisibleBox failed to apply opacity layer",
-                    )
-
             if tx != 0.0 or ty != 0.0:
                 canvas.translate(tx, ty)
             if sx != 1.0 or sy != 1.0:
@@ -289,6 +294,18 @@ class _AnimatedVisibleBox(Widget):
                 canvas.translate(cx, cy)
                 canvas.scale(sx, sy)
                 canvas.translate(-cx, -cy)
+
+            if op < 1.0:
+                # Saved under the transform, the layer covers the child's rect and overflow wherever they land.
+                try:
+                    bounds = subtree_paint_bounds(child, x, y, width, height)
+                    layer_saved = save_opacity_layer(canvas, op, bounds)
+                except Exception:
+                    exception_once(
+                        logger,
+                        "visible_opacity_layer_exc",
+                        "_AnimatedVisibleBox failed to apply opacity layer",
+                    )
 
             child.set_last_rect(x, y, width, height)
             child.paint(canvas, x, y, width, height)
@@ -300,7 +317,7 @@ class _AnimatedVisibleBox(Widget):
             )
         finally:
             try:
-                if needs_opacity:
+                if layer_saved:
                     canvas.restore()
                 canvas.restore()
             except Exception:
