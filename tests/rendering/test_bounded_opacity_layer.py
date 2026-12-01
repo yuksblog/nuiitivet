@@ -177,12 +177,13 @@ def test_a_faded_column_with_a_translated_child_keeps_an_unbounded_layer(monkeyp
     _assert_same_pixels(monkeypatch, transform, box, _paint_laid_out(box, 80, 60), bounded=False)
 
 
-def test_a_faded_text_keeps_the_glyphs_that_overhang_its_box(monkeypatch: pytest.MonkeyPatch) -> None:
-    text = Text("gjpqy Wavy")
+def test_a_faded_text_keeps_a_line_wider_than_its_box(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A line that cannot wrap runs past a narrow box on every platform's fonts.
+    text = Text("Wavy glyphs", soft_wrap=False)
     width, height = text.preferred_size()
     box = TransformBox(text, opacity=0.5)
-    paint = _paint_laid_out(box, width, height)
-    _assert_same_pixels(monkeypatch, transform, box, paint, size=(width, height))
+    paint = _paint_laid_out(box, width // 2, height)
+    _assert_same_pixels(monkeypatch, transform, box, paint, size=(width // 2, height))
 
 
 def test_a_faded_text_keeps_the_lines_that_spill_past_its_height(monkeypatch: pytest.MonkeyPatch) -> None:
