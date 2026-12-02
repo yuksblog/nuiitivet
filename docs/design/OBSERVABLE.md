@@ -390,7 +390,8 @@ flowchart LR
     lifecycle -- "is a" --> listener
     notify -- "cb(value)" --> subscriber
     disposable -- "_unsubscribe(callback)" --> topic
-    leaks -- "the callback in the dispose closure" --> disposable
+    leaks -- "a weak reference, read for self and callback in the dispose closure" --> disposable
+    leaks -- "_subscribers, read for how the subscriber is held" --> topic
 ```
 
 | Module | Role |
@@ -528,4 +529,9 @@ sequenceDiagram
   `nuiitivet.widgeting`.
 - The leak check exempts a `Listener`'s bound method left subscribed to a
   `Topic`.
+- The leak check holds a `Topic`'s `Disposable` weakly wherever the `Topic`
+  holds the subscriber weakly. It keeps no `Topic` subscriber alive.
+- Each entry of `Topic._subscribers` holds its subscriber under `ref`. The
+  `ref` is a `weakref.ref` exactly when the hold is weak. The leak check reads
+  it there.
 - `batch()` does not defer a publish.
