@@ -14,7 +14,9 @@ import inspect
 
 import pytest
 
+from nuiitivet.animation.animatable import Animatable
 from nuiitivet.observable import State
+from nuiitivet.observable.combine import CombineBuilder
 from nuiitivet.observable.computed import ComputedState
 from nuiitivet.observable.value import _StateValue
 from nuiitivet.observable.wrapper import SourceSubscribingState
@@ -47,6 +49,18 @@ def test_the_signatures_agree(operator):
 
     distinct = {tuple(params) for params in signatures.values()}
     assert len(distinct) == 1, f".{operator}() signatures differ: {signatures}"
+
+
+@pytest.mark.parametrize(
+    "builder",
+    [*(host.map for host in OPERATOR_HOSTS), Animatable.map, State.compute, CombineBuilder.compute],
+    ids=lambda fn: fn.__qualname__,
+)
+def test_every_derivation_takes_compare(builder):
+    """Each way to build a derived State takes ``compare`` as a keyword."""
+    parameter = inspect.signature(builder).parameters.get("compare")
+
+    assert parameter is not None and parameter.kind is inspect.Parameter.KEYWORD_ONLY
 
 
 def test_no_operator_is_missing_from_the_list():

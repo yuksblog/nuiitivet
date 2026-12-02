@@ -5,7 +5,10 @@ Demonstrates:
 - Getting and setting values
 - Subscribing and unsubscribing
 - Custom comparison functions
+- Comparing arrays by identity
 """
+
+import numpy as np
 
 import nuiitivet.material as nv
 
@@ -21,6 +24,10 @@ def compare_users(a: UserRecord | None, b: UserRecord | None) -> bool:
     if a is None or b is None:
         return a is b
     return a.uid == b.uid
+
+
+def make_frame(index: int) -> np.ndarray:
+    return np.full((480, 640), index % 256, np.uint8)
 
 
 class BasicApiApp(nv.ComposableWidget):
@@ -42,13 +49,17 @@ class BasicApiApp(nv.ComposableWidget):
         # --- Derived display labels ---
         self.age_label = self.age.map(lambda a: f"Age: {a}")
         self.items_label = self.items.map(lambda lst: f"Items: {lst}")
-        # user_label は通知が来たときだけ更新される。rename_write_count と対比する。
+        # user_label changes only on a notification; compare it with rename_write_label.
         self.user_label = self.user.map(lambda u: f"User (last notified): uid={u.uid}  name={u.name}")
         self.rename_write_label = self._rename_write_count.map(lambda n: f"Name writes: {n}x")
         self.user_notify_label = self._user_notify_count.map(lambda n: f"User notifications: {n}x")
 
+        # Arrays: == answers element-wise, so compare by identity
+        self.frame = nv.State(make_frame(0), compare=nv.same_object)
+        self.frame_label = self.frame.map(lambda f: f"Frame fill: {int(f[0, 0])}")
+
         # --- Subscribing ---
-        # The returned Disposable keeps the subscription alive while held.
+        # Dispose the returned Disposable to stop the subscription.
         self._age_sub = self.age.subscribe(lambda v: print(f"[subscribe] age changed -> {v}"))
 
     # --- Getting and setting values via methods (value = ...) ---
@@ -60,7 +71,7 @@ class BasicApiApp(nv.ComposableWidget):
         self.items.value = self.items.value + [f"item{len(self.items.value) + 1}"]
 
     def _rename_user(self) -> None:
-        # uid stays the same → compare_users returns True → no notification, _value not updated.
+        # uid stays the same → compare_users returns True → no notification, the held user unchanged.
         u = self.user.value
         self.user.value = UserRecord(u.uid, "Bob" if u.name == "Alice" else "Alice")
         self._rename_write_count.value += 1
@@ -70,6 +81,9 @@ class BasicApiApp(nv.ComposableWidget):
         u = self.user.value
         self.user.value = UserRecord(u.uid + 1, u.name)
         print(f"[change_user_id] user id changed to {self.user.value.uid} (name={self.user.value.name})")
+
+    def _next_frame(self) -> None:
+        self.frame.value = make_frame(int(self.frame.value[0, 0]) + 1)
 
     # --- Unsubscribing ---
 
@@ -100,7 +114,7 @@ class BasicApiApp(nv.ComposableWidget):
                         style=nv.ButtonStyle.text(),
                     ),
                     # Custom comparison: compare by uid
-                    # uid が同じなら通知されない → ラベルも更新されない
+                    # The same uid notifies nobody, so the label keeps the old name
                     nv.Text(self.user_label),
                     nv.Text(self.rename_write_label),
                     nv.Text(self.user_notify_label),
@@ -119,6 +133,9 @@ class BasicApiApp(nv.ComposableWidget):
                             ),
                         ],
                     ),
+                    # Arrays compared by identity: no warning, no element-wise ==
+                    nv.Text(self.frame_label),
+                    nv.Button("Next frame", on_click=self._next_frame, style=nv.ButtonStyle.outlined()),
                 ],
             ),
         )

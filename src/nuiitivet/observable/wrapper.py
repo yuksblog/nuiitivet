@@ -60,7 +60,9 @@ from nuiitivet.common.logging_once import debug_once
 
 from ._notify import notify_all
 from .contexts import _tracking_context
+from .equality import named_after
 from .protocols import (
+    CompareFunc,
     Disposable,
     ReadOnlyStateProtocol,
     StateBase,
@@ -278,13 +280,21 @@ class SourceSubscribingState(StateBase[TOut], Generic[TIn, TOut]):
     # the bodies only look alike. ``tests/observable/test_operator_parity.py``
     # asserts the three surfaces stay equal instead.
 
-    def map(self, fn: Callable[[TOut], Any]) -> "ComputedState[Any]":
+    def map(self, fn: Callable[[TOut], Any], *, compare: Optional[CompareFunc[Any]] = None) -> "ComputedState[Any]":
+        """State of ``fn`` applied to this one's value.
+
+        Args:
+            fn: Computes the derived value from this State's value.
+            compare: ``compare(old, new)`` returning whether two results of
+                ``fn`` are equal; an equal result notifies nobody. ``==`` when
+                omitted.
+        """
         from .computed import ComputedState
 
         def compute_fn() -> Any:
             return fn(self.value)
 
-        return ComputedState(compute_fn)
+        return ComputedState(named_after(compute_fn, fn), compare=compare)
 
     def combine(self, *others: ReadOnlyStateProtocol[Any]) -> "CombineBuilder":
         from .combine import CombineBuilder

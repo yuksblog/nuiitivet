@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 import threading
-import warnings
 from contextlib import AbstractAsyncContextManager, AbstractContextManager
 from typing import Any, Awaitable, Callable, Generic, List, Literal, Optional, TypeVar, TYPE_CHECKING, Union
 
@@ -13,6 +12,7 @@ from nuiitivet.runtime.threading import is_ui_thread
 from ._notify import notify_all
 from ._sentinel import UNSET, _Unset
 from .contexts import _batch_context, _tracking_context
+from .equality import named_after, values_equal
 from .protocols import CompareFunc, Disposable, MutableStateBase, ReadOnlyStateProtocol
 from . import runtime
 
@@ -64,24 +64,10 @@ class _StateValue(MutableStateBase[T]):
         return type(owner).__name__ if owner is not None else "StateOwner"
 
     def _values_equal(self, a: T, b: T) -> bool:
-        if self._compare is not None:
-            try:
-                return bool(self._compare(a, b))
-            except Exception as exc:
-                msg = f"State compare failed for '{self._name}' on {self._owner_name}: {exc}"
-                warnings.warn(msg, RuntimeWarning, stacklevel=2)
-                return False
-        try:
-            result = a == b
-        except Exception as exc:  # pragma: no cover
-            msg = f"State equality failed for '{self._name}' on {self._owner_name}: {exc}"
-            warnings.warn(msg, RuntimeWarning, stacklevel=2)
-            return False
-        if isinstance(result, bool):
-            return result
-        msg = f"State equality for '{self._name}' on {self._owner_name} returned non-bool {result!r}"
-        warnings.warn(msg, RuntimeWarning, stacklevel=2)
-        return False
+        return values_equal(self._compare, a, b, self._subject)
+
+    def _subject(self) -> str:
+        return "State" if self._name is None else f"State '{self._name}' on {self._owner_name}"
 
     def _is_equal(self, candidate: T) -> bool:
         return self._values_equal(self._value, candidate)
@@ -171,7 +157,15 @@ class _StateValue(MutableStateBase[T]):
         """
         return WhileValue(self, value)
 
-    def map(self, fn: Callable[[T], Any]) -> "ComputedState[Any]":
+    def map(self, fn: Callable[[T], Any], *, compare: Optional[CompareFunc[Any]] = None) -> "ComputedState[Any]":
+        """State of ``fn`` applied to this one's value.
+
+        Args:
+            fn: Computes the derived value from this State's value.
+            compare: ``compare(old, new)`` returning whether two results of
+                ``fn`` are equal; an equal result notifies nobody. ``==`` when
+                omitted.
+        """
         from .computed import ComputedState
 
         def compute_fn() -> Any:
@@ -180,7 +174,7 @@ class _StateValue(MutableStateBase[T]):
         # The opt-out propagates: a logic-layer State's derivations are
         # logic-layer too, and re-enabling dispatch here would silently start
         # coalescing values the source was declared to deliver in full.
-        return ComputedState(compute_fn, dispatch=self._dispatch_to_ui)
+        return ComputedState(named_after(compute_fn, fn), dispatch=self._dispatch_to_ui, compare=compare)
 
     def combine(self, *others: ReadOnlyStateProtocol[Any]) -> "CombineBuilder":
         from .combine import CombineBuilder
@@ -353,16 +347,24 @@ class State(_StateValue[T]):
         self._ensure(instance).value = value
 
     @staticmethod
-    def compute(fn: Callable[[], T], *, dispatch: bool = True) -> "ComputedState[T]":
+    def compute(
+        fn: Callable[[], T],
+        *,
+        compare: Optional[CompareFunc[T]] = None,
+        dispatch: bool = True,
+    ) -> "ComputedState[T]":
         """Create a read-only State whose value is ``fn()``.
 
         It recomputes when a State that *fn* read changes.
 
         Args:
             fn: Computes the value from the ``.value`` of other States.
+            compare: ``compare(old, new)`` returning whether two results of
+                ``fn`` are equal; an equal result notifies nobody. ``==`` when
+                omitted.
             dispatch: Whether a change from another thread is delivered on
                 the UI thread. ``False`` is for a value no widget binds to.
         """
         from .computed import ComputedState
 
-        return ComputedState(fn, dispatch=dispatch)
+        return ComputedState(fn, dispatch=dispatch, compare=compare)

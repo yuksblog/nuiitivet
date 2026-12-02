@@ -23,6 +23,7 @@ flowchart LR
     worker[worker thread]
     subgraph base[the shared base]
         value[_StateValue]
+        equality["values_equal()"]
         protocols["StateProtocol · Disposable"]
         notify["notify_all()"]
         batching[BatchContext]
@@ -39,6 +40,7 @@ flowchart LR
     handler -- ".value = …" --> value
     worker -- ".value = …" --> value
     input -- "batch() around a dispatch" --> batching
+    value -- "values_equal(compare, old, new)" --> equality
     value -- "notify_all(subscribers, current)" --> notify
     value -- "schedule_once(flush, 0) off the UI thread" --> clock
     value -- "is_ui_thread()" --> threading
@@ -53,6 +55,7 @@ flowchart LR
 | Module | Role |
 | --- | --- |
 | `_StateValue` | the mutable value node: compares, decides whether a write is marshalled, notifies (`observable/value.py`) |
+| `values_equal()` | decides whether a new value is a change, for a value node and a derivation alike (`observable/equality.py`) |
 | `StateProtocol`, `Disposable` | the read-only and writable protocols, the subscription handle, the mark for the graph's own edges (`observable/protocols.py`) |
 | `notify_all()` | the one loop that delivers a value to every subscriber, surviving one that raises (`observable/_notify.py`) |
 | `BatchContext` | records the dirty values and the queued derivations, flushes at the outermost exit (`observable/batching.py`) |
@@ -118,6 +121,9 @@ sequenceDiagram
 
 - A value node and a derivation compare the new value with the held one
   before notifying. A wrapper does not.
+- Both compare by one rule: the node's `compare`, or `==` without one. A
+  comparison that raises, or an `==` that returns no `bool`, counts as a
+  change and warns.
 - A write from a thread other than the UI thread is marshalled onto the UI
   thread. One flush per tick carries the newest value.
 - A write on the UI thread applies inline.
@@ -168,8 +174,8 @@ flowchart LR
     tracking[(_tracking_context)]
     sources[(the source nodes)]
 
-    map -- "ComputedState(fn, dispatch)" --> computed
-    builder -- "compute(fn)" --> computed
+    map -- "ComputedState(fn, dispatch, compare)" --> computed
+    builder -- "compute(fn, compare)" --> computed
     computed -- "set during the function" --> tracking
     tracking -- "every .value read" --> computed
     computed -- "subscribe, weakly, with the internal mark" --> sources

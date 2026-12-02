@@ -34,6 +34,15 @@ Custom equality when needed (keyword-only `compare`):
 user = nv.State(None, compare=lambda a, b: (a is b) if (a is None or b is None) else a.uid == b.uid)
 ```
 
+A numpy array or a DataFrame answers `==` with no `bool`: the `State` warns
+and compares every element. Pass `compare=nv.same_object`, never a hand-written
+`lambda a, b: a is b`. `map`, `State.compute` and `combine(...).compute` take
+it too:
+
+```python
+self.frame = self.frame_index.map(make_frame, compare=nv.same_object)
+```
+
 ## Bind into the UI
 
 Pass the `State` itself where a value is expected — do not read `.value` at

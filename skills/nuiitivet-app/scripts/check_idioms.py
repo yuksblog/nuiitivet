@@ -231,6 +231,9 @@ RULES: list[tuple[re.Pattern[str], str, str]] = [
      "An event is an nv.Topic, not a State that always notifies: saved = nv.Topic[str](), "
      "self.saved.publish(title), store.saved.subscribe(self._on_saved). Every publish is "
      "delivered, from a worker thread too."),
+    (re.compile(r"\bcompare\s*=\s*lambda\s+(\w+)\s*,\s*(\w+)\s*:\s*\1\s+is\s+\2\s*[,)]"), "identity by hand",
+     "Identity comparison ships: compare=nv.same_object, on nv.State(...) and on map, "
+     "State.compute and combine(...).compute alike."),
     (re.compile(r"\bPublishSubject\b|\bEventEmitter\b|\bpyqtSignal\b"), "Rx/JS/Qt",
      "Events go through nv.Topic: saved = nv.Topic[str](), publish(value) to send, "
      "subscribe(cb) to receive. A method subscriber is held weakly, so a ViewModel "

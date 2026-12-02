@@ -4,13 +4,15 @@ import logging
 import threading
 from typing import Any, Callable, List, Optional, Set, TypeVar, TYPE_CHECKING
 
-from nuiitivet.common.logging_once import debug_once, exception_once, exception_once_per_exc
+from nuiitivet.common.logging_once import debug_once, exception_once_per_exc
 from nuiitivet.runtime.threading import is_ui_thread
 
 from ._notify import notify_all
 from ._sentinel import UNSET, _Unset
 from .contexts import _batch_context, _tracking_context
+from .equality import named_after, qualified_name, values_equal
 from .protocols import (
+    CompareFunc,
     Disposable,
     ReadOnlyStateProtocol,
     StateBase,
@@ -40,8 +42,21 @@ class ComputedState(StateBase[T]):
         self,
         compute: Callable[[], T],
         dispatch: bool = True,
+        *,
+        compare: Optional[CompareFunc[T]] = None,
     ):
+        """Run ``compute`` once and record the States it read.
+
+        Args:
+            compute: Computes the value from the ``.value`` of other States.
+            dispatch: Whether a change from another thread is delivered on
+                the UI thread. ``False`` is for a value no widget binds to.
+            compare: ``compare(old, new)`` returning whether two results of
+                ``compute`` are equal; an equal result notifies nobody.
+                ``==`` when omitted.
+        """
         self._compute = compute
+        self._compare = compare
         self._value: Optional[T] = None
         self._subs: List[Callable[[T], None]] = []
         self._deps: Set[Any] = set()
@@ -92,8 +107,8 @@ class ComputedState(StateBase[T]):
         except Exception:
             # Keyed by the failure itself, so two broken derivations are
             # reported separately and one that keeps failing stays a single
-            # line -- the compute function's own name cannot do that job here,
-            # every ``map`` sharing the one ``compute_fn`` closure below.
+            # line -- the compute function's name cannot do that job, since two
+            # derivations can share one function.
             exception_once_per_exc(
                 logger,
                 "computed_fn_raised",
@@ -159,20 +174,15 @@ class ComputedState(StateBase[T]):
         self._recompute_and_notify()
 
     def _recompute_and_notify(self) -> None:
-        old_value = self._value
+        old_value = self._current_value()
         self._recompute()
-        new_value = self._value
+        new_value = self._current_value()
 
-        try:
-            is_equal = new_value == old_value
-            if not isinstance(is_equal, bool):
-                is_equal = False
-        except Exception:
-            exception_once(logger, "computed_value_eq_exc", "Computed value equality check raised")
-            is_equal = False
-
-        if not is_equal:
+        if not values_equal(self._compare, old_value, new_value, self._subject):
             self._notify_subs()
+
+    def _subject(self) -> str:
+        return f"Derived State of {qualified_name(self._compute)}"
 
     def _current_value(self) -> T:
         """What a subscriber is handed, read afresh for each one.
@@ -207,11 +217,20 @@ class ComputedState(StateBase[T]):
 
         return Disposable(_dispose)
 
-    def map(self, fn: Callable[[T], Any]) -> "ComputedState[Any]":
+    def map(self, fn: Callable[[T], Any], *, compare: Optional[CompareFunc[Any]] = None) -> "ComputedState[Any]":
+        """State of ``fn`` applied to this one's value.
+
+        Args:
+            fn: Computes the derived value from this State's value.
+            compare: ``compare(old, new)`` returning whether two results of
+                ``fn`` are equal; an equal result notifies nobody. ``==`` when
+                omitted.
+        """
+
         def compute_fn() -> Any:
             return fn(self.value)
 
-        return ComputedState(compute_fn, dispatch=self._dispatch_to_ui)
+        return ComputedState(named_after(compute_fn, fn), dispatch=self._dispatch_to_ui, compare=compare)
 
     def combine(self, *others: ReadOnlyStateProtocol[Any]) -> "CombineBuilder":
         from .combine import CombineBuilder
