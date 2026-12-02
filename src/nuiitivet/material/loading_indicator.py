@@ -10,10 +10,18 @@ from math import cos, pi, sin
 from typing import Any, List, Optional, Sequence, Tuple
 
 from nuiitivet.common.logging_once import exception_once
-from nuiitivet.rendering.skia import get_skia, make_paint, make_path, rgba_to_skia_color
+from nuiitivet.rendering.skia import (
+    draw_round_rect,
+    get_skia,
+    make_paint,
+    make_path,
+    make_rect,
+    rgba_to_skia_color,
+)
 from nuiitivet.animation import Animatable
 from nuiitivet.observable import runtime
 from nuiitivet.rendering.padding import parse_padding
+from nuiitivet.theme.types import ColorSpec
 from nuiitivet.widgeting.widget import Widget
 
 from .shapes import (
@@ -79,7 +87,9 @@ class ShapeMorphSequence:
 class LoadingIndicator(Widget):
     """M3 Expressive loading indicator.
 
-    This widget is intended for short, indeterminate waits.
+    This widget is intended for short, indeterminate waits. A style with a
+    ``background`` paints a circular container behind the shape, as
+    ``LoadingIndicatorStyle.contained()`` does.
     """
 
     @classmethod
@@ -209,6 +219,22 @@ class LoadingIndicator(Widget):
             exception_once(logger, "loading_indicator_resolve_color_exc", "LoadingIndicator color resolution failed")
             return rgba_to_skia_color((0, 0, 0, 255))
 
+    def _paint_container(self, canvas: Any, background: ColorSpec, cx: float, cy: float, size: int) -> None:
+        """Fill a ``size`` circle centred on ``(cx, cy)`` with ``background``."""
+        try:
+            from nuiitivet.theme.theme import Theme
+            from nuiitivet.theme.resolver import resolve_color_to_rgba
+
+            rgba = resolve_color_to_rgba(background, theme=Theme.of(self))
+            paint = make_paint(color=rgba_to_skia_color(rgba), style="fill", aa=True)
+            if paint is None:
+                return
+            half = float(size) / 2.0
+            rect = make_rect(cx - half, cy - half, float(size), float(size))
+            draw_round_rect(canvas, rect, half, paint)
+        except Exception:
+            exception_once(logger, "loading_indicator_container_exc", "LoadingIndicator container paint failed")
+
     def _reset_path(self) -> Any | None:
         if self._path is None:
             self._path = make_path()
@@ -248,12 +274,15 @@ class LoadingIndicator(Widget):
         if size <= 0:
             return
 
-        active_ratio = self.style.active_size_ratio
-        active = size * float(active_ratio)
+        style = self.style
+        active = size * float(style.active_size_ratio)
 
         cx = float(x) + float(width) / 2.0
         cy = float(y) + float(height) / 2.0
         radius = float(active) / 2.0
+
+        if style.background is not None:
+            self._paint_container(canvas, style.background, cx, cy, size)
 
         phase = self._phase_anim.value if self._phase_anim else 0.0
         model = self._get_model()

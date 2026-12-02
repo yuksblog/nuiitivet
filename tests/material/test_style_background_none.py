@@ -13,12 +13,14 @@ from nuiitivet.layout.stack import Stack
 from nuiitivet.material.button_group import GroupButton, GroupToggleButton
 from nuiitivet.material.buttons import Button
 from nuiitivet.material.card import Card
+from nuiitivet.material.loading_indicator import LoadingIndicator
 from nuiitivet.material.navigation_rail import NavigationRail, RailItem
 from nuiitivet.material.snackbar import Snackbar
 from nuiitivet.material.split_button import SplitButton
 from nuiitivet.material.styles.button_group_style import ConnectedButtonGroupStyle, StandardButtonGroupStyle
 from nuiitivet.material.styles.button_style import ButtonStyle
 from nuiitivet.material.styles.card_style import CardStyle
+from nuiitivet.material.styles.loading_indicator_style import LoadingIndicatorStyle
 from nuiitivet.material.styles.navigation_rail_style import NavigationRailStyle
 from nuiitivet.material.styles.snackbar_style import SnackbarStyle
 from nuiitivet.material.styles.split_button_style import SplitButtonStyle
@@ -66,6 +68,10 @@ def _snackbar(background: Optional[ColorSpec]) -> Widget:
     return Snackbar("Saved", style=SnackbarStyle(background=background))
 
 
+def _loading_indicator(background: Optional[ColorSpec]) -> Widget:
+    return LoadingIndicator(style=LoadingIndicatorStyle.contained().copy_with(background=background))
+
+
 BUILDS: dict[str, Build] = {
     "NavigationRailStyle": _rail,
     "CardStyle": _card,
@@ -74,6 +80,7 @@ BUILDS: dict[str, Build] = {
     "ConnectedButtonGroupStyle": _group_toggle_button,
     "SplitButtonStyle": _split_button,
     "SnackbarStyle": _snackbar,
+    "LoadingIndicatorStyle": _loading_indicator,
 }
 
 

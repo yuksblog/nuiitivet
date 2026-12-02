@@ -20,13 +20,15 @@ class LoadingIndicatorStyle:
     """Style for LoadingIndicator widgets (M3-compliant).
 
     The dataclass provides style configuration for the M3 Expressive loading indicator,
-    including colors, sizing, animation parameters, and optional container styling
-    for contained variants.
+    including colors, sizing, and animation parameters.
+
+    Presets: :meth:`default`, :meth:`contained`.
     """
 
-    # Colors
+    # Colors. The container is fully rounded, so the indicator's size sets
+    # its radius; MD3 gives it no elevation.
     foreground: ColorSpec = ColorRole.PRIMARY
-    background: Optional[ColorSpec] = None  # For contained variant
+    background: Optional[ColorSpec] = None  # The container; None paints none
 
     # Sizing
     # M3 spec: 48dp container with 38dp active indicator
@@ -37,12 +39,6 @@ class LoadingIndicatorStyle:
     # Note: The duration is defined by the motion token (approx 0.2s for EXPRESSIVE_DEFAULT_EFFECTS).
     motion: Motion = EXPRESSIVE_SLOW_SPATIAL
     shapes: Sequence["MaterialShapeId"] = ()  # Set to DEFAULT_LOADING_INDICATOR_SEQUENCE in default()
-
-    # Container styling (for contained variant)
-    elevation: float = 0.0
-    corner_radius: int = 24
-
-    # Layout
 
     def copy_with(self, **changes) -> "LoadingIndicatorStyle":
         """Create a new style instance with specified fields changed."""
@@ -59,19 +55,19 @@ class LoadingIndicatorStyle:
 
     @classmethod
     def default(cls) -> "LoadingIndicatorStyle":
-        """Standard loading indicator (no background)."""
+        """Standard loading indicator (no container)."""
         from ..shapes import DEFAULT_LOADING_INDICATOR_SEQUENCE
 
         return cls(shapes=DEFAULT_LOADING_INDICATOR_SEQUENCE)
 
     @classmethod
     def contained(cls) -> "LoadingIndicatorStyle":
-        """Contained loading indicator with background."""
+        """Contained loading indicator: the shape on a primary-container fill."""
         from ..shapes import DEFAULT_LOADING_INDICATOR_SEQUENCE
 
         return cls(
-            background=ColorRole.SURFACE_CONTAINER_HIGHEST,
-            elevation=1.0,
+            foreground=ColorRole.ON_PRIMARY_CONTAINER,
+            background=ColorRole.PRIMARY_CONTAINER,
             shapes=DEFAULT_LOADING_INDICATOR_SEQUENCE,
         )
 
