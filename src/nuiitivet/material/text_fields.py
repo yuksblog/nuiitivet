@@ -121,8 +121,7 @@ class TextField(InteractiveWidget):
     has nowhere to write, so it displays only -- pair it with
     ``disabled=True`` to make that visible to the user.
 
-    For a field that takes several lines: `multiline`. For a field that
-    hands its text over once the user is done: `deferred`.
+    For a field that hands its text over once the user is done: `deferred`.
     """
 
     _drawn_reach: Optional[KeptReach] = None
@@ -141,6 +140,9 @@ class TextField(InteractiveWidget):
         on_submit: Optional[StrCallback] = None,
         on_focus_change: Optional[FocusChangeCallback] = None,
         input_filter: Optional[InputFilterLike] = None,
+        multiline: bool = False,
+        min_lines: Optional[int] = None,
+        max_lines: Optional[int] = None,
         label: str | ReadOnlyStateProtocol[str] | None = None,
         leading_icon: Symbol | str | ReadOnlyStateProtocol[Symbol] | ReadOnlyStateProtocol[str] | None = None,
         on_tap_leading_icon: Optional[Callable[[], None]] = None,
@@ -192,6 +194,17 @@ class TextField(InteractiveWidget):
                 typeable; whether a finished value is acceptable belongs in
                 *is_error* / *supporting_text*, and reshaping a finished
                 value belongs in *on_submit*.
+            multiline: Whether the text takes several lines. It wraps at the
+                width, and Shift+Enter breaks the line; Enter still submits.
+                The resting label and the icons sit in the first row, laid
+                out as a single-line field. ``input_filter=deny(r"\\n")``
+                keeps a wrapping field to one paragraph.
+            min_lines: Lines shown when the text has fewer, at least 1;
+                ``None`` is 1. Only with *multiline*.
+            max_lines: Lines shown before the field scrolls the caret's line
+                into view, at least *min_lines*; ``None`` grows without bound.
+                Neither bounds the text's own line count. Only with
+                *multiline*.
             label: Floating label text. A filled field shorter than 52dp shows it
                 only while the field is empty.
             leading_icon: Icon displayed before the text.
@@ -202,7 +215,8 @@ class TextField(InteractiveWidget):
             trailing_icon: Icon displayed after the text.
             on_tap_trailing_icon: Callback invoked when the trailing icon is
                 tapped; the icon changes as for *on_tap_leading_icon*.
-            obscure_text: Whether to mask text display (password-style).
+            obscure_text: Whether to mask text display (password-style). Not
+                with *multiline*.
             supporting_text: Supporting text displayed below the field.
             is_error: Whether the field is in its error state. This is a
                 visual axis of the whole field -- outline, label, cursor and
@@ -215,7 +229,15 @@ class TextField(InteractiveWidget):
             padding: Insets from the allocated rect to the field container.
             style: Custom style configuration.
             key: Stable widget identity for dev-bridge targeting and hot reload.
+
+        Raises:
+            ValueError: *min_lines* or *max_lines* without *multiline* or
+                out of range, or *obscure_text* with *multiline*.
         """
+        if not multiline and (min_lines is not None or max_lines is not None):
+            raise ValueError("min_lines and max_lines need multiline=True")
+        if multiline and obscure_text:
+            raise ValueError("obscure_text cannot be combined with multiline=True")
         super().__init__(
             key=key,
             width=width,
@@ -328,6 +350,9 @@ class TextField(InteractiveWidget):
             # action. Wrapping unconditionally would claim Enter and drop it.
             on_submit=self._handle_editable_submit if on_submit is not None else None,
             input_filter=input_filter,
+            multiline=multiline,
+            min_lines=1 if min_lines is None else min_lines,
+            max_lines=max_lines,
             text_color=style.disabled_text_color if initial_disabled else style.text_color,
             cursor_color=style.error_cursor_color if self.is_error else style.cursor_color,
             selection_color=style.selection_color,
@@ -380,102 +405,6 @@ class TextField(InteractiveWidget):
 
         # Preserve existing click behavior while adding press handling for icon taps.
         self.enable_click(on_press=self._handle_press)
-
-    @classmethod
-    def multiline(
-        cls,
-        value: Union[str, ReadOnlyStateProtocol[str]] = "",
-        *,
-        min_lines: int = 1,
-        max_lines: Optional[int] = None,
-        on_change: Optional[StrCallback] = None,
-        on_user_edit: Optional[StrCallback] = None,
-        on_submit: Optional[StrCallback] = None,
-        on_focus_change: Optional[FocusChangeCallback] = None,
-        input_filter: Optional[InputFilterLike] = None,
-        label: str | ReadOnlyStateProtocol[str] | None = None,
-        leading_icon: Symbol | str | ReadOnlyStateProtocol[Symbol] | ReadOnlyStateProtocol[str] | None = None,
-        on_tap_leading_icon: Optional[Callable[[], None]] = None,
-        trailing_icon: (
-            Symbol | str | ReadOnlyStateProtocol[Symbol] | ReadOnlyStateProtocol[str] | None
-        ) = None,
-        on_tap_trailing_icon: Optional[Callable[[], None]] = None,
-        supporting_text: str | ReadOnlyStateProtocol[str | None] | None = None,
-        is_error: bool | ReadOnlyStateProtocol[bool] = False,
-        disabled: bool | ReadOnlyStateProtocol[bool] = False,
-        width: SizingLike = 200,
-        padding: Union[int, Tuple[int, int], Tuple[int, int, int, int]] = 0,
-        style: Optional[TextFieldStyle] = None,
-        key: Optional[str] = None,
-    ) -> "TextField":
-        """A text field that takes several lines.
-
-        The text wraps at the width. Shift+Enter breaks the line; Enter
-        submits through *on_submit* and does nothing without one. The field
-        shows *min_lines* lines when the text has fewer, grows a line at a
-        time up to *max_lines*, and then scrolls the caret's line into view.
-        The first row is laid out as a single-line field: the resting label
-        and the icons sit there.
-
-        Args:
-            value: Initial text, or the State holding the field's value.
-                Edits are written back to a writable State.
-            min_lines: Lines shown when the text has fewer, at least 1.
-            max_lines: Lines shown before the field scrolls, at least
-                *min_lines*; ``None`` grows without bound. Neither bounds the
-                text's own line count: that is an *input_filter*.
-            on_change: Callback invoked with the text as it changes, by the
-                user or by code, for a side effect of the change. Not during
-                an IME composition.
-            on_user_edit: Callback invoked with the text the user produced,
-                composition included, and never for an assignment by code.
-            on_submit: Callback invoked with the text on a bare Enter, on
-                every press, and never on focus loss. Setting it takes Enter
-                from the screen's shortcuts.
-            on_focus_change: Callback invoked as focus arrives and leaves,
-                with ``(focused, source)``.
-            input_filter: Rule applied to text as the user types it, a line
-                break included: ``deny(r"\\n")`` keeps a wrapping field to one
-                paragraph.
-            label: Floating label text. A filled field shorter than 52dp shows it
-                only while the field is empty.
-            leading_icon: Icon displayed before the text, in the first row.
-            on_tap_leading_icon: Callback invoked when the leading icon is
-                tapped; with it the icon is a standard icon button.
-            trailing_icon: Icon displayed after the text, in the first row.
-            on_tap_trailing_icon: Callback invoked when the trailing icon is
-                tapped; the icon changes as for *on_tap_leading_icon*.
-            supporting_text: Supporting text displayed below the field.
-            is_error: Whether the field is in its error state.
-            disabled: Whether the field takes no input; it paints in the style's
-                ``disabled_*`` colours.
-            width: Width specification.
-            padding: Insets from the allocated rect to the field container.
-            style: Custom style configuration.
-            key: Stable widget identity for dev-bridge targeting and hot reload.
-        """
-        field = cls(
-            value,
-            on_change=on_change,
-            on_user_edit=on_user_edit,
-            on_submit=on_submit,
-            on_focus_change=on_focus_change,
-            input_filter=input_filter,
-            label=label,
-            leading_icon=leading_icon,
-            on_tap_leading_icon=on_tap_leading_icon,
-            trailing_icon=trailing_icon,
-            on_tap_trailing_icon=on_tap_trailing_icon,
-            supporting_text=supporting_text,
-            is_error=is_error,
-            disabled=disabled,
-            width=width,
-            padding=padding,
-            style=style,
-            key=key,
-        )
-        field._editable.set_lines(True, min_lines, max_lines)
-        return field
 
     @classmethod
     def deferred(
@@ -532,10 +461,12 @@ class TextField(InteractiveWidget):
             input_filter: Rule applied to text as the user types it.
             multiline: Whether the text takes several lines. Enter still
                 commits; Shift+Enter breaks the line.
-            min_lines: Lines shown when the text has fewer, at least 1. Only
-                with *multiline*.
-            max_lines: Lines shown before the field scrolls; ``None`` grows
-                without bound. Only with *multiline*.
+            min_lines: Lines shown when the text has fewer, at least 1;
+                ``None`` is 1. Only with *multiline*.
+            max_lines: Lines shown before the field scrolls the caret's line
+                into view, at least *min_lines*; ``None`` grows without bound.
+                Neither bounds the text's own line count. Only with
+                *multiline*.
             label: Floating label text.
             leading_icon: Icon displayed before the text.
             on_tap_leading_icon: Callback invoked when the leading icon is
@@ -553,18 +484,17 @@ class TextField(InteractiveWidget):
             key: Stable widget identity for dev-bridge targeting and hot reload.
 
         Raises:
-            ValueError: *min_lines* or *max_lines* without *multiline*, or
-                *obscure_text* with *multiline*.
+            ValueError: *min_lines* or *max_lines* without *multiline* or
+                out of range, or *obscure_text* with *multiline*.
         """
-        if not multiline and (min_lines is not None or max_lines is not None):
-            raise ValueError("min_lines and max_lines need multiline=True")
-        if multiline and obscure_text:
-            raise ValueError("obscure_text cannot be combined with multiline=True")
         field = cls(
             value,
             on_user_edit=on_user_edit,
             on_focus_change=on_focus_change,
             input_filter=input_filter,
+            multiline=multiline,
+            min_lines=min_lines,
+            max_lines=max_lines,
             label=label,
             leading_icon=leading_icon,
             on_tap_leading_icon=on_tap_leading_icon,
@@ -580,8 +510,6 @@ class TextField(InteractiveWidget):
             key=key,
         )
         field._editable._set_on_commit(on_commit)
-        if multiline:
-            field._editable.set_lines(True, 1 if min_lines is None else min_lines, max_lines)
         return field
 
     @property
@@ -819,10 +747,13 @@ class TextField(InteractiveWidget):
 
     @property
     def obscure_text(self) -> bool:
+        """Whether the text is masked. Masking a multi-line field raises ``ValueError``."""
         return self._editable.obscure_text
 
     @obscure_text.setter
     def obscure_text(self, value: bool) -> None:
+        if value and self.is_multiline:
+            raise ValueError("obscure_text cannot be combined with multiline=True")
         self._editable.obscure_text = bool(value)
 
     def _handle_editable_change(self, new_text: str) -> None:
@@ -992,10 +923,11 @@ class TextField(InteractiveWidget):
         if self.is_multiline:
             # Lines start where a single line would be centred in the first
             # row, so the first line sits where a single-line field's does.
-            row_text_h = row_h - pt - pb
-            offset = max(0, (row_text_h - self._editable.line_height()) // 2)
-            text_y += offset
-            text_h -= offset
+            # The row's spare height leaves the text area too, so a scrolled
+            # field shows no part of the line past its last one.
+            spare = max(0, row_h - pt - pb - self._editable.line_height())
+            text_y += spare // 2
+            text_h = max(0, text_h - spare)
 
         self._editable.layout(text_w, text_h)
         self._editable.set_layout_rect(text_x, text_y, text_w, text_h)

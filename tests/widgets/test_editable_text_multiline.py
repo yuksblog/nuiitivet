@@ -291,11 +291,19 @@ def test_the_line_bounds_are_checked() -> None:
         EditableText(multiline=True, min_lines=3, max_lines=2)
 
 
-def test_set_lines_switches_the_mode_after_construction() -> None:
-    w = _field(value="a\nb")
-    assert w.multiline is False
+class _FractionalMetrics:
+    fAscent = -10.5
+    fDescent = 2.0
 
-    w.set_lines(True, 2, 4)
 
-    assert (w.multiline, w.min_lines, w.max_lines) == (True, 2, 4)
-    assert w.line_count() == 2
+class _FractionalFont(_Font):
+    def getMetrics(self) -> _FractionalMetrics:  # type: ignore[override]
+        return _FractionalMetrics()
+
+
+def test_lines_of_a_fractional_height_round_up_so_none_is_cut() -> None:
+    w = EditableText(multiline=True, value="\n".join(["a"] * 40))
+    w._get_font = lambda: _FractionalFont()  # type: ignore[method-assign]
+
+    assert w.line_height() == 13
+    assert w.preferred_size()[1] == 40 * 13

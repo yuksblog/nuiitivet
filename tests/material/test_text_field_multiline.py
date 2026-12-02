@@ -1,7 +1,8 @@
-"""``TextField.multiline``: its height follows the lines, its first row stays a single-line field."""
+"""``TextField(multiline=True)``: its height follows the lines, its first row stays a single-line field."""
 
 from __future__ import annotations
 
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 from nuiitivet.input.codes import MOD_SHIFT
@@ -40,24 +41,66 @@ def _single(**kwargs) -> TextField:
 
 
 def _multi(**kwargs) -> TextField:
-    return _fake_font(TextField.multiline(**kwargs))
+    return _fake_font(TextField(multiline=True, **kwargs))
 
 
-def test_the_constructor_switches_the_editable_and_the_options_reach_it() -> None:
-    tf = TextField.multiline(min_lines=2, max_lines=4)
+def test_multiline_switches_the_editable_and_the_line_counts_reach_it() -> None:
+    tf = TextField(multiline=True, min_lines=2, max_lines=4)
 
     assert (tf.is_multiline, tf.min_lines, tf.max_lines) == (True, 2, 4)
     assert (tf._editable.multiline, tf._editable.min_lines, tf._editable.max_lines) == (True, 2, 4)
-    assert TextField().is_multiline is False
+    assert (TextField().is_multiline, TextField(multiline=True).min_lines) == (False, 1)
 
 
-def test_the_constructor_forwards_the_rest_of_the_field() -> None:
+def test_a_fixed_line_count_holds_the_height_whatever_the_text() -> None:
+    tf = _fake_font(TextField("note", multiline=True, min_lines=3, max_lines=3, width=200))
+    assert tf.preferred_size()[1] == 56 + 2 * 12
+
+    tf.value = "a\nb\nc\nd\ne"
+    assert tf.preferred_size()[1] == 56 + 2 * 12
+
+
+def test_multiline_keeps_the_rest_of_the_field() -> None:
     seen: list[str] = []
-    tf = TextField.multiline("note", label="Notes", on_submit=seen.append, width=320, key="notes")
+    tf = TextField("note", multiline=True, label="Notes", on_submit=seen.append, width=320, key="notes")
 
     assert (tf.value, tf.label, tf.key) == ("note", "Notes", "notes")
     tf._editable._handle_key("enter", 0)
     assert seen == ["note"]
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"min_lines": 2},
+        {"max_lines": 2},
+        {"multiline": True, "obscure_text": True},
+        {"multiline": True, "min_lines": 0},
+        {"multiline": True, "min_lines": 3, "max_lines": 2},
+    ],
+)
+def test_contradicting_line_arguments_raise(kwargs: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        TextField("x", **kwargs)
+
+
+def test_masking_a_multiline_field_later_raises_too() -> None:
+    tf = TextField(multiline=True)
+    with pytest.raises(ValueError):
+        tf.obscure_text = True
+    assert tf.obscure_text is False
+
+
+def test_a_field_squeezed_below_its_first_row_gets_no_negative_text_area() -> None:
+    tf = _multi(width=200, style=TextFieldStyle.outlined())
+    tf.layout(200, 36)
+
+    assert tf._editable.layout_rect is not None
+    assert tf._editable.layout_rect[3] >= 0
+
+
+def test_the_multiline_factory_is_gone() -> None:
+    assert not hasattr(TextField, "multiline")
 
 
 def test_an_empty_field_is_one_row_tall_and_min_lines_adds_rows() -> None:
@@ -108,7 +151,7 @@ def test_the_first_line_sits_where_a_single_line_would() -> None:
     assert single_rect is not None and multi_rect is not None
     # Single: text is centred in the 24 tall text area, so its top is 16 + 6.
     assert multi_rect[1] == single_rect[1] + (single_rect[3] - 12) // 2
-    assert multi_rect[3] == 68 - multi_rect[1] - 16
+    assert multi_rect[3] == 2 * 12
 
 
 def _label_y(tf: TextField, y: int, height: int) -> float:
@@ -139,3 +182,33 @@ def test_icons_stay_in_the_first_row() -> None:
     assert tf.leading_icon is not None and tf.leading_icon.layout_rect is not None
     icon_h = tf.leading_icon.layout_rect[3]
     assert tf.leading_icon.layout_rect[1] == (56 - icon_h) // 2
+
+
+class _FractionalMetrics:
+    # A real font's line is rarely a whole number of pixels: 12.5 here.
+    fAscent = -10.5
+    fDescent = 2.0
+
+
+class _FractionalFont(_Font):
+    def getMetrics(self) -> _FractionalMetrics:  # type: ignore[override]
+        return _FractionalMetrics()
+
+
+def _laid_out_text_height(lines: int, **kwargs: Any) -> int:
+    tf = TextField("\n".join(["a"] * lines), multiline=True, width=200, **kwargs)
+    tf._get_font = lambda: _FractionalFont()  # type: ignore[method-assign]
+    tf._editable._get_font = lambda: _FractionalFont()  # type: ignore[method-assign]
+    width, height = tf.preferred_size()
+    tf.layout(width, height)
+    assert tf._editable.layout_rect is not None
+    return tf._editable.layout_rect[3]
+
+
+def test_a_growing_field_holds_every_line_of_a_fractional_height() -> None:
+    assert _laid_out_text_height(40) >= 40 * 12.5
+
+
+def test_a_field_at_max_lines_ends_its_text_area_at_the_last_line() -> None:
+    # Each line rounds up to 13: the next line shows by those half pixels at most.
+    assert 4 * 12.5 <= _laid_out_text_height(6, max_lines=4) <= 4 * 13

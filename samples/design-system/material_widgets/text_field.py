@@ -42,9 +42,10 @@ def build_root() -> nv.Widget:
                     disabled=True,
                     width=320,
                 ),
-                nv.TextField.multiline(
+                nv.TextField(
                     value="Ships in two parts.\nThe second follows a week later.",
                     label="Notes",
+                    multiline=True,
                     max_lines=4,
                     width=320,
                 ),

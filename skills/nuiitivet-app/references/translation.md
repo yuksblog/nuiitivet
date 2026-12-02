@@ -120,7 +120,7 @@ See [state.md](state.md) for the full API and the ViewModel pattern.
 | `UpdateSourceTrigger=LostFocus` (WPF), `TextField(value:format:)` (SwiftUI), `editingFinished` (Qt), `onEndEdit` (Unity), a draft `State` kept in step with the source by `subscribe` | `nv.TextField.deferred(source.map(str), on_commit=apply)`: shows `source`, never writes it, calls `on_commit` once on Enter or blur; Escape drops the edit |
 | `onChangeEnd` (Flutter), `onValueChangeFinished` (Compose), `sliderReleased` (Qt), a `throttle` whose last delivery stands for the end of a drag | `on_change_end=fn` on any slider: once on release, once per arrow key. For a value something else owns, `nv.HorizontalSlider.deferred(source.map(float), on_commit=apply)`: shows `source`, never writes it, calls `on_commit` once on release |
 | `onSubmitted` expected to fire when the field loses focus | it does not. `on_submit` is **Enter only**, every press including a repeat on an unchanged value. Blur-time work goes to `on_focus_change` |
-| `TextField(maxLines: null)` (Flutter), `singleLine = false` (Compose), `TextArea` | `nv.TextField.multiline(value=obs, label="Notes")` — the same arguments as `nv.TextField`. `Enter` submits through `on_submit`; `Shift+Enter` breaks the line |
+| `TextField(maxLines: null)` (Flutter), `singleLine = false` (Compose), `TextArea` | `nv.TextField(value=obs, label="Notes", multiline=True)`; `min_lines` / `max_lines` size it. `Enter` submits through `on_submit`; `Shift+Enter` breaks the line |
 
 See [inputs.md](inputs.md) for input filters, typed values, search bars and
 date pickers.
