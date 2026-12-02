@@ -2,16 +2,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Generic, Iterable, Protocol, TypeVar
+from typing import Generic, Iterable, TypeVar
 
+from nuiitivet.observable.protocols import DisposableProtocol
 
-class Disposable(Protocol):
-    """What the stack runtime needs from an element: a way to release it."""
-
-    def dispose(self) -> None: ...
-
-
-T = TypeVar("T", bound=Disposable)
+T = TypeVar("T", bound=DisposableProtocol)
 
 
 class EntryLifecycle(str, Enum):
@@ -129,4 +124,4 @@ class StackRuntime(Generic[T]):
         return None
 
 
-__all__ = ["Disposable", "EntryLifecycle", "StackEntry", "StackRuntime"]
+__all__ = ["EntryLifecycle", "StackEntry", "StackRuntime"]

@@ -7,6 +7,7 @@ from .filtered import FilteredState
 from .protocols import (
     CompareFunc,
     Disposable,
+    DisposableProtocol,
     MutableStateBase,
     ReadOnlyStateProtocol,
     StateBase,
@@ -33,6 +34,7 @@ __all__ = [
     "ComputedState",
     "DebouncedState",
     "Disposable",
+    "DisposableProtocol",
     "FilteredState",
     "MutableStateBase",
     "ReadOnlyStateProtocol",

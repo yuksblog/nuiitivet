@@ -174,6 +174,15 @@ class Listener:
         raise NotImplementedError
 
 
+class DisposableProtocol(Protocol):
+    """Any object with a ``dispose()`` method, such as :class:`Disposable`.
+
+    The match is structural: the object needs no base class.
+    """
+
+    def dispose(self) -> None: ...
+
+
 @runtime_checkable
 class ReadOnlyStateProtocol(Protocol, Generic[T_co]):
     def subscribe(self, cb: Callable[[T_co], None]) -> Disposable: ...
