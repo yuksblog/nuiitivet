@@ -27,6 +27,7 @@ in its closure -- these lambdas exist to call ``self.invalidate()``.
 
 from __future__ import annotations
 
+import gc
 import os
 import sys
 import weakref
@@ -74,18 +75,38 @@ class SubscriptionLeakWarning(Warning):
 class _Record:
     """One subscription, and where it was made."""
 
-    __slots__ = ("disposable", "site", "claimed")
+    __slots__ = ("_held", "_weak", "site", "claimed")
 
     def __init__(self, disposable: Disposable, site: str) -> None:
-        # A strong reference, deliberately. Under a weak one the leak that
-        # matters most -- ``obs.subscribe(...)`` with the return value
-        # discarded -- is collected the instant it is created, and the check
-        # would report a clean bill of health on exactly the shape it exists to
-        # find. The cost is that a widget stays alive until the registry is
-        # cleared, which is the end of the test.
-        self.disposable = disposable
+        self._held: Optional[Disposable] = None
+        self._weak: Optional["weakref.ref[Disposable]"] = None
+        env = _closure_of(disposable._dispose_fn)
+        source = env.get("self")
+        if isinstance(source, Topic) and _topic_holds_weakly(source, env.get("callback")):
+            # Weak: a Topic's Disposable can be the only reference to a lambda
+            # subscriber, and holding it would keep calling a lambda the app
+            # has dropped.
+            self._weak = weakref.ref(disposable)
+        else:
+            # Strong: a State already holds its subscriber, and under a weak
+            # reference ``obs.subscribe(...)`` with the return value discarded
+            # -- the leak that matters most -- would vanish before the check.
+            # A widget then stays alive until the end of the test.
+            self._held = disposable
         self.site = site
         self.claimed = False
+
+    @property
+    def disposable(self) -> Optional[Disposable]:
+        """The subscription's ``Disposable``; ``None`` once a Topic's was collected."""
+        if self._weak is not None:
+            return self._weak()
+        return self._held
+
+    def is_open(self) -> bool:
+        """Whether the ``Disposable`` is still alive and not disposed."""
+        disposable = self.disposable
+        return disposable is not None and not disposable.is_disposed
 
 
 class _Registry:
@@ -105,7 +126,11 @@ class _Registry:
         first's findings again at the second's teardown. With one harness -- the
         overwhelming case -- the first pass takes everything.
         """
-        return [r for r in self.records if not r.claimed and not r.disposable.is_disposed]
+        if any(r._weak is not None and not r.claimed and r.is_open() for r in self.records):
+            # A Topic's Disposable held only by a garbage cycle goes at the next
+            # collection; collecting now keeps the verdict off the collector's timing.
+            gc.collect()
+        return [r for r in self.records if not r.claimed and r.is_open()]
 
     @staticmethod
     def claim(records: List[_Record]) -> None:
@@ -201,6 +226,18 @@ def _closure_of(fn: Any) -> Dict[str, Any]:
     return values
 
 
+def _topic_holds_weakly(topic: Topic[Any], callback: object) -> bool:
+    """Whether ``topic`` holds the subscriber behind ``callback`` by a weak reference.
+
+    A callable that takes no weak reference is held strongly by the Topic, so its
+    subscription outlives a dropped ``Disposable``.
+    """
+    for subscriber in list(topic._subscribers):
+        if subscriber.ref is callback or subscriber.ref() is callback:
+            return isinstance(subscriber.ref, weakref.ref)
+    return False
+
+
 def _is_widget(value: Any) -> bool:
     """Whether ``value`` is something the ``bind()`` contract applies to.
 
@@ -237,7 +274,7 @@ def attribute(disposable: Disposable) -> Tuple[Any, Any, Any]:
 
 
 def _classify(record: _Record) -> Tuple[str, Optional[Any]]:
-    """``("widget" | "live" | "internal" | "listener" | "unattributed", owner)``.
+    """``("widget" | "live" | "internal" | "listener" | "gone" | "unattributed", owner)``.
 
     ``internal`` is an edge of the observable graph itself -- ``Computed``'s
     subscription to its dependencies, ``Debounced``'s to its source. Those are
@@ -262,8 +299,14 @@ def _classify(record: _Record) -> Tuple[str, Optional[Any]]:
     ``Topic`` stops calling it at unmount, so the open subscription reaches no
     dead tree. A lambda over the same widget is not one: it is called whatever
     the widget's state.
+
+    ``gone`` is a ``Topic`` subscription whose ``Disposable`` was collected.
+    Nothing is left to dispose.
     """
-    state, callback, owner = attribute(record.disposable)
+    disposable = record.disposable
+    if disposable is None:
+        return "gone", None
+    state, callback, owner = attribute(disposable)
     if is_internal_subscription(callback):
         return "internal", owner
     if isinstance(state, Topic) and isinstance(getattr(callback, "__self__", None), Listener):

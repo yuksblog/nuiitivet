@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import gc
+
 import pytest
 
 from nuiitivet.layout.column import Column
+from nuiitivet.observable.topic import Topic
 from nuiitivet.observable.value import _StateValue
 from nuiitivet.testing import SubscriptionLeakError, SubscriptionLeakWarning, mount
 from nuiitivet.testing._leaks import attribute, track_subscriptions
@@ -63,6 +66,40 @@ class _LeakyInConstructor(Widget):
 
     def _record(self, value) -> None:
         self.seen.append(value)
+
+
+class _Model:
+    """Subscribes a lambda to a Topic and drops the ``Disposable``."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+        self.topic: Topic[int] = Topic()
+        self.topic.subscribe(lambda _: self._hit())
+
+    def _hit(self) -> None:
+        self.calls += 1
+
+
+class _CycleHolder:
+    """Keeps its Topic lambda's ``Disposable``, which closes a reference cycle."""
+
+    def __init__(self, topic: Topic[int]) -> None:
+        self.subscription = topic.subscribe(lambda _: self._hit())
+
+    def _hit(self) -> None:
+        pass
+
+
+class _Slotted:
+    """A callable that takes no weak reference, so a Topic holds it strongly."""
+
+    __slots__ = ("calls",)
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def __call__(self, value: int) -> None:
+        self.calls += 1
 
 
 # -- what it catches --------------------------------------------------------
@@ -153,6 +190,41 @@ def test_a_leak_survives_an_earlier_harness_passing_it_by():
         inner.layout(100, 100)
     with pytest.raises(SubscriptionLeakError):
         outer.close()
+
+
+def test_the_tracker_keeps_no_dropped_topic_lambda_alive():
+    """The lambda goes with its ``Disposable`` under pytest, as in the app."""
+    model = _Model()
+    model.topic.publish(1)
+    assert model.calls == 0
+
+
+def test_a_collected_topic_subscription_is_not_judged():
+    topic: Topic[int] = Topic()
+    with track_subscriptions() as registry:
+        topic.subscribe(lambda _: None)
+    assert registry.records
+    assert registry.unclaimed_undisposed() == []
+
+
+def test_a_topic_subscription_in_a_garbage_cycle_is_not_judged():
+    """The verdict does not depend on whether the collector has run yet."""
+    topic: Topic[int] = Topic()
+    gc.disable()
+    try:
+        with track_subscriptions() as registry:
+            _CycleHolder(topic)
+            assert registry.unclaimed_undisposed() == []
+    finally:
+        gc.enable()
+
+
+def test_a_subscriber_the_topic_holds_strongly_stays_recorded():
+    """A dropped ``Disposable`` does not end it, so the check still sees it."""
+    topic: Topic[int] = Topic()
+    with track_subscriptions() as registry:
+        topic.subscribe(_Slotted())
+    assert len(registry.unclaimed_undisposed()) == 1
 
 
 def test_an_state_graph_edge_is_not_a_widget_leak():

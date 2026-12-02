@@ -6,14 +6,13 @@ import gc
 import logging
 import threading
 import weakref
-from typing import Callable, Iterator, List, Tuple
+from typing import Callable, List, Tuple
 
 import pytest
 
 import nuiitivet.material as nv
 from nuiitivet.common.logging_once import _clear_log_once_keys_for_tests
 from nuiitivet.layout.column import Column
-from nuiitivet.observable import protocols
 from nuiitivet.observable.topic import Topic
 from nuiitivet.observable.value import State
 from nuiitivet.testing import HarnessClock, SubscriptionLeakError, mount
@@ -47,20 +46,6 @@ def _on_worker(fn: Callable[[], None]) -> int:
     worker.start()
     worker.join()
     return idents[0]
-
-
-@pytest.fixture
-def untracked() -> Iterator[None]:
-    """Run without the leak registry, which holds every ``Disposable`` it sees.
-
-    A test of a ``Disposable`` nobody holds needs it to be collected.
-    """
-    tracker = protocols._subscription_tracker
-    protocols._set_subscription_tracker(None)
-    try:
-        yield
-    finally:
-        protocols._set_subscription_tracker(tracker)
 
 
 def test_topic_is_on_the_public_root() -> None:
@@ -271,7 +256,7 @@ def test_holding_the_disposable_does_not_keep_the_owner_alive() -> None:
     assert not subscription.is_disposed
 
 
-def test_a_lambda_lives_as_long_as_its_disposable(untracked: None) -> None:
+def test_a_lambda_lives_as_long_as_its_disposable() -> None:
     topic: Topic[int] = Topic()
     held: List[int] = []
     dropped: List[int] = []
@@ -287,7 +272,7 @@ def test_a_lambda_lives_as_long_as_its_disposable(untracked: None) -> None:
     assert not subscription.is_disposed
 
 
-def test_a_built_in_method_is_held_until_disposed(untracked: None) -> None:
+def test_a_built_in_method_is_held_until_disposed() -> None:
     topic: Topic[int] = Topic()
     seen: List[int] = []
 
