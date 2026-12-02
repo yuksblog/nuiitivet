@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from typing import List
 
+import pytest
+
+from nuiitivet.input.codes import BUTTON_RIGHT
 from nuiitivet.input.shortcut import Shortcut
 from nuiitivet.layout.column import Column
 from nuiitivet.material.text import Text
@@ -224,6 +227,72 @@ def test_outside_click_closes_and_next_click_reopens(nuiitivet_app) -> None:
     # The bar state was reconciled, so one click reopens.
     app.click(label="File")
     assert app.get(label="Open...") is not None
+
+
+def _area_app(nuiitivet_app):
+    # A user area sits under the root overlay, so the popup's blocking layer covers it.
+    content = Column(children=[MenuBarArea(), Text("content")])
+    return nuiitivet_app(content, size=(800, 600), menu=_simple_model([]))
+
+
+def _center(app, label: str) -> tuple[float, float]:
+    x, y, w, h = app.get(label=label).rect
+    return x + w / 2, y + h / 2
+
+
+def test_hover_switches_open_menu_in_user_area(nuiitivet_app) -> None:
+    app = _area_app(nuiitivet_app)
+    app.click(label="File")
+    assert app.get(label="Open...") is not None
+
+    x, y = _center(app, "Edit")
+    app.window._dispatch_mouse_motion(int(x), int(y))
+    app.settle()
+
+    assert app.query(label="Open...") is None
+    assert app.get(label="Undo") is not None
+
+
+def test_click_on_other_title_switches_in_one_click_in_user_area(nuiitivet_app) -> None:
+    app = _area_app(nuiitivet_app)
+    app.click(label="File")
+    app.click(label="Edit")
+    assert app.query(label="Open...") is None
+    assert app.get(label="Undo") is not None
+
+    app.click(label="Edit")
+    assert app.query(label="Undo") is None
+
+
+@pytest.mark.parametrize("area", [False, True])
+def test_click_on_empty_bar_closes_menu(nuiitivet_app, area: bool) -> None:
+    if area:
+        app = _area_app(nuiitivet_app)
+    else:
+        app = nuiitivet_app(Text("content"), size=(800, 600), menu=_simple_model([]))
+    app.click(label="File")
+    _x, y = _center(app, "File")
+    app.click(x=700, y=y)
+    assert app.query(label="Open...") is None
+    # The bar state was reconciled, so one click reopens.
+    app.click(label="File")
+    assert app.get(label="Open...") is not None
+
+
+@pytest.mark.parametrize("edit_enabled, button", [(False, None), (True, BUTTON_RIGHT)])
+def test_click_no_title_takes_closes_menu(nuiitivet_app, edit_enabled: bool, button) -> None:
+    model = MenuBar(
+        [
+            MenuEntry("File", submenu=[MenuEntry("Open...", on_select=lambda: None)]),
+            MenuEntry("Edit", submenu=[MenuEntry("Undo", on_select=lambda: None)], enabled=edit_enabled),
+        ]
+    )
+    app = nuiitivet_app(Text("content"), size=(800, 600), menu=model)
+    app.click(label="File")
+    x, y = _center(app, "Edit")
+    app.click(x=x, y=y, button=button)
+    assert app.query(label="Open...") is None
+    assert app.query(label="Undo") is None
 
 
 def test_popup_opens_flush_below_the_bar(nuiitivet_app) -> None:
