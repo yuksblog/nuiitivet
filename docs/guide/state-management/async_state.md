@@ -108,8 +108,9 @@ A toast is a side effect, so it belongs in the View where `Overlay` is reachable
         self.bind(self.outcome.subscribe(toast))
 ```
 
-Overriding `on_mount` without calling `super()` leaves the screen blank and raises
-nothing, because the base implementation is what calls `build()`.
+Overriding `on_mount` without calling `super()` leaves the screen blank, because
+the base implementation is what calls `build()`. The log then shows a
+`RuntimeError` that names the missing call. Under `python -O` nothing is logged.
 
 Discarded searches never emit, so this fires once per outcome that actually
 lands. You do not need a stale-result guard.

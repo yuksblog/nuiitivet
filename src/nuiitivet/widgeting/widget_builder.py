@@ -96,10 +96,20 @@ def _get_scoped_fragment_class():
     return ScopedFragment
 
 
-def _normalize_scope_factory(factory: Callable[[], "Widget"]) -> Callable[[], "Widget"]:
+def _normalize_scope_factory(factory: Callable[[], "Widget"], host: "BuilderHostMixin") -> Callable[[], "Widget"]:
+    # The fragment keeps this wrapper, so it holds the host weakly.
+    host_ref = weakref.ref(host)
+
     @functools.wraps(factory)
     def _wrapped() -> "Widget":
-        widget = factory()
+        owner = host_ref()
+        if owner is None:
+            return _require_widget_instance(factory())
+        owner._running_scope_factories += 1
+        try:
+            widget = factory()
+        finally:
+            owner._running_scope_factories -= 1
         return _require_widget_instance(widget)
 
     return _wrapped
@@ -368,6 +378,8 @@ class BuilderHostMixin:
         # render. A scope rebuilds only when it is new, unbuilt, or dirty — not
         # whenever the host's build() re-runs (idempotent recomposition).
         self._dirty_scopes: Set[str] = set()
+        # How many of this host's scope factories are running now.
+        self._running_scope_factories = 0
 
     @property
     def built_child(self) -> Optional["Widget"]:
@@ -407,8 +419,9 @@ class BuilderHostMixin:
     def evaluate_build(self) -> "Widget":
         from nuiitivet.theme.dependency import pop_theme_reader, push_theme_reader
 
-        ctx = self.create_build_context()
-        self._current_build_context = ctx  # type: ignore[attr-defined]
+        outer_ctx = self._build_ctx
+        outer_active = set(self._active_scope_ids)
+        self.create_build_context()
         # An ambient value read while building belongs to this host, not to
         # whichever widget was passed as the context: a change to it has to
         # rebuild what the build produced. See nuiitivet/theme/dependency.py.
@@ -429,10 +442,19 @@ class BuilderHostMixin:
             result = None
         finally:
             pop_theme_reader()
-            try:
-                self._prune_unused_scopes()
-            finally:
+            # None after a top-level build: a context left behind would let
+            # a handler add scopes that the next build prunes.
+            self._build_ctx = outer_ctx
+            if outer_ctx is not None:
+                # A build nested in another leaves the pruning to the outer
+                # one, which keeps what it rendered before and after the call.
                 self._active_scope_ids.clear()
+                self._active_scope_ids.update(outer_active)
+            else:
+                try:
+                    self._prune_unused_scopes()
+                finally:
+                    self._active_scope_ids.clear()
         if result is None:
             raise TypeError(
                 f"{self.__class__.__name__}.build() must return a Widget (None is not allowed).",
@@ -512,16 +534,6 @@ class BuilderHostMixin:
                     "built.mount raised in _mount_built",
                 )
             self._built = built
-            try:
-                scope = self._build_ctx.current if self._build_ctx else None
-                if scope is not None:
-                    self._register_scope(scope)
-            except Exception:
-                exception_once(
-                    _logger,
-                    "widget_builder_mount_built_register_scope_exc",
-                    "Failed to register scope in _mount_built",
-                )
 
     def _unmount_built(self) -> None:
         built = getattr(self, "_built", None)
@@ -704,14 +716,34 @@ class BuilderHostMixin:
 
     # --- Scope helpers ----------------------------------------------------
     def render_scope(self, name: str, factory: Callable[[], "Widget"]) -> "Widget":
-        """Render ``factory`` inside a named, independently-recomposable scope.
+        """Render ``factory`` inside a named scope that rebuilds on its own.
 
-        Recomposition is idempotent: the scope's subtree is rebuilt only when the
-        scope is invalidated (``invalidate_scope_id`` / a tracked dependency), not
-        merely because the host's ``build()`` re-runs. Callers that mutate the
-        factory's inputs must invalidate the scope; relying on a host rebuild to
-        refresh an un-invalidated scope will not work.
+        A re-entry of the host's ``build()`` keeps the subtree of a scope that
+        nothing invalidated. The scope rebuilds when ``invalidate_scope_id``
+        names it. The host's ``bind_to`` rebuilds it too, given the scope's id or
+        a dependency that the widget from ``factory`` declares through
+        ``layout_depends_on`` or ``paint_depends_on``. The scope's id is not
+        ``name``: enter ``scope(name)`` and render with
+        ``render_scope_with_handle`` to hold the id as ``handle.id``.
+
+        A theme read inside ``factory`` rebuilds the scope when the theme
+        changes. A State read inside ``factory`` is not tracked: the scope keeps
+        the value it read until one of the above rebuilds it.
+
+        Args:
+            name: The scope's name, unique within its enclosing scope. A later
+                ``build()`` that passes the same name reuses the scope.
+            factory: Builds the scope's subtree. Must return a Widget.
+
+        Returns:
+            The widget that holds the scope's subtree. Outside ``build()``, the
+            result of ``factory()``, with no scope.
+
+        Raises:
+            RuntimeError: Called while one of this host's own scope factories
+                runs.
         """
+        self._reject_nested_scope()
         ctx = self._build_ctx
         if ctx is None:
             return _require_widget_instance(factory())
@@ -723,9 +755,32 @@ class BuilderHostMixin:
             manager.__exit__(None, None, None)
 
     def render_scope_with_handle(self, handle: ScopeHandle, factory: Callable[[], "Widget"]) -> "Widget":
+        """Render ``factory`` inside the scope ``handle`` names, as :meth:`render_scope` does.
+
+        Args:
+            handle: The handle :meth:`scope` yields.
+            factory: Builds the scope's subtree. Must return a Widget.
+
+        Returns:
+            The widget that holds the scope's subtree.
+
+        Raises:
+            RuntimeError: Called while one of this host's own scope factories
+                runs.
+        """
+        self._reject_nested_scope()
         scope = handle.scope
         scope_id = handle.id
         return self._render_scope_entry(scope_id, scope, factory)
+
+    def _reject_nested_scope(self) -> None:
+        # A nested scope is not rendered when a re-entry of build() reuses the
+        # outer one, so the prune that follows would unmount it while it is live.
+        if self._running_scope_factories:
+            raise RuntimeError(
+                f"A scope of {type(self).__name__} was rendered inside one of its own scope factories. "
+                "Build the inner part as its own widget, or render it as a separate scope from build()."
+            )
 
     def _render_scope_entry(
         self,
@@ -733,7 +788,7 @@ class BuilderHostMixin:
         scope: RecomposeScope,
         factory: Callable[[], "Widget"],
     ) -> "Widget":
-        normalized_factory = _normalize_scope_factory(factory)
+        normalized_factory = _normalize_scope_factory(factory, self)
         self._register_scope(scope)
         self._active_scope_ids.add(scope_id)
         fragment = self._scope_nodes.get(scope_id)
@@ -765,6 +820,21 @@ class BuilderHostMixin:
         return fragment
 
     def scope(self, name: str) -> _ScopeContextManager:
+        """Enter the scope ``name`` for a ``with`` block inside ``build()``.
+
+        The block yields a handle whose ``id`` is the scope's id.
+
+        Args:
+            name: The scope's name, unique within its enclosing scope.
+
+        Returns:
+            A context manager that yields the scope's handle.
+
+        Raises:
+            RuntimeError: Called outside ``build()``, or while one of this
+                host's own scope factories runs.
+        """
+        self._reject_nested_scope()
         if self._build_ctx is None:
             raise RuntimeError("scope() is only available during build().")
         return self._build_ctx.scope(name)

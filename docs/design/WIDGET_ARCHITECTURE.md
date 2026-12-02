@@ -43,8 +43,9 @@ flowchart TB
 
 - `Widget` never assumes a `build()`.
 - The rects and the layout flag are written through `set_layout_rect`,
-  `set_last_rect`, `mark_needs_layout` and `clear_needs_layout`. The built
-  subtree is read as `built_child`.
+  `set_last_rect`, `clear_last_rect`, `mark_needs_layout` and
+  `clear_needs_layout`. Outside `widgeting/`, the built subtree is read as
+  `built_child`.
 - `_parent` is written by the children store and the builder only.
 
 ## The Lifecycle
@@ -64,17 +65,20 @@ flowchart LR
     builder[widgeting/widget_builder.py]
     store[widgeting/children_store.py]
     pointer[runtime/pointer.py]
+    window[runtime/window.py]
     app[the app]
 
+    window -- "root.mount(window) · root.unmount()" --> lifecycle
+    lifecycle -- "child.mount(app) · child.unmount(), down the tree" --> lifecycle
     store -- "mount(app) · unmount()" --> lifecycle
     lifecycle -- "forget_app_scope(widget)" --> lookup
     lookup -- "_add_pre_mount_hook(_keep)" --> lifecycle
-    geometry -- "_add_pre_mount_hook(_follow)" --> lifecycle
+    geometry -- "_add_pre_mount_hook(_follow) · add_unmount_callback(_release)" --> lifecycle
     lifecycle -- "report_contained(exc, owner, site) · invoke_event_handler(callback)" --> callbacks
     binding -- "on_unmount(): _dispose_bindings()" --> lifecycle
     builder -- "on_mount(): evaluate_build() · on_unmount(): _unmount_built()" --> lifecycle
     lifecycle -- "cancel_all_for(widget)" --> pointer
-    app -- "on_mount() · on_unmount() overrides · add_mount_callback · on_dispose" --> lifecycle
+    app -- "on_mount() · on_unmount() overrides · add_mount_callback · add_unmount_callback · on_dispose" --> lifecycle
 ```
 
 | Module | Role |
@@ -82,11 +86,12 @@ flowchart LR
 | `widgeting/widget_lifecycle.py` | `LifecycleHostMixin`: the app link, the mounted flags, the pre-mount hooks, the mount and unmount callbacks, the dispose callbacks, the chain checks |
 | `widgeting/context_lookup.py` | the remembered `AppScope` a mount or unmount forgets ([THEME_CONSUMPTION.md](THEME_CONSUMPTION.md)); `ContextProxy`, the base of a service proxy, whose hook remembers the app or the window at each mount ([APP_WINDOW.md](APP_WINDOW.md)) |
 | `layout/geometry.py` | `GeometryProxy`, whose hook follows the nearest `Geometry` at each mount ([GEOMETRY.md](GEOMETRY.md)) |
-| `widgeting/callbacks.py` | contains a hook's exception and reports it ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
+| `widgeting/callbacks.py` | `report_contained`, which hands a contained hook exception to the listening sinks; `invoke_event_handler`, which contains a mount or unmount callback ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
 | `widgeting/widget_binding.py` | its `on_unmount` (The Bindings) |
 | `widgeting/widget_builder.py` | its `on_mount` and `on_unmount` (The Builder) |
-| `widgeting/children_store.py` | the caller of `mount` and `unmount` (The Children) |
+| `widgeting/children_store.py` | mounts a child added to a mounted owner and unmounts a child it removes (The Children) |
 | `runtime/pointer.py` | the pointer captures released when a widget unmounts ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
+| `runtime/window.py` | mounts and unmounts the root ([APP_WINDOW.md](APP_WINDOW.md)) |
 | the app | the widget's overrides and callbacks |
 
 ### Sequence
@@ -106,7 +111,10 @@ sequenceDiagram
     L->>A: on_mount(), contained
     A->>B: super().on_mount()
     B->>L: super().on_mount(), down the MRO, sets _on_mount_chained
-    B->>B: evaluate_build(), _mount_built(built)
+    opt the host holds no built subtree
+        B->>B: evaluate_build()
+    end
+    B->>B: _mount_built(built), unless build() returned the host
     L->>L: the mount callbacks
     L->>L: mount(app) on each child
     alt the override ran clean and a build host never chained
@@ -142,16 +150,16 @@ sequenceDiagram
 ### Promises
 
 - A second `mount(app)` on a widget mounted to the same app returns at once.
-- A pre-mount hook runs at each mount, ahead of `on_mount` and the first
-  build. One added to a mounted widget runs at once.
-- The base `on_mount` and `on_unmount` end the chains. An override that
-  never reaches them is reported after the mount or the unmount, for
-  `on_mount` on build hosts only.
-- A contained hook exception stops the app only from the root widget.
+- A pre-mount hook runs at each mount, ahead of `on_mount` and so ahead of
+  any build `on_mount` runs. One added to a mounted widget runs at once.
+- The base `on_mount` and `on_unmount` end the chains. In a debug run, an
+  override that ran clean but never reached them raises after the mount or
+  the unmount. The `on_mount` check covers build hosts only.
+- Inside the app, the caller of `mount` or `unmount` contains that error.
 
 ## The Bindings
 
-A widget subscribes to a `State` for its mounted life. The
+A widget subscribes to a `State` for its mounted life. A `bind_to`
 subscription names what a change invalidates.
 
 ### Structure
@@ -171,6 +179,7 @@ flowchart LR
     window -- "flush_binding_invalidations()" --> binding
     binding -- "_handle_dependency_invalidation(dependency or scope_id)" --> widget
     widget -- "_handle_scope_invalidation(scope_id) · _handle_scope_dependency(dependency)" --> builder
+    binding -- "flush_scope_recompositions(), at the end of a flush" --> builder
 ```
 
 | Module | Role |
@@ -179,7 +188,7 @@ flowchart LR
 | `widgeting/widget.py` | drops the cache a dependency names |
 | `widgeting/widget_builder.py` | routes a dependency to the scopes that read it (The Builder) |
 | `observable/` | the source and its subscription ([OBSERVABLE.md](OBSERVABLE.md)) |
-| `runtime/window.py` | flushes the queue at the start of a frame ([GEOMETRY.md](GEOMETRY.md)) |
+| `runtime/window.py` | flushes the queue at the start of a frame, before and after the scope flush ([GEOMETRY.md](GEOMETRY.md)) |
 | the app | a widget passing a `State` into its own state |
 
 ### Sequence
@@ -199,20 +208,28 @@ sequenceDiagram
     opt the first entry for this widget
         B->>W: invalidate()
     end
-    Note over Win: the next frame starts
-    Win->>B: flush_binding_invalidations()
+    alt the widget has an app
+        Note over Win: the next frame starts
+        Win->>B: flush_binding_invalidations()
+    else the widget has no app
+        B->>B: flush_binding_invalidations(), at once
+    end
     B->>W: _handle_dependency_invalidation(scope_id), each scope
     W->>Bu: _handle_scope_invalidation(scope_id)
     B->>W: _handle_dependency_invalidation(dependency), when no scope took it
-    W->>W: drop the layout cache, the paint cache, or both
+    W->>Bu: _handle_scope_dependency(dependency)
+    alt no scope reads the dependency
+        W->>W: drop the layout cache, the paint cache, or both
+    end
+    B->>Bu: flush_scope_recompositions()
 ```
 
 ### Promises
 
 - Every subscription a widget takes through the mixin is disposed in its
   `on_unmount`.
-- A frame sees one invalidation per widget, whatever fired. A widget with no
-  app flushes at once.
+- A widget's `bind_to` changes call its `invalidate()` once until the next
+  flush. A change on a widget with no app flushes the queue at once.
 
 ## The Builder
 
@@ -234,9 +251,10 @@ flowchart LR
 
     app -- "build() · render_scope(name, factory) · handle.invalidate()" --> builder
     builder -- "push_theme_reader(host) · pop_theme_reader(), around build()" --> dependency
+    dependency -- "rebuild(), on a theme change" --> builder
     builder -- "built._parent = host" --> kernel
     builder -- "built.mount(app) · built.unmount()" --> lifecycle
-    builder -- "layout · paint · hit_test · preferred_size, delegated to _built" --> kernel
+    builder -- "super(): layout · paint · hit_test · preferred_size" --> kernel
     builder -- "invalidate(), on the first entry · mark_needs_layout(), after a rebuild" --> widget
     window -- "flush_scope_recompositions()" --> builder
     foreach -- "invalidate_scope_id(scope_id), for an item whose value changed" --> builder
@@ -246,9 +264,9 @@ flowchart LR
 | --- | --- |
 | `widgeting/widget_builder.py` | `BuilderHostMixin`: `evaluate_build`, the built subtree, `rebuild`; `RecomposeScope` and `ScopeHandle`; the dirty scopes and the queue of pending recompositions |
 | `widgeting/widget.py` | `invalidate`, `mark_needs_layout` (Overview) |
-| `widgeting/widget_lifecycle.py` | mounts and unmounts the built subtree (The Lifecycle) |
-| `widgeting/widget_kernel.py` | the parent link and the geometry the built subtree is delegated to |
-| `theme/dependency.py` | attributes a theme read inside `build()` to the host ([THEME_CONSUMPTION.md](THEME_CONSUMPTION.md)) |
+| `widgeting/widget_lifecycle.py` | `mount` and `unmount`, which the builder calls on the built subtree (The Lifecycle) |
+| `widgeting/widget_kernel.py` | the parent link; the base `layout`, `paint`, `hit_test` and `preferred_size` that the host's overrides chain to around the built subtree |
+| `theme/dependency.py` | attributes a theme read inside `build()` to the host, and rebuilds the host when the theme changes ([THEME_CONSUMPTION.md](THEME_CONSUMPTION.md)) |
 | `runtime/window.py` | flushes the recompositions at the start of a frame ([GEOMETRY.md](GEOMETRY.md)) |
 | `layout/for_each.py` | a host that invalidates a scope itself ([LAYOUT.md](LAYOUT.md)) |
 | the app | the widget's `build()` and the scopes it renders |
@@ -269,8 +287,12 @@ sequenceDiagram
     opt the first entry for this host
         B->>W: invalidate()
     end
-    Note over Win: the next frame starts
-    Win->>B: flush_scope_recompositions()
+    alt the host has an app
+        Note over Win: the next frame starts
+        Win->>B: flush_scope_recompositions()
+    else the host has no app
+        B->>B: flush_scope_recompositions(), at once
+    end
     B->>B: _process_scope_recompositions(scope_ids)
     B->>B: fragment.rebuild(), the scope alone
 ```
@@ -278,11 +300,17 @@ sequenceDiagram
 ### Promises
 
 - A build result is parented to its host as soon as it is built.
-- A subtree built before its host mounts is the subtree that mounts. `on_mount`
-  builds only a host that holds none.
-- A host rebuild rebuilds no scope. The caller that changed a scope's inputs
-  invalidates the scope.
-- `preferred_size` never calls `build()` on a mounted host.
+- A subtree that `rebuild()` built before its host mounts is the subtree
+  that mounts. `on_mount` builds only a host that holds none.
+  `preferred_size` on an unmounted host measures the subtree it builds and
+  keeps only that subtree's scopes.
+- A re-entry of a host's `build()` rebuilds only a scope that is new,
+  invalidated or holds no subtree. The caller that changed a scope's inputs
+  invalidates the scope. `rebuild()` on a host whose `build()` returns
+  another widget discards that subtree with its scopes.
+- Rendering a scope of a host while one of that host's scope factories runs
+  raises. Another host built inside the factory renders its own scopes.
+- `preferred_size` never calls `build()` on a host mounted with an app.
 
 ## The Children
 
@@ -302,10 +330,11 @@ flowchart LR
     app[the app]
 
     app -- "add_child(widget) · remove_child(widget) · clear_children()" --> children
-    children -- "add(w) · remove(w) · clear() · reconcile(desired) · snapshot() · view()" --> store
-    store -- "w._parent = owner · _detach_parent(child, owner)" --> kernel
+    children -- "add(w) · remove(w) · clear() · snapshot() · view()" --> store
+    store -- "w._parent = owner · child._parent = None" --> kernel
     store -- "mount(owner._app) · unmount()" --> lifecycle
     layout -- "children_snapshot()" --> children
+    layout -- "reconcile(children), from ForEach" --> store
     window -- "focus_traversal_children()" --> children
 ```
 

@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+from typing import Callable, List
+
+import pytest
+
 from nuiitivet.widgeting.widget import ComposableWidget, Widget, layout_depends_on, paint_depends_on
 from nuiitivet.widgeting.widget_builder import ScopeHandle, flush_scope_recompositions
 from nuiitivet.layout.column import Column
+from nuiitivet.layout.for_each import ForEach
 from nuiitivet.widgets.text import TextBase as Text
 
 
@@ -197,3 +202,211 @@ def test_scope_handle_invalidate_triggers_targeted_rebuild() -> None:
     widget.scope_handle.invalidate()
 
     assert widget.builds == 2
+
+
+def test_scope_after_build_returns_raises() -> None:
+    widget = HandleScopeWidget()
+    widget.rebuild()
+
+    with pytest.raises(RuntimeError):
+        widget.scope("late")
+
+
+def test_render_scope_after_build_returns_adds_no_scope() -> None:
+    widget = HandleScopeWidget()
+    widget.rebuild()
+    scopes_before = set(widget._scope_nodes)
+    leaf = Text("late")
+
+    result = widget.render_scope("late", lambda: leaf)
+
+    assert result is leaf
+    assert set(widget._scope_nodes) == scopes_before
+
+
+class ReentrantBuildWidget(ComposableWidget):
+    """A build that builds its own host once more before entering a scope."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._nested = False
+
+    def build(self) -> Widget:
+        if not self._nested:
+            self._nested = True
+            self.evaluate_build()
+        with self.scope("content") as handle:
+            return self.render_scope_with_handle(handle, lambda: Text("content"))
+
+
+def test_a_nested_build_leaves_the_outer_build_its_scopes() -> None:
+    widget = ReentrantBuildWidget()
+
+    widget.rebuild()
+
+    assert widget._scope_nodes
+
+
+class MidBuildReentryWidget(ComposableWidget):
+    """A build that renders one scope, builds its own host again, then renders another."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._nested = False
+        self.first_builds = 0
+        self.first_id: str | None = None
+
+    def build(self) -> Widget:
+        with self.scope("first") as handle:
+            self.first_id = handle.id
+            first = self.render_scope_with_handle(handle, self._build_first)
+        if not self._nested:
+            self._nested = True
+            self.evaluate_build()
+        second = self.render_scope("second", lambda: Text("second"))
+        return Column([first, second], gap=0)
+
+    def _build_first(self) -> Widget:
+        self.first_builds += 1
+        return Text("first")
+
+
+def test_a_nested_build_keeps_the_scopes_rendered_before_it() -> None:
+    widget = MidBuildReentryWidget()
+
+    widget.rebuild()
+
+    assert widget.first_id is not None
+    assert widget.first_id in widget._scope_nodes
+    assert len(widget._scope_nodes) == 2
+    widget.invalidate_scope_id(widget.first_id)
+    assert widget.first_builds == 2
+
+
+class NestedOnlyScopeWidget(ComposableWidget):
+    """A nested build renders a scope that the outer build never renders."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._nested = False
+
+    def build(self) -> Widget:
+        if not self._nested:
+            self._nested = True
+            self.evaluate_build()
+            return self.render_scope("kept", lambda: Text("kept"))
+        return self.render_scope("dropped", lambda: Text("dropped"))
+
+
+def test_a_scope_only_a_nested_build_rendered_is_pruned() -> None:
+    widget = NestedOnlyScopeWidget()
+
+    widget.rebuild()
+
+    assert [scope_id.rsplit("/", 1)[-1] for scope_id in widget._scope_nodes] == ["kept"]
+
+
+class OuterScopeWidget(ComposableWidget):
+    """A host whose one scope builds its content through ``inner``."""
+
+    def __init__(self, inner: Callable[["OuterScopeWidget"], Widget]) -> None:
+        super().__init__()
+        self.inner = inner
+        self.errors: List[RuntimeError] = []
+        self.scope_id: str | None = None
+
+    def build(self) -> Widget:
+        with self.scope("outer") as handle:
+            self.scope_id = handle.id
+            return self.render_scope_with_handle(handle, self._build_outer)
+
+    def _build_outer(self) -> Widget:
+        try:
+            return self.inner(self)
+        except RuntimeError as exc:
+            self.errors.append(exc)
+            return Text("outer")
+
+
+def _nested_render_scope(host: OuterScopeWidget) -> Widget:
+    return host.render_scope("inner", lambda: Text("inner"))
+
+
+def _nested_scope_with_handle(host: OuterScopeWidget) -> Widget:
+    with host.scope("inner") as handle:
+        return host.render_scope_with_handle(handle, lambda: Text("inner"))
+
+
+@pytest.mark.parametrize("inner", [_nested_render_scope, _nested_scope_with_handle])
+def test_a_scope_rendered_inside_its_own_hosts_factory_raises(inner: Callable[[OuterScopeWidget], Widget]) -> None:
+    widget = OuterScopeWidget(inner)
+
+    widget.rebuild()
+    assert widget.scope_id is not None
+    widget.invalidate_scope_id(widget.scope_id)
+
+    assert len(widget.errors) == 2
+    assert all("its own widget" in str(exc) for exc in widget.errors)
+    assert list(widget._scope_nodes) == [widget.scope_id]
+
+
+def test_another_hosts_scope_inside_a_factory_renders() -> None:
+    inner_hosts: List[HandleScopeWidget] = []
+
+    def build_inner(host: OuterScopeWidget) -> Widget:
+        inner_host = HandleScopeWidget()
+        inner_host.rebuild()
+        inner_hosts.append(inner_host)
+        return inner_host
+
+    widget = OuterScopeWidget(build_inner)
+
+    widget.rebuild()
+
+    assert widget.errors == []
+    assert inner_hosts[0].builds == 1
+
+
+def test_a_for_each_inside_a_factory_renders_its_items() -> None:
+    lists: List[ForEach] = []
+
+    def build_list(host: OuterScopeWidget) -> Widget:
+        items = ForEach(["a", "b"], lambda value, index: Text(value))
+        items.rebuild()
+        lists.append(items)
+        return items
+
+    widget = OuterScopeWidget(build_list)
+
+    widget.rebuild()
+
+    assert widget.errors == []
+    assert len(lists[0].provide_layout_children()) == 2
+
+
+class FailingOnceScopeWidget(ComposableWidget):
+    def __init__(self) -> None:
+        super().__init__()
+        self.calls = 0
+
+    def build(self) -> Widget:
+        return self.render_scope("content", self._build_content)
+
+    def _build_content(self) -> Widget:
+        self.calls += 1
+        if self.calls == 1:
+            raise ValueError("first build fails")
+        return Text("content")
+
+
+def test_a_scope_renders_after_a_factory_that_raised() -> None:
+    widget = FailingOnceScopeWidget()
+    widget.rebuild()
+    [fragment] = widget._scope_nodes.values()
+    assert fragment.built_child is None
+
+    widget.evaluate_build()
+
+    assert widget.calls == 2
+    assert list(widget._scope_nodes.values()) == [fragment]
+    assert isinstance(fragment.built_child, Text)
