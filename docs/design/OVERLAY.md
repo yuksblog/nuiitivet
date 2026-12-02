@@ -74,7 +74,7 @@ flowchart LR
     overlay -- "push(layer) · mark_active · mark_exiting · pop · can_pop" --> stackrt
     overlay -- "start(start, target, apply, on_complete, motion)" --> engine
     overlay -- "add_child(widget) · remove_child(widget)" --> layout
-    shortcuts -- "occluding_content_widget()" --> overlay
+    shortcuts -- "Overlay.of(widget, root=True) · occluding_content_widget() · _LayerStack.is_blocked_above(widget)" --> overlay
 ```
 
 | Module | Role |
@@ -136,9 +136,10 @@ sequenceDiagram
   widget is unmounted reaches no overlay, and one debug line per proxy
   records it.
 - An entry stays open until its exit transition finishes.
-- The keyboard side of `passthrough` is read through
-  `occluding_content_widget()`, the content of the topmost layer shown with
-  `passthrough=False`.
+- The keyboard side of `passthrough` is read through two calls.
+  `occluding_content_widget()` names the content of the topmost entry shown
+  with `passthrough=False`. `_LayerStack.is_blocked_above(widget)` tells
+  whether such an entry is above the entry holding the widget.
 - A window takes its overlay as it takes its content. An instance keeps the
   window hot-reload inert. A factory is re-invoked on a reload.
 

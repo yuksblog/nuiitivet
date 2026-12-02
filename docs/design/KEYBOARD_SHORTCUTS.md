@@ -136,7 +136,7 @@ flowchart LR
     window -- "produces_text(key, modifier_keys)" --> shortcut
     window -- "ShortcutNode.match(key, modifier_keys, scope) · trigger(binding)" --> interaction
     window -- "is_foreground(owner)" --> scopes
-    scopes -- "Overlay.of(widget, root=True).occluding_content_widget()" --> overlay
+    scopes -- "Overlay.of(widget, root=True).occluding_content_widget() · _LayerStack.is_blocked_above(widget)" --> overlay
     scopes -- "blocks_focus_traversal · is_inert · focus_traversal_children() · _stack.top()" --> tree
     window -- "children_snapshot() · built_child, from the root" --> tree
 ```
@@ -146,7 +146,7 @@ flowchart LR
 | `runtime/window.py` | resolves a key press in tiers; collects the `ShortcutNode`s of the tree |
 | `widgets/interaction.py` | the focused `FocusNode` and the chain it bubbles along ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)); the `ShortcutNode`s (The Binding) |
 | `runtime/shortcut_dispatch.py` | answers whether a widget is on the topmost interactable layer |
-| `overlay/overlay.py` | names the content of the topmost blocking entry ([OVERLAY.md](OVERLAY.md)) |
+| `overlay/overlay.py` | names the content of the topmost blocking entry; tells whether a blocking entry is above a widget's own entry ([OVERLAY.md](OVERLAY.md)) |
 | `input/shortcut.py` | `produces_text` (The Values) |
 | the backend | the source of key presses ([APP_WINDOW.md](APP_WINDOW.md)) |
 | the widget tree | the ancestors asked whether they hide the widget ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |

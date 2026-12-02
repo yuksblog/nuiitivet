@@ -12,6 +12,7 @@ from typing import Any, Callable, Dict, TypeVar
 from nuiitivet.widgeting.callbacks import spawn_task
 from nuiitivet.widgeting.context_lookup import find_provider, find_window, raise_if_premature_lookup
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
+from nuiitivet.widgeting.widget_kernel import WidgetKernel
 from nuiitivet.layout.stack import Stack
 from nuiitivet.layout.container import Container
 from nuiitivet.widgeting.hit_participation import HitParticipationBox
@@ -176,6 +177,22 @@ class _LayerStack(ComposableWidget):
     def build(self) -> Widget:
         return self._layers
 
+    def is_blocked_above(self, widget: Widget) -> bool:
+        """Return True if an entry shown with ``passthrough=False`` is above the layer holding ``widget``.
+
+        A widget in no layer counts as below every layer.
+        """
+        blocked = False
+        for layer in reversed(self.layers):
+            layer_widget = self._widget_by_layer.get(id(layer))
+            current: WidgetKernel | None = widget
+            while current is not None:
+                if current is layer_widget:
+                    return blocked
+                current = current.parent
+            blocked = blocked or not layer._passthrough
+        return blocked
+
     # No hit_test override: a miss on every layer passes through under the auto default.
 
 
@@ -197,7 +214,7 @@ class _OverlayLayer:
         self.transition_state: TransitionState = TransitionState.create(self.transition_spec)
         self._transition_engine = TransitionEngine()
         self._widget: Widget | None = None
-        # The keyboard half of show(passthrough=...), read by occluding_content_widget().
+        # The keyboard half of show(passthrough=...).
         self._passthrough: bool = True
 
     def build_widget(self) -> Widget:

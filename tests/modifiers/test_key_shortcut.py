@@ -14,12 +14,20 @@ from nuiitivet.input.codes import MOD_ACCEL, MOD_SHIFT, accel_mask
 from nuiitivet.input.shortcut import Shortcut, ShortcutScope
 from nuiitivet.layout.collapsible import Collapsible
 from nuiitivet.layout.column import Column
+from nuiitivet.layout.container import Container
 from nuiitivet.layout.deck import Deck
+from nuiitivet.material.buttons import IconButton
+from nuiitivet.material.overlay import MaterialOverlay
+from nuiitivet.material.tooltip_widgets import Tooltip
 from nuiitivet.modifiers.key_shortcut import key_shortcut
+from nuiitivet.modifiers.tooltip import TooltipBox, tooltip
 from nuiitivet.observable import State
+from nuiitivet.overlay.overlay import Overlay
 from nuiitivet.rendering.sizing import Sizing
 from nuiitivet.runtime.app import App
 from nuiitivet.runtime.window import Window
+from nuiitivet.testing import AppHarness
+from nuiitivet.widgeting.widget_kernel import WidgetKernel
 from nuiitivet.widgets.box import Box
 from nuiitivet.widgets.clickable import Clickable
 from nuiitivet.widgets.interaction import FocusNode, InteractionRegion, PointerInputNode, ShortcutNode
@@ -203,6 +211,74 @@ def test_a_shortcut_inside_the_modal_still_fires() -> None:
 
     assert _press_accel_s(app) is True
     assert fired == ["dialog"]
+
+
+def test_a_passthrough_entry_above_a_dialog_blocks_none_of_its_shortcuts() -> None:
+    fired: list[str] = []
+    app = App(Window(content=_box())).main_window
+    app.root.mount(app)
+
+    dialog = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: fired.append("dialog")))
+    app.overlay.show(dialog, backdrop=True)
+    app.overlay.show(_box(), passthrough=True)
+
+    assert _press_accel_s(app) is True
+    assert fired == ["dialog"]
+
+
+def test_a_blocking_dialog_above_a_dialog_blocks_its_shortcuts() -> None:
+    fired: list[str] = []
+    app = App(Window(content=_box())).main_window
+    app.root.mount(app)
+
+    lower = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: fired.append("lower")))
+    app.overlay.show(lower, backdrop=True)
+    app.overlay.show(_box(), passthrough=True)
+    app.overlay.show(_box(), backdrop=True)
+
+    assert _press_accel_s(app) is False
+    assert fired == []
+
+
+def test_a_nested_overlay_hides_a_dialog_only_under_a_blocking_entry() -> None:
+    # The window's overlay is empty, so only the nested overlay's own layers decide.
+    fired: list[str] = []
+    nested = Overlay()
+    app = App(Window(content=nested)).main_window
+    app.root.mount(app)
+
+    lower = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: fired.append("lower")))
+    nested.show(lower, backdrop=True)
+    nested.show(_box(), passthrough=True)
+    assert _press_accel_s(app) is True
+
+    nested.show(_box(), backdrop=True)
+    assert _press_accel_s(app) is False
+    assert fired == ["lower"]
+
+
+async def test_a_shortcut_in_a_dialog_fires_while_a_tooltip_is_open() -> None:
+    pressed: list[str] = []
+    root = Container(width="wt", height="wt")
+    with AppHarness(root, size=(800, 600)) as app:
+        content = Column(
+            [IconButton("close", on_click=lambda: None, key="x").modifier(tooltip(Tooltip("Close")))],
+            width="wt",
+            height="wt",
+        ).modifier(key_shortcut("D", on_trigger=lambda: pressed.append("D")))
+        MaterialOverlay.of(root, root=True).dialog(content)
+        await app.idle()
+        assert app.key("d", require_handled=False)["handled"]
+
+        box: WidgetKernel | None = app.get(key="x").widget
+        while not isinstance(box, TooltipBox):
+            assert box is not None
+            box = box.parent
+        box.is_open.value = True
+        await app.idle()
+
+        assert app.key("d", require_handled=False)["handled"]
+        assert pressed == ["D", "D"]
 
 
 def test_foreground_does_not_fire_on_a_hidden_deck_page() -> None:

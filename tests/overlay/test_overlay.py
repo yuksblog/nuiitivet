@@ -253,3 +253,21 @@ def test_overlay_entry_dispose_is_idempotent() -> None:
     entry.dispose()
 
     assert dispose_calls == 1
+
+
+def test_a_widget_in_no_layer_counts_as_below_every_layer() -> None:
+    overlay = Overlay()
+    overlay.show(DummyWidget("tooltip"), passthrough=True)
+    assert overlay._layer_stack.is_blocked_above(DummyWidget("stray")) is False
+
+    overlay.show(DummyWidget("dialog"))
+    assert overlay._layer_stack.is_blocked_above(DummyWidget("stray")) is True
+
+
+def test_an_inserted_entry_blocks_no_entry_below_it() -> None:
+    overlay = Overlay()
+    dialog = DummyWidget("dialog")
+    overlay.show(dialog)
+    overlay.insert_entry(OverlayEntry(builder=lambda: DummyWidget("raw")))
+
+    assert overlay._layer_stack.is_blocked_above(dialog) is False
