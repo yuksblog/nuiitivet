@@ -1,15 +1,12 @@
 import unittest
-from unittest.mock import MagicMock
-import sys
+from unittest.mock import MagicMock, patch
+import nuiitivet.material.icon as icon_module
 from nuiitivet.material.selection_controls import Checkbox
 from nuiitivet.material.icon import Icon
 from nuiitivet.rendering.skia import skia_module
 
 
 class TestCheckboxIconScaling(unittest.TestCase):
-    def tearDown(self):
-        skia_module._reset_skia_import_state_for_tests()
-
     def test_checkbox_scaling(self):
         if skia_module.get_skia(raise_if_missing=False) is None:
             self.skipTest("skia-python is required for this test")
@@ -38,27 +35,21 @@ class TestCheckboxIconScaling(unittest.TestCase):
         self.assertTrue(found_large, "Checkbox did not scale to fit allocated rect")
 
     def test_icon_scaling(self):
+        if skia_module.get_skia(raise_if_missing=False) is None:
+            self.skipTest("skia-python is required for this test")
+
         # Icon with weight width
         icon = Icon("home", size="wt")
 
         canvas = MagicMock()
 
-        # Mock skia to intercept Font creation
-        mock_skia = MagicMock()
-        with unittest.mock.patch.dict(sys.modules, {"skia": mock_skia}):
+        # The real skia stays: a stand-in module leaves a stand-in typeface in the process-wide caches.
+        with patch.object(icon_module, "make_font", wraps=icon_module.make_font) as make_font:
             # Paint with 100x100
             icon.paint(canvas, 0, 0, 100, 100)
 
-        # Check skia.Font calls
-        found_large_font = False
-        for call in mock_skia.Font.call_args_list:
-            args = call[0]
-            if len(args) >= 2:
-                size = args[1]
-                if size >= 90:
-                    found_large_font = True
-
-        self.assertTrue(found_large_font, "Icon did not scale to fit allocated rect")
+        sizes = [call.args[1] for call in make_font.call_args_list]
+        self.assertTrue(any(size >= 90 for size in sizes), "Icon did not scale to fit allocated rect")
 
     def test_checkbox_hit_test_rect(self):
         c = Checkbox()
