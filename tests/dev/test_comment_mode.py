@@ -816,7 +816,7 @@ def test_a_walked_designation_still_survives_a_reload() -> None:
     with mount(rebuilt) as host:
         host.layout(300, 200)
 
-        assert comments.restore(host.root) == 1
+        assert comments.restore({app: host.root}) == 1
         assert comments.lost == 0
         assert comments.members() == [rebuilt]
 
@@ -952,7 +952,7 @@ def test_undo_after_a_reload_brings_back_no_member_that_is_gone() -> None:
     rebuilt = Column(children=[Text("HEADER", key="header")])
     with mount(rebuilt) as host:
         host.layout(300, 200)
-        mode.comments.restore(host.root)
+        mode.comments.restore({None: host.root})
         app = _App(host.root)
 
         mode.on_key_press(app, "z", MOD_CTRL)

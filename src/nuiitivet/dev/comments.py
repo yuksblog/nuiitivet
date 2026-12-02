@@ -4,10 +4,10 @@ A mark is a widget or a region, numbered in one sequence, and carries a
 thread: the human's lines and the agent's answers in order; a bare number is
 a whole comment. The human sends the marks to the agent; a send ends the undo
 session and wakes whoever waits on the buffer. Widgets are held weakly,
-matched on object identity, and re-resolved by structural path after a hot
-reload, with misses counted in ``lost``. A region stores only its rect; what
-it covers is derived on every read. Written on the UI thread and read on HTTP
-worker threads, so the buffer takes a lock.
+matched on object identity, and re-resolved by structural path in their own
+window's rebuilt tree after a hot reload, with misses counted in ``lost``. A
+region stores only its rect; what it covers is derived on every read. Written
+on the UI thread and read on HTTP worker threads, so the buffer takes a lock.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import threading
 import time
 import weakref
 from dataclasses import dataclass, field, replace
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Mapping, Optional
 
 from nuiitivet._interaction.perception import (
     _visible_children,
@@ -85,6 +85,8 @@ class _Member:
     identity: dict[str, Any]
     #: Structural path, for finding the member again after a reload.
     path: Optional[Path]
+    #: Weak reference to the window ``path`` was taken in; ``None`` for a tree no window owns.
+    window: Optional[Callable[[], Any]] = None
     #: Empty when the number is the whole comment.
     thread: Thread = ()
     #: Sent, and no answer yet.
@@ -243,18 +245,20 @@ class Comments:
 
     # --- marking ----------------------------------------------------------
 
-    def add(self, node: Any, *, root: Any = None) -> bool:
+    def add(self, node: Any, *, root: Any = None, window: Any = None) -> bool:
         """Mark ``node``. Returns ``True`` if it was added; ``False`` when it was marked already.
 
-        Matched on object identity. Without ``root`` the member has no structural
-        path and is ``lost`` at the next reload.
+        Matched on object identity. ``root`` is the root of ``window``'s tree;
+        a reload matches the member against that window's rebuilt root only.
+        Without ``root`` the member has no structural path and is ``lost`` at
+        the next reload.
         """
         if node is None:
             return False
         with self._lock:
             if any(isinstance(mark, _Member) and mark.widget() is node for mark in self._marks):
                 return False
-            added = self._make_member(node, root)
+            added = self._make_member(node, root, window)
             if added is None:
                 return False
             self._checkpoint()
@@ -398,7 +402,7 @@ class Comments:
         self._seq += 1
         self._changed_seq = self._seq
 
-    def _make_member(self, node: Any, root: Any) -> Optional[_Member]:
+    def _make_member(self, node: Any, root: Any, window: Any) -> Optional[_Member]:
         ref = _weak_ref(node)
         if ref is None:
             logger.debug("comments: %s cannot be weakly referenced", type(node).__name__)
@@ -409,7 +413,8 @@ class Comments:
                 path = path_of(root, node)
             except Exception:
                 logger.debug("comments: capturing a structural path failed", exc_info=True)
-        return _Member(ref=ref, identity=resolve_target(node), path=path)
+        owner = _weak_ref(window) if window is not None else None
+        return _Member(ref=ref, identity=resolve_target(node), path=path, window=owner)
 
     # --- reading ----------------------------------------------------------
 
@@ -452,27 +457,30 @@ class Comments:
 
     # --- hot reload -------------------------------------------------------
 
-    def restore(self, root: Any) -> int:
-        """Re-resolve every marked widget against the rebuilt ``root``; return how many were found.
+    def restore(self, roots: Mapping[Any, Any]) -> int:
+        """Re-resolve every marked widget in the rebuilt tree of its own window; return how many were found.
 
-        Members that cannot be found are dropped and counted in ``lost``. Regions
-        are untouched.
+        ``roots`` maps each window to its rebuilt root; the key ``None`` stands
+        for a tree no window owns. Members that cannot be found are dropped and
+        counted in ``lost``. Members of a window missing from ``roots``, or
+        whose tree cannot be walked, are untouched, and so are regions.
         """
         with self._lock:
             if not any(isinstance(mark, _Member) for mark in self._marks):
                 return 0
-            try:
-                by_path = widgets_by_path(root)
-            except Exception:
-                logger.debug("comments: walking the rebuilt tree failed", exc_info=True)
-                return 0
+            by_window: dict[Any, dict[Path, Any]] = {}
+            for window, root in roots.items():
+                try:
+                    by_window[window] = widgets_by_path(root)
+                except Exception:
+                    logger.debug("comments: walking the rebuilt tree failed", exc_info=True)
 
-            kept, restored, lost = _remap(self._marks, by_path)
+            kept, restored, lost = _remap(self._marks, by_window)
             self._marks = kept
             # The snapshots hold the old objects too; unmapped, an undo after a
             # reload would bring back members that are gone.
-            self._history = [_remap(marks, by_path)[0] for marks in self._history]
-            self._future = [_remap(marks, by_path)[0] for marks in self._future]
+            self._history = [_remap(marks, by_window)[0] for marks in self._history]
+            self._future = [_remap(marks, by_window)[0] for marks in self._future]
             self._lost = lost
             self._seq += 1
             return restored
@@ -484,13 +492,14 @@ class Comments:
             return self._lost
 
 
-def _remap(marks: list[Any], by_path: dict[Path, Any]) -> tuple[list[Any], int, int]:
+def _remap(marks: list[Any], by_window: dict[Any, dict[Path, Any]]) -> tuple[list[Any], int, int]:
     """Re-resolve the members in ``marks``; return the survivors, how many were found, and how many were lost."""
     kept: list[Any] = []
     restored = 0
     lost = 0
     for mark in marks:
-        if isinstance(mark, _Region):
+        by_path = _tree_of(mark, by_window) if isinstance(mark, _Member) else None
+        if by_path is None:
             kept.append(mark)
             continue
         widget = by_path.get(mark.path) if mark.path is not None else None
@@ -501,6 +510,14 @@ def _remap(marks: list[Any], by_path: dict[Path, Any]) -> tuple[list[Any], int, 
         kept.append(replace(mark, ref=ref, identity=resolve_target(widget)))
         restored += 1
     return (kept, restored, lost)
+
+
+def _tree_of(member: _Member, by_window: dict[Any, dict[Path, Any]]) -> Optional[dict[Path, Any]]:
+    """The rebuilt tree of the window ``member`` was marked in, or ``None`` when it was not walked."""
+    if member.window is None:
+        return by_window.get(None)
+    window = member.window()
+    return None if window is None else by_window.get(window)
 
 
 def _answered(marks: list[Any], mark: Any, line: Line) -> list[Any]:

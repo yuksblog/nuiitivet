@@ -209,7 +209,7 @@ def test_restore_re_resolves_members_by_structural_path() -> None:
     with mount(new) as host:
         host.layout(300, 200)
 
-        assert comments.restore(host.root) == 1
+        assert comments.restore({None: host.root}) == 1
         assert comments.members() == [new.children[1]]
         assert comments.lost == 0
 
@@ -227,8 +227,40 @@ def test_restore_counts_members_it_could_not_find() -> None:
     with mount(shrunk) as host:
         host.layout(300, 200)
 
-        assert comments.restore(host.root) == 1
+        assert comments.restore({None: host.root}) == 1
         assert comments.lost == 1
+
+
+class _Window:
+    """Stands in for a window: what a member keys on, and what outlives a reload."""
+
+
+def test_restore_matches_each_member_in_the_tree_of_its_own_window() -> None:
+    """Two windows' trees share structural paths, so a member matched in the wrong one moves windows."""
+    main, second = _Window(), _Window()
+    main_old, second_old = _tree("MAIN"), _tree("SECOND")
+    comments = Comments()
+    with mount(main_old) as main_host, mount(second_old) as second_host:
+        comments.add(second_old.children[1], root=second_host.root, window=second)
+        comments.add(main_old.children[1], root=main_host.root, window=main)
+
+    main_new, second_new = _tree("MAIN"), _tree("SECOND")
+    with mount(main_new) as main_host, mount(second_new) as second_host:
+        assert comments.restore({main: main_host.root, second: second_host.root}) == 2
+        assert comments.members() == [second_new.children[1], main_new.children[1]]
+        assert comments.lost == 0
+
+
+def test_restore_leaves_the_members_of_a_window_it_was_not_given() -> None:
+    main, second = _Window(), _Window()
+    main_leaf, second_leaf = Text("main"), Text("second")
+    comments = Comments()
+    with mount(Column(children=[main_leaf])) as main_host, mount(Column(children=[second_leaf])) as second_host:
+        comments.add(second_leaf, root=second_host.root, window=second)
+
+        assert comments.restore({main: main_host.root}) == 0
+        assert comments.members() == [second_leaf]
+        assert comments.lost == 0
 
 
 # --- payload ----------------------------------------------------------------
@@ -359,7 +391,7 @@ def test_a_region_survives_a_reload_untouched() -> None:
 
     with mount(_tree("AFTER")) as host:
         host.layout(300, 200)
-        comments.restore(host.root)
+        comments.restore({None: host.root})
 
     assert comments.regions() == [(5.0, 5.0, 50.0, 50.0)]
     assert comments.lost == 0
@@ -684,7 +716,7 @@ def test_a_thread_survives_a_reload_with_its_mark() -> None:
     with mount(_tree("AAA")) as rebuilt:
         rebuilt.layout(300, 200)
 
-        assert comments.restore(rebuilt.root) == 1
+        assert comments.restore({None: rebuilt.root}) == 1
         assert [line.by for line in comments.thread(1)] == ["human", "agent"]
 
 
@@ -713,7 +745,7 @@ def test_an_instruction_survives_a_reload_with_its_mark() -> None:
     with mount(_tree("AAA")) as rebuilt:
         rebuilt.layout(300, 200)
 
-        assert comments.restore(rebuilt.root) == 1
+        assert comments.restore({None: rebuilt.root}) == 1
         assert comments.editable_line(1) == "wider"
 
 

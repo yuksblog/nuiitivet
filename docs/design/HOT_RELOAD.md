@@ -29,7 +29,7 @@ flowchart LR
     controller -- "snapshot · restore" --> snapshots
     controller -- "rebuild · commit" --> tree
     snapshots -- "read the old tree · write the new one" --> tree
-    controller -- "restore(new root)" --> comments
+    controller -- "restore(each window's rebuilt root)" --> comments
     controller -- "after_reload · reload_failed" --> edits
 ```
 
@@ -143,7 +143,7 @@ flowchart LR
     ctrl -- "snapshot_states · restore_states" --> snap
     ctrl -- "snapshot_navigation · restore_navigation" --> navsnap
     ctrl -- "snapshot_overlay · restore_overlay" --> ovsnap
-    ctrl -- "restore(root)" --> comments
+    ctrl -- "restore(each window's rebuilt root)" --> comments
     ctrl -- "after_reload · reload_failed" --> edits
     ctrl -- "show_reload_error(traceback, hint) · clear_reload_error" --> error
     ctrl -- "record_success · record_error" --> journal
@@ -200,7 +200,6 @@ sequenceDiagram
         C->>Snap: snapshot overlay
         C->>W: _commit_content_root: unmount the old tree, clear interaction state, mount the new
         C->>Snap: restore overlay, restore States, restore navigation
-        C->>Cm: restore(new root)
         alt the commit or a restore raised
             C->>R: last
             C->>T: count_instances(the old classes of the edited modules)
@@ -209,6 +208,7 @@ sequenceDiagram
             C->>L: reload_failed(traceback)
         else restored
             C->>E: clear the banner
+            C->>Cm: restore(each window's rebuilt root)
             C->>L: after_reload(roots)
             C->>C: drop the snapshots
             C->>T: count_instances(the old classes of the re-executed modules)
@@ -221,8 +221,8 @@ sequenceDiagram
 
 - Only the content tree is rebuilt.
 - A reload or a rebuild that raises leaves the previous tree on screen.
-- A commit or a restore that raises is reported like a reload that raised.
-  The new tree stays on screen.
+- A commit or a restore of a snapshot that raises is reported like a reload
+  that raised. The new tree stays on screen.
 - No reference into the old tree survives the commit.
 - The count of old instances covers the classes a re-executed module
   defined before its re-execution. A widget is not counted.
