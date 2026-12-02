@@ -302,6 +302,11 @@ neither inside nor captured. The runnable
 prints the whole stream — event type, local and screen coordinates, held buttons
 and modifier-key mask — as it arrives.
 
+On X11, `Alt` pressed while `Shift` is already held is missed until the next
+key event, because the default layout reports that key as Meta. Pointer events
+in between carry `Shift` alone, and `on_modifier_keys_change` does not fire for
+the `Alt`. Pressing `Alt` first, then `Shift`, is reported in full.
+
 `pointer_input` composes with `clickable` on the same widget without either
 clobbering the other, so you can keep a semantic click alongside the raw stream.
 

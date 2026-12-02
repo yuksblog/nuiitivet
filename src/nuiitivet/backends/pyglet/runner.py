@@ -292,6 +292,8 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
     debug_keys_filter = {k.strip() for k in debug_keys_filter_raw.split(",") if k.strip()}
 
     esc_down = False
+    # On Linux pyglet runs on X11, which alone reports the modifiers held before a key event.
+    x11_modifier_keys = _X11ModifierKeys() if sys.platform == "linux" else None
     auto_recreate_always = False
     auto_recreate_probe_used = False
     last_resize_raw = None
@@ -969,6 +971,8 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
     @window.event
     def on_key_press(symbol, modifiers):
         key_name, modifier_keys = _normalize_key(symbol, modifiers)
+        if x11_modifier_keys is not None:
+            modifier_keys = x11_modifier_keys.after_key(symbol, modifier_keys, pressed=True)
 
         try:
             win._set_modifier_keys(modifier_keys)
@@ -1054,6 +1058,8 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
     @window.event
     def on_key_release(symbol, modifiers):
         key_name, modifier_keys = _normalize_key(symbol, modifiers)
+        if x11_modifier_keys is not None:
+            modifier_keys = x11_modifier_keys.after_key(symbol, modifier_keys, pressed=False)
 
         try:
             win._set_modifier_keys(modifier_keys)
@@ -1525,6 +1531,51 @@ def _normalize_key(symbol: int, pyglet_modifiers: int) -> tuple[str, int]:
         name = ""
 
     return name, modifier_keys
+
+
+# The MOD_* bit each modifier key holds down.
+_MODIFIER_KEY_BITS: dict[int, int] = {
+    pyglet.window.key.LSHIFT: MOD_SHIFT,
+    pyglet.window.key.RSHIFT: MOD_SHIFT,
+    pyglet.window.key.LCTRL: MOD_CTRL,
+    pyglet.window.key.RCTRL: MOD_CTRL,
+    pyglet.window.key.LALT: MOD_ALT,
+    pyglet.window.key.RALT: MOD_ALT,
+}
+
+
+class _X11ModifierKeys:
+    """The modifier keys a window holds down, kept from X11's key events.
+
+    X11 reports the modifiers held just before a key event. A modifier key's
+    press lacks its own bit, and its release still carries it. This keeps the
+    press state of each modifier key, so releasing one Ctrl while the other is
+    held keeps Ctrl.
+    """
+
+    def __init__(self) -> None:
+        self._held: set[int] = set()
+
+    def after_key(self, symbol: int, modifier_keys: int, *, pressed: bool) -> int:
+        """The MOD_* mask held once the press or release of ``symbol`` is done."""
+        # The event is right about every modifier but the key's own, so one it reports up is up.
+        self._held = {held for held in self._held if modifier_keys & _MODIFIER_KEY_BITS[held]}
+        bit = _MODIFIER_KEY_BITS.get(symbol)
+        if bit is None:
+            return modifier_keys
+        if pressed:
+            if modifier_keys & bit and not self._holds(bit):
+                # The other key of the pair went down before the window saw it.
+                self._held.update(key for key, key_bit in _MODIFIER_KEY_BITS.items() if key_bit == bit)
+            self._held.add(symbol)
+        else:
+            self._held.discard(symbol)
+        if self._holds(bit):
+            return modifier_keys | bit
+        return modifier_keys & ~bit
+
+    def _holds(self, bit: int) -> bool:
+        return any(_MODIFIER_KEY_BITS[held] == bit for held in self._held)
 
 
 def _normalize_text_motion(motion: int) -> Optional[int]:
