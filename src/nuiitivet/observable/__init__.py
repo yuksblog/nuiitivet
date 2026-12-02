@@ -3,6 +3,7 @@
 from .batching import BatchContext, batch, detach_batch
 from .combine import CombineBuilder, combine
 from .computed import ComputedState
+from .equality import same_object
 from .filtered import FilteredState
 from .protocols import (
     CompareFunc,
@@ -50,5 +51,6 @@ __all__ = [
     "WhileValue",
     "_StateValue",
     "get_clock",
+    "same_object",
     "set_clock",
 ]

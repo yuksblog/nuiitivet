@@ -60,6 +60,23 @@ def compare_users(a, b):
 user = nv.State(None, compare=compare_users)
 ```
 
+### Compare an array or a DataFrame
+
+A numpy array answers `==` with another array, not with `True` or `False`.
+So does a pandas DataFrame. A `State` holding one prints a `RuntimeWarning`
+on a write. Pass `compare=nv.same_object`. A new object then counts as a
+change, and the warning is gone.
+
+```python
+import numpy as np
+
+frame = nv.State(np.full((480, 640), 0, np.uint8), compare=nv.same_object)
+frame.value = np.full((480, 640), 1, np.uint8)
+```
+
+With `nv.same_object`, an array changed in place and written back is the
+same object, so nobody is notified. Write a new array instead.
+
 ---
 
 ## Next Steps

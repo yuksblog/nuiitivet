@@ -84,6 +84,7 @@ from nuiitivet.observable import (
     Topic,
     batch,
     combine,
+    same_object,
 )
 from nuiitivet.observable.clocks import Clocks
 from nuiitivet.remote import RemoteError, WriteOnlyState, server, server_only, worker
@@ -250,6 +251,7 @@ __all__: list[str] = [
     "CancelToken",
     "batch",
     "combine",
+    "same_object",
     "Clock",
     "ClockCallback",
     "Clocks",
