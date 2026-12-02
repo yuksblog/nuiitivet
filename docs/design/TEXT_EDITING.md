@@ -19,7 +19,7 @@ flowchart LR
     app[the app]
     os[the OS input method]
 
-    app -- "TextField(value, on_change, on_submit, input_filter) · TextField.multiline(...) · TextField.deferred(value, on_commit, ...)" --> editor
+    app -- "TextField(value, on_change, on_submit, input_filter, multiline, ...) · TextField.deferred(value, on_commit, ...)" --> editor
     editor -- "insert_text · compose_text · end_composition · apply_motion · shortcut_held · apply_shortcut · apply(old, new)" --> value
     dispatch -- "on_text · on_key · on_text_motion · on_ime_composition · on_ime_commit" --> editor
     os -- "a composition update · where is the caret" --> ime
@@ -95,7 +95,7 @@ flowchart LR
     ime[platform/ime.py]
     app[the app]
 
-    app -- "TextField(value, on_change, on_submit, input_filter) · TextField.multiline(min_lines, max_lines, ...) · TextField.deferred(value, on_commit, multiline, ...)" --> material
+    app -- "TextField(value, on_change, on_submit, input_filter, multiline, min_lines, max_lines, ...) · TextField.deferred(value, on_commit, multiline, ...)" --> material
     material -- "is a" --> base
     base -- "EditableText(value, on_change, on_submit, on_commit, input_filter, multiline, ...) · value · focus()" --> editor
     editor -- "insert_text · compose_text · end_composition · apply_motion · shortcut_held · apply_shortcut" --> value
@@ -110,7 +110,7 @@ flowchart LR
 | --- | --- |
 | `widgets/editable_text.py` | `EditableText`: the internal `State[TextEditingValue]`, the mirror to the bound `State[str]`, the handlers for text, keys, motions and compositions, the caret |
 | `widgets/text_field.py` | `TextFieldBase`, the decorated field around one editable |
-| `material/text_fields.py` | the MD3 `TextField` and its `multiline` and `deferred` constructors ([MATERIAL_INTERACTION.md](MATERIAL_INTERACTION.md)) |
+| `material/text_fields.py` | the MD3 `TextField` and its `deferred` constructor ([MATERIAL_INTERACTION.md](MATERIAL_INTERACTION.md)) |
 | `widgets/text_editing.py` | the edits (The Value) |
 | `widgets/text_lines.py` | breaks text into lines for a width; the caret's line and x |
 | `widgets/interaction.py` | the focus node the handlers hang on ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |

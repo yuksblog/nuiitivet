@@ -83,6 +83,9 @@ RULES: list[tuple[re.Pattern[str], str, str]] = [
     (re.compile(r"\bSizing\.flex\s*\("), "removed API",
      "Sizing.flex is gone. Write the string form: width=\"wt\" (or \"wt2\" for an "
      "uneven share); nv.Sizing.weight(n) exists but is not the idiom."),
+    (re.compile(r"\bTextField\.multiline\s*\("), "removed API",
+     "TextField.multiline is gone. Write nv.TextField(value=obs, multiline=True), "
+     "with min_lines / max_lines beside it."),
     (re.compile(r"\bLayoutBuilder\s*\(|\bMediaQuery\b"), "Flutter",
      "Measure the widget itself: X.modifier(nv.on_size_changed(cb)) reports its "
      "nv.Size after layout. Use nv.Geometry(child, width=\"wt\") + "
@@ -158,8 +161,8 @@ RULES: list[tuple[re.Pattern[str], str, str]] = [
      "and calls on_commit once on release."),
     (re.compile(r"\bTextArea\s*\(|\bmaxLines\s*[:=]|\bsingleLine\s*="),
      "Flutter/Compose/HTML",
-     "The text area is nv.TextField.multiline(value=obs, label=...), with the same "
-     "arguments as nv.TextField. Enter submits; Shift+Enter breaks the line."),
+     "The text area is nv.TextField(value=obs, label=..., multiline=True), sized by "
+     "min_lines / max_lines. Enter submits; Shift+Enter breaks the line."),
     (re.compile(r"\bshowSearch\s*\(|\bSearchDelegate\b|\bSearchAnchor\b"), "Flutter",
      "No full-screen search widget: put nv.SearchBar(obs, placeholder=...) in a screen "
      "you lay out yourself, or use nv.DockedSearchBar(obs, content=widget) for a "

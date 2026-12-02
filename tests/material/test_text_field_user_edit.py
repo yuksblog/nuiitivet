@@ -13,9 +13,8 @@ from nuiitivet.widgets.text_editing import TextRange
 
 
 def _field(factory: str, value: State[str], edits: list[str], changes: list[str]) -> TextField:
-    if factory == "multiline":
-        return TextField.multiline(value, on_user_edit=edits.append, on_change=changes.append)
-    return TextField(value, on_user_edit=edits.append, on_change=changes.append)
+    multiline = factory == "multiline"
+    return TextField(value, on_user_edit=edits.append, on_change=changes.append, multiline=multiline)
 
 
 @pytest.fixture(params=["single", "multiline"])

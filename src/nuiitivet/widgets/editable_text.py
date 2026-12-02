@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import math
 from typing import Any, Optional, Tuple, Union, cast
 
 from nuiitivet.input.cursor import MouseCursor
@@ -146,11 +147,15 @@ class EditableText(InteractionHostMixin, Widget):
             disabled: Whether the field ignores input.
             obscure_text: Whether every character is shown as a bullet.
         """
+        if min_lines < 1:
+            raise ValueError(f"min_lines must be at least 1, got {min_lines}")
+        if max_lines is not None and max_lines < min_lines:
+            raise ValueError(f"max_lines must be at least min_lines ({min_lines}), got {max_lines}")
         super().__init__(width=width, height=height)
 
-        self._multiline = False
-        self._min_lines = 1
-        self._max_lines: Optional[int] = None
+        self._multiline = bool(multiline)
+        self._min_lines = min_lines
+        self._max_lines = max_lines
 
         self._text_color = text_color
         self._cursor_color = cursor_color
@@ -210,7 +215,6 @@ class EditableText(InteractionHostMixin, Widget):
         self._viewport: Tuple[int, int] = (0, 0)
         # The lines of the text as last broken, keyed by what they depend on.
         self._lines_cache: Optional[Tuple[Tuple[str, Optional[float], int, Optional[str]], list[TextRange]]] = None
-        self.set_lines(multiline, min_lines, max_lines)
         # Track whether the current pointer interaction is in drag mode so
         # that pointer MOVE events extend the selection from the press anchor.
         self._drag_anchor: Optional[int] = None
@@ -363,26 +367,6 @@ class EditableText(InteractionHostMixin, Widget):
     def max_lines(self) -> Optional[int]:
         """Lines shown before the field scrolls; ``None`` is unbounded."""
         return self._max_lines
-
-    def set_lines(self, multiline: bool, min_lines: int = 1, max_lines: Optional[int] = None) -> None:
-        """Switch the field between one line and several, and set the lines it shows.
-
-        Args:
-            multiline: Whether the text takes several lines.
-            min_lines: Lines shown when the text has fewer, at least 1.
-            max_lines: Lines shown before the field scrolls, at least
-                *min_lines*; ``None`` grows without bound.
-        """
-        if min_lines < 1:
-            raise ValueError(f"min_lines must be at least 1, got {min_lines}")
-        if max_lines is not None and max_lines < min_lines:
-            raise ValueError(f"max_lines must be at least min_lines ({min_lines}), got {max_lines}")
-        self._multiline = bool(multiline)
-        self._min_lines = min_lines
-        self._max_lines = max_lines
-        self._lines_cache = None
-        self.mark_needs_layout()
-        self.invalidate()
 
     def on_mount(self) -> None:
         super().on_mount()
@@ -611,12 +595,12 @@ class EditableText(InteractionHostMixin, Widget):
     # --- lines -----------------------------------------------------------------
 
     def line_height(self) -> int:
-        """The height of one line of text in pixels, from the font's metrics."""
+        """The height of one line of text in whole pixels, rounded up from the font's metrics."""
         font = self._get_font()
         if not font:
             return 0
         metrics = font.getMetrics()
-        return int(-metrics.fAscent + metrics.fDescent)
+        return math.ceil(-metrics.fAscent + metrics.fDescent)
 
     def line_count(self, width: Optional[float] = None) -> int:
         """How many lines the text takes when wrapped at *width*; at least 1.
@@ -662,18 +646,18 @@ class EditableText(InteractionHostMixin, Widget):
         text = self._state_internal.value.text
         display_text = self._get_display_text(text)
         metrics = font.getMetrics()
-        line_h = int(-metrics.fAscent + metrics.fDescent)
+        line_h = -metrics.fAscent + metrics.fDescent
 
         if not self.multiline:
             width = int(font.measureText(display_text)) if display_text else 0
-            return (width, line_h)
+            return (width, int(line_h))
 
         lines = self._lines(font, self._wrap_width(max_width))
         width = int(max(font.measureText(display_text[line.start : line.end]) for line in lines))
         count = max(self._min_lines, len(lines))
         if self._max_lines is not None:
             count = min(count, self._max_lines)
-        return (width, line_h * count)
+        return (width, math.ceil(line_h) * count)
 
     def layout(self, width: int, height: int) -> None:
         # EditableText fills the space it is given; the width is where lines wrap.
