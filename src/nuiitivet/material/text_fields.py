@@ -1028,9 +1028,7 @@ class TextField(InteractiveWidget):
         if self.disabled:
             return
 
-        # Route focus through the editable's pointer-focus entry point so that
-        # ``EditableText._focus_from_pointer`` is set and the focus ring is
-        # suppressed for clicks per MD3 spec.
+        # A pointer-sourced focus keeps the ring hidden for clicks per MD3 spec.
         self._editable.request_focus_from_pointer()
 
     def _get_font(self):
