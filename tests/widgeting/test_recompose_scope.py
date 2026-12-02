@@ -247,6 +247,65 @@ def test_a_nested_build_leaves_the_outer_build_its_scopes() -> None:
     assert widget._scope_nodes
 
 
+class MidBuildReentryWidget(ComposableWidget):
+    """A build that renders one scope, builds its own host again, then renders another."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._nested = False
+        self.first_builds = 0
+        self.first_id: str | None = None
+
+    def build(self) -> Widget:
+        with self.scope("first") as handle:
+            self.first_id = handle.id
+            first = self.render_scope_with_handle(handle, self._build_first)
+        if not self._nested:
+            self._nested = True
+            self.evaluate_build()
+        second = self.render_scope("second", lambda: Text("second"))
+        return Column([first, second], gap=0)
+
+    def _build_first(self) -> Widget:
+        self.first_builds += 1
+        return Text("first")
+
+
+def test_a_nested_build_keeps_the_scopes_rendered_before_it() -> None:
+    widget = MidBuildReentryWidget()
+
+    widget.rebuild()
+
+    assert widget.first_id is not None
+    assert widget.first_id in widget._scope_nodes
+    assert len(widget._scope_nodes) == 2
+    widget.invalidate_scope_id(widget.first_id)
+    assert widget.first_builds == 2
+
+
+class NestedOnlyScopeWidget(ComposableWidget):
+    """A nested build renders a scope that the outer build never renders."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._nested = False
+
+    def build(self) -> Widget:
+        if not self._nested:
+            self._nested = True
+            self.evaluate_build()
+            return self.render_scope("kept", lambda: Text("kept"))
+        return self.render_scope("dropped", lambda: Text("dropped"))
+
+
+def test_a_scope_only_a_nested_build_rendered_is_pruned() -> None:
+    widget = NestedOnlyScopeWidget()
+
+    widget.rebuild()
+
+    assert [scope_id.rsplit("/", 1)[-1] for scope_id in widget._scope_nodes] == ["kept"]
+
+
 class OuterScopeWidget(ComposableWidget):
     """A host whose one scope builds its content through ``inner``."""
 

@@ -420,6 +420,7 @@ class BuilderHostMixin:
         from nuiitivet.theme.dependency import pop_theme_reader, push_theme_reader
 
         outer_ctx = self._build_ctx
+        outer_active = set(self._active_scope_ids)
         self.create_build_context()
         # An ambient value read while building belongs to this host, not to
         # whichever widget was passed as the context: a change to it has to
@@ -441,13 +442,19 @@ class BuilderHostMixin:
             result = None
         finally:
             pop_theme_reader()
-            try:
-                self._prune_unused_scopes()
-            finally:
+            # None after a top-level build: a context left behind would let
+            # a handler add scopes that the next build prunes.
+            self._build_ctx = outer_ctx
+            if outer_ctx is not None:
+                # A build nested in another leaves the pruning to the outer
+                # one, which keeps what it rendered before and after the call.
                 self._active_scope_ids.clear()
-                # None after a top-level build: a context left behind would let
-                # a handler add scopes that the next build prunes.
-                self._build_ctx = outer_ctx
+                self._active_scope_ids.update(outer_active)
+            else:
+                try:
+                    self._prune_unused_scopes()
+                finally:
+                    self._active_scope_ids.clear()
         if result is None:
             raise TypeError(
                 f"{self.__class__.__name__}.build() must return a Widget (None is not allowed).",
