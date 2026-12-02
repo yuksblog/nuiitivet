@@ -186,44 +186,33 @@ class ToolbarStyle:
         )
 
     @classmethod
-    def default(cls, variant: ToolbarColorScheme = "standard") -> "ToolbarStyle":
-        """Return the framework default for ``variant``, ignoring any theme.
+    def default(cls) -> "ToolbarStyle":
+        """Return the framework default, ignoring any theme.
 
         This is what a toolbar renders with before it is mounted, and what
         :meth:`from_theme` falls back to when no Material theme is installed.
 
-        Args:
-            variant: One of ``standard`` or ``vibrant``. Unknown values fall
-                back to ``standard``.
-
         Returns:
-            The variant preset style.
+            The standard toolbar style.
         """
-        if str(variant or "standard").lower() == "vibrant":
-            return cls.vibrant()
         return cls.standard()
 
     @classmethod
-    def from_theme(cls, theme: "Theme", variant: ToolbarColorScheme = "standard") -> "ToolbarStyle":
+    def from_theme(cls, theme: "Theme") -> "ToolbarStyle":
         """Resolve the toolbar style from ``theme``.
 
         Args:
             theme: Theme instance.
-            variant: One of ``standard`` or ``vibrant``. Only ``standard`` is
-                carried by :class:`MaterialThemeData`; ``vibrant`` is an
-                explicit opt-in and always returns its preset.
 
         Returns:
             Resolved toolbar style.
         """
         from nuiitivet.material.theme.theme_data import MaterialThemeData
 
-        variant_name = str(variant or "standard").lower()
-        if variant_name == "standard":
-            theme_data = theme.extension(MaterialThemeData)
-            if theme_data is not None:
-                return theme_data.toolbar_style
-        return cls.default(variant)
+        theme_data = theme.extension(MaterialThemeData)
+        if theme_data is not None:
+            return theme_data.toolbar_style
+        return cls.default()
 
 
 __all__ = ["ToolbarColorScheme", "ToolbarStyle"]
