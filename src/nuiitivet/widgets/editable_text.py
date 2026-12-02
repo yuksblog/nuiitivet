@@ -690,25 +690,20 @@ class EditableText(InteractionHostMixin, Widget):
         except Exception:
             exception_once(_logger, "editable_text_focus_exc", "EditableText.focus failed")
 
-    def request_focus_from_pointer(self) -> None:
-        # Mark this focus acquisition as pointer-driven so the host can
-        # suppress the keyboard-only focus ring (MD3 spec). Reset is handled
-        # in ``_handle_focus_change`` when focus is released.
-        self._focus_from_pointer = True
-        super().request_focus_from_pointer()
-
     @property
     def is_focus_from_pointer(self) -> bool:
-        """Whether the current focus was acquired from a pointer interaction.
+        """Whether the user is driving the current focus with a pointer.
 
-        Hosts (e.g. ``TextField``) read this to suppress the keyboard-only
-        focus ring per MD3 spec. The flag is set by
-        ``request_focus_from_pointer`` and cleared on blur.
+        Hosts (e.g. ``TextField``) read this to hide the keyboard-only focus
+        ring per MD3 spec. It follows the ``FocusSource`` of the latest focus
+        change, so a modal opened by a click focuses its field with no ring,
+        and a later key that moves focus shows it.
         """
         return self._focus_from_pointer
 
     def _handle_press(self, event: PointerEvent) -> None:
-        self.focus()
+        # Not ``focus()``: it would re-announce the press as keyboard focus and show the ring.
+        self.request_focus_from_pointer()
 
         index = self._index_at_event(event)
         self._drag_anchor = index
@@ -784,12 +779,11 @@ class EditableText(InteractionHostMixin, Widget):
         # composition) ends any input burst, so a pending IME-commit marker
         # must not survive to suppress a later, unrelated Enter.
         self._ime_just_committed = False
+        # Also runs when only the source changed (``FocusNode.notify_focus_source``).
+        self._focus_from_pointer = focused and source == FocusSource.POINTER
         if focused:
             self._publish_ime_caret()
         else:
-            # Clear the pointer-origin marker so the next keyboard focus
-            # acquisition correctly shows the focus ring.
-            self._focus_from_pointer = False
             self._withdraw_ime_caret()
             self._finish_draft()
         self.invalidate()
