@@ -28,7 +28,18 @@ from nuiitivet.layout.stack import Stack
 from nuiitivet.widgets.text_editing import TextEditingValue
 
 from . import align, landing, reorder, spacing, toolbar
-from .gesture import accel_held, child_toward, chord_held, invalidate, parent_of, pick, travelled, weak, window_of
+from .gesture import (
+    accel_held,
+    app_windows,
+    child_toward,
+    chord_held,
+    invalidate,
+    parent_of,
+    pick,
+    travelled,
+    weak,
+    window_of,
+)
 from .hud import SEPARATOR, Placement, Splash
 from .inline_field import InlineField, Slot, measure
 from .presets import Choice, Family, families_of
@@ -618,9 +629,10 @@ class LayoutEditMode:
         return True
 
     def _enter(self, app: Any) -> None:
-        other = getattr(app, "_comment_mode", None)
-        if other is not None and other.active:
-            other.leave(app)
+        for window in app_windows(app):
+            other = getattr(window, "_comment_mode", None)
+            if other is not None and other.active:
+                other.leave(window)
         self._active = True
         self._app = weak(app)
         self._reset()

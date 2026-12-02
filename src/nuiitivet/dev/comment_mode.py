@@ -18,7 +18,18 @@ from typing import Any, Callable, Optional
 from nuiitivet._interaction.perception import visible_rect
 
 from .comments import Comments
-from .gesture import accel_held, child_toward, chord_held, invalidate, parent_of, pick, sibling_of, travelled, weak
+from .gesture import (
+    accel_held,
+    app_windows,
+    child_toward,
+    chord_held,
+    invalidate,
+    parent_of,
+    pick,
+    sibling_of,
+    travelled,
+    weak,
+)
 from .hud import MARGIN, SEPARATOR, Placement, Splash
 from .inline_field import InlineField, Slot
 from .interaction import InteractionJournal
@@ -378,29 +389,49 @@ class CommentMode:
         return None
 
     def _enter(self, app: Any) -> None:
-        other = getattr(app, "_layout_edit_mode", None)
-        if other is not None and other.active:
-            other.leave(app)
+        for window in app_windows(app):
+            other = getattr(window, "_layout_edit_mode", None)
+            if other is not None and other.active:
+                other.leave(window)
+            # Every window paints the marks while the mode is latched.
+            invalidate(window)
         self._comments.enter()
-        self._press = None
-        self._picked = None
-        self._walked = None
-        self._hovered_badge = None
-        self._band = None
-        self._close_field(app)
-        self._near_send = False
+        self._drop(app)
         self._placement.reset()
         self._splash.show(app, _SPLASH_ON)
         self._help = False
         self._changed(app, note=False)
 
     def leave(self, app: Any) -> None:
-        """Switch the mode off with every mark in place, as ``Esc`` does. No-op when off."""
+        """Switch the mode off in every window with every mark in place. No-op when off.
+
+        A field open in any window keeps its text, as a press elsewhere does.
+        """
         if self.active:
             self._leave(app)
 
     def _leave(self, app: Any) -> None:
+        modes = self._every_window(app)
+        for window, mode in modes:
+            mode._write(window)
         self._comments.leave()
+        for window, mode in modes:
+            mode._drop(window)
+            invalidate(window)
+        self._changed(app)
+
+    def _every_window(self, app: Any) -> list[tuple[Any, "CommentMode"]]:
+        """This mode on ``app``, then each other window with its comment mode."""
+        found: list[tuple[Any, CommentMode]] = [(app, self)]
+        for window in app_windows(app):
+            mode = getattr(window, "_comment_mode", None)
+            if isinstance(mode, CommentMode) and mode is not self:
+                found.append((window, mode))
+        return found
+
+    def _drop(self, app: Any) -> None:
+        """Forget this window's pointer, gesture in flight, candidate and open field."""
+        self._pointer = None
         self._press = None
         self._picked = None
         self._walked = None
@@ -408,7 +439,6 @@ class CommentMode:
         self._band = None
         self._close_field(app)
         self._near_send = False
-        self._changed(app)
 
     # --- sending ----------------------------------------------------------
 

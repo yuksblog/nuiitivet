@@ -42,12 +42,13 @@ flowchart TB
     devrunner -- "install()" --> sites
     devrunner -- "attached to each window" --> gestures
     devrunner -- "attached to each window" --> recorder
-    comment <-- "leave(app)" --> layout
+    comment <-- "leave(window), in every window" --> layout
     jump -- "jump_targets(widget)" --> sites
     comment -- "payload(widget)" --> sites
     layout -- "construction_frame(widget) · site_owner(widget) · widgets_built_at(root, frame)" --> sites
     jump & comment & layout -- "drag · pick · chord handling" --> gesture
-    gesture -- "invalidate(content=False)" --> window
+    comment & layout -- "app_windows(window)" --> gesture
+    gesture -- "invalidate(content=False) · app" --> window
     window & gpuframe -- "paint_comments · paint_layout_edit · paint_jump_list" --> gestures
     comment & layout -- "Splash.show(text) · Placement" --> hud
     comment & layout -- "InlineField.open(text) · key · type" --> field
@@ -62,7 +63,7 @@ flowchart TB
 | source jump | opens in the editor a line the clicked widget was built from |
 | comment mode | marks widgets and regions for the agent, with the human's text |
 | layout edit mode | turns a drag or a pick into an edit of the widget's source |
-| `dev/gesture.py` | the drag, pick and chord handling the three gestures share |
+| `dev/gesture.py` | the drag, pick and chord handling the three gestures share, and the windows a mode's entering or leaving reaches |
 | `runtime/window.py` | dispatches what no layer consumed into the widget tree, paints the glass after the tree |
 | `backends/pyglet/gpu_frame.py` | paints the glass after the tree on the GPU path |
 | `dev/source.py` | records the construction site of every widget |
@@ -76,8 +77,12 @@ flowchart TB
   `Ctrl+Shift`.
 - No action of the agent reaches a mode.
 - A layer that consumes an event ends the walk.
-- At most one mode is latched at a time. A latched mode lets the other's
-  chord pass.
+- Comment mode is latched in the app's one `Comments`. Layout edit mode is
+  latched per window.
+- Comment mode and layout edit mode are never latched at once, in one
+  window or across two. Entering either mode makes the other leave in every
+  window.
+- A latched mode lets the other's chord pass.
 - The dev runner wraps `Widget.__init__`. The wrap records, for every
   widget built after it, the innermost user frames: frames outside the
   package and outside any install directory. The record is rebuilt with the
@@ -170,7 +175,7 @@ flowchart LR
 
     mode -- "visible_rect(node)" --> picker
     gesture -- "pick_at(root, x, y)" --> picker
-    mode -- "add · write · undo · send" --> buffer
+    mode -- "enter · leave · add · write · undo · send" --> buffer
     bridge -- "see_comments(root, comments) · wait(since, timeout) · answer(index, outcome, text)" --> buffer
     agent -- "see_comments · wait_for_comments · answer_comments" --> bridge
     controller -- "restore(each window's rebuilt root)" --> buffer
@@ -187,7 +192,7 @@ flowchart LR
 | Module | Role |
 | --- | --- |
 | `dev/comment_mode.py` | tracks the candidate under the pointer, the marks, the open field |
-| `dev/comments.py` | the comment buffer: identity, text, thread, history, the wait on a send |
+| `dev/comments.py` | the comment buffer: the latch, identity, text, thread, history, the wait on a send |
 | `dev/comment_overlay.py` | paints the brackets, badges and threads on the glass |
 | `_interaction/perception.py` | picks the node under a point and its visible rect ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 | `dev/bridge.py` | serves `see_comments`, `answer_comments`, `wait_for_comments` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
