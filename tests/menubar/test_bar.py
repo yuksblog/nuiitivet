@@ -9,6 +9,7 @@ import pytest
 from nuiitivet.input.codes import BUTTON_RIGHT
 from nuiitivet.input.shortcut import Shortcut
 from nuiitivet.layout.column import Column
+from nuiitivet.material.menu import Menu, MenuItem
 from nuiitivet.material.text import Text
 from nuiitivet.menubar.bar import MenuBarWidget
 from nuiitivet.menubar.model import MenuBar
@@ -331,3 +332,131 @@ def test_top_level_label_updates_live(nuiitivet_app) -> None:
     app.settle()
     assert app.query(label="File") is None
     assert app.get(label="Datei") is not None
+
+
+def _noop() -> None:
+    return None
+
+
+def _popup_label_lefts(app) -> dict[str, int]:
+    """Left edge of each label in the open popup, relative to the popup."""
+    app.settle()
+    popup = _find_bar(app.window.root)._popup
+    assert isinstance(popup, Menu)
+    popup_rect = popup.global_layout_rect
+    assert popup_rect is not None
+    lefts: dict[str, int] = {}
+    for item in popup.items:
+        if not isinstance(item, MenuItem):
+            continue
+        label = item._label_widget
+        assert label is not None
+        rect = label.global_layout_rect
+        assert rect is not None
+        lefts[item.label] = rect[0] - popup_rect[0]
+    return lefts
+
+
+def _view_model(small: State[bool], large: State[bool]) -> MenuBar:
+    return MenuBar(
+        [
+            MenuEntry(
+                "View",
+                submenu=[
+                    MenuEntry("Small", on_select=_noop, checked=small),
+                    MenuEntry("Large", on_select=_noop, checked=large),
+                    MenuEntry.separator(),
+                    MenuEntry("Reset", on_select=_noop),
+                    MenuEntry("More", submenu=[MenuEntry("Zoom", on_select=_noop)]),
+                ],
+            ),
+            MenuEntry("File", submenu=[MenuEntry("Open", on_select=_noop)]),
+        ]
+    )
+
+
+def test_popup_labels_line_up_checked_or_not(nuiitivet_app) -> None:
+    model = _view_model(State(True), State(False))
+    app = nuiitivet_app(Text("content"), size=(800, 600), menu=model)
+    app.click(label="View")
+
+    lefts = _popup_label_lefts(app)
+    assert list(lefts) == ["Small", "Large", "Reset", "More"]
+    assert len(set(lefts.values())) == 1
+
+
+def test_popup_labels_stay_put_when_the_check_moves(nuiitivet_app) -> None:
+    small, large = State(True), State(False)
+    app = nuiitivet_app(Text("content"), size=(800, 600), menu=_view_model(small, large))
+    app.click(label="View")
+    before = _popup_label_lefts(app)
+
+    small.value = False
+    large.value = True
+
+    assert _popup_label_lefts(app) == before
+
+
+def test_popup_labels_stay_put_when_the_only_check_toggles(nuiitivet_app) -> None:
+    wrap = State(False)
+    model = MenuBar(
+        [
+            MenuEntry(
+                "View",
+                submenu=[
+                    MenuEntry("Word Wrap", on_select=_noop, checked=wrap),
+                    MenuEntry("Reset", on_select=_noop),
+                ],
+            )
+        ]
+    )
+    app = nuiitivet_app(Text("content"), size=(800, 600), menu=model)
+    app.click(label="View")
+    before = _popup_label_lefts(app)
+
+    wrap.value = True
+
+    assert _popup_label_lefts(app) == before
+
+
+def test_popup_without_a_checkable_entry_reserves_no_leading_space(nuiitivet_app) -> None:
+    app = nuiitivet_app(Text("content"), size=(800, 600), menu=_view_model(State(True), State(False)))
+    style = _find_bar(app.window.root).popup_style()
+
+    app.click(label="File")
+    plain = _popup_label_lefts(app)["Open"]
+    app.click(label="View")
+    reserved = _popup_label_lefts(app)["Reset"]
+
+    assert reserved - plain == style.icon_size + style.item_spacing
+
+
+def test_each_popup_level_decides_its_own_leading_space(nuiitivet_app) -> None:
+    view_entries = [
+        MenuEntry("Word Wrap", on_select=_noop, checked=State(False)),
+        MenuEntry("More", submenu=[MenuEntry("Zoom", on_select=_noop)]),
+    ]
+    edit_entries = [
+        MenuEntry("Undo", on_select=_noop),
+        MenuEntry(
+            "Mode",
+            submenu=[
+                MenuEntry("Fast", on_select=_noop, checked=State(True)),
+                MenuEntry("Slow", on_select=_noop),
+            ],
+        ),
+    ]
+    model = MenuBar([MenuEntry("View", submenu=view_entries), MenuEntry("Edit", submenu=edit_entries)])
+    app = nuiitivet_app(Text("content"), size=(800, 600), menu=model)
+    bar = _find_bar(app.window.root)
+
+    def reserved(entries: list) -> dict[str, bool]:
+        return {entry.label: entry._reserve_leading_icon for entry in entries}
+
+    view = bar._build_popup_entries(view_entries)
+    assert reserved(view) == {"Word Wrap": True, "More": True}
+    assert reserved(view[1]._submenu_items) == {"Zoom": False}
+
+    edit = bar._build_popup_entries(edit_entries)
+    assert reserved(edit) == {"Undo": False, "Mode": False}
+    assert reserved(edit[1]._submenu_items) == {"Fast": True, "Slow": True}

@@ -543,3 +543,43 @@ def test_submenu_suppress_reopen_clears_once_the_focus_leaves() -> None:
     item._update_submenu_visibility()
 
     assert item._suppress_reopen is False
+
+
+def _label_left(item: MenuItem) -> int:
+    label = item._label_widget
+    assert label is not None
+    rect = label.global_layout_rect
+    assert rect is not None
+    return rect[0]
+
+
+def test_reserved_leading_icon_lines_the_label_up_with_an_icon(nuiitivet_app) -> None:
+    with_icon = MenuItem("Save", leading_icon=Symbols.check)
+    reserved = MenuItem("Open", reserve_leading_icon=True)
+    submenu = SubMenuItem("More", items=[MenuItem("Zoom")], reserve_leading_icon=True)
+    plain = MenuItem("Close")
+    app = nuiitivet_app(Menu(items=[with_icon, reserved, submenu, plain]), size=(600, 400))
+    app.settle()
+
+    assert _label_left(reserved) == _label_left(with_icon)
+    assert _label_left(submenu) == _label_left(with_icon)
+    assert _label_left(plain) < _label_left(with_icon)
+
+
+def test_reserved_leading_icon_follows_the_style_icon_size(nuiitivet_app) -> None:
+    style = MenuStyle.standard().copy_with(icon_size=28)
+    with_icon = MenuItem("Save", leading_icon=Symbols.check)
+    reserved = MenuItem("Open", reserve_leading_icon=True)
+    app = nuiitivet_app(Menu(items=[with_icon, reserved], style=style), size=(600, 400))
+    app.settle()
+
+    assert _label_left(reserved) == _label_left(with_icon)
+
+
+def test_reserved_leading_icon_adds_no_space_beside_an_icon() -> None:
+    item = MenuItem("Save", leading_icon=Symbols.check, reserve_leading_icon=True)
+    row = item.children_snapshot()[0].children_snapshot()[0]
+    children = row.children_snapshot()
+
+    assert isinstance(children[0], Icon)
+    assert isinstance(children[1], Text)
