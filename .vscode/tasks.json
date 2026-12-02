@@ -4,7 +4,7 @@
 		{
 			"label": "pytest",
 			"type": "shell",
-			"command": "uv run pytest",
+			"command": "uv run pytest -n auto",
 			"isBackground": false,
 			"problemMatcher": [],
 			"group": "test"
