@@ -452,7 +452,7 @@ class _HarnessBase:
             )
             if not _has_immediate_work(clock):
                 # Every action verb ends here, so this one drain covers click,
-                # scroll, type, key and resize. A synchronous callback has
+                # hover, scroll, type, key and resize. A synchronous callback has
                 # finished raising by now -- unlike an async one, which is still
                 # a pending task -- so the failure surfaces at the line that
                 # caused it rather than three assertions later.

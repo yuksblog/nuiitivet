@@ -15,8 +15,8 @@ On top of that environment sit the two objects you write tests against:
 | E2E | the running process | [the dev bridge](../coding_agent/dev_bridge.md) |
 
 Targeting is by `key` at every level and the action verbs are the dev bridge's,
-one for one, so what you learn at any level carries to the others. This page
-covers the environment underneath all three.
+so what you learn at any level carries to the others. This page covers the
+environment underneath all three.
 
 ## Why the isolation exists
 
@@ -196,10 +196,10 @@ synchronous half, and it covers `on_click` and friends, `on_mount` / `on_unmount
 a rebuild triggered by a binding, a size-change callback and a dispose callback.
 
 Where it surfaces depends on when the callback runs. A synchronous handler has
-finished raising by the time the action returns, so `click()`, `type()`, `key()`,
-`scroll()`, `resize()` and `settle()` all raise. Anything that only fails later —
-an async handler, a dispose callback at unmount — surfaces at the next
-`await idle()`, `await wait_for(...)`, or at teardown.
+finished raising by the time the action returns, so `click()`, `hover()`,
+`type()`, `key()`, `scroll()`, `resize()` and `settle()` all raise. Anything
+that only fails later — an async handler, a dispose callback at unmount —
+surfaces at the next `await idle()`, `await wait_for(...)`, or at teardown.
 
 **`callback_errors="warn"`.** Nothing raises; every contained failure is
 collected and reported once, as a single warning at teardown. Useful while

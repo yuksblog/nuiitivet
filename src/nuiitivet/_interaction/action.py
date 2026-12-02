@@ -9,6 +9,8 @@ loop. Each verb synthesizes the same input the real backend delivers:
   press/release through the app's own pointer dispatch
   (``runtime/app_events.py``). Targeting by identifier, not raw pixels, survives
   layout changes.
+* :func:`hover` moves the pointer to a target or a point, with no button held.
+  Only the test harness drives it; the bridge has no hover tool.
 * :func:`scroll` synthesizes a wheel event over a scroll *region* -- named as
   itself, never via a row inside it -- reporting where it ended up.
 * :func:`scroll_into_view` moves a target's region(s) until it is reachable --
@@ -587,6 +589,35 @@ def click(
         on_action.on_click(app, px, py, target=target_info.get("key"))
     settle(app)
     return {"clicked": target_info, "x": ix, "y": iy}
+
+
+def hover(
+    app: Any,
+    *,
+    key: Optional[str] = None,
+    label: Optional[str] = None,
+    x: Optional[float] = None,
+    y: Optional[float] = None,
+) -> dict[str, Any]:
+    """Synthesize a pointer move, with no button held, to a resolved target.
+
+    Targets as :func:`click` does. The widget the pointer arrives on gets an
+    enter, the one it left gets a leave. A move to a point off a widget is how
+    the pointer leaves it.
+
+    Raises:
+        ValueError: If neither an identifier nor explicit coordinates are given,
+            or a modal window blocks this one.
+        TargetNotFoundError: If the identifier matched nothing (or it has no rect).
+        TargetNotVisibleError: If the target is scrolled out of view or covered.
+    """
+    _require_not_modal_blocked(app, verb="hover")
+    px, py, target_info = _resolve_point(app, key=key, label=label, x=x, y=y, verb="hover")
+
+    ix, iy = int(round(px)), int(round(py))
+    app._dispatch_mouse_motion(ix, iy)
+    settle(app)
+    return {"hovered": target_info, "x": ix, "y": iy}
 
 
 def scroll(

@@ -11,9 +11,13 @@ import pytest
 from nuiitivet.layout.column import Column
 from nuiitivet.layout.for_each import ForEach
 from nuiitivet.layout.scrollable import VerticalScrollable
+from nuiitivet.layout.stack import Stack
 from nuiitivet.material.text import Text
 from nuiitivet.material.text_fields import TextField
+from nuiitivet.material.tooltip_widgets import Tooltip
+from nuiitivet.modifiers.hover import hoverable
 from nuiitivet.modifiers.size_changed import on_size_changed
+from nuiitivet.modifiers.tooltip import tooltip
 from nuiitivet.observable import State
 from nuiitivet.observable.runtime import get_clock, set_clock
 from nuiitivet.testing import (
@@ -22,6 +26,7 @@ from nuiitivet.testing import (
     HarnessClock,
     StaleNodeError,
     TargetNotFoundError,
+    TargetNotVisibleError,
 )
 from nuiitivet.testing._support import _has_immediate_work
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
@@ -304,6 +309,92 @@ def test_scroll_moves_the_region(nuiitivet_app) -> None:
     result = app.scroll(key="list", dy=2)
 
     assert result.get("offset", 0) > 0
+
+
+# -- hover -----------------------------------------------------------------
+
+
+class _HoverScreen(ComposableWidget):
+    """Two hoverable cells and a readout of which one the pointer is on."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.over = State("none")
+        self.seen: list[tuple[str, bool]] = []
+
+    def build(self) -> Widget:
+        return Column(
+            children=[
+                _Cell("a").modifier(hoverable(lambda on: self._record("a", on))),
+                _Cell("b").modifier(hoverable(lambda on: self._record("b", on))),
+                _text(self.over, "over"),
+            ]
+        )
+
+    def _record(self, name: str, on: bool) -> None:
+        self.seen.append((name, on))
+        if on:
+            self.over.value = name
+        elif self.over.value == name:
+            self.over.value = "none"
+
+
+def test_hover_enters_the_target_and_the_tree_settles(nuiitivet_app) -> None:
+    screen = _HoverScreen()
+    app = nuiitivet_app(screen, size=(400, 300))
+
+    result = app.hover(key="a")
+
+    assert screen.seen == [("a", True)]
+    assert app.get(key="over").text == "a"
+    assert result["hovered"]["key"] == "a"
+
+
+def test_hover_to_a_point_moves_the_pointer_between_widgets(nuiitivet_app) -> None:
+    screen = _HoverScreen()
+    app = nuiitivet_app(screen, size=(400, 300))
+    a_rect = app.get(key="a").rect
+    b_rect = app.get(key="b").rect
+
+    app.hover(x=a_rect[0] + 1, y=a_rect[1] + 1)
+    app.hover(x=b_rect[0] + 1, y=b_rect[1] + 1)
+    app.hover(x=399, y=299)
+
+    assert screen.seen == [("a", True), ("a", False), ("b", True), ("b", False)]
+    assert app.get(key="over").text == "none"
+
+
+def test_hover_onto_a_row_scrolled_out_of_view_raises(nuiitivet_app) -> None:
+    app = nuiitivet_app(_scroll_screen, size=(VIEWPORT, VIEWPORT))
+
+    with pytest.raises(TargetNotVisibleError, match="scroll_into_view"):
+        app.hover(key="row-9")
+
+
+def test_hover_onto_a_covered_target_raises(nuiitivet_app) -> None:
+    entered: list[bool] = []
+    beneath = _Cell("beneath", height=VIEWPORT).modifier(hoverable(entered.append))
+    cover = _Cell("cover", height=VIEWPORT).modifier(hoverable())
+    app = nuiitivet_app(Stack(children=[beneath, cover]), size=(VIEWPORT, VIEWPORT))
+
+    with pytest.raises(TargetNotVisibleError, match="covered by"):
+        app.hover(key="beneath")
+
+    assert entered == []
+
+
+async def test_hover_opens_a_tooltip_and_moving_away_closes_it(nuiitivet_app) -> None:
+    from nuiitivet.material.buttons import Button
+
+    tip = tooltip(Tooltip("Save the file"), delay=0.05, dismiss_delay=0.05)
+    screen = Column(children=[Button("Save", key="save").modifier(tip)], padding=100)
+    app = nuiitivet_app(screen, size=(400, 300))
+
+    app.hover(key="save")
+    await app.wait_for(label="Save the file")
+
+    app.hover(x=0, y=0)
+    await app.wait_for(label="Save the file", present=False)
 
 
 # -- settle: what is pumped and what is not -------------------------------
