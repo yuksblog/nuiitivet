@@ -279,6 +279,8 @@ sequenceDiagram
 
 - The popups are the MD3 `Menu` widgets. Their `MenuStyle` is derived from
   the bar's palette, never from the Material defaults.
+- A popup that holds a checkable entry reserves the leading icon's space on
+  every `MenuItem` and `SubMenuItem`, checked or not.
 - A popup's unmount is a dismissal only when its overlay entry is settled.
 - The popup's blocking layer never covers the bar, wherever the bar renders.
 - The overlay never sees a click on the bar. The bar closes the menu itself,

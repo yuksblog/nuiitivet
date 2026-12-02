@@ -297,6 +297,9 @@ class MenuBarWidget(ComposableWidget):
         The Material widgets' public API is unchanged; only their colors are
         supplied from the menu bar palette via the derived ``MenuStyle``.
         """
+        # One checkable entry indents every label of its popup, so no label
+        # moves when a check appears or moves.
+        reserve_check = any(item.checked is not None for item in items)
         entries: list = []
         for item in items:
             if item.is_separator:
@@ -306,6 +309,7 @@ class MenuBarWidget(ComposableWidget):
                     SubMenuItem(
                         item.resolved_label(),
                         items=self._build_popup_entries(item.submenu),
+                        reserve_leading_icon=reserve_check,
                         disabled=not item.resolved_enabled(),
                     )
                 )
@@ -317,6 +321,7 @@ class MenuBarWidget(ComposableWidget):
                         on_click=self._make_popup_activate(item),
                         disabled=not item.resolved_enabled(),
                         leading_icon=Symbols.check if checked else None,
+                        reserve_leading_icon=reserve_check,
                         trailing=item.shortcut.display if item.shortcut is not None else None,
                     )
                 )

@@ -104,6 +104,7 @@ class MenuItem(InteractiveWidget):
         on_click: Callable[[], None] | None = None,
         disabled: bool = False,
         leading_icon: Symbol | str | None = None,
+        reserve_leading_icon: bool = False,
         trailing: Symbol | str | None = None,
         padding: PaddingLike = 0,
         key: str | None = None,
@@ -119,12 +120,16 @@ class MenuItem(InteractiveWidget):
             on_click: Click callback.
             disabled: Whether this item is disabled.
             leading_icon: Optional leading icon.
+            reserve_leading_icon: Whether the item keeps the leading icon's
+                space when ``leading_icon`` is None. Its label then starts
+                where the label of an item with an icon starts.
             trailing: Optional trailing icon (Symbol) or trailing text (str).
             padding: Insets from the allocated rect to the item.
             key: Stable widget identity for dev-bridge targeting and hot reload.
         """
         self.label = label
         self.leading_icon = leading_icon
+        self._reserve_leading_icon = reserve_leading_icon
         self.trailing = trailing
         self._menu_style: MenuStyle = MenuStyle.standard()
         self._owner_menu: Menu | None = None
@@ -183,6 +188,8 @@ class MenuItem(InteractiveWidget):
         if self.leading_icon is not None:
             self._leading_icon_widget = Icon(self.leading_icon, size=style.icon_size)
             children.append(self._leading_icon_widget)
+        elif self._reserve_leading_icon:
+            children.append(Spacer(width=style.icon_size))
 
         self._label_widget = Text(self.label, type_scale=TypeScaleToken.from_size(14))
         children.append(self._label_widget)
@@ -355,6 +362,7 @@ class SubMenuItem(MenuItem):
         items: list[MenuItem | "SubMenuItem" | MenuDivider],
         *,
         leading_icon: Symbol | str | None = None,
+        reserve_leading_icon: bool = False,
         disabled: bool = False,
         padding: PaddingLike = 0,
         key: str | None = None,
@@ -365,6 +373,9 @@ class SubMenuItem(MenuItem):
             label: Item label.
             items: Submenu entries.
             leading_icon: Optional leading icon.
+            reserve_leading_icon: Whether the item keeps the leading icon's
+                space when ``leading_icon`` is None. Its label then starts
+                where the label of an item with an icon starts.
             disabled: Whether this item is disabled.
             padding: Insets from the allocated rect to the item.
             key: Stable widget identity for dev-bridge targeting and hot reload.
@@ -382,6 +393,7 @@ class SubMenuItem(MenuItem):
             on_click=self._on_self_click,
             disabled=disabled,
             leading_icon=leading_icon,
+            reserve_leading_icon=reserve_leading_icon,
             trailing=Symbols.chevron_right,
             padding=padding,
             key=key,
