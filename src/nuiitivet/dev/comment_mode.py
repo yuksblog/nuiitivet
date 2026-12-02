@@ -487,7 +487,7 @@ class CommentMode:
         if index is not None:
             self._open_field(app, index)
             return
-        if self._comments.add(node, root=root):
+        if self._comments.add(node, root=root, window=app):
             self._changed(app)
             self._open_newest(app)
 

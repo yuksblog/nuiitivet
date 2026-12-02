@@ -16,10 +16,14 @@ from typing import Any, Iterator, Optional
 from unittest import mock
 
 from nuiitivet.dev import controller as controller_mod
+from nuiitivet.dev.comments import Comments
 from nuiitivet.dev.controller import HotReloadController
 from nuiitivet.dev.journal import ReloadJournal
 from nuiitivet.dev.reloader import ReloadResult
 from nuiitivet.dev.slow_calls import SlowCallReporter
+from nuiitivet.layout.column import Column
+from nuiitivet.testing import mount
+from nuiitivet.widgets.text import TextBase as Text
 
 
 def _fake_factory() -> Any:
@@ -448,3 +452,60 @@ def test_a_successful_reload_closes_every_windows_jump_list() -> None:
 
     assert app._source_jump.reloaded == [app]  # type: ignore[attr-defined]
     assert second._source_jump.reloaded == [second]
+
+
+class _TreeWindow(_FakeApp):
+    """A window whose reload commits the rebuilt tree it was handed."""
+
+    def __init__(self, root: Any, rebuilt: Any) -> None:
+        super().__init__()
+        self.root = root
+        self._rebuilt = rebuilt
+
+    def _rebuild_content_root(self, factory: Any = None) -> Any:
+        return self._rebuilt
+
+    def _commit_content_root(self, content: Any) -> None:
+        self.root = content
+
+
+def test_a_reload_matches_each_comment_mark_in_the_rebuilt_tree_of_its_own_window() -> None:
+    """Both trees hold a widget at the same structural path, so a mark matched in the main tree moves windows."""
+    main_old, second_old = Column(children=[Text("main")]), Column(children=[Text("second")])
+    main_new, second_new = Column(children=[Text("main")]), Column(children=[Text("second")])
+    with (
+        mount(main_old) as main_before,
+        mount(second_old) as second_before,
+        mount(main_new) as main_after,
+        mount(second_new) as second_after,
+    ):
+        main = _TreeWindow(main_before.root, main_after.root)
+        second = _TreeWindow(second_before.root, second_after.root)
+        main.app.windows = [main, second]
+        comments = Comments()
+        comments.add(second_old.children[0], root=second.root, window=second)
+        comments.add(main_old.children[0], root=main.root, window=main)
+        controller = HotReloadController(main, Path("."), _fake_factory, comments=comments)  # type: ignore[arg-type]
+
+        with _patched_reload(reload=ReloadResult(reloaded=["pkg"], new_factory=_fake_factory)):
+            controller._do_reload()
+
+        assert comments.members() == [second_new.children[0], main_new.children[0]]
+        assert comments.lost == 0
+
+
+def test_a_window_without_a_root_leaves_the_other_windows_comment_marks_restored() -> None:
+    old, new = Column(children=[Text("main")]), Column(children=[Text("main")])
+    unopened = _FakeApp()
+    del unopened.root
+    with mount(old) as before, mount(new) as after:
+        main = _TreeWindow(before.root, after.root)
+        main.app.windows = [main, unopened]
+        comments = Comments()
+        comments.add(old.children[0], root=main.root, window=main)
+        controller = HotReloadController(main, Path("."), _fake_factory, comments=comments)  # type: ignore[arg-type]
+        main._commit_content_root(after.root)
+
+        controller._restore_comments()
+
+        assert comments.members() == [new.children[0]]

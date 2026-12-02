@@ -173,7 +173,7 @@ flowchart LR
     mode -- "add · write · undo · send" --> buffer
     bridge -- "see_comments(root, comments) · wait(since, timeout) · answer(index, outcome, text)" --> buffer
     agent -- "see_comments · wait_for_comments · answer_comments" --> bridge
-    controller -- "restore(rebuilt tree)" --> buffer
+    controller -- "restore(each window's rebuilt root)" --> buffer
     mode -- "InlineField.open(text)" --> field
     field -- "the committed text" --> mode
     mode -- "drag · pick · chord handling" --> gesture
@@ -242,8 +242,9 @@ sequenceDiagram
   threads and reads and answers on the UI thread. Nodes and regions share
   one ordered list.
 - Members are keyed on object identity. After a rebuild every member is
-  matched back by the key-preferring structural path of [HOT_RELOAD.md](HOT_RELOAD.md). A
-  member with no match is dropped.
+  matched back by the key-preferring structural path of [HOT_RELOAD.md](HOT_RELOAD.md). The
+  path is looked up in the rebuilt tree of the window the member was marked
+  in. A member with no match is dropped.
 - Every change the human makes to the marks is an undo step. The undo
   history ends at the last send. An answer is outside it.
 - Only a send, the timeout or the app going down ends a wait. Leaving the

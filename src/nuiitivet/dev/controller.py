@@ -157,8 +157,6 @@ class HotReloadController:
             restored_entries = restore_overlay(app, overlay_snapshot)
             restored = restore_states(app.root, snapshot)
             restored_routes = restore_navigation(app, nav_snapshot)
-            if self._comments is not None:
-                self._comments.restore(app.root)
         except Exception:
             # The new root is already committed; report but stay alive.
             self._reload_failed(app, traceback.format_exc())
@@ -168,6 +166,7 @@ class HotReloadController:
         clear_reload_error(app)
         app.invalidate()
         self._reload_secondary_windows(result.changed)
+        self._restore_comments()
         self._edit_landed()
         self._close_jump_lists()
         # The snapshots hold what the old tree held; counted, they would read as left behind.
@@ -239,6 +238,20 @@ class HotReloadController:
         an instance root, and only the latter is inert.
         """
         return [w.id for w in self._windows() if getattr(w, "_hot_reload_inert", False)]
+
+    def _restore_comments(self) -> None:
+        """Match every comment mark back in the rebuilt tree of the window it was made in."""
+        if self._comments is None:
+            return
+        roots = {
+            window: root
+            for window in [self._app, *self._windows()]
+            if (root := getattr(window, "root", None)) is not None
+        }
+        try:
+            self._comments.restore(roots)
+        except Exception:
+            logger.debug("hot reload: restoring the comment marks failed", exc_info=True)
 
     def _edit_landed(self) -> None:
         """Let a pending layout edit check itself against the rebuilt trees."""
