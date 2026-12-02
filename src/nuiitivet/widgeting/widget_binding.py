@@ -9,7 +9,7 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple, TypeVar
 from nuiitivet.common.logging_once import exception_once
 from .callbacks import report_contained
 from .widget_builder import flush_scope_recompositions
-from nuiitivet.observable.protocols import ReadOnlyStateProtocol
+from nuiitivet.observable.protocols import DisposableProtocol, ReadOnlyStateProtocol
 
 _logger = logging.getLogger(__name__)
 
@@ -183,7 +183,7 @@ def flush_binding_invalidations() -> None:
 class BindingHostMixin:
     """Stores disposables tied to widget lifetime."""
 
-    _bindings: List
+    _bindings: List[DisposableProtocol]
 
     def __init__(self, *args, **kwargs) -> None:  # type: ignore[override]
         self._bindings = []
@@ -229,7 +229,19 @@ class BindingHostMixin:
                 type(self).__name__,
             )
 
-    def bind(self, disposable) -> None:
+    def bind(self, disposable: DisposableProtocol) -> None:
+        """Dispose ``disposable`` when this widget unmounts.
+
+        It accepts any object with a ``dispose()`` method, such as the
+        ``Disposable`` that ``subscribe()`` returns. The next unmount calls
+        its ``dispose()`` once and drops it, so a later unmount does not call
+        it again. An object bound while the widget is not mounted waits for the
+        next unmount: on a widget that is never mounted again, it is never
+        disposed. An exception from one ``dispose()`` does not stop the others.
+
+        Args:
+            disposable: The object to dispose at the next unmount.
+        """
         try:
             self._bindings.append(disposable)
         except Exception:
