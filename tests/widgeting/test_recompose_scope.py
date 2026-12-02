@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from nuiitivet.widgeting.widget import ComposableWidget, Widget, layout_depends_on, paint_depends_on
 from nuiitivet.widgeting.widget_builder import ScopeHandle, flush_scope_recompositions
 from nuiitivet.layout.column import Column
@@ -197,3 +199,46 @@ def test_scope_handle_invalidate_triggers_targeted_rebuild() -> None:
     widget.scope_handle.invalidate()
 
     assert widget.builds == 2
+
+
+def test_scope_after_build_returns_raises() -> None:
+    widget = HandleScopeWidget()
+    widget.rebuild()
+
+    with pytest.raises(RuntimeError):
+        widget.scope("late")
+
+
+def test_render_scope_after_build_returns_adds_no_scope() -> None:
+    widget = HandleScopeWidget()
+    widget.rebuild()
+    scopes_before = set(widget._scope_nodes)
+    leaf = Text("late")
+
+    result = widget.render_scope("late", lambda: leaf)
+
+    assert result is leaf
+    assert set(widget._scope_nodes) == scopes_before
+
+
+class ReentrantBuildWidget(ComposableWidget):
+    """A build that builds its own host once more before entering a scope."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._nested = False
+
+    def build(self) -> Widget:
+        if not self._nested:
+            self._nested = True
+            self.evaluate_build()
+        with self.scope("content") as handle:
+            return self.render_scope_with_handle(handle, lambda: Text("content"))
+
+
+def test_a_nested_build_leaves_the_outer_build_its_scopes() -> None:
+    widget = ReentrantBuildWidget()
+
+    widget.rebuild()
+
+    assert widget._scope_nodes

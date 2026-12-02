@@ -407,8 +407,8 @@ class BuilderHostMixin:
     def evaluate_build(self) -> "Widget":
         from nuiitivet.theme.dependency import pop_theme_reader, push_theme_reader
 
-        ctx = self.create_build_context()
-        self._current_build_context = ctx  # type: ignore[attr-defined]
+        outer_ctx = self._build_ctx
+        self.create_build_context()
         # An ambient value read while building belongs to this host, not to
         # whichever widget was passed as the context: a change to it has to
         # rebuild what the build produced. See nuiitivet/theme/dependency.py.
@@ -433,6 +433,9 @@ class BuilderHostMixin:
                 self._prune_unused_scopes()
             finally:
                 self._active_scope_ids.clear()
+                # None after a top-level build: a context left behind would let
+                # a handler add scopes that the next build prunes.
+                self._build_ctx = outer_ctx
         if result is None:
             raise TypeError(
                 f"{self.__class__.__name__}.build() must return a Widget (None is not allowed).",
@@ -512,16 +515,6 @@ class BuilderHostMixin:
                     "built.mount raised in _mount_built",
                 )
             self._built = built
-            try:
-                scope = self._build_ctx.current if self._build_ctx else None
-                if scope is not None:
-                    self._register_scope(scope)
-            except Exception:
-                exception_once(
-                    _logger,
-                    "widget_builder_mount_built_register_scope_exc",
-                    "Failed to register scope in _mount_built",
-                )
 
     def _unmount_built(self) -> None:
         built = getattr(self, "_built", None)
@@ -706,25 +699,26 @@ class BuilderHostMixin:
     def render_scope(self, name: str, factory: Callable[[], "Widget"]) -> "Widget":
         """Render ``factory`` inside a named scope that rebuilds on its own.
 
-        A re-entry of the host's ``build()`` keeps the scope's subtree. The scope
-        rebuilds when ``invalidate_scope_id`` names it. The host's ``bind_to``
-        rebuilds it too, given the scope's id or a dependency that the widget
-        from ``factory`` declares through ``layout_depends_on`` or
-        ``paint_depends_on``. The scope's id is not ``name``: enter
-        ``scope(name)`` and render with ``render_scope_with_handle`` to hold the
-        id as ``handle.id``.
+        A re-entry of the host's ``build()`` keeps the subtree of a scope that
+        nothing invalidated. The scope rebuilds when ``invalidate_scope_id``
+        names it. The host's ``bind_to`` rebuilds it too, given the scope's id or
+        a dependency that the widget from ``factory`` declares through
+        ``layout_depends_on`` or ``paint_depends_on``. The scope's id is not
+        ``name``: enter ``scope(name)`` and render with
+        ``render_scope_with_handle`` to hold the id as ``handle.id``.
 
         A theme read inside ``factory`` rebuilds the scope when the theme
         changes. A State read inside ``factory`` is not tracked: the scope keeps
         the value it read until one of the above rebuilds it.
 
         Args:
-            name: The scope's name, unique within one ``build()``. A later
+            name: The scope's name, unique within its enclosing scope. A later
                 ``build()`` that passes the same name reuses the scope.
             factory: Builds the scope's subtree. Must return a Widget.
 
         Returns:
-            The widget that holds the scope's subtree.
+            The widget that holds the scope's subtree. Outside ``build()``, the
+            result of ``factory()``, with no scope.
         """
         ctx = self._build_ctx
         if ctx is None:
