@@ -46,9 +46,7 @@ flowchart TB
   `set_last_rect`, `clear_last_rect`, `mark_needs_layout` and
   `clear_needs_layout`. Outside `widgeting/`, the built subtree is read as
   `built_child`.
-- `_parent` is written by the children store, by `add_child` when the store
-  fails, and by the builder. A widget that paints another widget it never
-  adds as a child writes the other's `_parent` too.
+- `_parent` is written by the children store and the builder only.
 
 ## The Lifecycle
 
@@ -333,7 +331,6 @@ flowchart LR
 
     app -- "add_child(widget) · remove_child(widget) · clear_children()" --> children
     children -- "add(w) · remove(w) · clear() · snapshot() · view()" --> store
-    children -- "widget._parent = owner, when the store fails" --> kernel
     store -- "w._parent = owner · child._parent = None" --> kernel
     store -- "mount(owner._app) · unmount()" --> lifecycle
     layout -- "children_snapshot()" --> children
