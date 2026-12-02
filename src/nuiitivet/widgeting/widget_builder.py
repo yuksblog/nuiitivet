@@ -704,13 +704,27 @@ class BuilderHostMixin:
 
     # --- Scope helpers ----------------------------------------------------
     def render_scope(self, name: str, factory: Callable[[], "Widget"]) -> "Widget":
-        """Render ``factory`` inside a named, independently-recomposable scope.
+        """Render ``factory`` inside a named scope that rebuilds on its own.
 
-        Recomposition is idempotent: the scope's subtree is rebuilt only when the
-        scope is invalidated (``invalidate_scope_id`` / a tracked dependency), not
-        merely because the host's ``build()`` re-runs. Callers that mutate the
-        factory's inputs must invalidate the scope; relying on a host rebuild to
-        refresh an un-invalidated scope will not work.
+        A re-entry of the host's ``build()`` keeps the scope's subtree. The scope
+        rebuilds when ``invalidate_scope_id`` names it. The host's ``bind_to``
+        rebuilds it too, given the scope's id or a dependency that the widget
+        from ``factory`` declares through ``layout_depends_on`` or
+        ``paint_depends_on``. The scope's id is not ``name``: enter
+        ``scope(name)`` and render with ``render_scope_with_handle`` to hold the
+        id as ``handle.id``.
+
+        A theme read inside ``factory`` rebuilds the scope when the theme
+        changes. A State read inside ``factory`` is not tracked: the scope keeps
+        the value it read until one of the above rebuilds it.
+
+        Args:
+            name: The scope's name, unique within one ``build()``. A later
+                ``build()`` that passes the same name reuses the scope.
+            factory: Builds the scope's subtree. Must return a Widget.
+
+        Returns:
+            The widget that holds the scope's subtree.
         """
         ctx = self._build_ctx
         if ctx is None:
