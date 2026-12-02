@@ -25,6 +25,7 @@ from nuiitivet.material.styles.menu_style import MenuStyle
 from nuiitivet.material.styles.text_style import TextStyle
 from nuiitivet.material.symbols import Symbols
 from nuiitivet.material.text import Text
+from nuiitivet.modifiers.clickable import ClickableModifier
 from nuiitivet.modifiers.key_shortcut import KeyShortcutModifier
 from nuiitivet.observable import ComputedState, StateBase
 from nuiitivet.overlay.overlay import Overlay
@@ -113,6 +114,8 @@ class MenuBarWidget(ComposableWidget):
             height=Sizing.fixed(self._style.bar_height),
             background_color=self._palette.bar_background,
         )
+        # The overlay never sees a click on the bar, so the bar closes the menu itself.
+        bar = ClickableModifier(self.close_menu, any_button=True).apply(bar)
 
         for binding in self._collect_bindings(self._model.items):
             bar = KeyShortcutModifier(binding).apply(bar)
@@ -197,7 +200,11 @@ class MenuBarWidget(ComposableWidget):
             offset=(0.0, 0.0),
         )
         self._handle = overlay.show(
-            popup, passthrough=False, dismiss_on_outside_tap=True, position=position
+            popup,
+            passthrough=False,
+            dismiss_on_outside_tap=True,
+            passthrough_rect=lambda: self.global_visual_rect,
+            position=position,
         )
         self._popup = popup
         self._open_index = index

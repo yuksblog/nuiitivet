@@ -208,6 +208,7 @@ flowchart LR
     menu[material/menu.py]
     overlay[overlay/overlay.py]
     keysc[modifiers/key_shortcut.py]
+    clickable[modifiers/clickable.py]
     theme[theme/theme.py]
     entry[menus/model.py]
 
@@ -217,9 +218,10 @@ flowchart LR
     slots -- "MenuBarWidget(model), at build when active" --> bar
     bar -- "Theme.of(self).extension(MenuBarThemeData)" --> theme
     bar -- "KeyShortcutModifier(binding).apply(bar), MOUNT" --> keysc
+    bar -- "ClickableModifier(close_menu, any_button=True).apply(bar)" --> clickable
     bar -- "resolved_label() · resolved_enabled() · shortcut.display · label, enabled, checked subscriptions while open" --> entry
     bar -- "Menu(entries, on_dismiss, style) · MenuItem · SubMenuItem · MenuDivider · focus_first_item()" --> menu
-    bar -- "Overlay.of(self, root=True).show(popup, passthrough=False, dismiss_on_outside_tap=True, position) · handle.close() · handle.done()" --> overlay
+    bar -- "Overlay.of(self, root=True).show(popup, passthrough=False, dismiss_on_outside_tap=True, passthrough_rect=the bar's rect, position) · handle.close() · handle.done()" --> overlay
     menu -- "on_dismiss · on_click · popup_gone(popup) on unmount" --> bar
     bar -- "activate(item)" --> controller
 ```
@@ -233,6 +235,7 @@ flowchart LR
 | `material/menu.py` | the popup surface, its keyboard traversal and its submenus ([MATERIAL_INTERACTION.md](MATERIAL_INTERACTION.md)) |
 | `overlay/overlay.py` | anchors the popup under its title ([OVERLAY.md](OVERLAY.md)) |
 | `modifiers/key_shortcut.py` | the binding of each entry's shortcut ([KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
+| `modifiers/clickable.py` | a click on the bar that no title takes |
 | `theme/theme.py` | the theme extension the palette comes from ([THEME_CONSUMPTION.md](THEME_CONSUMPTION.md)) |
 | `menus/model.py` | the entries drawn (The Model) |
 
@@ -249,11 +252,15 @@ sequenceDiagram
 
     B->>B: close_menu(), the open popup if any
     B->>M: Menu(entries, on_dismiss=close_menu, style), from the entry's submenu
-    B->>O: show(popup, passthrough=False, dismiss_on_outside_tap=True, anchored under the title)
+    B->>O: show(popup, passthrough=False, dismiss_on_outside_tap=True, passthrough_rect=the bar's rect, anchored under the title)
     B->>E: subscribe to label, enabled and checked of the open entries
     alt an item is clicked
         M->>B: activate(item)
         B->>B: close_menu(): handle.close(), dispose the subscriptions
+    else another title is hovered or clicked
+        B->>B: open_menu(index), from top_item_hovered or toggle_menu
+    else the open title is clicked, or a click on the bar no title takes
+        B->>B: close_menu()
     else an outside tap
         O->>M: unmount
         M->>B: popup_gone(popup)
@@ -273,6 +280,9 @@ sequenceDiagram
 - The popups are the MD3 `Menu` widgets. Their `MenuStyle` is derived from
   the bar's palette, never from the Material defaults.
 - A popup's unmount is a dismissal only when its overlay entry is settled.
+- The popup's blocking layer never covers the bar, wherever the bar renders.
+- The overlay never sees a click on the bar. The bar closes the menu itself,
+  unless a title takes the click.
 - `menubar/bar.py` imports `nuiitivet.material`. The slot imports it at its
   first build. No other module under `menubar/` imports `material`.
 
