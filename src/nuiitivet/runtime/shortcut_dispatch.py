@@ -11,6 +11,7 @@ from typing import Optional
 
 from nuiitivet.common.logging_once import exception_once
 from nuiitivet.overlay import Overlay
+from nuiitivet.overlay.overlay import _LayerStack
 from nuiitivet.widgeting.hit_participation import HitParticipationBox
 from nuiitivet.widgets.interaction import FocusTraversalBlocker
 
@@ -114,13 +115,17 @@ def _keeps_offstage(parent: Widget, widget: Widget) -> bool:
 
 
 def _covers(parent: Widget, widget: Widget) -> bool:
-    """Return True if ``parent`` is a navigator whose top route does not hold ``widget``.
+    """Return True if ``parent`` stacks layers and a layer above ``widget`` hides it.
 
-    Covers both the app ``Navigator`` and the private navigator that stacks
-    overlay entries: each keeps every route in the tree and paints only the top.
-    The test is descendant-of-the-top-route rather than identity, because a
-    navigator wraps each route's widget in transition layers before parenting it.
+    The overlay paints every entry. Only an entry shown with
+    ``passthrough=False`` covers the entries below it. A ``Navigator`` keeps
+    every route in the tree and paints only the top, so the top route covers
+    every route below. The test is descendant-of-the-top-route rather than
+    identity, because a navigator wraps each route's widget in transition
+    layers before parenting it.
     """
+    if isinstance(parent, _LayerStack):
+        return parent.is_blocked_above(widget)
     stack = getattr(parent, "_stack", None)
     top = getattr(stack, "top", None)
     if not callable(top):
