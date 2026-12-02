@@ -17,8 +17,21 @@ from nuiitivet.material.styles.button_style import IconButtonStyle
 from nuiitivet.material.styles.fab_style import FabStyle
 from nuiitivet.material.styles.toolbar_style import ToolbarStyle
 from nuiitivet.material.text import Text
+from nuiitivet.material.theme.theme_data import MaterialThemeData
 from nuiitivet.modifiers.tooltip import TooltipBox, tooltip
+from nuiitivet.theme.theme import Theme
 from nuiitivet.widgets.box import Box
+
+
+def test_toolbar_style_from_theme_returns_the_theme_slot() -> None:
+    custom = ToolbarStyle.vibrant().copy_with(item_gap=12)
+    theme = Theme(mode="light", extensions=[MaterialThemeData(roles={}, _toolbar_style=custom)])
+
+    assert ToolbarStyle.from_theme(theme) is custom
+
+
+def test_toolbar_style_from_theme_falls_back_to_standard_without_material_theme() -> None:
+    assert ToolbarStyle.from_theme(Theme(mode="light", extensions=[])) == ToolbarStyle.standard()
 
 
 def test_icon_button_vibrant_style_factories() -> None:

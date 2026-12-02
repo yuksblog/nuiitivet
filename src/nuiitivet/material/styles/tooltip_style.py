@@ -52,18 +52,16 @@ class TooltipStyle:
         return cls()
 
     @classmethod
-    def from_theme(cls, theme: "Theme", variant: str = "standard") -> "TooltipStyle":
+    def from_theme(cls, theme: "Theme") -> "TooltipStyle":
         """Resolve TooltipStyle from theme.
 
         Args:
             theme: Theme instance (reserved for future extension).
-            variant: Currently supports ``"standard"``.
 
         Returns:
             Resolved ``TooltipStyle``.
         """
         _ = theme
-        _ = variant
         return cls.default()
 
 
@@ -112,18 +110,16 @@ class RichTooltipStyle:
         return cls()
 
     @classmethod
-    def from_theme(cls, theme: "Theme", variant: str = "standard") -> "RichTooltipStyle":
+    def from_theme(cls, theme: "Theme") -> "RichTooltipStyle":
         """Resolve RichTooltipStyle from theme.
 
         Args:
             theme: Theme instance (reserved for future extension).
-            variant: Currently supports ``"standard"``.
 
         Returns:
             Resolved ``RichTooltipStyle``.
         """
         _ = theme
-        _ = variant
         return cls.default()
 
 

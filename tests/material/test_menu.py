@@ -18,9 +18,11 @@ from nuiitivet.material.styles.menu_style import MenuStyle
 from nuiitivet.material.text import Text
 from nuiitivet.material.theme.color_role import ColorRole
 from nuiitivet.material.theme.elevation import elevation_shadows
+from nuiitivet.material.theme.theme_data import MaterialThemeData
 from nuiitivet.modifiers.popup import popup
 from nuiitivet.observable import State, runtime
 from nuiitivet.rendering.sizing import Sizing
+from nuiitivet.theme.theme import Theme
 from nuiitivet.widgets.interaction import FocusNode
 
 # The assertions below are the MD3 baseline geometry.
@@ -47,6 +49,17 @@ def test_menu_style_vibrant() -> None:
     assert style.label_color == ColorRole.ON_TERTIARY_CONTAINER
     assert style.selected_background == ColorRole.TERTIARY
     assert style.selected_foreground == ColorRole.ON_TERTIARY
+
+
+def test_menu_style_from_theme_returns_the_theme_slot() -> None:
+    custom = MenuStyle.vibrant().copy_with(min_width=144)
+    theme = Theme(mode="light", extensions=[MaterialThemeData(roles={}, _menu_style=custom)])
+
+    assert MenuStyle.from_theme(theme) is custom
+
+
+def test_menu_style_from_theme_falls_back_to_standard_without_material_theme() -> None:
+    assert MenuStyle.from_theme(Theme(mode="light", extensions=[])) == MenuStyle.standard()
 
 
 def test_menu_style_copy_with() -> None:
