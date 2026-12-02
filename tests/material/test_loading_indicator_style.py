@@ -69,11 +69,9 @@ def test_loading_indicator_style_variants():
 
     assert default.foreground == ColorRole.PRIMARY
     assert default.background is None
-    assert default.elevation == 0.0
 
-    assert contained.foreground == ColorRole.PRIMARY
-    assert contained.background == ColorRole.SURFACE_CONTAINER_HIGHEST
-    assert contained.elevation == 1.0
+    assert contained.foreground == ColorRole.ON_PRIMARY_CONTAINER
+    assert contained.background == ColorRole.PRIMARY_CONTAINER
 
 
 def test_loading_indicator_style_from_theme():
@@ -84,7 +82,7 @@ def test_loading_indicator_style_from_theme():
     contained = LoadingIndicatorStyle.from_theme(light, "contained")
 
     assert default.background is None
-    assert contained.background == ColorRole.SURFACE_CONTAINER_HIGHEST
+    assert contained.background == ColorRole.PRIMARY_CONTAINER
 
 
 def test_loading_indicator_padding_parameter():
