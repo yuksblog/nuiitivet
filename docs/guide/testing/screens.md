@@ -114,13 +114,14 @@ the action that invalidated it.
 | Verb | Does |
 | --- | --- |
 | `app.click(key=…)` | press and release at the target |
+| `app.hover(key=…)` | move the pointer onto the target, no button held |
 | `app.scroll(key=…, dy=…)` | wheel notches, at a scroll **region** |
 | `app.scroll_into_view(key=…)` | scroll until the target is reachable |
 | `app.type(text, key=…)` | click the target to focus it, then type |
 | `app.key("enter")` | a key press and release, with `modifiers=` |
 
-These are the dev bridge's verbs, one for one, targeting the same way — what you
-learn writing E2E carries straight down.
+These are the dev bridge's verbs plus `hover`, targeting the same way — what
+you learn writing E2E carries straight down.
 
 `scroll_into_view` is the verb that turns a `False` from `is_reachable` into a
 `True`:
@@ -133,6 +134,20 @@ assert app.get(key="row-99").is_reachable is True
 
 `scroll` targets the scrolling region itself, not a row inside it. Naming a row
 raises and tells you which region to use — a diagnostic worth keeping.
+
+`hover` opens a tooltip or lights a hover state. A tooltip opens and closes
+after a delay, so the test waits with [`wait_for()`](async.md#wait_for-wait-for-an-outcome):
+
+```python
+app.hover(key="save")
+await app.wait_for(label="Save the file")      # the tooltip opened
+
+app.hover(x=0, y=0)                            # a point off the button
+await app.wait_for(label="Save the file", present=False, timeout=3.0)
+```
+
+A tooltip stays 1.5 seconds after the pointer leaves, so the second wait
+passes a `timeout` longer than that.
 
 ### A verb that did nothing raises
 

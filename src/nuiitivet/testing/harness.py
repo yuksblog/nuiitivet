@@ -29,11 +29,12 @@ class AppHarness(_HarnessBase):
     on the test's behalf -- the harness must be closed, and a test that forgets
     leaves its tree mounted and subscribed.
 
-    The action verbs are the dev bridge's, one for one, targeting by the same
-    ``key`` / ``label``, so what an author learns writing E2E carries straight
-    down. Two things differ, both because a test cannot read a result and judge
-    the way an agent can: an ambiguous target raises instead of silently
-    taking the first match, and a verb nothing consumed raises
+    The action verbs are the dev bridge's, targeting by the same ``key`` /
+    ``label``, so what an author learns writing E2E carries straight down.
+    :meth:`hover` is the one verb the bridge lacks. Two things differ, both
+    because a test cannot read a result and judge the way an agent can: an
+    ambiguous target raises instead of silently taking the first match, and a
+    verb nothing consumed raises
     :class:`~nuiitivet.testing.errors.ActionNotHandledError` instead of reporting
     ``handled: False``.
 
@@ -178,6 +179,8 @@ class AppHarness(_HarnessBase):
         """Press and release at a target, or at raw root coordinates.
 
         Raises:
+            ValueError: No target and no complete ``x`` / ``y`` pair, or a modal
+                window blocks this one.
             TargetNotFoundError: The identifier matched nothing, or matched a
                 widget with no layout rect.
             TargetNotVisibleError: The target is scrolled out of view or covered.
@@ -186,6 +189,36 @@ class AppHarness(_HarnessBase):
         return self._act(
             "click",
             lambda: _action.click(self._host, key=key, label=label, x=x, y=y, button=button),
+            key=key,
+            label=label,
+        )
+
+    def hover(
+        self,
+        *,
+        key: Optional[str] = None,
+        label: Optional[str] = None,
+        x: Optional[float] = None,
+        y: Optional[float] = None,
+    ) -> Dict[str, Any]:
+        """Move the pointer, no button held, to a target or to raw root coordinates.
+
+        A move to a point off the target is how the pointer leaves it::
+
+            app.hover(key="save")
+            await app.wait_for(label="Save the file")
+            app.hover(x=0, y=0)
+
+        Raises:
+            ValueError: No target and no complete ``x`` / ``y`` pair, or a modal
+                window blocks this one.
+            TargetNotFoundError: The identifier matched nothing, or matched a
+                widget with no layout rect.
+            TargetNotVisibleError: The target is scrolled out of view or covered.
+        """
+        return self._act(
+            "hover",
+            lambda: _action.hover(self._host, key=key, label=label, x=x, y=y),
             key=key,
             label=label,
         )

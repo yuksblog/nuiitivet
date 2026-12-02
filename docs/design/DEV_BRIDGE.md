@@ -143,7 +143,7 @@ flowchart LR
     bridge -- "click · scroll · scroll_into_view · type_text · press_key · check_condition" --> devaction
     devaction -- "the same verb, on_action=OVERLAY_OBSERVER" --> action
     action -- "find_target(root, key, label) · find_obstruction · visible_rect" --> perception
-    action -- "_dispatch_mouse_press · _dispatch_mouse_release · _dispatch_mouse_scroll · _dispatch_text · _dispatch_key_press · _modal_blocked()" --> window
+    action -- "_dispatch_mouse_press · _dispatch_mouse_release · _dispatch_mouse_motion · _dispatch_mouse_scroll · _dispatch_text · _dispatch_key_press · _modal_blocked()" --> window
     action -- "flush bindings and recompositions · layout_frame(root, w, h, root_pass)" --> tree
     bridge -- "_render_snapshot(scale)" --> window
     devaction -- "on_click · on_scroll · on_key" --> observer

@@ -11,10 +11,10 @@ E2E           the running process        the dev bridge (already shipped)
 ============  =========================  =============================
 
 Targeting is by ``key`` / ``label`` at every level, and the action verbs are the
-dev bridge's one for one, so what an author learns writing E2E carries down
-unchanged. Asserting on a ``State`` the test already holds, or on a node's
-presence, is the front door; geometry is reachable and deliberately not as
-convenient.
+dev bridge's, so what an author learns writing E2E carries down unchanged.
+``hover`` is the one verb the bridge lacks. Asserting on a ``State`` the test
+already holds, or on a node's presence, is the front door; geometry is reachable
+and deliberately not as convenient.
 
 This package also ships the deterministic test environment -- :class:`HarnessClock`
 and a pytest plugin (``nuiitivet.testing.plugin``, registered via the ``pytest11``
