@@ -246,7 +246,13 @@ def _target_matches(node: Any, *, key: Optional[str], label: Optional[str]) -> b
     return label is not None and label in _identity_values(node)
 
 
-def find_targets(root: Any, *, key: Optional[str] = None, label: Optional[str] = None) -> list[Any]:
+def find_targets(
+    root: Any,
+    *,
+    key: Optional[str] = None,
+    label: Optional[str] = None,
+    include_hidden: bool = False,
+) -> list[Any]:
     """Return every widget matching ``key`` or ``label``, outermost first.
 
     Targets are stable identifiers, not pixels (see :func:`_target_matches`). The
@@ -255,17 +261,22 @@ def find_targets(root: Any, *, key: Optional[str] = None, label: Optional[str] =
     would otherwise report both, and a caller asking for "the Save button" means
     the button, not the ``Text`` inside it.
 
+    The search covers what is on screen (:func:`_iter_visible`): a ``Deck`` page
+    that is not selected and a route under another are skipped.
+    ``include_hidden=True`` searches every mounted widget instead.
+
     Must be called on the UI thread (it reads live layout/observable state).
     """
     if root is None or (key is None and label is None):
         return []
-    matches = [node for node in _iter_tree(root) if _target_matches(node, key=key, label=label)]
+    nodes = _iter_tree(root) if include_hidden else _iter_visible(root, set())
+    matches = [node for node in nodes if _target_matches(node, key=key, label=label)]
     matched = {id(node) for node in matches}
     return [node for node in matches if not any(id(a) in matched for a in ancestors(node))]
 
 
 def find_target(root: Any, *, key: Optional[str] = None, label: Optional[str] = None) -> Optional[Any]:
-    """Return the first widget matching ``key`` or ``label``, or ``None``.
+    """Return the first on-screen widget matching ``key`` or ``label``, or ``None``.
 
     The first of :func:`find_targets`, which pre-order traversal makes the
     topmost, outermost match: a matching ancestor always precedes its descendant,
@@ -452,7 +463,7 @@ def find_obstruction(root: Any, node: Any, x: float, y: float) -> Optional[str]:
 
 
 def _visible_children(node: Any) -> list[Any]:
-    """Return the children a *pick* may descend into, in traversal order.
+    """Return the children a pick or a target search may descend into, in traversal order.
 
     A container that keeps content mounted while it is off screen -- a ``Deck``
     showing one page, a ``Navigator`` whose top route covers the rest -- narrows
@@ -475,18 +486,20 @@ def _visible_children(node: Any) -> list[Any]:
     pickable. It is a separate mechanism (a ``blocks_focus_traversal`` property),
     so descending through ``focus_traversal_children()`` alone skips it.
 
-    Falls back to ``children`` for anything without the hook, and always appends
-    ``built_child`` -- the default ``focus_traversal_children()`` reports only the
-    laid-out children, so a :class:`ComposableWidget`'s subtree would be lost.
+    Falls back to ``children`` for anything without the hook, or whose hook
+    raises, and always appends ``built_child`` -- the default
+    ``focus_traversal_children()`` reports only the laid-out children, so a
+    :class:`ComposableWidget`'s subtree would be lost.
     """
     probe = getattr(node, "focus_traversal_children", None)
-    kids: list[Any] = []
+    kids: Optional[list[Any]] = None
     if callable(probe):
         try:
             kids = [child for child in probe() if child is not None]
         except Exception:
-            kids = []
-    else:
+            # One faulty container must not hide every widget under it.
+            kids = None
+    if kids is None:
         kids = [child for child in (getattr(node, "children", ()) or ()) if child is not None]
     built = getattr(node, "built_child", None)
     if built is not None and built is not node and not any(child is built for child in kids):
@@ -684,6 +697,34 @@ def _iter_visible(node: Any, seen: set[int]) -> Any:
         yield from _iter_visible(child, seen)
 
 
+def is_on_screen(root: Any, node: Any) -> bool:
+    """Whether ``node`` is reached from ``root`` through what is on screen.
+
+    ``False`` for a widget on a ``Deck`` page that is not selected, under a
+    covered route, or inside an ``Overlay`` showing nothing. Says nothing about
+    clipping, occlusion or opacity.
+
+    Must be called on the UI thread (it reads live layout state).
+    """
+    if root is None or node is None:
+        return False
+    current = node
+    for parent in ancestors(node):
+        if _is_visually_empty(current):
+            return False
+        if not any(kid is current for kid in _visible_children(parent)):
+            if any(kid is current for kid in iter_child_widgets(parent)):
+                return False
+            # ``parent`` does not list it: the links disagree, so walk down instead.
+            return any(visited is node for visited in _iter_visible(root, set()))
+        if parent is root:
+            return not _is_visually_empty(root)
+        current = parent
+    if node is root:
+        return not _is_visually_empty(root)
+    return any(visited is node for visited in _iter_visible(root, set()))
+
+
 def enclosing_container(root: Any, rect: tuple[float, float, float, float]) -> Optional[Any]:
     """Return the innermost visible node whose rect wholly encloses ``rect``.
 
@@ -811,6 +852,7 @@ def match_condition(
     field (see :func:`_node_matches`). The condition is satisfied when such a
     node exists (``present=True``, the default) or when none does
     (``present=False`` -- e.g. waiting a spinner or loading overlay out).
+    Only what is on screen counts, as for :func:`find_targets`.
 
     Must be called on the UI thread (it reads live observable/layout state).
 
@@ -820,7 +862,8 @@ def match_condition(
     if key is None and label is None and text is None:
         raise ValueError("a wait_for condition needs one of: key, label, text")
     found = any(
-        _node_matches(node, key=key, label=label, text=text) for node in _iter_tree(root)
+        _node_matches(node, key=key, label=label, text=text)
+        for node in _iter_visible(root, set())
     )
     return found if present else not found
 

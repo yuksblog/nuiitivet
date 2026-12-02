@@ -36,8 +36,8 @@ naming the test.
 ## `size` is required
 
 There is no default. `App` would otherwise resolve `"auto"` against the root's
-preferred size, which is a machine-dependent number nobody chose — and every
-geometry assertion downstream would inherit it. Say what the screen is.
+preferred size, which differs between machines — and every geometry assertion
+downstream would inherit it. Say what the screen is.
 
 `resize(w, h)` re-lays-out at a new size and runs the size-change callbacks,
 which is the only way to reach that code path without dragging a window edge.
@@ -51,21 +51,34 @@ which is the only way to reach that code path without dragging a window edge.
 | `app.get_all(key=…)` | every match, possibly empty |
 | `app.tree()` | a dict, for `print()` when a test fails |
 
-Target by `key` — the stable identity you set with the `key=` constructor parameter. `label=` is a
-shortcut for presence: it resolves to whichever node actually carries the text,
-which for a composite is an inner leaf (a Material button composes its label
-into a `Text`), so `.rect` and `.widget` would describe the text rather than the
-button. Clicking is unaffected.
+Target by `key` — the stable identity you set with the `key=` constructor
+parameter. `label=` is a shortcut for presence: it resolves to whichever node
+actually carries the text, which for a composite is an inner leaf (a Material
+button composes its label into a `Text`), so `.rect` and `.widget` would
+describe the text rather than the button. Clicking is unaffected.
 
 Pass one or the other, never both: they are matched as an **or**, so naming both
 widens the query instead of narrowing it. The harness refuses the call rather
 than answering the opposite of what you meant.
 
-**An ambiguous query fails.** Two rows both labelled "Delete" is a question a
-coding agent driving a live app can resolve by looking, and an `assert` cannot — so
-`get()` refuses and lists the matches. This is a deliberate divergence from the
-dev bridge, which takes the first match silently. A `key` unique enough for
-`get()` behaves identically in both.
+**An ambiguous query fails.** Two rows both labelled "Delete" is a question
+a coding agent driving a live app can resolve by looking, and an `assert`
+cannot — so `get()` refuses and lists the matches. The dev bridge takes the
+first match silently instead. A `key` unique enough for `get()` behaves
+identically in both.
+
+**A query skips a page that is not shown.** It reaches only the selected page
+of a `Deck` and the top screen of a `Navigator`. A label on two pages names the
+one shown. A widget on a hidden page fails `get()`, and the message says where
+it is. Pass `include_hidden=True` to reach it:
+
+```python
+node = app.get(key="go", include_hidden=True)
+assert node.is_reachable is False
+```
+
+`app.click(key="go")` raises `TargetNotVisibleError`. Show its page first:
+select its `Deck` page, or pop the screens above it.
 
 `tree()` is debug output. Asserting into it by index gives you a test that
 breaks when the tree is restructured and nothing about the behaviour changed;
@@ -78,14 +91,15 @@ that is what the three query verbs are for.
 | `.text` | the display string, normalized |
 | `.key` | the stable identity |
 | `.rect` | the layout rect. Available, deliberately not the front door |
-| `.is_reachable` | in the tree, laid out, inside its clip and viewport, not covered |
+| `.is_reachable` | on a shown page, laid out, inside its clip and viewport, not covered |
 | `.widget` | the raw widget — the marked escape hatch |
 
-`is_reachable` is the question `query(...) is not None` cannot answer: a node can
-be in the tree and scrolled below the fold, clipped by an ancestor, or covered
-by an overlay, and presence still says yes. It **says nothing about opacity** —
-a `visible(False)` widget is still laid out at full size and merely faded, so it
-reports `True`. Assert on the `State` driving `visible()` for that.
+`is_reachable` is the question `query(...) is not None` cannot answer: a node
+can be in the tree and scrolled below the fold, clipped by an ancestor, or
+covered by an overlay, and presence still says yes. It **says nothing about
+opacity** — a `visible(False)` widget is still laid out at full size and
+merely faded, so it reports `True`. Assert on the `State` driving `visible()`
+for that.
 
 ### Re-query after an action
 
@@ -133,7 +147,7 @@ assert app.get(key="row-99").is_reachable is True
 ```
 
 `scroll` targets the scrolling region itself, not a row inside it. Naming a row
-raises and tells you which region to use — a diagnostic worth keeping.
+raises and tells you which region to use.
 
 `hover` opens a tooltip or lights a hover state. A tooltip opens and closes
 after a delay, so the test waits with [`wait_for()`](async.md#wait_for-wait-for-an-outcome):
@@ -178,7 +192,7 @@ from nuiitivet.testing import (
     LayoutNotConvergedError, # the tree would not settle
     StaleNodeError,          # a node outlived the tree it described
     TargetNotFoundError,     # nothing matched, or too much did
-    TargetNotVisibleError,   # matched, but scrolled away or covered
+    TargetNotVisibleError,   # matched, but scrolled away, covered or on a hidden page
 )
 ```
 
@@ -189,7 +203,7 @@ moves. The tempting assertion does the opposite:
 
 ```python
 app.click(key="open-detail")
-assert app.get(key="detail-title") is not None    # a test of the tree
+assert app.query(key="detail-title") is not None  # a test of the tree
 ```
 
 That passes if the title is on a shared header, and keeps passing for a route
@@ -261,24 +275,25 @@ what actually changed — the stack, or the screen on top — and reach for
 
 ### Reading never builds
 
-None of these properties builds a widget: asking what is on screen must not
-change what is on screen. The cost is that a route the app has never displayed
-reads as `None` — start an `AppHarness` three screens deep and the two below the
-top are `None` until something shows them.
+None of these properties builds a widget, so reading one never changes what is
+on screen. The cost is that a route the app has never displayed reads as
+`None` — start an `AppHarness` three screens deep and the two below the top
+are `None` until something shows them.
 
 ### A nested navigator
 
 `app.route_stack` is the App's root navigator. A nested one — tabs, a wizard
-inside a page — has its own stack, and rather than guess which one you meant, the
-harness makes you say. Key the nested navigator and read its `stack` directly:
+inside a page — has its own stack, and rather than guess which one you meant,
+the harness makes you say. Key the nested navigator and read its `stack`
+directly:
 
 ```python
 tabs = app.get(key="tabs").widget      # Node.widget -> the Navigator itself
 assert len(tabs.stack) == 2
 ```
 
-`Navigator.stack` is public for exactly this. Note that `Navigator.of(widget)`
-is *not* the way in: it resolves the nearest **ancestor** navigator, so calling
-it on the nested one hands you the root instead. `.of()` is for widgets that want
-to navigate from inside a subtree, not for a test that already has the navigator
+`Navigator.stack` is public for exactly this. `Navigator.of(widget)` is *not*
+the way in: it resolves the nearest **ancestor** navigator, so calling it on
+the nested one hands you the root instead. `.of()` is for widgets that want to
+navigate from inside a subtree, not for a test that already has the navigator
 in hand.

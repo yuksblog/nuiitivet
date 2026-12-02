@@ -14,15 +14,16 @@ loop. Each verb synthesizes the same input the real backend delivers:
 * :func:`scroll` synthesizes a wheel event over a scroll *region* -- named as
   itself, never via a row inside it -- reporting where it ended up.
 * :func:`scroll_into_view` moves a target's region(s) until it is reachable --
-  the answer to the :class:`TargetNotVisibleError` the others raise.
+  the answer to the :class:`TargetNotVisibleError` the others raise for a
+  target scrolled out of view.
 * :func:`type_text` injects text into the focused widget.
 * :func:`press_key` injects a key press/release (with modifiers -> shortcuts), and
   the text motion an editing key carries, so a focused text field can be edited.
 
 Every pointer verb *verifies* its resolved point reaches the target before
-dispatching. A target that is scrolled out of its region or covered by an
-overlay is a :class:`TargetNotVisibleError`, never a silent event delivered to
-whatever happened to be at those coordinates.
+dispatching. A target that is scrolled out of its region, covered by an
+overlay, or on a page that is not shown is a :class:`TargetNotVisibleError`,
+never a silent event delivered to whatever happened to be at those coordinates.
 
 Every verb runs on the UI thread -- getting there is the driver's job -- and
 calls :func:`settle` afterwards so the tree is laid out before the next
@@ -37,7 +38,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Callable, Optional, Protocol, Sequence
 
-from .perception import ancestors, find_obstruction, find_target, global_visual_rect
+from .perception import ancestors, find_obstruction, find_target, find_targets, global_visual_rect
 from nuiitivet.common.call_probe import run_frame_start
 from nuiitivet.input.codes import (
     MOD_ACCEL,
@@ -75,7 +76,8 @@ class TargetNotFoundError(LookupError):
 class TargetNotVisibleError(TargetNotFoundError):
     """The target matched, but the point it resolves to cannot reach it.
 
-    Scrolled out of its region, or covered by something on top. A subclass of
+    Scrolled out of its region, covered by something on top, or on a ``Deck``
+    page that is not selected or under a covered route. A subclass of
     :class:`TargetNotFoundError` so it rides the bridge's existing 404 branch:
     either way the agent cannot act on the target as things stand, and the
     message says which it is.
@@ -222,11 +224,11 @@ def _resolve_point(
     Raises:
         ValueError: If neither an identifier nor explicit coordinates are given.
         TargetNotFoundError: If the identifier matched nothing.
+        TargetNotVisibleError: If it matched only widgets on a page that is
+            not shown, or the point cannot reach the target.
     """
     if key is not None or label is not None:
-        node = find_target(app.root, key=key, label=label)
-        if node is None:
-            raise TargetNotFoundError(_no_match_message(key, label))
+        node = _find_on_screen(app, key=key, label=label, verb=verb)
         if require is not None:
             require(node)
         px, py = _target_point(app, node, verb=verb)
@@ -262,13 +264,12 @@ def resolve_capture_rect(
             ``rect`` is malformed or lies wholly outside the window.
         TargetNotFoundError: If the identifier matched nothing (or it has no
             rect yet).
-        TargetNotVisibleError: If the target is scrolled wholly out of view.
+        TargetNotVisibleError: If the target is scrolled wholly out of view,
+            or on a page that is not shown.
     """
     settle(app)
     if key is not None or label is not None:
-        node = find_target(app.root, key=key, label=label)
-        if node is None:
-            raise TargetNotFoundError(_no_match_message(key, label))
+        node = _find_on_screen(app, key=key, label=label, verb="capture")
         node_rect = global_visual_rect(node)
         if node_rect is None:
             raise TargetNotFoundError(
@@ -577,7 +578,8 @@ def click(
     Raises:
         ValueError: If neither an identifier nor explicit coordinates are given.
         TargetNotFoundError: If the identifier matched nothing (or it has no rect).
-        TargetNotVisibleError: If the target is scrolled out of view or covered.
+        TargetNotVisibleError: If the target is scrolled out of view, covered,
+            or on a page that is not shown.
     """
     _require_not_modal_blocked(app, verb="click")
     px, py, target_info = _resolve_point(app, key=key, label=label, x=x, y=y, verb="click")
@@ -609,7 +611,8 @@ def hover(
         ValueError: If neither an identifier nor explicit coordinates are given,
             or a modal window blocks this one.
         TargetNotFoundError: If the identifier matched nothing (or it has no rect).
-        TargetNotVisibleError: If the target is scrolled out of view or covered.
+        TargetNotVisibleError: If the target is scrolled out of view, covered,
+            or on a page that is not shown.
     """
     _require_not_modal_blocked(app, verb="hover")
     px, py, target_info = _resolve_point(app, key=key, label=label, x=x, y=y, verb="hover")
@@ -664,7 +667,8 @@ def scroll(
         ValueError: If both deltas are zero, no target is given, the named
             target is not a scroll region, or a modifier name is unknown.
         TargetNotFoundError: If the identifier matched nothing.
-        TargetNotVisibleError: If the region is scrolled out of view or covered.
+        TargetNotVisibleError: If the region is scrolled out of view, covered,
+            or on a page that is not shown.
     """
     _require_not_modal_blocked(app, verb="scroll")
     ddx, ddy = float(dx), float(dy)
@@ -713,7 +717,7 @@ def scroll_into_view(
     here"), so "make this widget clickable" becomes a poll loop in 20 px steps.
     This computes the offset directly and applies it in one shot, guaranteeing
     the postcondition -- the answer to the :class:`TargetNotVisibleError` a
-    ``click`` on an off-screen target now raises.
+    ``click`` on a target scrolled out of view raises.
 
     Deliberately not routed through the wheel path: :func:`scroll` earns its
     keep by being real input that exercises the app's own handlers, while this
@@ -731,12 +735,11 @@ def scroll_into_view(
             target sits in no scrollable region at all (nothing to scroll --
             reported rather than passed off as success).
         TargetNotFoundError: If the identifier matched nothing.
+        TargetNotVisibleError: If the target is on a page that is not shown.
     """
     if key is None and label is None:
         raise ValueError("scroll_into_view requires a 'key' or a 'label'")
-    node = find_target(app.root, key=key, label=label)
-    if node is None:
-        raise TargetNotFoundError(_no_match_message(key, label))
+    node = _find_on_screen(app, key=key, label=label, verb="scroll into view")
 
     regions = _scrollable_ancestors(node)
     if not regions:
@@ -887,11 +890,33 @@ def _dispatch_text_motion_for(app: Any, key: str, mask: int) -> bool:
         return False
 
 
-def _no_match_message(key: Optional[str], label: Optional[str]) -> str:
+def _find_on_screen(app: Any, *, key: Optional[str], label: Optional[str], verb: str) -> Any:
+    """Resolve a target spec to the on-screen widget it names.
+
+    Raises:
+        TargetNotVisibleError: If it names only widgets that are not on screen:
+            on a ``Deck`` page that is not selected, or under a covered route.
+        TargetNotFoundError: If it names no mounted widget at all.
+    """
+    node = find_target(app.root, key=key, label=label)
+    if node is not None:
+        return node
+    if find_targets(app.root, key=key, label=label, include_hidden=True):
+        raise TargetNotVisibleError(
+            f"{_describe_spec(key, label)} matches only widgets that are not on screen "
+            f"(on a Deck page that is not selected, or under a covered route); "
+            f"show its page before you {verb} it"
+        )
+    raise TargetNotFoundError(_no_match_message(key, label))
+
+
+def _describe_spec(key: Optional[str], label: Optional[str]) -> str:
     if key is not None and label is not None:
-        what = f"key={key!r} / label={label!r}"
-    elif key is not None:
-        what = f"key={key!r}"
-    else:
-        what = f"label={label!r}"
-    return f"no widget matched {what}; run 'describe-tree' to see available targets"
+        return f"key={key!r} / label={label!r}"
+    if key is not None:
+        return f"key={key!r}"
+    return f"label={label!r}"
+
+
+def _no_match_message(key: Optional[str], label: Optional[str]) -> str:
+    return f"no widget matched {_describe_spec(key, label)}; run 'describe-tree' to see available targets"

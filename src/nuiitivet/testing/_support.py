@@ -17,6 +17,7 @@ from nuiitivet._interaction.action import settle as _core_settle
 from nuiitivet._interaction.perception import (
     _coerce_display,
     _iter_tree,
+    _iter_visible,
     describe_tree,
     find_targets,
     match_condition,
@@ -237,11 +238,12 @@ def _describe_query(key: Optional[str], label: Optional[str]) -> str:
     return f"key={key!r}" if key is not None else f"label={label!r}"
 
 
-def _available_identities(root: Any) -> List[str]:
-    """Every ``key`` and display identity currently in the tree, for a message."""
+def _available_identities(root: Any, *, include_hidden: bool) -> List[str]:
+    """Every ``key`` and display identity a query could match, for a message."""
     found: List[str] = []
     seen: Set[str] = set()
-    for node in _iter_tree(root):
+    nodes = _iter_tree(root) if include_hidden else _iter_visible(root, set())
+    for node in nodes:
         node_key = _coerce_display(getattr(node, "key", None))
         if node_key is not None and f"key={node_key!r}" not in seen:
             seen.add(f"key={node_key!r}")
@@ -726,7 +728,13 @@ class _HarnessBase:
 
     # -- queries -----------------------------------------------------------
 
-    def get(self, *, key: Optional[str] = None, label: Optional[str] = None) -> Node:
+    def get(
+        self,
+        *,
+        key: Optional[str] = None,
+        label: Optional[str] = None,
+        include_hidden: bool = False,
+    ) -> Node:
         """The one node matching. Fails on none, and fails on more than one.
 
         Failing on ambiguity is a deliberate divergence from the dev bridge,
@@ -734,34 +742,63 @@ class _HarnessBase:
         the screen and try again, an ``assert`` cannot, and a test that silently
         targeted the wrong row of a list is exactly the green-but-meaningless
         result this package exists to prevent.
+
+        Args:
+            key: The ``key`` the widget was constructed with.
+            label: A visible label, text or title the widget carries.
+            include_hidden: Also match widgets that are mounted but not on
+                screen: on a ``Deck`` page that is not selected, or under a
+                covered route. Their nodes report ``is_reachable == False``.
         """
         self._require_open()
         _require_one_identifier(key, label)
-        matches = find_targets(self._query_root, key=key, label=label)
+        root = self._query_root
+        matches = find_targets(root, key=key, label=label, include_hidden=include_hidden)
         query = _describe_query(key, label)
         if not matches:
-            available = _available_identities(self._query_root)
+            if not include_hidden and find_targets(root, key=key, label=label, include_hidden=True):
+                raise TargetNotFoundError(
+                    f"no widget on screen matched {query}. A widget on a Deck page that "
+                    "is not selected, or under a covered route, does: show its page, or "
+                    "pass include_hidden=True to reach it."
+                )
+            available = _available_identities(root, include_hidden=include_hidden)
             listed = ", ".join(available[:_MAX_REPORTED_IDENTITIES]) or "(nothing identifiable)"
             more = (
                 f" (+{len(available) - _MAX_REPORTED_IDENTITIES} more)"
                 if len(available) > _MAX_REPORTED_IDENTITIES
                 else ""
             )
+            where = "in the tree" if include_hidden else "on screen"
             raise TargetNotFoundError(
-                f"no widget matched {query}. Available in the tree: {listed}{more}"
+                f"no widget matched {query}. Available {where}: {listed}{more}"
             )
         if len(matches) > 1:
             raise TargetNotFoundError(self._ambiguous_message(query, matches))
         return self._node(matches[0])
 
-    def query(self, *, key: Optional[str] = None, label: Optional[str] = None) -> Optional[Node]:
+    def query(
+        self,
+        *,
+        key: Optional[str] = None,
+        label: Optional[str] = None,
+        include_hidden: bool = False,
+    ) -> Optional[Node]:
         """The one node matching, or ``None``. Still fails on more than one.
 
         Absence is an answer here; ambiguity never is.
+
+        Args:
+            key: The ``key`` the widget was constructed with.
+            label: A visible label, text or title the widget carries.
+            include_hidden: Also match widgets that are mounted but not on
+                screen, as for :meth:`get`.
         """
         self._require_open()
         _require_one_identifier(key, label)
-        matches = find_targets(self._query_root, key=key, label=label)
+        matches = find_targets(
+            self._query_root, key=key, label=label, include_hidden=include_hidden
+        )
         if not matches:
             return None
         if len(matches) > 1:
@@ -770,11 +807,27 @@ class _HarnessBase:
             )
         return self._node(matches[0])
 
-    def get_all(self, *, key: Optional[str] = None, label: Optional[str] = None) -> List[Node]:
-        """Every node matching, possibly empty. The verb for "how many"."""
+    def get_all(
+        self,
+        *,
+        key: Optional[str] = None,
+        label: Optional[str] = None,
+        include_hidden: bool = False,
+    ) -> List[Node]:
+        """Every node matching, possibly empty. The verb for "how many".
+
+        Args:
+            key: The ``key`` the widget was constructed with.
+            label: A visible label, text or title the widget carries.
+            include_hidden: Also match widgets that are mounted but not on
+                screen, as for :meth:`get`.
+        """
         self._require_open()
         _require_one_identifier(key, label)
-        return [self._node(w) for w in find_targets(self._query_root, key=key, label=label)]
+        matches = find_targets(
+            self._query_root, key=key, label=label, include_hidden=include_hidden
+        )
+        return [self._node(w) for w in matches]
 
     def tree(self) -> dict:
         """The tree as a dict, for ``print(app.tree())`` when a test fails.

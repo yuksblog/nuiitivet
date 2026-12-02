@@ -1,8 +1,8 @@
 # Dev Bridge
 
 The dev bridge lets a tool see and drive a running app. Hot reload lets its
-author edit it ([HOT_RELOAD.md](HOT_RELOAD.md)). The human's side of the
-same session is [DEV_MODES.md](DEV_MODES.md).
+author edit it ([HOT_RELOAD.md](HOT_RELOAD.md)). The human's side of the same session is
+[DEV_MODES.md](DEV_MODES.md).
 
 ## Overview
 
@@ -189,6 +189,11 @@ sequenceDiagram
 - A synthesised action enters at the window's dispatch, below the backend's
   input handlers.
 - Every verb settles the app before it returns.
+- A container that keeps content mounted off screen returns only what it
+  shows from `focus_traversal_children()`.
+- A target lookup and a `wait_for` condition descend through
+  `focus_traversal_children()`, unless the caller asks for hidden widgets.
+- A visually empty container drops out of a lookup with its subtree.
 - The screenshot is rendered on an offscreen raster surface, never read
   back from the framebuffer.
 - Perception never paints.

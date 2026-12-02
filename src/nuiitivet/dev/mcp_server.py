@@ -356,7 +356,8 @@ def build_server() -> "FastMCP":
         ``key`` / ``label`` crop to that widget plus ``padding`` logical pixels a side
         (default 8); ``rect=[x, y, w, h]`` crops to a raw region; omit all three for
         the whole frame. A widget scrolled wholly out of view fails with "not visible":
-        `scroll_into_view` it first.
+        `scroll_into_view` it first. One on a page that is not shown fails with "not on
+        screen", as for `click`.
 
         The render is offscreen, so it can come back clean while the screen is visibly
         broken (GPU path, swap chain): ask the human for their own screenshot instead
@@ -380,8 +381,10 @@ def build_server() -> "FastMCP":
         """Click a widget in the running app.
 
         Target it by ``key`` or ``label`` (its visible label, text or title), found
-        with `describe_tree`; ``x`` / ``y`` root coordinates are the fallback. A target
-        scrolled out of view or covered fails with "not visible" instead of landing
+        with `describe_tree`; ``x`` / ``y`` root coordinates are the fallback. Only
+        widgets on screen match: a ``Deck`` page that is not selected and a screen under
+        the top one are skipped. A target scrolled out of view or covered fails with "not
+        visible", one only on a hidden page with "not on screen", instead of landing
         elsewhere.
         """
         return _client().click(key=key, label=label, x=x, y=y, window=window)
@@ -411,7 +414,7 @@ def build_server() -> "FastMCP":
         ``handled: false`` means nothing took the wheel: no scrollable region is there, or
         ``ctrl`` was held, which a region passes up to its ancestors. ``at_end: true`` with an
         unchanged ``offset`` means the region is already at its end: that is the stop
-        condition. To bring one widget on screen, call `scroll_into_view`.
+        condition. To scroll one widget into view, call `scroll_into_view`.
         """
         return _client().scroll(
             key=key, label=label, x=x, y=y, dx=dx, dy=dy, modifiers=modifiers, window=window
@@ -472,9 +475,10 @@ def build_server() -> "FastMCP":
 
         Call it before `describe_tree` when a `click` / `type` / `key` starts loading,
         a timer or an animation. Name the condition by ``key``, ``label`` and/or
-        ``text`` (a substring of a visible identity); ``present=False`` waits for it to
-        disappear. Polls until it holds or ``timeout`` seconds pass (default 3.0). A
-        timeout is ``satisfied: false``, not an error.
+        ``text`` (a substring of a visible identity); only widgets on screen count, as for
+        `click`. ``present=False`` waits for it to disappear. Polls until it holds or
+        ``timeout`` seconds pass (default 3.0). A timeout is ``satisfied: false``, not an
+        error.
         """
         return _client().wait_for(
             key=key, label=label, text=text, present=present, timeout=timeout, window=window
