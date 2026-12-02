@@ -49,8 +49,7 @@ app = nv.App(
 app.run()
 ```
 
-A runnable demo is at
-[`samples/window/menu_bar.py`](https://github.com/yuksblog/nuiitivet/blob/main/samples/window/menu_bar.py).
+A runnable demo is at [`samples/window/menu_bar.py`](https://github.com/yuksblog/nuiitivet/blob/main/samples/window/menu_bar.py).
 
 ## Items
 
@@ -85,8 +84,7 @@ and "Exit" elsewhere):
 
 ## Shortcuts
 
-`shortcut` takes the same spec strings as
-[`key_shortcut()`](../modifiers/interaction.md) — `"Accel+S"`,
+`shortcut` takes the same spec strings as [`key_shortcut()`](../modifiers/interaction.md) — `"Accel+S"`,
 `"Ctrl+Shift+Z"` — or a `Shortcut` value. The one declaration does both jobs:
 
 - The accelerator is **displayed** next to the item, in the platform's form
@@ -108,8 +106,11 @@ Structure is not observable. To add or remove items, assign a whole new
 model — item properties keep updating live in between:
 
 ```python
-app.menu = nv.MenuBar([...])   # wholesale replacement
+nv.Window.of(self).menu = nv.MenuBar([...])
 ```
+
+A window opened without `menu=` shows an assigned menu only in a mounted
+`MenuBarArea` (see [If a menu assigned later does not show](#if-a-menu-assigned-later-does-not-show)).
 
 ## Acting on the focused pane
 
@@ -163,8 +164,7 @@ else — leaves `active` on the last pane, which is exactly what Save should
 hit. The entry's shortcut rides along, so `Accel+S` saves the focused pane
 with no per-pane binding.
 
-A runnable demo is at
-[`samples/window/menu_bar_active_pane.py`](https://github.com/yuksblog/nuiitivet/blob/main/samples/window/menu_bar_active_pane.py).
+A runnable demo is at [`samples/window/menu_bar_active_pane.py`](https://github.com/yuksblog/nuiitivet/blob/main/samples/window/menu_bar_active_pane.py).
 
 ## Placement
 
@@ -185,6 +185,37 @@ A mounted `MenuBarArea` suppresses the automatic insertion; the model stays
 on the window either way, so menus, callbacks and shortcuts are unaffected by
 placement. An area with no registered menu renders nothing. With two areas
 mounted at once, only the first one renders. A warning is logged.
+
+### If a menu assigned later does not show
+
+A menu that calls methods of the root widget is built in that widget's
+`on_mount`. If the window was opened without `menu=`, no bar appears. A
+warning in the log names the missing `MenuBarArea`.
+
+Mount `nv.MenuBarArea` in the window's tree, and the menu renders there:
+
+```python
+class Root(nv.ComposableWidget):
+    def __init__(self) -> None:
+        super().__init__()
+        self.count = nv.State(0)
+
+    def on_mount(self) -> None:
+        super().on_mount()
+        nv.Window.of(self).menu = nv.MenuBar([
+            nv.MenuEntry("Edit", submenu=[
+                nv.MenuEntry("Increment", on_select=self.increment),
+            ]),
+        ])
+
+    def increment(self) -> None:
+        self.count.value += 1
+
+    def build(self) -> nv.Widget:
+        return nv.Column([nv.MenuBarArea(), nv.Text(self.count)])
+```
+
+On macOS the menu shows in the global menu bar, with or without the area.
 
 ## Keyboard
 

@@ -1,6 +1,6 @@
-"""Application menu bar with ``App(menu=...)``.
+"""Application menu bar with ``Window(menu=...)``.
 
-The menu is a declarative model registered on the App — not widgets in the
+The menu is a declarative model registered on the window — not widgets in the
 tree. It renders as a bar below the chrome, popups included; items carry
 accelerators (displayed and registered from the same declaration), State-backed
 ``enabled`` / ``checked``, nested submenus, and standard items like

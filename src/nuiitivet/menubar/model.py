@@ -23,8 +23,8 @@ from .style import MenuBarStyle
 class MenuBar:
     """The application menu bar model: the root of the declarative menu tree.
 
-    Registered on the App (``App(menu=nv.MenuBar([...]))``) and replaced
-    wholesale via ``app.menu = ...``. Structure is not observable — entry
+    Registered on a window (``Window(menu=nv.MenuBar([...]))``) and replaced
+    wholesale via ``window.menu = ...``. Structure is not observable — entry
     *properties* (label / enabled / checked) may be States, but adding
     or removing entries means assigning a new model.
     """
