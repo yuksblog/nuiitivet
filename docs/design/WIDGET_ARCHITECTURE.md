@@ -280,10 +280,12 @@ sequenceDiagram
 - A build result is parented to its host as soon as it is built.
 - A subtree built before its host mounts is the subtree that mounts. `on_mount`
   builds only a host that holds none.
-- A re-entry of a host's `build()` rebuilds only a scope that is new or
-  invalidated. The caller that changed a scope's inputs invalidates the
-  scope. `rebuild()` on a host whose `build()` returns another widget
-  discards that subtree with its scopes.
+- A re-entry of a host's `build()` rebuilds only a scope that is new,
+  invalidated or holds no subtree. The caller that changed a scope's inputs
+  invalidates the scope. `rebuild()` on a host whose `build()` returns
+  another widget discards that subtree with its scopes.
+- A scope of a host rendered while one of that host's scope factories runs
+  raises. Another host built inside the factory renders its own scopes.
 - `preferred_size` never calls `build()` on a mounted host.
 
 ## The Children

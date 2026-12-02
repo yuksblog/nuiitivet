@@ -358,12 +358,11 @@ class ForEach(ComposableWidget):
         def factory(entry_ref: _ForEachEntry = entry) -> Widget:
             return self._build_entry_widget(entry_ref)
 
-        try:
+        if self._build_ctx is not None:
             with self.scope(entry.scope_name) as handle:
                 fragment = self.render_scope_with_handle(handle, factory)
                 entry.scope_id = handle.id
-        except RuntimeError:
-            # render_scope fallback outside build context
+        else:
             fragment = self.render_scope(entry.scope_name, factory)
             entry.scope_id = getattr(fragment, "scope_id", None)
         entry.fragment = fragment
