@@ -107,10 +107,10 @@ def _resolve_expanded_width(
 
 
 class RailItem(Widget):
-    """Navigation rail destination item.
+    """One destination of a NavigationRail: its icon, label, badges and style.
 
-    A widget representing a single destination in NavigationRail.
-    Displays an icon and optional label (when rail is expanded).
+    Each rail builds its own widgets from the item, so several rails may share
+    one list of items.
     """
 
     def __init__(
@@ -144,45 +144,10 @@ class RailItem(Widget):
         self._large_badge_state: Optional[ReadOnlyStateProtocol[Optional[str]]] = large_badge
         self._style = style
 
-        self._icon_widget: Widget
-        self._label_widget: Widget
-
-        eff_style = style or NavigationRailStyle()
-        icon_color = eff_style.icon_color or ColorRole.ON_SURFACE
-        icon_size = eff_style.icon_size
-        self._icon_widget = Icon(icon, size=icon_size, style=IconStyle(color=icon_color))
-
-        label_color = eff_style.label_color or ColorRole.ON_SURFACE_VARIANT
-        if eff_style.label_text_style is not None:
-            text_style = eff_style.label_text_style.copy_with(color=label_color)
-        else:
-            text_style = TextStyle(color=label_color)
-
-        self._label_widget = Text(
-            label,
-            style=text_style,
-            type_scale=TypeScale.LABEL_MEDIUM,
-            alignment="center",
-            width=Sizing.fixed(eff_style.container_width_collapsed),
-            max_lines=1,
-            overflow="ellipsis",
-            soft_wrap=False,
-        )
-
     @property
     def style(self) -> Optional[NavigationRailStyle]:
         """Get the style override."""
         return self._style
-
-    @property
-    def icon_widget(self) -> Widget:
-        """Get the icon widget."""
-        return self._icon_widget
-
-    @property
-    def label_widget(self) -> Widget:
-        """Get the label widget."""
-        return self._label_widget
 
     @property
     def small_badge_state(self) -> Optional[ReadOnlyStateProtocol[bool]]:
@@ -224,8 +189,7 @@ class _RailItemButton(InteractiveWidget):
         self._indicator_rect: Optional[Tuple[int, int, int, int]] = None
         self._indicator_radius: float = 0.0
 
-        # Core widgets
-        self._icon_widget = rail_item.icon_widget
+        self._icon_widget = Icon(rail_item.icon_spec, size=eff_style.icon_size)
 
         base_label_style = eff_style.label_text_style or TextStyle(
             color=ColorRole.ON_SURFACE_VARIANT,
@@ -409,9 +373,8 @@ class _RailItemButton(InteractiveWidget):
             label_color = eff_style.label_color or ColorRole.ON_SURFACE_VARIANT
             indicator_color = None
 
-        if isinstance(self._icon_widget, Icon):
-            self._icon_widget._style = IconStyle(color=icon_color)
-            self._icon_widget.invalidate()
+        self._icon_widget._style = IconStyle(color=icon_color)
+        self._icon_widget.invalidate()
 
         if isinstance(self._vertical_label, Text):
             current_style = getattr(self._vertical_label, "_style", None) or TextStyle()

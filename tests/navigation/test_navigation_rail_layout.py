@@ -620,15 +620,6 @@ def test_multiword_label_fills_width_before_ellipsis():
     assert out != "Settings…"
 
 
-def test_rail_item_label_widget_ellipsizes():
-    """The RailItem.label_widget (exposed API) also truncates with an ellipsis."""
-    item = RailItem(icon="home", label=_LONG_LABEL)
-    label = item.label_widget
-    assert label._overflow == "ellipsis"
-    assert label.width_sizing.kind == "fixed"
-    assert label.width_sizing.value == 96
-
-
 def test_long_label_is_truncated_with_ellipsis_glyph():
     """A label longer than the box paints a trailing ellipsis, not a hard clip."""
     items = [RailItem(icon="home", label=_LONG_LABEL)]

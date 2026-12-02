@@ -89,13 +89,14 @@ def test_card_defaults() -> None:
     pass
 
 
-def test_navigation_rail_rail_item_builds_material_widgets() -> None:
-    item = RailItem(icon="home", label="Home")
+def test_navigation_rail_item_button_builds_material_widgets() -> None:
+    rail = NavigationRail(children=[RailItem(icon="home", label="Home")])
+    button = rail._item_buttons[0]
     from nuiitivet.material.icon import Icon as IconWidget
     from nuiitivet.material.text import Text as TextWidget
 
-    assert isinstance(item.icon_widget, IconWidget)
-    assert isinstance(item.label_widget, TextWidget)
+    assert isinstance(button._icon_widget, IconWidget)
+    assert isinstance(button._vertical_label, TextWidget)
 
 
 def test_navigation_rail_constructs_with_default_widths() -> None:
