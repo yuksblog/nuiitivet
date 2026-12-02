@@ -3,7 +3,8 @@
 Comment mode, layout edit mode and the source jump sit on the same real
 input handlers and ask the same questions: is the runner's ``Ctrl+Shift``
 prefix down, did a press travel far enough to be a drag, which widget is
-under the pointer, and which widget is a step up, down or along from it.
+under the pointer, which widget is a step up, down or along from it, and
+which windows entering or leaving a mode reaches.
 The answers live here so the three agree.
 """
 
@@ -109,6 +110,15 @@ def window_of(app: Any) -> tuple[float, float]:
     return (float(getattr(app, "width", 0) or 0), float(getattr(app, "height", 0) or 0))
 
 
+def app_windows(app: Any) -> tuple[Any, ...]:
+    """``app``, then every other open window of the app it belongs to; ``(app,)`` when it belongs to none."""
+    try:
+        windows = tuple(app.app.windows)
+    except (AttributeError, RuntimeError):
+        return (app,)
+    return (app, *(window for window in windows if window is not app))
+
+
 def weak(obj: Any) -> Optional[Callable[[], Any]]:
     """A weak reference to ``obj``, or ``None`` for ``None`` and the unreferenceable."""
     if obj is None:
@@ -122,6 +132,7 @@ def weak(obj: Any) -> Optional[Callable[[], Any]]:
 __all__ = [
     "DRAG_THRESHOLD",
     "accel_held",
+    "app_windows",
     "child_toward",
     "chord_held",
     "invalidate",

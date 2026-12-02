@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import sys
 import types
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
 
 import pytest
 
 from nuiitivet.dev import landing
+from nuiitivet.dev.gesture import app_windows
 from nuiitivet.dev.layout_edit_mode import LayoutEditMode
 from nuiitivet.dev.comment_mode import CommentMode
 from nuiitivet.dev.comments import Comments
@@ -29,7 +31,10 @@ from nuiitivet.input.codes import (
     text_motion_for_key,
 )
 from nuiitivet.layout.column import Column
+from nuiitivet.layout.container import Container
 from nuiitivet.platform.ime import IMEManager
+from nuiitivet.runtime.app import App
+from nuiitivet.runtime.window import Window
 from nuiitivet.testing import mount
 from nuiitivet.widgets.text import TextBase as Text
 from nuiitivet.widgets.text_editing import TextEditingValue, TextRange
@@ -355,6 +360,8 @@ class _App:
         self.ime = IMEManager()
         self._comment_mode: Any = None
         self._layout_edit_mode: Any = None
+        # The App the window belongs to, or ``None`` for a window on its own.
+        self.app: Any = None
 
     def invalidate(self, immediate: bool = False, content: bool = True) -> None:
         self.invalidated += 1
@@ -499,6 +506,107 @@ def test_the_select_chord_switches_out_of_layout_edit_mode() -> None:
 
     assert app._layout_edit_mode.active is False
     assert app._comment_mode.active is True
+
+
+class _Owner:
+    """The App two stand-in windows belong to: what ``window.app.windows`` reads."""
+
+    def __init__(self) -> None:
+        self.windows: list[_App] = []
+
+
+@contextmanager
+def _two_windows() -> Iterator[tuple[_App, _App, Comments]]:
+    """Two windows of one app, each carrying both modes, as the dev runner attaches them."""
+    comments, edits, owner = Comments(), EditLog(), _Owner()
+    with mount(Column(children=[Text("AAA")])) as host_a, mount(Column(children=[Text("BBB")])) as host_b:
+        for host in (host_a, host_b):
+            host.layout(300, 200)
+            window = _App(host.root)
+            window.width, window.height = 300, 200
+            window.app = owner
+            window._comment_mode = CommentMode(comments)
+            window._layout_edit_mode = LayoutEditMode(edits)
+            owner.windows.append(window)
+        yield owner.windows[0], owner.windows[1], comments
+
+
+def _latched(window: _App) -> list[str]:
+    return [name for name in ("_comment_mode", "_layout_edit_mode") if getattr(window, name).active]
+
+
+def test_the_comment_chord_in_one_window_leaves_layout_edit_mode_in_the_other() -> None:
+    with _two_windows() as (a, b, _comments):
+        _through_layers(a, "e")
+        _through_layers(b, "c")
+
+        assert _latched(a) == ["_comment_mode"]
+        assert _latched(b) == ["_comment_mode"]
+
+
+def test_the_layout_chord_in_one_window_leaves_comment_mode_latched_from_the_other() -> None:
+    with _two_windows() as (a, b, _comments):
+        _through_layers(b, "c")
+        _through_layers(a, "e")
+
+        assert _latched(a) == ["_layout_edit_mode"]
+        assert _latched(b) == []
+
+
+def test_leaving_comment_mode_from_one_window_writes_and_closes_the_field_open_in_the_other() -> None:
+    with _two_windows() as (a, b, comments):
+        _through_layers(a, "c")
+        b._comment_mode.on_mouse_press(b, 2, 2)
+        b._comment_mode.on_mouse_release(b, 2, 2)
+        b._comment_mode.on_text(b, "wider")
+
+        a._comment_mode.on_key_press(a, "escape", 0)
+        assert [line.text for line in comments.thread(1)] == ["wider"], "the draft is kept, as a press keeps it"
+        _through_layers(a, "c")
+
+        assert b._comment_mode.writing is None, "a field from the last session must not come back"
+
+
+def test_the_layout_chord_from_an_open_field_keeps_its_text() -> None:
+    with _two_windows() as (a, _b, comments):
+        _through_layers(a, "c")
+        a._comment_mode.on_mouse_press(a, 2, 2)
+        a._comment_mode.on_mouse_release(a, 2, 2)
+        a._comment_mode.on_text(a, "wider")
+
+        _through_layers(a, "e")
+
+        assert a._layout_edit_mode.active is True
+        assert [line.text for line in comments.thread(1)] == ["wider"]
+
+
+def test_the_comment_chord_reaches_every_open_window_of_a_real_app() -> None:
+    app = App(Window(content=Container()))
+    second = Window(content=Container()).open()
+    comments, edits = Comments(), EditLog()
+    main = app.main_window
+    main_comment, main_layout = CommentMode(comments), LayoutEditMode(edits)
+    second_comment = CommentMode(comments)
+    main._comment_mode, main._layout_edit_mode = main_comment, main_layout
+    second._comment_mode, second._layout_edit_mode = second_comment, LayoutEditMode(edits)
+    main_layout.on_key_press(main, "e", _CHORD)
+
+    second_comment.on_key_press(second, "c", _CHORD)
+
+    assert main_layout.active is False
+    assert main_comment.active is True
+    assert app_windows(second) == (second, main), "the window the chord came from goes first"
+
+
+def test_the_comment_chord_in_one_window_repaints_the_other() -> None:
+    with _two_windows() as (a, b, _comments):
+        before = b.invalidated
+        _through_layers(a, "c")
+        assert b.invalidated > before, "the other window's glass shows the marks"
+
+        before = b.invalidated
+        a._comment_mode.on_key_press(a, "escape", 0)
+        assert b.invalidated > before, "the other window's glass drops the marks"
 
 
 def test_without_a_layout_mode_comment_mode_keeps_consuming_the_chord() -> None:
