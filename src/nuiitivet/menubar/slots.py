@@ -3,8 +3,9 @@
 A slot is a widget marking *where* the App-registered menu model renders; the
 model itself stays on the App. Two kinds exist:
 
-- :class:`DefaultMenuBarSlot` — inserted by the App below the chrome when a
-  menu is registered at construction. The zero-configuration placement.
+- :class:`DefaultMenuBarSlot` — inserted by the Window below the chrome when
+  the window holds a menu as its tree is built. The zero-configuration
+  placement.
 - :class:`MenuBarArea` — public; placed by the app author (e.g. inside a
   ``CustomChrome`` header row) to take over rendering from the default slot.
 
@@ -83,12 +84,14 @@ class MenuBarArea(MenuBarSlotBase):
     """Marks where the registered menu bar renders, instead of the default spot.
 
     Place it anywhere in the tree — typically inside a ``CustomChrome`` header
-    row — and the App-registered menu model renders there; the App's automatic
+    row — and the window's menu model renders there; the window's automatic
     insertion below the chrome is suppressed. Menu definitions, callbacks and
     shortcuts are unaffected by placement.
 
     With no menu registered it renders nothing, so conditional menus are fine.
-    If several ``MenuBarArea`` widgets are mounted at once, only the first one
+    A window opened without a menu has no default spot, so a menu assigned to
+    it later renders only in a ``MenuBarArea``. If several ``MenuBarArea``
+    widgets are mounted at once, only the first one
     renders (a warning is logged).
 
     On macOS the menu goes to the global menu bar (``NSMenu``) and the area

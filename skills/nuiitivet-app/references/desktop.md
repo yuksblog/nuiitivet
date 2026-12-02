@@ -41,7 +41,8 @@ nv.Window(
 A window-level model, never built in `build()`. `label` / `enabled` / `checked`
 take `State`s. `shortcut` also fires window-wide, so never duplicate it with
 `key_shortcut`. Replace the bar with `window.menu = ...`; `nv.MenuBarArea()`
-relocates it.
+relocates it. A window opened without `menu=` draws a later `window.menu`
+only inside a mounted `nv.MenuBarArea()`, on every platform but macOS.
 
 ## App icon
 

@@ -20,7 +20,7 @@ flowchart LR
     app[runtime/app.py]
     tray[platform/tray.py]
 
-    window -- "MenuBarController(window, menu) · set_model(model) · install_platform_bridge() · os_focus_changed(active) · window_closed()" --> controller
+    window -- "MenuBarController(window, menu) · set_model(model) · warn_if_unshown() · warn_if_unshown_soon() · install_platform_bridge() · os_focus_changed(active) · window_closed()" --> controller
     bar -- "register_slot(slot) · activate(item)" --> controller
     controller -- "menubar_changed(active, model)" --> bar
     controller -- "MenuBarFocusCoordinator.attach(app) · window_created · focus_changed · model_changed · window_closed" --> bridge
@@ -116,8 +116,9 @@ flowchart LR
     nsmenu[menubar/nsmenu.py]
     builder[menus/nsmenu.py]
     entry[menus/model.py]
+    clock[observable/runtime.py]
 
-    window -- "MenuBarController(window, menu) · set_model(model) · install_platform_bridge() · os_focus_changed(active) · window_closed()" --> controller
+    window -- "MenuBarController(window, menu) · set_model(model) · warn_if_unshown() · warn_if_unshown_soon() · install_platform_bridge() · os_focus_changed(active) · window_closed()" --> controller
     slots -- "register_slot(slot) · unregister_slot(slot)" --> controller
     controller -- "menubar_changed(active, model)" --> slots
     bar -- "activate(item)" --> controller
@@ -127,12 +128,13 @@ flowchart LR
     controller -- "checked.value = not checked.value · on_select()" --> entry
     controller -- "close() · minimize() · maximize() · restore() · full_screen()" --> window
     controller -- "app.exit(), for QUIT" --> app
+    controller -- "schedule_once(warn_if_unshown, 0)" --> clock
 ```
 
 | Module | Role |
 | --- | --- |
-| `menubar/controller.py` | `MenuBarController`: the registered model, the registry of mounted slots, the activation of an entry, the role dispatch |
-| `runtime/window.py` | creates the controller with the window, forwards `menu`, the backend window's creation, the OS focus and the close |
+| `menubar/controller.py` | `MenuBarController`: the registered model, the registry of mounted slots, the activation of an entry, the role dispatch, the warning for a model with no slot |
+| `runtime/window.py` | creates the controller with the window, forwards `menu`, the end of a root mount, the backend window's creation, the OS focus and the close |
 | `runtime/app.py` | `exit()` |
 | `menubar/slots.py` | the slots that register on mount (The In-App Bar) |
 | `menubar/bar.py` | activates from a popup or a shortcut (The In-App Bar) |
@@ -140,6 +142,7 @@ flowchart LR
 | `menubar/nsmenu.py` | answers whether the bridge is supported here (The macOS Bridge) |
 | `menus/nsmenu.py` | activates from an `NSMenuItem`, through the `activate` the bridge handed it (The macOS Bridge) |
 | `menus/model.py` | the entry activated (The Model) |
+| `observable/runtime.py` | the installed clock ([OBSERVABLE.md](OBSERVABLE.md)) |
 
 ### Sequence
 
@@ -191,6 +194,10 @@ sequenceDiagram
 - A disabled entry is never activated by a shortcut.
 - The model stays on the window wherever it renders.
 - A mounted user area takes over from the default slot.
+- The window inserts the default slot only when it holds a model as its tree
+  is built. A model left with no mounted slot is logged as a warning, once
+  per window, after the mounts in progress have finished. Nothing is logged
+  where the platform supports a bridge.
 
 ## The In-App Bar
 
