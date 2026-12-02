@@ -1,15 +1,18 @@
 """Test NavigationRail widget."""
 
 from enum import IntEnum
-from typing import Optional
+from typing import Any, Optional
 
 import pytest
 
+from nuiitivet._interaction.perception import describe_tree
 from nuiitivet.dev.snapshot import path_of, restore_states, snapshot_states
+from nuiitivet.layout.row import Row
 from nuiitivet.material.badge import LargeBadge, SmallBadge
 from nuiitivet.material.navigation_rail import NavigationRail, RailItem
 from nuiitivet.material.interactive_widget import InteractiveWidget
-from nuiitivet.testing import AppHarness
+from nuiitivet.material.theme.color_role import ColorRole
+from nuiitivet.testing import AppHarness, mount
 from nuiitivet.widgeting.widget import Widget
 from nuiitivet.widgets.interaction import FocusNode
 from nuiitivet.observable.value import _StateValue
@@ -533,3 +536,63 @@ def test_keyed_rail_item_keeps_its_state_when_a_reload_inserts_an_item_before_it
     assert new_label.value == "Find"
     assert inserted_label.value == "Starred"
     assert path_of(new, new._item_buttons[2]) == path_of(old, old._item_buttons[1])
+
+
+def _described_item_buttons(node: dict[str, Any]) -> list[dict[str, Any]]:
+    """The ``describe_tree`` nodes of every rail item button under ``node``."""
+    found = [node] if node.get("type") == "_RailItemButton" else []
+    for child in node.get("children", []):
+        found.extend(_described_item_buttons(child))
+    return found
+
+
+def test_two_rails_from_one_item_list_colour_their_own_icons() -> None:
+    """Each rail draws an item's icon in the colour of its own selection."""
+    items = [RailItem(icon="home", label="Home"), RailItem(icon="settings", label="Settings")]
+    first = NavigationRail(children=items, index=0)
+    second = NavigationRail(children=items, index=1)
+
+    with mount(Row([first, second])) as host:
+        host.layout(800, 600)
+
+        first_home = first._item_buttons[0]._icon_widget
+        second_home = second._item_buttons[0]._icon_widget
+        assert first_home is not second_home
+        assert first_home.style.color == ColorRole.ON_SECONDARY_CONTAINER
+        assert second_home.style.color == ColorRole.ON_SURFACE_VARIANT
+
+        buttons = _described_item_buttons(describe_tree(host.root))
+        assert len(buttons) == 4
+        for button in buttons:
+            assert [child["type"] for child in button.get("children", [])].count("Icon") == 1
+
+
+def test_item_icon_size_follows_the_rail_style() -> None:
+    """An item without a style of its own draws its icon at the rail style's size."""
+    from nuiitivet.material.styles.navigation_rail_style import NavigationRailStyle
+
+    rail = NavigationRail(children=[RailItem(icon="home", label="Home")], style=NavigationRailStyle(icon_size=32))
+
+    assert rail._item_buttons[0]._icon_widget._size == 32
+
+
+def test_unmounting_one_rail_leaves_the_other_rails_state_icon_live() -> None:
+    """A rail keeps its icons mounted after another rail of the same items is gone."""
+    symbol = _StateValue("home")
+    items = [RailItem(icon=symbol, label="Home"), RailItem(icon="settings", label="Settings")]
+    first = NavigationRail(children=items)
+    second = NavigationRail(children=items)
+    row = Row([first, second])
+
+    with mount(row) as host:
+        host.layout(800, 600)
+        row.remove_child(first)
+        host.settle()
+
+        icon = second._item_buttons[0]._icon_widget
+        assert icon._app is not None
+
+        symbol.value = "search"
+        host.settle()
+
+        assert icon.name == "search"
