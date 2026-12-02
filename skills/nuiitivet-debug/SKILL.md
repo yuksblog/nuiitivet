@@ -6,15 +6,15 @@ description: Run, hot-reload, inspect, drive, and debug a running Nuiitivet app.
 # Running & Debugging Nuiitivet Apps
 
 The **nuiitivet-app** skill makes the agent *write* correct Nuiitivet code.
-This skill is the other half: *run* that code under hot reload, then *see* → *act*
-→ *verify* against the live app.
+This skill is the other half: *run* that code under hot reload, then *see* →
+*act* → *verify* against the live app.
 
 ## The loop
 
 Once set up, the working loop is:
 
-**edit (hot reload) → see (`status`, then `describe_tree` / `describe_state`) → act
-(`click` / `scroll` / `type` / `key`, then `wait_for`) → verify → edit.**
+**edit (hot reload) → see (`status`, then `describe_tree` / `describe_state`) →
+act (`click` / `scroll` / `type` / `key`, then `wait_for`) → verify → edit.**
 
 The sections below map to it: a one-time **Setup**, then **Edit / See / Act /
 Verify**. The nuiitivet-app skill keeps *edit* producing correct widgets; this
@@ -63,8 +63,8 @@ Confirm the reload landed in **Verify**.
 ### Choose the tool
 
 Match the question you have to the one tool that answers it. This is a
-**reverse lookup, not a sequence** — reach only for the row you need, never run it
-top to bottom. What each tool returns is in its own description.
+**reverse lookup, not a sequence** — reach only for the row you need, never
+run it top to bottom. What each tool returns is in its own description.
 
 | The question you have | Tool |
 | --- | --- |
@@ -83,8 +83,8 @@ top to bottom. What each tool returns is in its own description.
 
 ### Read the output
 
-Read these tools' output as *what was recorded or built*, not as *what happened or
-is on screen*:
+Read these tools' output as *what was recorded or built*, not as *what
+happened or is on screen*:
 
 - **`describe_tree` is structure, not rendering or visibility.** Inactive `Deck`
   pages, overlays, and z-order are all listed as-is, so the tree alone can't say
@@ -93,7 +93,8 @@ is on screen*:
   tree.
 - **`focused` sits on the node that actually holds the focus, which may be a
   child.** `nv.TextField` delegates to the `EditableText` inside it, so the flag
-  lands there and not on the `TextField` you targeted. Search the subtree for it.
+  lands there and not on the `TextField` you targeted. Search the subtree for
+  it.
 - **A node's `rect` can read `0` or stale right after a measurement.** Never
   diagnose a layout bug from a single `rect` value; re-observe after things
   settle.
@@ -120,10 +121,11 @@ nv.Button("increment", key="increment-btn")
 Add it on demand and remove it once the need is gone. For a widget built by a
 helper you do not control, assign the public attribute: `widget.key = "row"`.
 
-`click` resolves the first depth-first match, so a `label` that repeats can
-resolve to the wrong node. Target by `key` when a label repeats; with no `key`
-to add, pass the `x` / `y` centre of the node's `rect` — outside a scroll
-region only, where `rect` is where the widget is painted.
+`click` resolves the first depth-first match among the widgets on screen, so
+a `label` that repeats on screen can resolve to the wrong node. Target by
+`key` when a label repeats; with no `key` to add, pass the `x` / `y` centre
+of the node's `rect` — outside a scroll region only, where `rect` is where the
+widget is painted.
 
 ### Edit the text in a field
 
@@ -136,6 +138,10 @@ verb.
 A "not visible" error is not a bad target: the widget exists and is scrolled
 out of its region. Keep the target, call `scroll_into_view` on it, and retry
 the action.
+
+A "not on screen" error means the widget sits on a `Deck` page that is not
+selected, or on a screen under the top one. `scroll_into_view` cannot reach
+it. `click` the tab or the back button that shows its page, then retry.
 
 ### Explore a list
 
@@ -164,15 +170,16 @@ Don't trust a green return or a single number; confirm against the live app.
   `changed`. An `error` outcome means the save didn't compile and the live UI is
   stale — fix and re-save before reading anything else. A `stale` field means
   objects made before the save still run the old classes it names: stop the
-  runner and launch the app again before reading anything else. `inert_windows` on a
-  `success` means no edit can reach those windows: their root is a widget
-  instance, which is rule 6 of the **nuiitivet-app** skill.
-- **No new error appeared — check `runtime_log`, not `error_count`.** `error_count`
-  (from `status`) is cumulative and a green build does not reset it, so a clean
-  `last_reload: success` can still report failures from *before* your fix. Instead,
-  note the newest `runtime_log` seq before you edit; after the reload, check whether
-  any ERROR with a *higher* seq appeared. (`runtime_log` and `reload_log` seqs are
-  separate counters — don't compare across them.)
+  runner and launch the app again before reading anything else.
+  `inert_windows` on a `success` means no edit can reach those windows: their
+  root is a widget instance, which is rule 6 of the **nuiitivet-app** skill.
+- **No new error appeared — check `runtime_log`, not `error_count`.**
+  `error_count` (from `status`) is cumulative and a green build does not reset
+  it, so a clean `last_reload: success` can still report failures from
+  *before* your fix. Instead, note the newest `runtime_log` seq before you
+  edit; after the reload, check whether any ERROR with a *higher* seq
+  appeared. (`runtime_log` and `reload_log` seqs are separate counters —
+  don't compare across them.)
 - **A slow function is fixed — repeat the interaction after the reload.** A
   `Slow …` WARNING is logged once per function per reload. No `Slow …` entry
   with a seq above the one you noted means the function is under the limit.

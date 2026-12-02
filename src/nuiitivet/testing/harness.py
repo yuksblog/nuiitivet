@@ -183,8 +183,9 @@ class AppHarness(_HarnessBase):
                 window blocks this one.
             TargetNotFoundError: The identifier matched nothing, or matched a
                 widget with no layout rect.
-            TargetNotVisibleError: The target is scrolled out of view or covered.
-                ``scroll_into_view`` is the verb that fixes it.
+            TargetNotVisibleError: The target is scrolled out of view, covered,
+                or on a page that is not shown. ``scroll_into_view`` fixes the
+                first.
         """
         return self._act(
             "click",
@@ -214,7 +215,8 @@ class AppHarness(_HarnessBase):
                 window blocks this one.
             TargetNotFoundError: The identifier matched nothing, or matched a
                 widget with no layout rect.
-            TargetNotVisibleError: The target is scrolled out of view or covered.
+            TargetNotVisibleError: The target is scrolled out of view, covered,
+                or on a page that is not shown.
         """
         return self._act(
             "hover",

@@ -9,6 +9,7 @@ from typing import Optional
 import pytest
 
 from nuiitivet.layout.column import Column
+from nuiitivet.layout.deck import Deck
 from nuiitivet.layout.for_each import ForEach
 from nuiitivet.layout.scrollable import VerticalScrollable
 from nuiitivet.layout.stack import Stack
@@ -125,6 +126,115 @@ def test_get_refuses_two_matches_and_names_the_divergence() -> None:
         message = str(excinfo.value)
         assert "matched 2 widgets" in message
         assert "dev bridge would have taken the first" in message
+
+
+# -- what is not on screen -------------------------------------------------
+
+
+class _DeckScreen(ComposableWidget):
+    """Two pages that share a label; the second holds a counting button."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.page = State(0)
+        self.clicks = 0
+
+    def build(self) -> Widget:
+        from nuiitivet.material.buttons import Button
+
+        return Deck(
+            children=[
+                Text("Save"),
+                Column(
+                    children=[
+                        Text("Save"),
+                        Text("Only on page 2"),
+                        Button("Go", on_click=self._go, key="go"),
+                    ]
+                ),
+            ],
+            index=self.page,
+        )
+
+    def _go(self) -> None:
+        self.clicks += 1
+
+
+def test_queries_match_only_the_deck_page_on_screen(nuiitivet_app) -> None:
+    screen = _DeckScreen()
+    app = nuiitivet_app(screen, size=(400, 300))
+
+    assert app.query(label="Only on page 2") is None
+    assert app.get(label="Save").widget.parent is screen.built_child
+    assert len(app.get_all(label="Save")) == 1
+
+
+def test_include_hidden_reaches_a_hidden_page_that_is_not_reachable(nuiitivet_app) -> None:
+    app = nuiitivet_app(_DeckScreen(), size=(400, 300))
+
+    assert app.get(key="go", include_hidden=True).is_reachable is False
+    assert app.query(label="Only on page 2", include_hidden=True) is not None
+    assert len(app.get_all(label="Save", include_hidden=True)) == 2
+
+
+def test_get_names_include_hidden_when_only_a_hidden_page_matches(nuiitivet_app) -> None:
+    app = nuiitivet_app(_DeckScreen(), size=(400, 300))
+
+    with pytest.raises(TargetNotFoundError, match="include_hidden=True"):
+        app.get(key="go")
+
+
+def test_a_miss_with_include_hidden_lists_the_hidden_pages_too(nuiitivet_app) -> None:
+    app = nuiitivet_app(_DeckScreen(), size=(400, 300))
+
+    with pytest.raises(TargetNotFoundError, match="Available in the tree: .*key='go'"):
+        app.get(key="nope", include_hidden=True)
+
+
+@pytest.mark.parametrize("verb", ["click", "hover", "scroll_into_view"])
+def test_a_targeted_verb_on_a_hidden_page_raises(nuiitivet_app, verb: str) -> None:
+    screen = _DeckScreen()
+    app = nuiitivet_app(screen, size=(400, 300))
+
+    with pytest.raises(TargetNotVisibleError, match="not on screen"):
+        getattr(app, verb)(key="go")
+
+    assert screen.clicks == 0
+
+
+def test_selecting_the_page_brings_its_widgets_on_screen(nuiitivet_app) -> None:
+    screen = _DeckScreen()
+    app = nuiitivet_app(screen, size=(400, 300))
+
+    screen.page.value = 1
+    app.settle()
+
+    assert app.get(key="go").is_reachable is True
+    app.click(key="go")
+    assert screen.clicks == 1
+
+
+async def test_wait_for_counts_only_the_deck_page_on_screen(nuiitivet_app) -> None:
+    screen = _DeckScreen()
+    app = nuiitivet_app(screen, size=(400, 300))
+
+    await app.wait_for(label="Only on page 2", present=False, timeout=0.5)
+
+    screen.page.value = 1
+    await app.wait_for(label="Only on page 2", timeout=0.5)
+
+
+def test_queries_skip_a_covered_route(nuiitivet_app) -> None:
+    from nuiitivet.transition.spec import Transitions
+
+    app = nuiitivet_app(_text("Home", "home"), size=(400, 300))
+
+    app.window.navigator.push(_text("Detail", "detail"), transition=Transitions.empty())
+    app.settle()
+
+    assert app.query(key="home") is None
+    assert app.get(key="home", include_hidden=True).is_reachable is False
+    assert app.get(key="detail").is_reachable is True
 
 
 # -- Node staleness --------------------------------------------------------

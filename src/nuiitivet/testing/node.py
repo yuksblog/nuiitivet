@@ -16,6 +16,7 @@ from nuiitivet._interaction.perception import (
     _coerce_display,
     find_obstruction,
     global_visual_rect,
+    is_on_screen,
 )
 
 from .errors import StaleNodeError
@@ -129,8 +130,9 @@ class Node:
     def is_reachable(self) -> bool:
         """Whether this node is where a user could actually act on it.
 
-        In the tree, laid out, inside every ancestor's clip and the viewport, and
-        not covered by anything on top. **Says nothing about opacity**: it is
+        On screen (not on a ``Deck`` page that is not selected, nor under a
+        covered route), laid out, inside every ancestor's clip and the viewport,
+        and not covered by anything on top. **Says nothing about opacity**: it is
         applied at paint time and no cross-widget effective-opacity query exists,
         so a ``visible(False)`` widget -- still laid out at full size, merely
         faded to nothing -- reports ``True``. Assert on the ``State`` driving
@@ -146,7 +148,7 @@ class Node:
         if w <= 0 or h <= 0:
             return False
         root = self._root_ref() if self._root_ref is not None else None
-        if root is None:
+        if root is None or not is_on_screen(root, widget):
             return False
         return find_obstruction(root, widget, x + w / 2, y + h / 2) is None
 
