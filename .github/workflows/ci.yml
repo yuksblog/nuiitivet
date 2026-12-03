@@ -93,7 +93,7 @@ jobs:
         run: uv run flake8 src tests samples --max-line-length=120 --extend-ignore=E203
 
       - name: Run pytest
-        run: uv run pytest -n auto
+        run: uv run pytest -n auto --dist worksteal
 
   # The plugin's async runner defers to pytest-asyncio, which the job above
   # always installs. Re-run the suite without it so the runner is exercised.
@@ -132,7 +132,7 @@ jobs:
         run: uv pip uninstall pytest-asyncio
 
       - name: Run pytest
-        run: uv run --no-sync pytest -n auto
+        run: uv run --no-sync pytest -n auto --dist worksteal
 
   # A sample built as a site, painted by headless Chromium and compared with
   # the desktop's paint of the same tree. Pyodide and CanvasKit are downloaded

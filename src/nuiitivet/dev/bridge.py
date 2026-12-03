@@ -68,6 +68,10 @@ DISCOVERY_FILENAME = "dev-bridge.json"
 # giving up (the UI thread may be busy laying out or blocked in a modal op).
 _UI_CALL_TIMEOUT = 5.0
 
+# How often the server looks for a shutdown request; ``shutdown()`` waits out
+# the interval in progress.
+_SERVER_POLL_INTERVAL = 0.05
+
 # Type of a unit of UI-thread work: takes the App, returns anything.
 _UIJob = Callable[["App"], Any]
 
@@ -99,7 +103,7 @@ class _UIThreadMarshaller:
         self._queue: "queue.Queue[tuple[_UIJob, dict[str, Any], threading.Event]]" = queue.Queue()
         self._installed = False
 
-    def call_on_ui_thread(self, job: _UIJob, *, timeout: float = _UI_CALL_TIMEOUT) -> Any:
+    def call_on_ui_thread(self, job: _UIJob) -> Any:
         """Run ``job(app)`` on the UI thread and return its result.
 
         Raises:
@@ -109,7 +113,7 @@ class _UIThreadMarshaller:
         holder: dict[str, Any] = {}
         done = threading.Event()
         self._queue.put((job, holder, done))
-        if not done.wait(timeout):
+        if not done.wait(_UI_CALL_TIMEOUT):
             raise TimeoutError("UI thread did not service the request in time")
         if "error" in holder:
             raise holder["error"]
@@ -838,6 +842,7 @@ class DevBridge:
         self._server = ThreadingHTTPServer((self._host, 0), handler)
         self._thread = threading.Thread(
             target=self._server.serve_forever,
+            kwargs={"poll_interval": _SERVER_POLL_INTERVAL},
             name="nuiitivet-dev-bridge",
             daemon=True,
         )

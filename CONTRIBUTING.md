@@ -20,12 +20,13 @@ Every change starts as an issue and lands on `main` through a pull request.
 A code change comes with its tests in `tests/`, and the checks CI runs pass
 locally:
 
-- `uv run pytest -n auto`
+- `uv run pytest -n auto --dist worksteal`
 - `uv run mypy`
 - `uv run flake8 src tests samples --max-line-length=120 --extend-ignore=E203`
 
-`-n auto` runs the suite on every core. A run of one file is faster without
-it.
+`-n auto` runs the suite on every core, and `--dist worksteal` gives an idle
+core the tests another still has waiting. A run of one file is faster without
+either.
 
 A change under `src/nuiitivet/web/` or `src/nuiitivet/backends/web/` also
 passes the browser test, which paints a sample in headless Chromium:

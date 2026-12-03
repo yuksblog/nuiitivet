@@ -822,7 +822,7 @@ class _CostedMarshaller:
         self._satisfied_after = satisfied_after
         self.calls = 0
 
-    def call_on_ui_thread(self, job: Any, **kwargs: Any) -> bool:
+    def call_on_ui_thread(self, job: Any) -> bool:
         self.calls += 1
         time.sleep(self._poll_cost)
         return self._satisfied_after >= 0 and self.calls >= self._satisfied_after
@@ -877,28 +877,42 @@ def test_bridge_wait_for_empty_condition_is_400(tmp_path: Path, dev_run: None) -
         bridge.shutdown()
 
 
-def test_bridge_request_timeout_without_pump(tmp_path: Path, dev_run: None) -> None:
-    # No pump: the UI-thread job never runs, so the request times out (504).
+def test_bridge_request_timeout_without_pump(
+    tmp_path: Path, dev_run: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # No pump: the UI-thread job never runs, so the server answers 504.
+    monkeypatch.setattr(bridge_mod, "_UI_CALL_TIMEOUT", 0.2)
     bridge = DevBridge(_fake_app(), tmp_path)
     bridge._marshaller._drain_interval = 0.0
     bridge.start()
     try:
+        # The client waits far longer than the server, so the error is the server's.
         client = BridgeClient("127.0.0.1", _port_of(bridge), timeout=3.0)
-        # Shrink the server-side UI-call timeout so the test is quick.
-        from nuiitivet.dev import bridge as bridge_mod
-
-        original = bridge_mod._UI_CALL_TIMEOUT
-        bridge_mod._UI_CALL_TIMEOUT = 0.2
-        try:
-            body, _ = client._get("/health")  # sanity: server is up
-            assert b"ok" in body
-            with pytest.raises(Exception):
-                # urllib raises HTTPError (504) — any error is acceptable here.
-                client.describe_tree()
-        finally:
-            bridge_mod._UI_CALL_TIMEOUT = original
+        body, _ = client._get("/health")  # sanity: server is up
+        assert b"ok" in body
+        with pytest.raises(RuntimeError, match="UI thread did not service the request in time") as excinfo:
+            client.describe_tree()
+        assert getattr(excinfo.value.__cause__, "code", None) == 504
     finally:
         bridge.shutdown()
+
+
+def test_shutdown_does_not_wait_out_a_long_poll(tmp_path: Path, dev_run: None) -> None:
+    """A server polling at the library default holds every shutdown for half a second."""
+    waits = []
+    for _ in range(5):
+        bridge = DevBridge(_fake_app(), tmp_path)
+        bridge.start()
+        # A shutdown returns at once when it finds the server between two waits.
+        # An answered request and a pause put the server back inside one.
+        BridgeClient("127.0.0.1", _port_of(bridge))._get("/health")
+        time.sleep(0.05)
+        started = time.perf_counter()
+        bridge.shutdown()
+        waits.append(time.perf_counter() - started)
+
+    # The least of five: a busy machine stretches one wait, not all of them.
+    assert min(waits) < 0.25
 
 
 def test_find_discovery_file_searches_parents(tmp_path: Path) -> None:

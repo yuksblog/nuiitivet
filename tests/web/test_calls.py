@@ -78,7 +78,8 @@ def until_cancelled(cancel: CancelToken = CancelToken()) -> None:
 @pytest.fixture
 def address() -> Iterator[tuple[str, int]]:
     httpd = make_server({}, 0)
-    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    # A short poll: shutdown() waits out the interval in progress, half a second by default.
+    thread = threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
     thread.start()
     yield str(httpd.server_address[0]), httpd.server_address[1]
     httpd.shutdown()
