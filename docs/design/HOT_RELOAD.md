@@ -198,7 +198,7 @@ sequenceDiagram
         C->>L: reload_failed(traceback)
     else built
         C->>Snap: snapshot overlay
-        C->>W: _commit_content_root: unmount the old tree, clear interaction state, mount the new
+        C->>W: _commit_content_root: unmount the old tree, stop its ViewModels, clear interaction state, mount the new
         C->>Snap: restore overlay, restore States, restore navigation
         alt the commit or a restore raised
             C->>R: last
@@ -224,6 +224,8 @@ sequenceDiagram
 - A commit or a restore of a snapshot that raises is reported like a reload
   that raised. The new tree stays on screen.
 - No reference into the old tree survives the commit.
+- The old tree's ViewModels stop ahead of the new tree's mount
+  ([VIEW_MODEL.md](VIEW_MODEL.md)).
 - The count of old instances covers the classes a re-executed module
   defined before its re-execution. A widget is not counted.
 - A successful reload's count holds no object that only the old tree or a

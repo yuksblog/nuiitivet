@@ -48,7 +48,7 @@ widget that builds the ViewModel makes `nv.Window.proxy(self)` and
 `nv.App.proxy(self)` in its `__init__` and passes them in:
 
 ```python
-class ShellViewModel:
+class ShellViewModel(nv.ViewModel):
     def __init__(self, window: nv.WindowProtocol, app: nv.AppProtocol) -> None:
         self._window = window
         self._app = app
@@ -74,7 +74,7 @@ class Shell(nv.ComposableWidget):
         )
 ```
 
-[Giving a ViewModel the window or the app](../state-management/patterns_and_recipes.md#giving-a-viewmodel-the-navigator-the-overlay-the-window-or-the-app)
+[Giving a ViewModel the window or the app](../state-management/view_model.md#give-it-the-navigator-the-overlay-the-window-or-the-app)
 covers why it is not `.of(self)`, and what a call does once the widget has left
 the tree.
 

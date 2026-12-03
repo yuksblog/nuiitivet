@@ -61,7 +61,7 @@ def create_counter_dialog(intent: CounterIntent) -> nv.Widget:
     return CustomDialogContent(initial=intent.initial_value)
 
 
-class CustomIntentViewModel:
+class CustomIntentViewModel(nv.ViewModel):
     def __init__(self, overlay: nv.OverlayProtocol):
         self._overlay = overlay
         self.message = nv.State("No result yet")

@@ -37,7 +37,7 @@ class DetailsScreen(nv.ComposableWidget):
         )
 
 
-class ItemViewModel:
+class ItemViewModel(nv.ViewModel):
     def __init__(self, item_id: int, navigator: nv.NavigatorProtocol) -> None:
         self.item_id = item_id
         self._navigator = navigator

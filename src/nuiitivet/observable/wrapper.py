@@ -255,7 +255,7 @@ class SourceSubscribingState(StateBase[TOut], Generic[TIn, TOut]):
         self._held_value = value
         notify_all(self._subscribers, lambda: value, logger=logger, key=type(self).__name__)
 
-    def subscribe(self, callback: Callable[[TOut], None]) -> Disposable:
+    def _attach(self, callback: Callable[[TOut], None]) -> Disposable:
         self._subscribers.append(callback)
 
         def _dispose() -> None:

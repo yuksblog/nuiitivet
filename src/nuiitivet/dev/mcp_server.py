@@ -300,7 +300,8 @@ def build_server() -> "FastMCP":
 
         A ``Slow <kind> on the UI thread`` WARNING names app code that ran longer
         than half a frame: an event handler, a size-change callback, a clock
-        callback, a draw function or a build, with its file and line. ``Slow frame
+        callback, a draw function, a build or a ViewModel's start function, with
+        its file and line. ``Slow frame
         start`` names the calls of one frame start that were slow only in total. A
         function is named once per reload. The builds that mount the app or follow
         a reload are not timed. A clock callback inside ``nuiitivet`` is the

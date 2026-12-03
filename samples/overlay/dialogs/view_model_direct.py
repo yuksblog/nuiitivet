@@ -8,7 +8,7 @@ This is simpler but creates strong coupling between Logic and View.
 import nuiitivet.material as nv
 
 
-class CoupledViewModel:
+class CoupledViewModel(nv.ViewModel):
     """A ViewModel that knows about UI widgets (Simple but coupled)."""
 
     def __init__(self, overlay: nv.OverlayProtocol):

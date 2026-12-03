@@ -27,6 +27,7 @@ from nuiitivet.runtime.pointer import PointerCaptureManager
 from nuiitivet.runtime.window import Window
 from nuiitivet.testing.clock import HarnessClock
 from nuiitivet.widgeting.callbacks import invoke_event_handler
+from nuiitivet.widgeting.view_model import ViewModel
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
 from nuiitivet.widgeting.widget_size_change import flush_size_change_callbacks, invoke_size_callback
 from nuiitivet.widgets.raster_surface import RasterSurface
@@ -97,6 +98,20 @@ def test_a_slow_event_handler_is_reported_with_its_name_and_duration(
     assert report.startswith("Slow event handler on the UI thread: ")
     assert f"on_save ({_THIS_FILE}:" in report
     assert "took 20.0 ms; the limit is 8.0 ms." in report
+
+
+def test_a_slow_view_model_start_function_is_reported(
+    reporter: SlowCallReporter, timer: _Timer, caplog: pytest.LogCaptureFixture
+) -> None:
+    def connect() -> None:
+        timer.spend(_SLOW)
+
+    with caplog.at_level(logging.WARNING):
+        ViewModel().while_active(connect)
+
+    (report,) = _reports(caplog)
+    assert report.startswith("Slow start function on the UI thread: ")
+    assert f"connect ({_THIS_FILE}:" in report
 
 
 def test_a_slow_size_change_callback_is_reported(

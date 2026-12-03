@@ -140,5 +140,5 @@ function defined inside another, is never called unless you keep what
 
 ## Next Steps
 
-- [Patterns and Recipes](patterns_and_recipes.md)
+- [ViewModel](view_model.md)
 - [State Management Overview](index.md)

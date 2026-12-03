@@ -442,6 +442,7 @@ def settle(
         return
 
     from nuiitivet.layout.layout_utils import layout_frame
+    from nuiitivet.widgeting.view_model import flush_view_model_stops
     from nuiitivet.widgeting.widget_binding import flush_binding_invalidations
     from nuiitivet.widgeting.widget_builder import flush_scope_recompositions
     from nuiitivet.widgeting.widget_size_change import flush_size_change_callbacks
@@ -457,6 +458,7 @@ def settle(
             flush_scope_recompositions()
         except Exception:
             logger.debug("settle: flush_scope_recompositions failed", exc_info=True)
+        flush_view_model_stops()
 
     def _layout(root: Any) -> None:
         try:
@@ -506,6 +508,7 @@ def _settle_strict(
     settle's own.
     """
     from nuiitivet.layout.layout_utils import layout_frame
+    from nuiitivet.widgeting.view_model import flush_view_model_stops
     from nuiitivet.widgeting.widget_binding import flush_binding_invalidations
     from nuiitivet.widgeting.widget_builder import flush_scope_recompositions
     from nuiitivet.widgeting.widget_size_change import flush_size_change_callbacks
@@ -519,6 +522,7 @@ def _settle_strict(
             before_pass()
         flush_binding_invalidations()
         flush_scope_recompositions()
+        flush_view_model_stops()
         layout_frame(root, int(app.width), int(app.height), root_pass=True)
 
     root = getattr(app, "root", None)

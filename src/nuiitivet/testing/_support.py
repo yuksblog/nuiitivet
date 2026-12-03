@@ -24,6 +24,7 @@ from nuiitivet._interaction.perception import (
 )
 from nuiitivet.widgeting import callbacks as _callbacks
 from nuiitivet.widgeting.callbacks import ContainedError
+from nuiitivet.widgeting.view_model import flush_view_model_stops
 
 from ._tasks import TaskRegistry, describe_task, untracked_tasks
 from .clock import HarnessClock
@@ -908,6 +909,8 @@ class _HarnessBase:
         _callbacks._task_observers.discard(self._tasks.record)
         try:
             self._teardown()
+            # Before the hooks: the leak check judges what the stops release.
+            flush_view_model_stops()
             hook_error: Optional[BaseException] = None
             for hook in self._teardown_hooks:
                 try:

@@ -105,7 +105,7 @@ class HomeIntent: pass
 class DetailsIntent:
     item_id: int
 
-class ItemViewModel:
+class ItemViewModel(nv.ViewModel):
     # The navigator arrives in the constructor, typed as the Protocol.
     def __init__(self, navigator: nv.NavigatorProtocol):
         self._navigator = navigator

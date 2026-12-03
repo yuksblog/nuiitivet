@@ -183,7 +183,7 @@ class CounterDialog(nv.ComposableWidget, nv.OverlayAware[int]):
 When building larger applications with patterns like MVVM (Model-View-ViewModel), handling dialogs requires care regarding boundaries and testing. To illustrate the differences, we will use the same "Operation Complete" dialog in both coupled and decoupled patterns.
 
 In both, the widget makes `nv.Overlay.proxy(self)` in its `__init__` and passes it to the ViewModel's constructor.
-[Giving a ViewModel the overlay](../state-management/patterns_and_recipes.md#giving-a-viewmodel-the-navigator-the-overlay-the-window-or-the-app)
+[Giving a ViewModel the overlay](../state-management/view_model.md#give-it-the-navigator-the-overlay-the-window-or-the-app)
 covers why it is not `nv.Overlay.of(self)`, and what a call does once the widget has left the tree.
 
 ### Coupled ViewModels
@@ -196,7 +196,7 @@ One approach is to have the ViewModel create Widgets directly. While simple to i
 import nuiitivet.material as nv
 # samples/overlay/dialogs/view_model_direct.py (Excerpt)
 
-class CoupledViewModel:
+class CoupledViewModel(nv.ViewModel):
     """
     This ViewModel knows about types like BasicDialog.
     It imports widgets which ties it to the UI layer.
@@ -242,7 +242,7 @@ By using `BasicDialogIntent`, the ViewModel remains pure logic.
 
 import nuiitivet.material as nv
 
-class DecoupledViewModel:
+class DecoupledViewModel(nv.ViewModel):
     """
     Pure logic. No Widget imports.
     Easier to test: we just assert that proper Intent was emitted.
@@ -314,7 +314,7 @@ Below, we show how to implement the same "Counter Card" logic using Intents.
 3. **Use in ViewModel**:
 
    ```python
-   class MyViewModel:
+   class MyViewModel(nv.ViewModel):
        def __init__(self, overlay: nv.OverlayProtocol):
            self._overlay = overlay
            self.message = nv.State("No result yet")

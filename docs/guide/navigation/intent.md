@@ -129,7 +129,7 @@ Here is an example of how a ViewModel can trigger navigation using `Navigator` a
 ```python
 import nuiitivet.material as nv
 
-class ItemViewModel:
+class ItemViewModel(nv.ViewModel):
     # The navigator is passed in, so the ViewModel never touches a widget.
     def __init__(self, item_id: int, navigator: nv.NavigatorProtocol):
         self.item_id = item_id
@@ -150,7 +150,7 @@ class HomeScreen(nv.ComposableWidget):
 
 `HomeScreen` makes `nv.Navigator.proxy(self)` in its `__init__` and passes it to the
 ViewModel's constructor.
-[Giving a ViewModel the navigator](../state-management/patterns_and_recipes.md#giving-a-viewmodel-the-navigator-the-overlay-the-window-or-the-app)
+[Giving a ViewModel the navigator](../state-management/view_model.md#give-it-the-navigator-the-overlay-the-window-or-the-app)
 covers why it is not `nv.Navigator.of(self)`, and what `push()` does once the screen
 has been popped.
 

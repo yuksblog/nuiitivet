@@ -458,11 +458,57 @@ nothing fires. Pause/resume from the caller side, or a `nv.Deck` index `State`.
 
 ## Separate logic into a ViewModel
 
-For non-trivial apps, separate state/logic into a ViewModel and keep `build()`
-purely declarative. The View holds `State`s (or the VM does) and the VM
-exposes methods for event handlers to call. A ViewModel does not import or
-create Widgets — for dialogs/navigation it issues **Intents** to the
-navigator/overlay its constructor receives (`nv.Navigator.proxy(self)` /
-`nv.Overlay.proxy(self)` from the widget that owns it), annotated with
-`nv.NavigatorProtocol` / `nv.OverlayProtocol` so the VM stays free of widget
-types. See [navigation.md](navigation.md).
+Move a screen's `State`s and logic into a subclass of `nv.ViewModel`, created
+in the `__init__` of the widget that shows it. `build()` stays declarative,
+and the event handlers call the ViewModel's methods.
+
+```python
+class DownloadsViewModel(nv.ViewModel):
+    def __init__(self, downloader: Downloader, library: Library, overlay: nv.OverlayProtocol) -> None:
+        self._downloader = downloader
+        self._overlay = overlay
+        self.finished = nv.State(0)
+        self.while_active(self._listen)              # outside the framework: start returns its stop
+        library.folder.subscribe(self._on_folder)    # a State: a method, nothing kept
+        library.failed.subscribe(self._on_failed)    # a Topic: a method, nothing kept
+
+    def _listen(self) -> Callable[[], None]:
+        self.finished.value = self._downloader.count      # runs at every start: read the current value
+        return self._downloader.on_progress(self.finished.set)
+
+    def _on_folder(self, folder: str) -> None: ...
+    def _on_failed(self, name: str) -> None:
+        self._overlay.snackbar(f"{name} failed")
+
+class DownloadsDialog(nv.ComposableWidget):
+    def __init__(self, downloader: Downloader, library: Library) -> None:
+        super().__init__()
+        self.vm = DownloadsViewModel(downloader, library, nv.Overlay.proxy(self))   # in __init__
+```
+
+- **Create it in the widget's `__init__`, never in `build()`, an event handler
+  or the root factory.** Created there it belongs to no widget: it is active
+  from its creation on and releases nothing.
+- **It is active while its widget is mounted.** While it is not, no `Topic`
+  and no `State` calls its methods, and what `while_active` started is
+  stopped. Never a `dispose()` method, `self.bind(self.vm)` or an
+  `on_unmount()` override for it.
+- **`self.while_active(start)`** for what the framework cannot see: a callback
+  on a service, a socket, a timer. `start` returns the function that undoes
+  it, or an object with `dispose()`. An `async def start` runs as a task that
+  is cancelled at the stop.
+- **`start` runs at every start.** A widget that left and came back starts its
+  ViewModel again. Run-once work keeps a flag on the ViewModel and sets it
+  after the work.
+- **Subscribe a method of the ViewModel, not a lambda.** A method is paused
+  with the ViewModel wherever it is subscribed. A lambda subscribed to a
+  `State` is paused only when subscribed inside `__init__`. A lambda
+  subscribed to a `Topic` is never paused.
+- **One ViewModel per widget.** A ViewModel creates no other ViewModel. The
+  child widget creates its own in its `__init__`, from the values, the
+  `State`s and the model its parent passes.
+- **No Widget in a ViewModel.** For dialogs and navigation it issues
+  **Intents** to the navigator or the overlay its constructor receives
+  (`nv.Navigator.proxy(self)` / `nv.Overlay.proxy(self)` from the widget),
+  annotated with `nv.NavigatorProtocol` / `nv.OverlayProtocol`. See
+  [navigation.md](navigation.md).

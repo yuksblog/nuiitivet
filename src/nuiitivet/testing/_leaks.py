@@ -37,6 +37,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 from nuiitivet.observable.protocols import (
     Disposable,
     Listener,
+    OwnedSubscription,
     StateBase,
     _set_subscription_tracker,
     is_internal_subscription,
@@ -52,6 +53,7 @@ _PLUMBING = (
     os.path.join("nuiitivet", "observable") + os.sep,
     os.path.join("nuiitivet", "animation", "animatable.py"),
     os.path.join("nuiitivet", "widgeting", "widget_binding.py"),
+    os.path.join("nuiitivet", "widgeting", "view_model.py"),
     os.path.join("nuiitivet", "testing", "_leaks.py"),
 )
 
@@ -274,7 +276,7 @@ def attribute(disposable: Disposable) -> Tuple[Any, Any, Any]:
 
 
 def _classify(record: _Record) -> Tuple[str, Optional[Any]]:
-    """``("widget" | "live" | "internal" | "listener" | "gone" | "unattributed", owner)``.
+    """``("widget" | "live" | "internal" | "listener" | "gone" | "owned" | "unattributed", owner)``.
 
     ``internal`` is an edge of the observable graph itself -- ``Computed``'s
     subscription to its dependencies, ``Debounced``'s to its source. Those are
@@ -302,11 +304,17 @@ def _classify(record: _Record) -> Tuple[str, Optional[Any]]:
 
     ``gone`` is a ``Topic`` subscription whose ``Disposable`` was collected.
     Nothing is left to dispose.
+
+    ``owned`` is the handle a ``SubscriptionOwner`` returned for a subscription
+    it holds. The owner detaches the callback when it stops listening, so the
+    open handle reaches no dead tree.
     """
     disposable = record.disposable
     if disposable is None:
         return "gone", None
     state, callback, owner = attribute(disposable)
+    if isinstance(disposable, OwnedSubscription):
+        return "owned", None
     if is_internal_subscription(callback):
         return "internal", owner
     if isinstance(state, Topic) and isinstance(getattr(callback, "__self__", None), Listener):

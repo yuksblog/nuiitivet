@@ -235,7 +235,7 @@ class _StateValue(MutableStateBase[T]):
 
         return ScannedState(self, fn, initial=initial)
 
-    def subscribe(self, cb: Callable[[T], None]) -> Disposable:
+    def _attach(self, cb: Callable[[T], None]) -> Disposable:
         self._subs.append(cb)
 
         def _dispose() -> None:
