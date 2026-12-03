@@ -3,6 +3,7 @@ import builtins
 import os
 import sys
 from pathlib import Path
+from typing import Iterator
 
 import pytest
 
@@ -28,10 +29,16 @@ def _reset_fake_skia_counters() -> None:
     _FakeSkia.Typeface.make_from_file_calls = 0
 
 
-def test_typeface_from_bytes_raises_runtime_error_when_skia_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.fixture(autouse=True)
+def the_skia_import_state_is_put_back() -> Iterator[None]:
+    """Each test starts and ends with no failed import remembered and no typeface cached from a fake."""
+    _reset_skia_import_state()
+    yield
     _reset_skia_import_state()
 
-    sys.modules.pop("skia", None)
+
+def test_typeface_from_bytes_raises_runtime_error_when_skia_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delitem(sys.modules, "skia", raising=False)
 
     original_import = builtins.__import__
 
@@ -94,7 +101,6 @@ def test_typeface_from_bytes_fallback_and_cache(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    _reset_skia_import_state()
     _reset_fake_skia_counters()
 
     monkeypatch.setitem(sys.modules, "skia", _FakeSkia)
@@ -103,11 +109,8 @@ def test_typeface_from_bytes_fallback_and_cache(
 
     from nuiitivet.rendering.skia.font import typeface_from_bytes
 
-    try:
-        tf1 = typeface_from_bytes(b"hello")
-        tf2 = typeface_from_bytes(b"hello")
-    finally:
-        _reset_skia_import_state()
+    tf1 = typeface_from_bytes(b"hello")
+    tf2 = typeface_from_bytes(b"hello")
 
     assert tf1 == tf2
     assert _FakeSkia.Data.make_with_copy_calls == 1
@@ -119,7 +122,6 @@ def test_typeface_from_bytes_fallback_and_cache(
 
 
 def test_typeface_from_file_fallback_and_cache(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    _reset_skia_import_state()
     _reset_fake_skia_counters()
 
     monkeypatch.setitem(sys.modules, "skia", _FakeSkia)
@@ -129,11 +131,8 @@ def test_typeface_from_file_fallback_and_cache(monkeypatch: pytest.MonkeyPatch, 
 
     from nuiitivet.rendering.skia.font import typeface_from_file
 
-    try:
-        tf1 = typeface_from_file(str(font_path))
-        tf2 = typeface_from_file(str(font_path))
-    finally:
-        _reset_skia_import_state()
+    tf1 = typeface_from_file(str(font_path))
+    tf2 = typeface_from_file(str(font_path))
 
     assert tf1 == tf2
     assert _FakeSkia.Data.make_from_file_name_calls == 1
