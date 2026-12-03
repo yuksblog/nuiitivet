@@ -13,6 +13,7 @@ matches the M3 spec unless a caller deliberately asks for something else.
 
 from __future__ import annotations
 
+import functools
 from typing import Dict
 
 from materialyoucolor.dynamiccolor.dynamic_scheme import DynamicScheme, SpecVersion
@@ -87,6 +88,14 @@ def _roles_from_scheme(scheme: DynamicScheme) -> RoleMap:
     return roles
 
 
+# Solving a scheme takes about 9 ms, and every app built without a theme asks
+# for the same one. The roles depend on these four values only.
+@functools.lru_cache(maxsize=32)
+def _solved_roles(seed_hex: str, variant: SchemeVariant, dark: bool, contrast_level: float) -> RoleMap:
+    """The roles of one scheme. Shared between callers: copy before handing out."""
+    return _roles_from_scheme(_build_scheme(_seed_hct(seed_hex), variant, dark, contrast_level))
+
+
 def from_seed(
     seed_color: str,
     *,
@@ -108,9 +117,9 @@ def from_seed(
         ValueError: If `seed_color` is not a valid color or `contrast_level` is
             out of range.
     """
-    seed = _seed_hct(_normalize_seed(seed_color))
+    seed_hex = _normalize_seed(seed_color)
     level = _validate_contrast_level(contrast_level)
-    return _roles_from_scheme(_build_scheme(seed, variant, dark, level))
+    return dict(_solved_roles(seed_hex, variant, bool(dark), level))
 
 
 __all__ = ["from_seed", "RoleMap", "SPEC_VERSION"]

@@ -37,6 +37,8 @@ WIDTH, HEIGHT = 320, 200
 BLOCK = 16
 # Measured: the two renders differ in 0.4 % of blocks; a blank page in 9 %.
 MAX_DIFFERING_BLOCKS = 0.03
+# shutdown() waits out the server's poll interval in progress, half a second by default.
+_SHORT_POLL = {"poll_interval": 0.01}
 
 _REQUIRED = os.environ.get("NUIITIVET_BROWSER_TESTS") == "required"
 if _REQUIRED:
@@ -49,7 +51,7 @@ else:
 def page_url() -> Iterator[str]:
     """The sample's built site, served on a free port for the whole module."""
     httpd = make_server(site(APP, bundle_runtime=True), 0)
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    threading.Thread(target=httpd.serve_forever, kwargs=_SHORT_POLL, daemon=True).start()
     yield f"http://127.0.0.1:{httpd.server_address[1]}/"
     httpd.shutdown()
     httpd.server_close()
@@ -177,7 +179,7 @@ def center_of(key):
 def worker_page_url() -> Iterator[str]:
     """The worker sample's built site, served on a free port for the whole module."""
     httpd = make_server(site(WORKER_APP, bundle_runtime=True), 0)
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    threading.Thread(target=httpd.serve_forever, kwargs=_SHORT_POLL, daemon=True).start()
     yield f"http://127.0.0.1:{httpd.server_address[1]}/"
     httpd.shutdown()
     httpd.server_close()
@@ -310,7 +312,7 @@ def parallel_page_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]
     (root / "jobs.py").write_text(_PARALLEL_JOBS)
     (root / "app.py").write_text(_PARALLEL_APP)
     httpd = make_server(site(root / "app.py", bundle_runtime=True), 0)
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    threading.Thread(target=httpd.serve_forever, kwargs=_SHORT_POLL, daemon=True).start()
     yield f"http://127.0.0.1:{httpd.server_address[1]}/"
     httpd.shutdown()
     httpd.server_close()
@@ -352,7 +354,7 @@ def server_page_url() -> Iterator[str]:
     """The server sample's built site, served by the process that also answers its server function."""
     modules = load_server_functions(SERVER_APP.parent)
     httpd = make_server(site(SERVER_APP, bundle_runtime=True), 0)
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    threading.Thread(target=httpd.serve_forever, kwargs=_SHORT_POLL, daemon=True).start()
     yield f"http://127.0.0.1:{httpd.server_address[1]}/"
     httpd.shutdown()
     httpd.server_close()
@@ -412,7 +414,7 @@ await probe()
 def dialog_page_url() -> Iterator[str]:
     """The file dialogs sample's built site, served on a free port for the whole module."""
     httpd = make_server(site(DIALOG_APP, bundle_runtime=True), 0)
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    threading.Thread(target=httpd.serve_forever, kwargs=_SHORT_POLL, daemon=True).start()
     yield f"http://127.0.0.1:{httpd.server_address[1]}/"
     httpd.shutdown()
     httpd.server_close()
@@ -537,7 +539,7 @@ def wheel_page_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     (root / "record.py").write_text(_WHEEL_RECORD)
     (root / "app.py").write_text(_WHEEL_APP)
     httpd = make_server(site(root / "app.py", bundle_runtime=True), 0)
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    threading.Thread(target=httpd.serve_forever, kwargs=_SHORT_POLL, daemon=True).start()
     yield f"http://127.0.0.1:{httpd.server_address[1]}/"
     httpd.shutdown()
     httpd.server_close()

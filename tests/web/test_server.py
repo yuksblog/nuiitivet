@@ -48,7 +48,8 @@ def app_path(tmp_path: Path) -> Path:
 @pytest.fixture
 def base_url(app_path: Path) -> Iterator[str]:
     httpd = make_server(site(app_path, bundle_runtime=False), 0)
-    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    # A short poll: shutdown() waits out the interval in progress, half a second by default.
+    thread = threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
     thread.start()
     yield f"http://127.0.0.1:{httpd.server_address[1]}"
     httpd.shutdown()
