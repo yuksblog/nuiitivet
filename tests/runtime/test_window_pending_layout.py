@@ -90,10 +90,11 @@ def test_the_frame_after_a_cut_lays_the_pending_subtree_out_and_paints_it(monkey
     assert not window._paint_dirty, "nothing waits: no further frame is asked for"
 
 
-def test_a_frame_that_cuts_nothing_asks_for_no_frame() -> None:
+def test_a_frame_that_cuts_nothing_asks_for_no_frame(monkeypatch) -> None:
     probe = _Probe(width=Sizing.fixed(50), height=Sizing.fixed(20))
     window = _window(probe)
 
+    monkeypatch.setattr(layout_utils, "LAYOUT_SHARE", 1000.0)
     _frame(window)
     assert probe.painted == 1
     assert not has_pending_layout() and not window._paint_dirty
@@ -118,6 +119,7 @@ def test_a_draw_that_raises_asks_for_no_frame(monkeypatch) -> None:
 def test_a_subtree_pending_in_another_window_asks_this_one_for_no_frame(monkeypatch) -> None:
     probe = _Probe(width=Sizing.fixed(50), height=Sizing.fixed(20))
     window = _window(probe)
+    monkeypatch.setattr(layout_utils, "LAYOUT_SHARE", 1000.0)
     _frame(window)
     assert not window._paint_dirty
 

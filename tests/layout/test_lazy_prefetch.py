@@ -86,7 +86,14 @@ def test_a_scroll_within_the_lead_builds_nothing_in_the_pass():
     assert log.built, "idle time rebuilt the lead ahead"
 
 
-def test_the_lead_grows_with_the_scroll_speed_in_its_direction():
+@pytest.fixture
+def no_time_passes(monkeypatch):
+    """The clock stands still: a scroll stays recent however long the machine takes."""
+    monkeypatch.setattr(lazy_module, "perf_counter", lambda: 50.0)
+    monkeypatch.setattr(idle_work, "perf_counter", lambda: 50.0)
+
+
+def test_the_lead_grows_with_the_scroll_speed_in_its_direction(no_time_passes):
     log = _Log()
     column, scroller = _column(log)
     run_idle_work(1.0)

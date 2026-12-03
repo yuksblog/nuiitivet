@@ -18,6 +18,7 @@ from typing import Callable, Iterator
 import pytest
 
 from nuiitivet.dev.patcher import Unpatchable, count_instances, patch_bodies, runs_source
+from nuiitivet.runtime.gc_pacing import GcPacer, heap_frozen
 
 SOURCE = '''\
 def top():
@@ -73,12 +74,22 @@ def load(tmp_path: Path) -> Iterator[Loader]:
 
 
 @pytest.fixture
-def frozen_heap() -> Iterator[None]:
-    """Thaw the heap the test froze, as the GC pacer freezes a running app's."""
+def pacer() -> Iterator[GcPacer]:
+    """A GC pacer that owns the collector for the test, as a running app's does."""
+    pacer = GcPacer()
+    pacer.install()
     try:
-        yield
+        yield pacer
     finally:
-        gc.unfreeze()
+        pacer.uninstall()
+        gc.collect()
+
+
+def _freeze(pacer: GcPacer) -> None:
+    """The first wait after the first frame freezes the heap."""
+    pacer.after_frame(0.0)
+    pacer.idle(0.0)
+    assert heap_frozen()
 
 
 def test_every_living_function_takes_the_new_code(load: Loader) -> None:
@@ -144,14 +155,18 @@ def test_a_source_the_module_does_not_run_is_refused(load: Loader) -> None:
         patch_bodies(module, not_what_ran, SOURCE)
 
 
-def test_a_frozen_function_takes_the_new_code(load: Loader, frozen_heap: None) -> None:
+def test_a_frozen_function_takes_the_new_code(load: Loader, pacer: GcPacer) -> None:
     module = load(SOURCE)
-    gc.freeze()
+    node = _Node()
+    ref = weakref.ref(node)
+    _freeze(pacer)
 
     patch_bodies(module, SOURCE, SOURCE.replace("def top():\n    return 1", "def top():\n    return 2"))
 
     assert module.top() == 2
-    assert gc.get_freeze_count() > 0
+    del node
+    gc.collect()
+    assert ref() is not None, "the patcher froze the heap again: a collection does not look at it"
 
 
 class _Service:
@@ -178,12 +193,32 @@ def test_an_instance_only_a_cycle_holds_is_not_counted() -> None:
     assert count_instances([weakref.ref(_Node)]) == {}
 
 
-def test_a_frozen_instance_is_counted(frozen_heap: None) -> None:
+def test_a_frozen_instance_is_counted(pacer: GcPacer) -> None:
     service = _Service()
-    gc.freeze()
+    _freeze(pacer)
 
     assert count_instances([weakref.ref(_Service)]) == {_Service: 1}
     del service
+
+
+def test_what_the_interpreter_froze_does_not_make_the_patcher_freeze_the_heap() -> None:
+    """Some interpreters start with frozen objects of their own."""
+    service = _Service()
+    gc.freeze()  # stands in for those objects
+    try:
+        node = _Node()
+        ref = weakref.ref(node)
+
+        assert count_instances([weakref.ref(_Service)]) == {_Service: 1}, (
+            "an object frozen by anything is still counted"
+        )
+        del service
+
+        del node
+        gc.collect()
+        assert ref() is None, "the patcher left what came after the freeze to the collector"
+    finally:
+        gc.unfreeze()
 
 
 def test_an_enum_member_only_its_class_holds_is_not_counted() -> None:

@@ -6,13 +6,13 @@ import logging
 import sys
 from typing import Any, Literal, Optional, overload
 
-from nuiitivet.common.logging_once import debug_once, exception_once
+from nuiitivet.common.logging_once import debug_once
 
 
 _logger = logging.getLogger(__name__)
 
-_skia: Any = None
-_skia_checked: bool = False
+# Only a failed import is remembered: a missing module is searched for on every import.
+_import_failed: bool = False
 
 
 @overload
@@ -24,59 +24,44 @@ def get_skia(raise_if_missing: Literal[False] = False) -> Optional[Any]: ...
 
 
 def get_skia(raise_if_missing: bool = False) -> Optional[Any]:
-    """Lazily import and cache the skia module.
+    """Return the skia module, importing it at the first call.
 
-    This centralizes the optional dependency import logic for the Skia backend.
+    The module is the one in ``sys.modules`` at each call: a module put there
+    is returned, and one taken out is not returned again.
     """
 
-    global _skia, _skia_checked
+    global _import_failed
 
-    if _skia_checked:
+    mod = sys.modules.get("skia")
+    if mod is not None:
+        return mod
+
+    if not _import_failed:
         try:
-            mod = sys.modules.get("skia")
-            if mod is not None and mod is not _skia:
-                _skia = mod
-        except Exception:
-            exception_once(
+            import skia as mod  # type: ignore
+        except Exception as e:
+            _import_failed = True
+            debug_once(
                 _logger,
-                "skia_module_sys_modules_access_exc",
-                "Failed to read sys.modules['skia']",
+                "skia_module_import_exc",
+                "Failed to import skia-python (error=%s)",
+                e,
             )
+            if raise_if_missing:
+                raise RuntimeError("skia-python is required") from e
+            return None
+        return mod
 
-        if _skia is None and raise_if_missing:
-            raise RuntimeError("skia-python is required")
-
-        return _skia
-
-    try:
-        import skia as _mod  # type: ignore
-    except Exception as e:
-        _skia_checked = True
-        _skia = None
-        debug_once(
-            _logger,
-            "skia_module_import_exc",
-            "Failed to import skia-python (error=%s)",
-            e,
-        )
-        if raise_if_missing:
-            raise RuntimeError("skia-python is required") from e
-        return None
-
-    _skia = _mod
-    _skia_checked = True
-    return _skia
+    if raise_if_missing:
+        raise RuntimeError("skia-python is required")
+    return None
 
 
 def _reset_skia_import_state_for_tests() -> None:
-    """Reset cached import state.
+    """Forget a failed import, for a test that made the import fail."""
 
-    This is intended for unit tests that swap `sys.modules["skia"]`.
-    """
-
-    global _skia, _skia_checked
-    _skia = None
-    _skia_checked = False
+    global _import_failed
+    _import_failed = False
 
 
 __all__ = [

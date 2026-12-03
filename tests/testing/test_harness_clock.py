@@ -2,10 +2,12 @@
 
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 
 from nuiitivet.testing import HarnessClock
+from nuiitivet.testing import clock as clock_module
 
 
 def test_zero_delay_fires_under_pump_immediate_only():
@@ -76,14 +78,17 @@ def test_unschedule_matches_bound_methods_by_equality():
     assert clock.pending() == []
 
 
-def test_interval_fires_once_per_elapsed_period():
+def test_interval_fires_once_per_elapsed_period(monkeypatch):
+    # A time the test owns: on the wall clock the next period can come due before the last line.
+    now = [1000.0]
+    monkeypatch.setattr(clock_module, "time", SimpleNamespace(monotonic=lambda: now[0]))
     clock = HarnessClock()
     dts = []
     clock.schedule_interval(dts.append, 0.01)
 
-    time.sleep(0.035)
+    now[0] += 0.035
     fired = clock.pump()
-    assert fired >= 3
+    assert fired == 3
     assert all(dt == 0.01 for dt in dts)  # ideal cadence, no drift compensation
     assert not clock.due_now  # caught up
 

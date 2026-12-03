@@ -19,6 +19,20 @@ MIDDLE_BUDGET = 10_000
 OLD_BUDGET = 300_000
 QUIET_SECONDS = 1.0
 
+# How many pacers froze the heap and have not thawed it. ``gc.get_freeze_count()``
+# does not say: an interpreter can start with frozen objects of its own.
+_frozen_pacers = 0
+
+
+def heap_frozen() -> bool:
+    """Whether a :class:`GcPacer` froze the heap and has not thawed it since."""
+    return _frozen_pacers > 0
+
+
+def _count_frozen_pacer(change: int) -> None:
+    global _frozen_pacers
+    _frozen_pacers = max(0, _frozen_pacers + change)
+
 
 class GcPacer:
     """Keeps the garbage collector out of the frame.
@@ -89,6 +103,7 @@ class GcPacer:
         if self._frozen:
             gc.unfreeze()
             self._frozen = False
+            _count_frozen_pacer(-1)
         if self._was_enabled:
             gc.enable()
         self._installed = False
@@ -132,6 +147,7 @@ class GcPacer:
             # The first frame's garbage was just collected; what is left is the startup tree.
             gc.freeze()
             self._frozen = True
+            _count_frozen_pacer(+1)
         if gc.get_count()[2] <= self._thresholds[2]:
             return None
         return self._quiet_seconds - quiet_for

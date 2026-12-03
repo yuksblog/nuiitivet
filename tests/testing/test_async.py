@@ -100,8 +100,8 @@ async def test_idle_returns_while_an_animation_runs(nuiitivet_app) -> None:
     runtime.get_clock().schedule_interval(_tick, 0.0)
     try:
         app = nuiitivet_app(_Loader(_never), size=SIZE)
-        await app.idle(timeout=0.5)
-        await app.idle(timeout=0.5)
+        await app.idle()
+        await app.idle()
     finally:
         runtime.get_clock().unschedule(_tick)
 

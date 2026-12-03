@@ -22,7 +22,10 @@ from nuiitivet.observable.runtime import ClockCallback, _ThreadClock
 # The debounce window and the settle time used to prove no *second* emission
 # arrives. Generous enough not to flake on a loaded machine, short enough that
 # the file stays fast.
-_WINDOW = 0.05
+#
+# The window is also how long a busy machine may hold a test between arming a
+# timer and its next statement: a stall longer than it lets the timer fire.
+_WINDOW = 0.2
 _SETTLE = 0.3
 _TIMEOUT = 2.0
 
@@ -448,7 +451,7 @@ class TestHandoverToTheInstalledClock:
 
         # The recording clock never fires, so anything arriving here came from
         # the fallback's worker -- exactly the leak the handover exists to stop.
-        assert not fired.wait(_SETTLE)
+        assert not fired.wait(_WINDOW + _SETTLE)
 
     def test_installing_the_same_clock_twice_does_not_re_arm(self, fallback: _ThreadClock) -> None:
         def tick(dt: float) -> None:

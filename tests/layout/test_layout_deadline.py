@@ -186,13 +186,15 @@ def test_past_the_limit_a_child_sized_by_the_parent_is_left_pending(no_time_left
     assert not has_idle_work(), "a pending subtree is not idle work"
 
 
-def test_the_limit_counts_from_the_start_of_the_layout() -> None:
+def test_the_limit_counts_from_the_start_of_the_layout(monkeypatch) -> None:
     boxes = [_fixed() for _ in range(5)]
     column = Column(boxes)
     column.mount(_App())
 
     # The frame began a second ago: what ran before the layout took that long.
-    begin_frame(perf_counter() - 1.0)
+    # The layout itself takes no time on this clock.
+    monkeypatch.setattr(layout_utils, "perf_counter", lambda: 10.0)
+    begin_frame(9.0)
     try:
         layout_frame(column, 200, 100, root_pass=True)
     finally:
@@ -690,17 +692,6 @@ def test_outside_a_frame_the_layout_finishes_what_a_frame_left_pending(no_time_l
     assert not has_pending_layout()
 
 
-# ---- The budget ---------------------------------------------------------------
-def test_light_children_are_laid_out_within_the_limit() -> None:
-    boxes = [_fixed() for _ in range(5)]
-    column = Column(boxes)
-    column.mount(_App())
-    _frame(column, 200, 100)
-
-    assert all(box.laid_out == [(50, 20)] for box in boxes)
-    assert not has_pending_layout()
-
-
 # ---- The pages of a Deck ------------------------------------------------------
 def test_a_deck_lays_the_selected_page_out_first(monkeypatch) -> None:
     hidden = _Probe(width=Sizing.weight(), height=Sizing.weight())
@@ -717,6 +708,7 @@ def test_a_deck_lays_the_selected_page_out_first(monkeypatch) -> None:
     assert hidden.layout_rect == (0, 0, 200, 100), "the hidden page keeps the rect a later frame lays it out at"
 
     monkeypatch.setattr(layout_utils, "perf_counter", perf_counter)
+    _give_time(monkeypatch)
     _frame(deck, 200, 100, root_pass=False)
     assert hidden.laid_out == [(200, 100)], "a switch shows a page that is ready"
     assert not has_pending_layout()

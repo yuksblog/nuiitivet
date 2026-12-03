@@ -6,7 +6,8 @@ import pyglet
 import pytest
 
 # The pytester fixture drives the sub-sessions in tests/testing/test_plugin.py.
-pytest_plugins = ["pytester"]
+# ci_annotations names each failed test where a run on GitHub can be read without a token.
+pytest_plugins = ["pytester", "tests.helpers.ci_annotations"]
 
 # Importing pyglet.window creates a shadow window, which needs a display
 # connection and raises NoSuchDisplayException under headless CI. Tests never

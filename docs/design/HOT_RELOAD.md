@@ -246,12 +246,15 @@ flowchart LR
     reloader[dev/reloader.py]
     patcher[dev/patcher.py]
     importlib[importlib]
+    pacer[runtime/gc_pacing.py]
     collector[gc]
 
     ctrl -- "track() · reload(old_factory) · last" --> reloader
     ctrl -- "count_instances(the old classes)" --> patcher
     reloader -- "patch_bodies(module, old source, new source) · runs_source(module, source)" --> patcher
     reloader -- "reload(module)" --> importlib
+    patcher -- "heap_frozen()" --> pacer
+    pacer -- "freeze() · unfreeze()" --> collector
     patcher -- "unfreeze() · collect() · get_objects() · freeze()" --> collector
 ```
 
@@ -261,7 +264,8 @@ flowchart LR
 | `dev/reloader.py` | decides which modules are the user's, keeps the source each one ran with, patches or re-executes the saved ones, re-fetches the factory |
 | `dev/patcher.py` | gives living functions the code of an edited source; counts the living instances of classes |
 | `importlib` | executes a module again in its namespace |
-| `gc` | the collector's heap, frozen while the app runs ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
+| `runtime/gc_pacing.py` | `GcPacer` freezes the heap after the first frame; `heap_frozen()` says whether it has ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
+| `gc` | the collector's heap |
 
 ### Sequence
 
@@ -272,6 +276,7 @@ sequenceDiagram
     participant C as controller
     participant R as reloader
     participant T as patcher
+    participant P as gc_pacing
     participant G as gc
     participant I as importlib
 
@@ -280,7 +285,8 @@ sequenceDiagram
     R->>T: runs_source(module, its file), for a module with no source on record
     loop each changed module that differs only inside def bodies and imports no module to re-execute
         R->>T: patch_bodies(module, the source it ran with, the saved source)
-        T->>G: unfreeze(), get_objects(), freeze()
+        T->>P: heap_frozen()
+        T->>G: unfreeze(), get_objects(), then freeze() when the GC pacer had frozen the heap
         alt every living function fits its new code
             T-->>R: the functions took the new code
         else refused
@@ -307,7 +313,9 @@ sequenceDiagram
 - A module the patcher refuses is re-executed, with its living functions
   unchanged.
 - A module whose functions do not run the source on record is never patched.
-- The patcher walks the heap thawed. It refreezes a heap it found frozen.
+- The patcher's walk lists every frozen object, whoever froze it.
+- A heap the GC pacer froze is frozen when the patcher returns. No other
+  heap is.
 - The factory is re-fetched by name from its module. A lambda or a local
   function is kept.
 

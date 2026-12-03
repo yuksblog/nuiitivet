@@ -765,13 +765,24 @@ def test_bridge_wait_for_times_out(tmp_path: Path, dev_run: None) -> None:
         bridge.shutdown()
 
 
-def test_bridge_wait_for_becomes_present(tmp_path: Path, dev_run: None) -> None:
+def test_bridge_wait_for_becomes_present(tmp_path: Path, dev_run: None, monkeypatch: pytest.MonkeyPatch) -> None:
     app: Any = _FakeApp()
     bridge = DevBridge(app, tmp_path)
     bridge.start()
+    first_poll_done = threading.Event()
+    check = bridge_mod.check_condition
+
+    def checked(*args: Any, **kwargs: Any) -> Any:
+        try:
+            return check(*args, **kwargs)
+        finally:
+            first_poll_done.set()
+
+    monkeypatch.setattr(bridge_mod, "check_condition", checked)
 
     def add_later() -> None:
-        time.sleep(0.1)
+        # After the first poll, however long the request took to reach it.
+        assert first_poll_done.wait(5.0)
         app.root.children.append(_FakeNode(label="Loaded"))
 
     try:
@@ -810,53 +821,79 @@ def test_bridge_wait_for_absent(tmp_path: Path, dev_run: None) -> None:
         bridge.shutdown()
 
 
+class _BridgeTime:
+    """The bridge's clock, moved by the test: a sleep takes what it was asked, a poll what it costs.
+
+    On the wall clock a busy machine stretches both, and the count of polls
+    under test changes with it.
+    """
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
+@pytest.fixture
+def bridge_time(monkeypatch: pytest.MonkeyPatch) -> _BridgeTime:
+    clock = _BridgeTime()
+    monkeypatch.setattr(bridge_mod, "time", clock)
+    return clock
+
+
 class _CostedMarshaller:
-    """Stand-in marshaller whose every poll costs a fixed amount of wall clock.
+    """Stand-in marshaller whose every poll costs a fixed amount of the bridge's time.
 
     ``job`` goes unrun: ``_run_wait_for`` only reads its truthiness, so what it
     would have computed does not affect the cadence under test.
     """
 
-    def __init__(self, poll_cost: float, *, satisfied_after: int = -1) -> None:
+    def __init__(self, clock: _BridgeTime, poll_cost: float, *, satisfied_after: int = -1) -> None:
+        self._clock = clock
         self._poll_cost = poll_cost
         self._satisfied_after = satisfied_after
         self.calls = 0
 
     def call_on_ui_thread(self, job: Any) -> bool:
         self.calls += 1
-        time.sleep(self._poll_cost)
+        self._clock.sleep(self._poll_cost)
         return self._satisfied_after >= 0 and self.calls >= self._satisfied_after
 
 
-def test_wait_for_expensive_poll_keeps_several_attempts() -> None:
-    # Uncapped, sleeping each 0.1 s poll's full cost fits ~2 attempts in 0.4 s.
-    marshaller: Any = _CostedMarshaller(0.1)
-    result = bridge_mod._run_wait_for(marshaller, {"key": "nope", "timeout": 0.4})
+def test_wait_for_expensive_poll_keeps_several_attempts(bridge_time: _BridgeTime) -> None:
+    # Uncapped, sleeping each 0.1 s poll's full cost fits three attempts in 0.45 s. The cap fits a fourth.
+    marshaller: Any = _CostedMarshaller(bridge_time, 0.1)
+    result = bridge_mod._run_wait_for(marshaller, {"key": "nope", "timeout": 0.45})
 
     assert result["timed_out"] is True
-    assert result["polls"] >= 3
+    assert result["polls"] == 4
 
 
-def test_wait_for_expensive_poll_notices_a_late_condition() -> None:
-    marshaller: Any = _CostedMarshaller(0.1, satisfied_after=3)
+def test_wait_for_expensive_poll_notices_a_late_condition(bridge_time: _BridgeTime) -> None:
+    marshaller: Any = _CostedMarshaller(bridge_time, 0.1, satisfied_after=3)
     result = bridge_mod._run_wait_for(marshaller, {"key": "late", "timeout": 0.4})
 
     assert result["satisfied"] is True
     assert result["polls"] == 3
 
 
-def test_wait_for_cheap_poll_gets_many_attempts() -> None:
-    marshaller: Any = _CostedMarshaller(0.0)
+def test_wait_for_cheap_poll_gets_many_attempts(bridge_time: _BridgeTime) -> None:
+    # A poll that took no time at all would never reach the deadline on this clock.
+    marshaller: Any = _CostedMarshaller(bridge_time, 0.001)
     result = bridge_mod._run_wait_for(marshaller, {"key": "nope", "timeout": 0.1})
 
     assert result["timed_out"] is True
     assert result["polls"] > 5
 
 
-def test_wait_for_min_interval_floors_the_gap() -> None:
+def test_wait_for_min_interval_floors_the_gap(bridge_time: _BridgeTime) -> None:
     # ``timeout`` is generous so the cap (2.0 / 4) stays above the floor;
     # shrink it and the cap wins and the floor is never exercised.
-    marshaller: Any = _CostedMarshaller(0.0, satisfied_after=2)
+    marshaller: Any = _CostedMarshaller(bridge_time, 0.0, satisfied_after=2)
     result = bridge_mod._run_wait_for(
         marshaller, {"key": "late", "timeout": 2.0, "min_interval": 0.2}
     )

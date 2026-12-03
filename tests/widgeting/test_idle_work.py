@@ -1,5 +1,3 @@
-from time import perf_counter
-
 import pytest
 
 from nuiitivet.widgeting import idle_work
@@ -41,24 +39,40 @@ def test_a_task_is_registered_once():
     assert runs == [1]
 
 
-def test_the_deadline_is_the_budget_from_now():
+class _Clock:
+    """A clock a task moves: the budget is spent when the task says so, not when the machine is slow."""
+
+    def __init__(self) -> None:
+        self.now = 100.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+@pytest.fixture
+def clock(monkeypatch) -> _Clock:
+    clock = _Clock()
+    monkeypatch.setattr(idle_work, "perf_counter", clock)
+    return clock
+
+
+def test_the_deadline_is_the_budget_from_now(clock):
     seen = []
 
     def task(deadline: float) -> bool:
-        seen.append(deadline - perf_counter())
+        seen.append(deadline - clock.now)
         return False
 
     request_idle_work(task)
     run_idle_work(0.05)
-    assert 0.0 < seen[0] <= 0.05
+    assert seen == [pytest.approx(0.05)]
 
 
-def test_a_spent_budget_leaves_the_next_task_for_later():
+def test_a_spent_budget_leaves_the_next_task_for_later(clock):
     runs = []
 
     def slow(deadline: float) -> bool:
-        while perf_counter() < deadline:
-            pass
+        clock.now = deadline
         runs.append("slow")
         return False
 
