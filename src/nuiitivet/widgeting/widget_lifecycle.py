@@ -29,8 +29,10 @@ class LifecycleHostMixin(Listener):
     # ``super().__init__()``.
     _mounted: bool = False
 
-    # A class default: few widgets carry a hook.
+    # Class defaults: few widgets carry a hook, and one is added above
+    # ``super().__init__()``.
     _pre_mount_hooks: Tuple[Callable[[], None], ...] = ()
+    _unmount_hooks: Tuple[Callable[[], None], ...] = ()
 
     _app: Any
     _mount_callbacks: List[VoidCallback]
@@ -137,6 +139,8 @@ class LifecycleHostMixin(Listener):
                     "widget_lifecycle_cancel_all_for_exc",
                     "Exception while canceling pointer captures for widget",
                 )
+        for hook in self._unmount_hooks:
+            self._safe_call(hook)
         self._app = None
         forget_app_scope(self)
         self._unmounted = True
@@ -169,6 +173,13 @@ class LifecycleHostMixin(Listener):
         self._pre_mount_hooks = (*self._pre_mount_hooks, hook)
         if self._mounted:
             self._safe_call(hook)
+
+    def _add_unmount_hook(self, hook: Callable[[], None]) -> None:
+        """Run ``hook`` at each unmount, once the children have unmounted.
+
+        The widget still has its app while the hook runs.
+        """
+        self._unmount_hooks = (*self._unmount_hooks, hook)
 
     def add_mount_callback(self, callback: VoidCallback) -> None:
         """Register a callback to be invoked when this widget is mounted.

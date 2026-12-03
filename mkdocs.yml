@@ -202,6 +202,7 @@ nav:
           - Async State: guide/state-management/async_state.md
           - Background Work: guide/state-management/background_work.md
           - Events with Topic: guide/state-management/topic.md
+          - ViewModel: guide/state-management/view_model.md
           - Patterns and Recipes: guide/state-management/patterns_and_recipes.md
       - UI Design System:
           - guide/design-system/index.md

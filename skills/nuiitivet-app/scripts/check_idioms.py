@@ -237,6 +237,18 @@ RULES: list[tuple[re.Pattern[str], str, str]] = [
     (re.compile(r"\bcompare\s*=\s*lambda\s+(\w+)\s*,\s*(\w+)\s*:\s*\1\s+is\s+\2\s*[,)]"), "identity by hand",
      "Identity comparison ships: compare=nv.same_object, on nv.State(...) and on map, "
      "State.compute and combine(...).compute alike."),
+    (re.compile(r"\bChangeNotifier\b|\bonCleared\b|\bviewModelScope\b"), "Flutter/Android",
+     "A ViewModel subclasses nv.ViewModel and is created in the widget's __init__. It has no "
+     "dispose(): self.while_active(start) holds a callback on a service, where start returns "
+     "what removes it, and an async start runs as a task cancelled at the stop."),
+    # A ViewModel with no base class is never stopped: nothing ties it to its widget.
+    (re.compile(r"^\s*class\s+\w*ViewModel\s*(?:\(\s*\))?\s*:"), "plain ViewModel",
+     "Subclass nv.ViewModel: class XViewModel(nv.ViewModel). Created in the widget's __init__, "
+     "it is active while the widget is mounted and releases what it listens to when the "
+     "widget leaves."),
+    (re.compile(r"\.bind\s*\(\s*self\.(?:\w*_)?(?:vm|view_model)\s*\)"), "ViewModel disposed by hand",
+     "A nv.ViewModel is not bound and has no dispose(). Create it in the widget's __init__; "
+     "self.while_active(start) in the ViewModel holds what it must release."),
     (re.compile(r"\bPublishSubject\b|\bEventEmitter\b|\bpyqtSignal\b"), "Rx/JS/Qt",
      "Events go through nv.Topic: saved = nv.Topic[str](), publish(value) to send, "
      "subscribe(cb) to receive. A method subscriber is held weakly, so a ViewModel "

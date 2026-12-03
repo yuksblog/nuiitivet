@@ -158,6 +158,10 @@ sequenceDiagram
   after it are still notified. The value is re-read per subscriber.
 - The graph's own edges carry `mark_internal_subscription`. An exception on
   one of them re-raises. The leak check in `testing/_leaks.py` exempts them.
+- Every node subscribes through `StateBase.subscribe`. It hands a
+  subscription that belongs to a `SubscriptionOwner` to that owner
+  ([VIEW_MODEL.md](VIEW_MODEL.md)). A node's `_attach` adds a callback to its own
+  subscribers.
 
 ## Deriving Operators
 
@@ -527,7 +531,8 @@ sequenceDiagram
 - Only a bound method whose owner is a `Listener` is asked. A function, a
   lambda and a method of any other object are called unasked.
 - A widget answers `_is_listening()` true from the start of `mount()` to the
-  end of `unmount()`.
+  end of `unmount()`. A ViewModel answers it true while it is active
+  ([VIEW_MODEL.md](VIEW_MODEL.md)).
 - The owner of a `dispatch=False` subscriber is asked on the publishing
   thread.
 - `notify_all()` asks a `Listener` only when a `Topic` calls it.

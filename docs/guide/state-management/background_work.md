@@ -50,8 +50,7 @@ their sources, so they are as safe to bind as the sources are.
 
 Nothing here needs a separate ViewModel object. Splitting state out into one is
 a structural choice about testing and reuse, unrelated to threads — see
-[Patterns and Recipes](patterns_and_recipes.md#viewmodel-pattern) if you want
-it. Everything on this page works the same either way.
+[ViewModel](view_model.md) if you want it. Everything on this page works the same either way.
 
 ## Indeterminate until the total is known
 

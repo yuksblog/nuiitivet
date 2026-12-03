@@ -8,7 +8,9 @@ from typing import Any, Awaitable, Callable, Generator, Literal, Optional, Proto
 
 T = TypeVar("T")
 
-CallKind = Literal["event handler", "size-change callback", "clock callback", "draw function", "build"]
+CallKind = Literal[
+    "event handler", "size-change callback", "clock callback", "draw function", "build", "start function"
+]
 
 
 class CallProbe(Protocol):

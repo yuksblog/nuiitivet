@@ -87,6 +87,7 @@ from nuiitivet.observable import (
     same_object,
 )
 from nuiitivet.observable.clocks import Clocks
+from nuiitivet.widgeting.view_model import ViewModel
 from nuiitivet.remote import RemoteError, WriteOnlyState, server, server_only, worker
 
 # Input (keyboard-modifier masks for ``on_key`` / ``on_key_up`` handlers and
@@ -248,6 +249,7 @@ __all__: list[str] = [
     # State Management
     "State",
     "Topic",
+    "ViewModel",
     "CancelToken",
     "batch",
     "combine",

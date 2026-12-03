@@ -21,6 +21,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Callable, Iterator, Optional, Sequence, Tuple
 
 from ..widgeting.callbacks import drop_pending_tasks, spawn_task
+from ..widgeting.view_model import flush_view_model_stops
 from ..widgeting.context_lookup import find_provider, raise_if_premature_lookup
 from ..widgeting.widget import ComposableWidget, Widget
 from .pointer import PointerCaptureManager
@@ -1110,6 +1111,7 @@ class Window:
                 root.unmount()
         except Exception:
             exception_once(logger, "window_close_root_unmount_exc", "root.unmount raised")
+        flush_view_model_stops()
 
         self._reset_interaction_state()
 
@@ -1486,6 +1488,7 @@ class Window:
                 self.root.unmount()
             except Exception as e:
                 warnings.warn(f"root.unmount() failed: {e}", RuntimeWarning, stacklevel=2)
+            flush_view_model_stops()
 
     # --- Window / interactive runtime ---------------------------------
     def invalidate(self, immediate: bool = False, content: bool = True):
@@ -2511,6 +2514,8 @@ class Window:
             flush_scope_recompositions()
         except Exception:
             exception_once(logger, "app_flush_scope_recompositions_post_exc", "flush_scope_recompositions failed")
+        # Last: a rebuild above has mounted again what it unmounted.
+        flush_view_model_stops()
 
     def _rebuild_content_root(self, new_factory: "RootFactory | None" = None) -> _ContentRoot:
         """Rebuild the content subtree from the root factory.
@@ -2578,6 +2583,8 @@ class Window:
                 old_root.unmount()
             except Exception:
                 exception_once(logger, "app_reload_unmount_exc", "old root.unmount() raised")
+            # The old tree's ViewModels stop before the new tree's start.
+            flush_view_model_stops()
 
         # Drop interaction state that pointed into the now-unmounted tree.
         # These are strong references (focus/hover/pressed targets), so leaving

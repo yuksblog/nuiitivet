@@ -8,7 +8,7 @@ This decouples the presentation logic (ViewModel) from the View implementation.
 import nuiitivet.material as nv
 
 
-class DecoupledViewModel:
+class DecoupledViewModel(nv.ViewModel):
     """A ViewModel that manages state and logic, decoupled from UI widgets."""
 
     def __init__(self, overlay: nv.OverlayProtocol):

@@ -66,6 +66,7 @@ flowchart LR
     store[widgeting/children_store.py]
     pointer[runtime/pointer.py]
     window[runtime/window.py]
+    viewmodel[widgeting/view_model.py]
     app[the app]
 
     window -- "root.mount(window) · root.unmount()" --> lifecycle
@@ -74,6 +75,7 @@ flowchart LR
     lifecycle -- "forget_app_scope(widget)" --> lookup
     lookup -- "_add_pre_mount_hook(_keep)" --> lifecycle
     geometry -- "_add_pre_mount_hook(_follow) · add_unmount_callback(_release)" --> lifecycle
+    viewmodel -- "_add_pre_mount_hook(start, or take the queued stop back) · _add_unmount_hook(queue the stop, or stop)" --> lifecycle
     lifecycle -- "report_contained(exc, owner, site) · invoke_event_handler(callback)" --> callbacks
     binding -- "on_unmount(): _dispose_bindings()" --> lifecycle
     builder -- "on_mount(): evaluate_build() · on_unmount(): _unmount_built()" --> lifecycle
@@ -83,7 +85,7 @@ flowchart LR
 
 | Module | Role |
 | --- | --- |
-| `widgeting/widget_lifecycle.py` | `LifecycleHostMixin`: the app link, the mounted flags, the pre-mount hooks, the mount and unmount callbacks, the dispose callbacks, the chain checks |
+| `widgeting/widget_lifecycle.py` | `LifecycleHostMixin`: the app link, the mounted flags, the pre-mount hooks and the unmount hooks, the mount and unmount callbacks, the dispose callbacks, the chain checks |
 | `widgeting/context_lookup.py` | the remembered `AppScope` a mount or unmount forgets ([THEME_CONSUMPTION.md](THEME_CONSUMPTION.md)); `ContextProxy`, the base of a service proxy, whose hook remembers the app or the window at each mount ([APP_WINDOW.md](APP_WINDOW.md)) |
 | `layout/geometry.py` | `GeometryProxy`, whose hook follows the nearest `Geometry` at each mount ([GEOMETRY.md](GEOMETRY.md)) |
 | `widgeting/callbacks.py` | `report_contained`, which hands a contained hook exception to the listening sinks; `invoke_event_handler`, which contains a mount or unmount callback ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
@@ -92,6 +94,7 @@ flowchart LR
 | `widgeting/children_store.py` | mounts a child added to a mounted owner and unmounts a child it removes (The Children) |
 | `runtime/pointer.py` | the pointer captures released when a widget unmounts ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
 | `runtime/window.py` | mounts and unmounts the root ([APP_WINDOW.md](APP_WINDOW.md)) |
+| `widgeting/view_model.py` | `ViewModel`, whose hooks start it at its owner's mount, or take its queued stop back, and at the unmount queue its stop, or stop it when the owner has no app ([VIEW_MODEL.md](VIEW_MODEL.md)) |
 | the app | the widget's overrides and callbacks |
 
 ### Sequence
@@ -141,6 +144,7 @@ sequenceDiagram
     Bi->>L: super().on_unmount(), sets _on_unmount_chained
     L->>L: the unmount callbacks, the dispose callbacks, cancel the mount tasks
     L->>L: unmount() on each child, cancel the pointer captures
+    L->>L: the unmount hooks
     L->>L: _app = None, forget_app_scope
     alt the override ran clean and never chained
         L->>L: raise RuntimeError naming the widget and the hook
@@ -152,6 +156,9 @@ sequenceDiagram
 - A second `mount(app)` on a widget mounted to the same app returns at once.
 - A pre-mount hook runs at each mount, ahead of `on_mount` and so ahead of
   any build `on_mount` runs. One added to a mounted widget runs at once.
+- An unmount hook runs at each unmount, once the children have unmounted.
+  The widget still has its app while the hook runs.
+- A hook added above `super().__init__()` is kept.
 - The base `on_mount` and `on_unmount` end the chains. In a debug run, an
   override that ran clean but never reached them raises after the mount or
   the unmount. The `on_mount` check covers build hosts only.

@@ -333,21 +333,52 @@ def invoke_event_handler(
 
     if not inspect.isawaitable(result):
         return None
+    return schedule_handler(
+        cb, result, error_key=error_key, error_msg=error_msg, owner_name=owner_name, kind=kind
+    )
 
+
+def schedule_handler(
+    cb: Callable[..., Any],
+    awaitable: Awaitable[Any],
+    *,
+    error_key: str,
+    error_msg: str,
+    owner_name: str = "<unknown>",
+    kind: CallKind = "event handler",
+) -> "asyncio.Task[None] | PendingTask":
+    """Schedule what an async handler returned, as :func:`invoke_event_handler` does.
+
+    Args:
+        cb: The handler that returned *awaitable*.
+        awaitable: What the handler returned.
+        error_key: The log key of a failure, and the site a test harness is told.
+        error_msg: The log message of a failure.
+        owner_name: Who owns the handler, for the log.
+        kind: What a dev session calls the handler when it reports it as slow.
+
+    Returns:
+        The scheduled task, or a :class:`PendingTask` when the loop has not
+        started yet.
+
+    Raises:
+        UnschedulableAsyncWork: No event loop is running, and a test harness is
+            observing. Never in production.
+    """
     wrapper = _run_handler(
-        probed_steps(kind, cb, result), error_key=error_key, error_msg=error_msg, owner_name=owner_name
+        probed_steps(kind, cb, awaitable), error_key=error_key, error_msg=error_msg, owner_name=owner_name
     )
     try:
         task = spawn_task(wrapper, owner_name=owner_name)
     except BaseException:
         # spawn_task closed the wrapper; the handler's own coroutine is nested
         # inside it and never started, so it needs closing on its own.
-        _close_unstarted(result)
+        _close_unstarted(awaitable)
         raise
     if isinstance(task, PendingTask):
         # Same nesting: a wrapper closed before the loop ran leaves the
         # handler's coroutine unstarted. After a run the close is a no-op.
-        task.add_done_callback(lambda _pending: _close_unstarted(result))
+        task.add_done_callback(lambda _pending: _close_unstarted(awaitable))
     return task
 
 

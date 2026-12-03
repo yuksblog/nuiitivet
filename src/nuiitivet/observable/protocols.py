@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+from types import MethodType
 from typing import Callable, Generic, Optional, Protocol, TypeVar, runtime_checkable
+
+from .contexts import _constructing
 
 T = TypeVar("T")
 CompareFunc = Callable[[T, T], bool]
@@ -95,6 +98,13 @@ class Disposable:
             self._dispose_fn = _already_disposed
 
 
+class OwnedSubscription(Disposable):
+    """The handle of a subscription a :class:`SubscriptionOwner` holds.
+
+    It stays open while the owner has the callback detached.
+    """
+
+
 class StateBase(Generic[T]):
     """Concrete base for all States (read-capable).
 
@@ -112,7 +122,29 @@ class StateBase(Generic[T]):
 
     __slots__ = ()
 
-    def subscribe(self, cb: Callable[[T], None]) -> Disposable:  # pragma: no cover - overridden
+    def subscribe(self, cb: Callable[[T], None]) -> Disposable:
+        """Call ``cb`` with each new value from now on.
+
+        A subscription that belongs to a ``ViewModel`` is paused while the
+        ViewModel is not active: one made with a method of the ViewModel, or
+        made while its constructor runs.
+
+        Args:
+            cb: Receives each new value.
+
+        Returns:
+            A ``Disposable`` that ends the subscription.
+        """
+        # Inline: every binding of every widget subscribes through here.
+        if type(cb) is MethodType and isinstance(cb.__self__, SubscriptionOwner):
+            return cb.__self__._hold_subscription(self, cb)
+        constructing: Optional[SubscriptionOwner] = _constructing.owner
+        if constructing is not None and not is_internal_subscription(cb):
+            return constructing._hold_subscription(self, cb)
+        return self._attach(cb)
+
+    def _attach(self, cb: Callable[[T], None]) -> Disposable:  # pragma: no cover - overridden
+        """Add ``cb`` to the subscribers; the ``Disposable`` removes it."""
         raise NotImplementedError
 
     @property
@@ -171,6 +203,24 @@ class Listener:
     __slots__ = ()
 
     def _is_listening(self) -> bool:  # pragma: no cover - overridden
+        raise NotImplementedError
+
+
+class SubscriptionOwner(Listener):
+    """An owner a ``State`` hands its subscriptions to instead of attaching them.
+
+    Handed over: a subscription made with one of the owner's bound methods, and
+    any made while the owner's constructor runs. The owner attaches the
+    callback while it listens and detaches it while it does not. A State that
+    kept the callback would keep an owner nobody uses alive.
+    """
+
+    __slots__ = ()
+
+    def _hold_subscription(
+        self, state: "StateBase[T]", callback: Callable[[T], None]
+    ) -> OwnedSubscription:  # pragma: no cover - overridden
+        """Take over the subscription of ``callback`` to ``state``."""
         raise NotImplementedError
 
 

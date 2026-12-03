@@ -273,7 +273,7 @@ flowchart LR
     slow[dev/slow_calls.py]
     probe[common/call_probe.py]
     clock[observable/runtime.py]
-    callers[widgeting/callbacks.py · widgeting/widget_builder.py · widgets/raster_surface.py]
+    callers[widgeting/callbacks.py · widgeting/widget_builder.py · widgeting/view_model.py · widgets/raster_surface.py]
     window[runtime/window.py]
     action[_interaction/action.py]
     controller[dev/controller.py]
@@ -299,7 +299,7 @@ flowchart LR
 | `dev/slow_calls.py` | `SlowCallReporter`: times each call, holds it against half a frame, logs the WARNING |
 | `common/call_probe.py` | the slot the reporter sits in, `None` in production; tells the reporter of a frame start and of each step of an awaited function |
 | `observable/runtime.py` | the clock, wrapped while the reporter is installed; calls each scheduled callback |
-| `widgeting/callbacks.py · widgeting/widget_builder.py · widgets/raster_surface.py` | where the framework calls an event handler or a size-change callback, a `build`, a draw function |
+| `widgeting/callbacks.py · widgeting/widget_builder.py · widgeting/view_model.py · widgets/raster_surface.py` | where the framework calls an event handler or a size-change callback, a `build`, a ViewModel's start function, a draw function |
 | `runtime/window.py` | runs the queued size callbacks and builds at the start of each frame |
 | `_interaction/action.py` | `settle`, whose passes each stand in for the start of a frame (The Perception and the Actions) |
 | `dev/controller.py` | pauses the reporter around a reload; resets it once the save is loaded ([HOT_RELOAD.md](HOT_RELOAD.md)) |

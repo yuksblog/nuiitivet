@@ -206,7 +206,7 @@ class ComputedState(StateBase[T]):
 
         notify_all(self._subs, self._current_value, logger=logger, key="computed")
 
-    def subscribe(self, cb: Callable[[T], None]) -> Disposable:
+    def _attach(self, cb: Callable[[T], None]) -> Disposable:
         self._subs.append(cb)
 
         def _dispose() -> None:
