@@ -22,11 +22,17 @@ locally:
 
 - `uv run pytest -n auto --dist worksteal`
 - `uv run mypy`
-- `uv run flake8 src tests samples --max-line-length=120 --extend-ignore=E203`
+- `uv run flake8 src tests samples benchmarks --max-line-length=120 --extend-ignore=E203`
 
 `-n auto` runs the suite on every core, and `--dist worksteal` gives an idle
 core the tests another still has waiting. A run of one file is faster without
 either.
+
+A test under `tests/` sets no upper bound on real time: a busy core stretches
+any duration, and the test then fails with nothing wrong in the code. It
+replaces the clock, or waits for the event with a timeout of seconds. A claim
+about speed is a gate in `benchmarks/`, which takes the best of several
+rounds and runs alone: `uv run pytest benchmarks`.
 
 A change under `src/nuiitivet/web/` or `src/nuiitivet/backends/web/` also
 passes the browser test, which paints a sample in headless Chromium:

@@ -80,7 +80,7 @@ docs = [
 
 [tool.mypy]
 check_untyped_defs = true
-files = ["src", "tests", "samples"]
+files = ["src", "tests", "samples", "benchmarks"]
 mypy_path = "stubs"
 
 [[tool.mypy.overrides]]

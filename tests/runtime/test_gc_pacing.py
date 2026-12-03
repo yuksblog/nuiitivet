@@ -3,7 +3,7 @@ import weakref
 
 import pytest
 
-from nuiitivet.runtime.gc_pacing import GcPacer
+from nuiitivet.runtime.gc_pacing import GcPacer, heap_frozen
 
 
 class _Cycle:
@@ -149,19 +149,21 @@ def test_the_heap_is_frozen_at_the_first_wait_after_the_first_frame(collector):
     try:
         garbage = _cycles(1000)
         kept = _Cycle()
+        ref = weakref.ref(kept)
         pacer.idle(0.0)
-        assert gc.get_freeze_count() == 0, "no frame yet, nothing frozen"
+        assert not heap_frozen(), "no frame yet, nothing frozen"
         pacer.after_frame(0.0)
         pacer.idle(0.0)
-        assert gc.get_freeze_count() > 0
+        assert heap_frozen()
         assert _alive(garbage) == 0, "the first frame's garbage went before the freeze"
-        frozen = gc.get_freeze_count()
         del kept
-        pacer.idle(0.5)
-        assert gc.get_freeze_count() == frozen, "a frozen object is not looked at by the young collections"
+        gc.collect()
+        assert ref() is not None, "a frozen object is not looked at by a collection"
     finally:
         pacer.uninstall()
-    assert gc.get_freeze_count() == 0, "uninstall thaws the heap"
+    assert not heap_frozen()
+    gc.collect()
+    assert ref() is None, "uninstall thaws the heap"
 
 
 def test_a_frozen_object_is_reclaimed_by_the_quiet_collection_only(collector):
@@ -179,9 +181,13 @@ def test_a_frozen_object_is_reclaimed_by_the_quiet_collection_only(collector):
             pacer.idle(0.0)  # the young and middle collections never see the frozen heap
         assert ref() is not None
 
+        survivor = _Cycle()
+        survivor_ref = weakref.ref(survivor)
         pacer.idle(1.0)
-        assert ref() is None, "the quiet collection thawed, collected and froze again"
-        assert gc.get_freeze_count() > 0
+        assert ref() is None, "the quiet collection thawed and collected"
+        del survivor
+        gc.collect()
+        assert survivor_ref() is not None, "and froze again: what was alive is out of a collection's reach"
     finally:
         pacer.uninstall()
 

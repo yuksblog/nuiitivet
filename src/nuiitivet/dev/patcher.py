@@ -9,6 +9,8 @@ from contextlib import contextmanager
 from types import CodeType, FrameType, FunctionType, ModuleType
 from typing import Any, Iterable, Iterator
 
+from nuiitivet.runtime.gc_pacing import heap_frozen
+
 
 class Unpatchable(Exception):
     """The edited source cannot replace the code of the living functions."""
@@ -173,12 +175,17 @@ def _own_functions(module: ModuleType) -> list[FunctionType]:
 
 @contextmanager
 def _thawed() -> Iterator[None]:
-    """Run with nothing frozen: a frozen object is neither listed nor collected, and the GC pacer freezes the heap."""
-    frozen = gc.get_freeze_count() > 0
-    if frozen:
+    """Run with nothing frozen: a frozen object is neither listed nor collected.
+
+    The heap is frozen again only when the GC pacer had frozen it. An
+    interpreter can start with frozen objects of its own, and freezing for
+    those would freeze the whole heap of an app whose pacer has not.
+    """
+    refreeze = heap_frozen()
+    if gc.get_freeze_count() > 0:
         gc.unfreeze()
     try:
         yield
     finally:
-        if frozen:
+        if refreeze:
             gc.freeze()

@@ -7,6 +7,16 @@ from nuiitivet.backends.pyglet.event_loop import ResponsiveEventLoop
 from nuiitivet.runtime.renderer import RendererError
 
 
+@pytest.fixture(autouse=True)
+def the_frame_interval_is_put_back():
+    """A loop tells the frame clock the display's period, and the value outlives the loop."""
+    from nuiitivet.widgeting import frame_clock
+
+    before = frame_clock._interval
+    yield
+    frame_clock._interval = before
+
+
 class _DummyWindow:
     has_exit = False
 
@@ -407,8 +417,10 @@ def idle_tasks():
     idle_work._tasks.clear()
 
 
-def test_before_wait_runs_idle_work_when_a_wait_is_ahead(idle_tasks):
+def test_before_wait_runs_idle_work_when_a_wait_is_ahead(idle_tasks, monkeypatch):
     runs = []
+    # The budget is not spent before the task starts, however slow the machine is.
+    monkeypatch.setattr(idle_tasks, "perf_counter", lambda: 0.0)
     idle_tasks.request_idle_work(lambda deadline: runs.append(deadline) and False)
     loop, _ = _idle_loop(draw_fps=None, sleep_time=None)
     loop._draw_pending = False

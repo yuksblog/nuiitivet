@@ -90,7 +90,7 @@ jobs:
         run: uv run mypy
 
       - name: Run flake8
-        run: uv run flake8 src tests samples --max-line-length=120 --extend-ignore=E203
+        run: uv run flake8 src tests samples benchmarks --max-line-length=120 --extend-ignore=E203
 
       - name: Run pytest
         run: uv run pytest -n auto --dist worksteal
@@ -187,6 +187,43 @@ jobs:
         env:
           NUIITIVET_BROWSER_TESTS: required
         run: uv run pytest tests/web/test_browser.py
+
+  # The speed gates measure real time, so they run alone. A runner's noise must
+  # not stop a pull request: the job may fail, and 'ci' below does not wait for it.
+  benchmark:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Install Skia system dependencies
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y --no-install-recommends \
+            libfontconfig1 \
+            libegl1 \
+            libegl-mesa0 \
+            libgl1 \
+            libgl1-mesa-dri \
+            libglvnd0
+
+      - name: Sync locked dependencies
+        run: uv sync --locked --dev
+
+      - name: Run the speed gates
+        run: uv run pytest benchmarks
 
   # The single required status check. It stands in for the jobs above so the
   # branch rule never has to name a matrix entry.

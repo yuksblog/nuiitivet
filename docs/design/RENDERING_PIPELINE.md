@@ -91,7 +91,7 @@ flowchart LR
 | `backends/pyglet/runner.py` | builds the loop with the draw callback; the OS event handlers ([APP_WINDOW.md](APP_WINDOW.md)) |
 | `runtime/window.py` | requests a frame, draws one (The Frame) |
 | `observable/runtime.py` | the clock the loop ticks ([OBSERVABLE.md](OBSERVABLE.md)) |
-| `runtime/gc_pacing.py` | `GcPacer`: holds the collector while the loop runs; picks the generation collected at a wait, before a frame past the backstop, and in a quiet stretch |
+| `runtime/gc_pacing.py` | `GcPacer`: holds the collector while the loop runs; picks the generation collected at a wait, before a frame past the backstop, and in a quiet stretch; says whether it has the heap frozen |
 | `widgeting/idle_work.py` | the tasks the loop runs before it waits, each until the deadline ([LAYOUT.md](LAYOUT.md)) |
 | `widgeting/frame_clock.py` | whether a frame is under way, when it began and how long a frame is (The Child Painter) |
 | `pyglet` | the platform event loop; the screen's refresh rate |
@@ -172,6 +172,10 @@ sequenceDiagram
 - A full collection over the whole heap runs only in a quiet stretch. Past
   the old generation's budget a full collection runs at once, over the
   unfrozen heap.
+- `heap_frozen()` is true from the pacer's first freeze to its uninstall.
+- An interpreter can start with frozen objects of its own. Whether the pacer
+  froze the heap is read from `heap_frozen()`, never from the collector's
+  frozen count.
 - The loop hands the collector back as it found it when it exits.
 
 ## The Frame
