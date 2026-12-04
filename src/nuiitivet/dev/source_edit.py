@@ -1575,19 +1575,22 @@ class _Offsets:
         return start + len(head.decode("utf-8"))
 
 
-def is_project_file(path: str) -> bool:
-    """Whether ``path`` is the human's to edit: not under an install directory.
+def is_project_file(path: str, root: pathlib.Path) -> bool:
+    """Whether ``path`` is the human's to edit: under ``root``, not under an install directory.
 
-    Site directories and the standard library are refused. A construction site
-    keeps only frames that pass this, so a size is never written into a package.
+    Site directories and the standard library are refused, inside ``root``
+    too, where a project-local ``.venv`` lives. A construction site keeps only
+    frames that pass this, so a size is never written into a package or into a
+    debugger's launcher.
     """
     from .reloader import _site_directories
 
     try:
         resolved = pathlib.Path(path).resolve()
+        root = root.resolve()
     except OSError:
         return False
-    return not any(_under(resolved, site) for site in _site_directories())
+    return _under(resolved, root) and not any(_under(resolved, site) for site in _site_directories())
 
 
 def _under(path: "pathlib.Path", directory: "pathlib.Path") -> bool:

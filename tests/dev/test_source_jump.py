@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from nuiitivet.dev import source
@@ -51,7 +52,7 @@ def test_a_chorded_click_opens_the_source_outside_any_mode(monkeypatch: Any) -> 
     opened: list[tuple[str, int]] = []
     monkeypatch.setattr("nuiitivet.dev.source_jump.open_at", _records_into(opened))
 
-    source.install()
+    source.install(Path(__file__).parent)
     try:
         with mount(Column(children=[Text("AAA")])) as host:
             host.layout(300, 200)
@@ -72,7 +73,7 @@ def test_the_meta_accelerator_also_jumps(monkeypatch: Any) -> None:
     opened: list[tuple[str, int]] = []
     monkeypatch.setattr("nuiitivet.dev.source_jump.open_at", _records_into(opened))
 
-    source.install()
+    source.install(Path(__file__).parent)
     try:
         with mount(Column(children=[Text("AAA")])) as host:
             host.layout(300, 200)
@@ -118,7 +119,7 @@ def test_a_chorded_drag_opens_nothing_but_is_still_consumed(monkeypatch: Any) ->
     opened: list[tuple[str, int]] = []
     monkeypatch.setattr("nuiitivet.dev.source_jump.open_at", _records_into(opened))
 
-    source.install()
+    source.install(Path(__file__).parent)
     try:
         with mount(Column(children=[Text("AAA")])) as host:
             host.layout(300, 200)
@@ -159,7 +160,7 @@ def test_inside_comment_mode_the_chord_jumps_instead_of_designating(monkeypatch:
     opened: list[tuple[str, int]] = []
     monkeypatch.setattr("nuiitivet.dev.source_jump.open_at", _records_into(opened))
 
-    source.install()
+    source.install(Path(__file__).parent)
     try:
         with mount(Column(children=[Text("AAA")])) as host:
             host.layout(300, 200)
@@ -187,7 +188,7 @@ def test_comment_mode_no_longer_jumps_on_ctrl_click(monkeypatch: Any) -> None:
     opened: list[tuple[str, int]] = []
     monkeypatch.setattr("nuiitivet.dev.source_jump.open_at", _records_into(opened))
 
-    source.install()
+    source.install(Path(__file__).parent)
     try:
         leaf = Text("AAA")
         with mount(Column(children=[leaf])) as host:
@@ -232,7 +233,7 @@ def test_a_widget_with_no_recorded_source_says_so(monkeypatch: Any) -> None:
 def test_a_failed_launch_reaches_the_human(monkeypatch: Any) -> None:
     monkeypatch.setattr("nuiitivet.dev.source_jump.open_at", lambda path, line: "code is not on PATH")
 
-    source.install()
+    source.install(Path(__file__).parent)
     try:
         with mount(Column(children=[Text("AAA")])) as host:
             host.layout(300, 200)
@@ -251,7 +252,7 @@ def test_a_successful_jump_names_the_file(monkeypatch: Any) -> None:
     click was received."""
     monkeypatch.setattr("nuiitivet.dev.source_jump.open_at", lambda path, line: None)
 
-    source.install()
+    source.install(Path(__file__).parent)
     try:
         with mount(Column(children=[Text("AAA")])) as host:
             host.layout(300, 200)
@@ -270,7 +271,7 @@ def test_the_notice_clears_on_the_next_move(monkeypatch: Any) -> None:
     """It replaces the hover caption, so it must not outlive the moment."""
     monkeypatch.setattr("nuiitivet.dev.source_jump.open_at", lambda path, line: None)
 
-    source.install()
+    source.install(Path(__file__).parent)
     try:
         with mount(Column(children=[Text("AAA")])) as host:
             host.layout(300, 200)
@@ -363,7 +364,7 @@ class _Listing:
         self.jump = SourceJump()
 
     def __enter__(self) -> "_Listing":
-        source.install()
+        source.install(Path(__file__).parent)
         self.leaf = _helper_text()
         self.called = _line_above()
         self.column = Column(children=[self.leaf])

@@ -43,9 +43,9 @@ class LoadedApp:
     name: str
     """The dotted module name the module is registered under."""
     project_root: Path
-    """Directory added to ``sys.path`` to import the module. Anchors user-module
-    identification during reload (§9.8): modules whose files live under this
-    root are candidates for reload."""
+    """Directory added to ``sys.path`` to import the module. Only files under it
+    are the user's: the modules a reload re-runs, the frames a construction
+    site keeps."""
 
 
 def _derive_module_name(file_path: Path) -> tuple[str, Path]:
@@ -93,20 +93,32 @@ def load_app_module(target: str, *, is_module: bool) -> LoadedApp:
         FileNotFoundError / IsADirectoryError: For an invalid path target.
         ModuleNotFoundError: If the module cannot be imported.
     """
+    project_root = project_root_of(target, is_module=is_module)
     if is_module:
         module_name = target
-        # ``python -m`` already places cwd on sys.path; the project root for
-        # user-module identification is the cwd in this mode.
-        project_root = Path.cwd().resolve()
     else:
-        module_name, sys_path_entry = _derive_module_name(Path(target))
-        project_root = sys_path_entry
-        entry = str(sys_path_entry)
+        module_name, _ = _derive_module_name(Path(target))
+        entry = str(project_root)
         if entry not in sys.path:
             sys.path.insert(0, entry)
 
     module = importlib.import_module(module_name)
     return LoadedApp(module=module, name=module_name, project_root=project_root)
+
+
+def project_root_of(target: str, *, is_module: bool) -> Path:
+    """The :attr:`LoadedApp.project_root` of ``target``, known before the import.
+
+    The working directory for a module name, which ``python -m`` puts on
+    ``sys.path``. For a path, the directory :func:`load_app_module` puts on
+    ``sys.path``.
+
+    Raises:
+        FileNotFoundError / IsADirectoryError: For an invalid path target.
+    """
+    if is_module:
+        return Path.cwd().resolve()
+    return _derive_module_name(Path(target))[1]
 
 
 def find_discovery_root(import_root: Path, *, env: Optional[dict[str, str]] = None) -> Path:

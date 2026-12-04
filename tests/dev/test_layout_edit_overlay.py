@@ -6,6 +6,7 @@ widget tree, so the agent's perception never sees a ghost.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, Iterator
 
 import pytest
@@ -308,7 +309,7 @@ def test_the_open_field_paints_over_the_widget() -> None:
     """The field needs the widget's site, so the tree is built with capture on."""
     from nuiitivet.dev import source
 
-    source.install()
+    source.install(Path(__file__).parent)
     try:
         with mount(Column(children=[Text("AAA", width=100, height=40)])) as host:
             host.layout(300, 200)

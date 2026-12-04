@@ -612,7 +612,7 @@ def test_a_failed_reload_is_blamed_on_the_pending_edit(app_file: Path) -> None:
 
 @pytest.fixture
 def recording() -> Iterator[None]:
-    source.install()
+    source.install(Path(__file__).parent)
     try:
         yield
     finally:
@@ -671,13 +671,19 @@ def test_after_reload_checks_the_class_at_the_slot_of_a_move(recording: None) ->
         assert log.after_reload([host.root]) == "position 2 holds Column, expected Text"
 
 
-def test_only_files_outside_the_install_directories_are_the_humans_to_edit(tmp_path: Path) -> None:
-    import pyglet
-
+def test_only_files_under_the_root_and_outside_the_install_directories_are_the_humans_to_edit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from nuiitivet.dev import reloader
     from nuiitivet.dev.source_edit import is_project_file
 
-    assert is_project_file(str(tmp_path / "app.py")) is True
-    assert is_project_file(str(pyglet.__file__)) is False
+    root = tmp_path / "project"
+    venv = root / ".venv" / "lib" / "site-packages"
+    monkeypatch.setattr(reloader, "_site_directories", lambda: (venv.resolve(),))
+
+    assert is_project_file(str(root / "app.py"), root) is True
+    assert is_project_file(str(tmp_path / "launcher" / "cli.py"), root) is False
+    assert is_project_file(str(venv / "dep" / "core.py"), root) is False
 
 
 def test_span_edit_is_a_value() -> None:
@@ -1001,7 +1007,7 @@ def test_the_written_alignment_is_read_back_in_its_own_shape() -> None:
 
 
 def test_the_reload_check_reports_a_child_that_did_not_land_where_the_alignment_said() -> None:
-    source.install()
+    source.install(Path(__file__).parent)
     try:
         column = Column(children=[Text("a", width=100, height=40)])
     finally:
@@ -1023,7 +1029,7 @@ def test_the_reload_check_reports_a_child_that_did_not_land_where_the_alignment_
 def test_the_reload_check_reports_an_empty_cell() -> None:
     from nuiitivet.layout.grid import Grid, GridItem
 
-    source.install()
+    source.install(Path(__file__).parent)
     try:
         grid = Grid(children=[GridItem(Text("a", width=100, height=40), row=0, column=0)], rows=[40], columns=[100])
     finally:

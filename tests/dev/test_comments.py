@@ -8,6 +8,7 @@ essentially every real use.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -499,7 +500,7 @@ def test_a_marked_node_carries_where_it_was_built() -> None:
     """
     from nuiitivet.dev import source
 
-    source.install()
+    source.install(Path(__file__).parent)
     try:
         tree = _tree("BODY")
         with mount(tree) as host:
