@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, List, NamedTuple, Optional, cast
 
+from nuiitivet.observable import State
+from nuiitivet.platform.badge import BadgeValue
 from nuiitivet.theme.manager import ThemeManager
 from nuiitivet.theme.plain_theme import PlainTheme
 
@@ -11,6 +13,7 @@ from ._support import _HarnessBase
 
 if TYPE_CHECKING:
     from nuiitivet.runtime.app import App
+    from nuiitivet.runtime.protocols import AppProtocol
 
 
 class Invalidation(NamedTuple):
@@ -24,7 +27,8 @@ class WidgetHost(_HarnessBase):
     """The minimal app a mounted widget is hosted by.
 
     Implements the whole host contract a widget can reach for -- the full
-    ``invalidate`` signature, a ``ThemeManager`` behind an ``AppScope``, and the
+    ``invalidate`` signature, a ``ThemeManager`` behind an ``AppScope``, every
+    ``AppProtocol`` member (``App.of`` returns the host), and the
     ``root`` / ``width`` / ``height`` the interaction core settles against -- so
     nobody has to reverse-engineer it from whichever widget they happen to be
     testing. Construct it through :func:`mount`.
@@ -59,6 +63,8 @@ class WidgetHost(_HarnessBase):
         self.exit_requests: List[int] = []
         self.theme_requests: List[Any] = []
         self.theme_registry: dict[str, Any] = {}
+        self._badge: State[BadgeValue] = State(None)
+        self._ui_scale: State[Optional[float]] = State(None)
 
         self._theme_manager = ThemeManager(initial=theme or PlainTheme.light())
         self._scope_installed = scope
@@ -72,13 +78,11 @@ class WidgetHost(_HarnessBase):
             # Geometry.of must resolve here exactly as they do in a real app, or a
             # widget passes its test against a fallback it never runs against.
             #
-            # The cast is the point of this class. AppScope needs a weak-referenceable
-            # object with ``_theme_manager``, ``invalidate`` and the ``AppProtocol``
-            # methods -- its own comment says "tests scope a stub app" -- and this
-            # host implements all of them. Casting once here is what spares every
-            # author the ``type: ignore`` they would otherwise write at their own
-            # call site.
-            self.root: Any = AppScope(app=cast("App", self), child=Geometry(widget))
+            # AppScope is typed for an App and reads its ``_theme_manager``. The
+            # host stands in for one: ``App.of`` returns it, so it needs every
+            # ``AppProtocol`` member, and the annotation makes mypy check that.
+            app: AppProtocol = self
+            self.root: Any = AppScope(app=cast("App", app), child=Geometry(widget))
         else:
             self.root = widget
 
@@ -107,9 +111,10 @@ class WidgetHost(_HarnessBase):
         self.invalidations.append(Invalidation(immediate=immediate, content=content))
 
     # ``App.of(context)`` resolves to this host, so it answers the
-    # ``AppProtocol`` calls a widget can make. With no real app there is
-    # nothing to act *on*, so the host records each call -- which is also the
-    # assertion a widget test wants: "tapping this exited the app".
+    # ``AppProtocol`` members a widget can reach. With no real app there is
+    # nothing to act *on*, so the host records each call and holds each State
+    # -- which is also the assertion a widget test wants: "tapping this exited
+    # the app".
 
     def exit(self, exit_code: int = 0) -> None:
         """Record an exit request. Read :attr:`exit_requests`."""
@@ -126,6 +131,19 @@ class WidgetHost(_HarnessBase):
     def register_themes(self, themes: dict[str, Any]) -> None:
         """Record registered themes into :attr:`theme_registry`."""
         self.theme_registry.update(themes)
+
+    @property
+    def badge(self) -> State[BadgeValue]:
+        """The app's badge. Read ``value`` for what the widget wrote; ``None`` until then."""
+        return self._badge
+
+    @property
+    def ui_scale(self) -> State[Optional[float]]:
+        """The app's UI scale. Read ``value`` for what the widget wrote; ``None`` until then.
+
+        Held, not applied: the layout stays at the size :meth:`layout` gave.
+        """
+        return self._ui_scale
 
     @property
     def invalidate_count(self) -> int:

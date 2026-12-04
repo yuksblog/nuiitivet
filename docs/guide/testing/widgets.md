@@ -107,6 +107,34 @@ than when the behaviour does. Where an exact count genuinely is the contract
 
 `settle()` itself never invalidates, so the count is yours alone.
 
+## What the widget asked of the app
+
+`nv.App.of(widget)` and `nv.App.proxy(widget)` return the host. Nothing
+exits, and no Dock icon changes. The host keeps what the widget asked for.
+The test asserts on `host.exit_requests`, `host.theme_requests`,
+`host.theme_registry`, `host.badge.value` and `host.ui_scale.value`.
+
+An inbox that shows its count on the badge as it mounts:
+
+```python
+class Inbox(nv.ComposableWidget):
+    def on_mount(self) -> None:
+        super().on_mount()
+        nv.App.of(self).badge.value = 3
+
+    def build(self) -> nv.Widget:
+        return nv.Text("Inbox")
+
+
+def test_the_inbox_shows_its_count_on_the_badge():
+    with mount(Inbox()) as host:
+        host.layout(200, 100)
+        assert host.badge.value == 3
+```
+
+`set_theme()` leaves the tree on its theme. `host.push_theme()` changes it.
+A UI scale the widget writes leaves the layout at the size `layout()` gave.
+
 ## Subscriptions are checked for you
 
 When the harness tears the widget down it fails the test if any subscription made

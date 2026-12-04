@@ -172,9 +172,10 @@ class ViewModel(SubscriptionOwner, metaclass=_ViewModelMeta):
         return hold(self.__held, state, callback, self, listening=self.__active)
 
     def __owner_mounted(self) -> None:
-        try:
+        # Not try/except: a start that raises here must not carry a ValueError as its __context__.
+        if self.__stop in _pending_stops:
             _pending_stops.remove(self.__stop)
-        except ValueError:
+        else:
             self.__start()
 
     def __owner_unmounted(self) -> None:

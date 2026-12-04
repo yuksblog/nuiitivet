@@ -453,6 +453,27 @@ def test_a_start_that_raises_does_not_stop_the_others(fresh_log: None, caplog: p
     assert any("start function raised" in record.getMessage() for record in caplog.records)
 
 
+def test_a_start_that_raises_at_the_mount_reports_its_own_error_alone() -> None:
+    class Broken(ViewModel):
+        def __init__(self) -> None:
+            self.while_active(self._start)
+
+        def _start(self) -> None:
+            raise RuntimeError("boom")
+
+    class Owner(Widget):
+        def __init__(self) -> None:
+            super().__init__()
+            self.vm = Broken()
+
+    host = mount(Owner())
+    with pytest.raises(RuntimeError, match="boom") as raised:
+        host.layout(100, 100)
+    host.close()
+
+    assert raised.value.__context__ is None
+
+
 def test_a_stop_that_raises_does_not_stop_the_others(fresh_log: None, caplog: pytest.LogCaptureFixture) -> None:
     ran: List[str] = []
 
