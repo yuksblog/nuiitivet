@@ -7,6 +7,7 @@ the agent would read its own human's annotations back as app content.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, Iterator
 
 import pytest
@@ -277,7 +278,7 @@ def test_the_jump_caption_shows_where_the_widget_was_built_and_the_hover_caption
     """Under the chord the location is the aim; on an ordinary hover it is noise."""
     from nuiitivet.dev import source
 
-    source.install()
+    source.install(Path(__file__).parent)
     try:
         leaf = Text("AAA")
         with mount(Column(children=[leaf])) as host:
@@ -955,7 +956,7 @@ def test_the_jump_caption_counts_the_places_a_click_would_list() -> None:
     """One place opens at once; more open a list, and the caption says so before the click."""
     from nuiitivet.dev import source
 
-    source.install()
+    source.install(Path(__file__).parent)
     try:
         alone = Text("AAA")
         helped = _built_in_a_helper()
@@ -974,7 +975,7 @@ def test_the_open_list_paints_its_rows_and_takes_the_caption_away(monkeypatch: p
     monkeypatch.setattr("nuiitivet.dev.source_jump.open_at", lambda path, line: None)
     captions: list[str] = []
     monkeypatch.setattr(so, "paint_caption", lambda _s, _c, text, *a, **k: captions.append(text))
-    source.install()
+    source.install(Path(__file__).parent)
     try:
         # Padded, so the list opens clear of the window's top and its first row stays under the click.
         with mount(Column(children=[_built_in_a_helper()], padding=40)) as host:
@@ -1025,7 +1026,7 @@ def test_the_notice_of_a_row_opened_paints_beside_the_open_list(monkeypatch: pyt
     monkeypatch.setattr("nuiitivet.dev.source_jump.open_at", lambda path, line: "no editor")
     homes: list[list[str]] = []
     monkeypatch.setattr(so, "_paint_home", lambda _s, _c, notices, *a: homes.append(notices))
-    source.install()
+    source.install(Path(__file__).parent)
     try:
         with mount(Column(children=[_built_in_a_helper()], padding=40)) as host:
             host.layout(300, 200)

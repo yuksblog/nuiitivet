@@ -1,10 +1,10 @@
 """Where a widget was constructed: the user frames that were executing when it was built.
 
 Recorded by a wrap on ``Widget.__init__`` that the dev runner installs; with no
-dev session nothing is recorded. A site is the innermost user frames, outside
-the package and outside any install directory, each with the span of the call
-that was executing. Sites are captured at construction, so a reload rebuilds
-them with the tree.
+dev session nothing is recorded. A site is the innermost user frames, under
+the project root, outside the package and outside any install directory, each
+with the span of the call that was executing. Sites are captured at
+construction, so a reload rebuilds them with the tree.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ import logging
 import os
 import sys
 import weakref
+from pathlib import Path
 from typing import Any, Callable, NamedTuple, Optional, Tuple
 
 import nuiitivet
@@ -94,9 +95,13 @@ def _span(frame: Any) -> tuple[int, Optional[int], Optional[int], Optional[int]]
 # Whether a file is the user's, per filename. A dependency's frame is outside
 # the package too, and after a hot reload it is the outer frame of every site:
 # the tree is rebuilt from pyglet's clock callback, with no user ``main()`` on
-# the stack. Cached because the path test resolves the path on disk, and this
-# runs on every construction.
+# the stack. A debugger's launcher is outside every install directory, so only
+# the project root tells it apart. Cached because the path test resolves the
+# path on disk, and this runs on every construction.
 _user_files: dict[str, bool] = {}
+
+# The project root :func:`install` was given; ``None`` while not installed.
+_root: Optional[Path] = None
 
 
 def _is_user_file(filename: str) -> bool:
@@ -106,7 +111,12 @@ def _is_user_file(filename: str) -> bool:
         from .source_edit import is_project_file
 
         # ``<string>``, ``<frozen ...>``: no file at all.
-        known = not filename.startswith("<") and not filename.startswith(_PACKAGE_ROOT) and is_project_file(filename)
+        known = (
+            _root is not None
+            and not filename.startswith("<")
+            and not filename.startswith(_PACKAGE_ROOT)
+            and is_project_file(filename, _root)
+        )
         _user_files[filename] = known
     return known
 
@@ -180,14 +190,19 @@ def site_of(node: Any) -> Site:
     return site if isinstance(site, tuple) else ()
 
 
-def install() -> None:
-    """Start recording construction sites. Idempotent.
+def install(root: Path) -> None:
+    """Start recording construction sites. Idempotent; a second call only changes the root.
 
     Must run **before the user's entry point builds anything** -- the site is
     only knowable while the constructing frame is still on the stack, so a widget
     built before this lands carries no site and never will.
+
+    Args:
+        root: The project root. A site keeps only frames from files under it.
     """
-    global _original
+    global _original, _root
+    _root = root.resolve()
+    _user_files.clear()
     if _original is not None:
         return
     original = Widget.__init__
@@ -205,11 +220,13 @@ def install() -> None:
 
 def uninstall() -> None:
     """Stop recording and restore the original ``__init__``. Idempotent."""
-    global _original
+    global _original, _root
     if _original is None:
         return
     Widget.__init__ = _original  # type: ignore[method-assign]
     _original = None
+    _root = None
+    _user_files.clear()
 
 
 def is_installed() -> bool:

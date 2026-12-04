@@ -20,7 +20,7 @@ def app_file(tmp_path: Path) -> Iterator[Path]:
     path.write_text(_APP, encoding="utf-8")
     (tmp_path / "layout_side.py").write_text(_SIDE, encoding="utf-8")
     sys.path.insert(0, str(tmp_path))
-    source.install()
+    source.install(tmp_path)
     try:
         yield path
     finally:

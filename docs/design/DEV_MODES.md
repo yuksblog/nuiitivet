@@ -39,7 +39,7 @@ flowchart TB
     jump -- "not consumed" --> comment -- "not consumed" --> layout -- "not consumed" --> window
     runner -- "what no layer consumed" --> recorder
     agent -- "click · type · key, synthesized" --> window
-    devrunner -- "install()" --> sites
+    devrunner -- "install(project root)" --> sites
     devrunner -- "attached to each window" --> gestures
     devrunner -- "attached to each window" --> recorder
     comment <-- "leave(window), in every window" --> layout
@@ -84,9 +84,13 @@ flowchart TB
   window.
 - A latched mode lets the other's chord pass.
 - The dev runner wraps `Widget.__init__`. The wrap records, for every
-  widget built after it, the innermost user frames: frames outside the
-  package and outside any install directory. The record is rebuilt with the
-  tree on reload.
+  widget built after it, the innermost user frames. A user frame's file lies
+  under the project root, outside the install directories, outside the
+  `nuiitivet` package. The project root is the directory the app is imported
+  from: the working directory for `--module`, the parent of the outermost
+  package for a path. An install directory inside the project root, such as a
+  project-local `.venv`, is still outside. The record is rebuilt with the tree
+  on reload.
 - Each frame records the span of the executing call.
 - A frame records whether it built the widget directly.
 - Every gesture paints on the glass, never into the tree. A gesture's change
@@ -97,8 +101,8 @@ flowchart TB
 
 Source jump opens in the editor a place the clicked widget was built from.
 The clicked widget is the one under the pointer at the press. A place is a
-file and a line: a call that was running when the widget, or a widget around
-it, was built.
+file and a line: a user call that was running when the widget, or a widget
+around it, was built.
 
 ### Structure
 

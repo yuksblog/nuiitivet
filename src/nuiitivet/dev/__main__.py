@@ -52,7 +52,7 @@ from .controller import HotReloadController
 from .interaction import InteractionJournal, InteractionRecorder, window_identity
 from .journal import ReloadJournal
 from .layout_edit_mode import LayoutEditMode
-from .loader import find_discovery_root, load_app_module, resolve_entry
+from .loader import find_discovery_root, load_app_module, project_root_of, resolve_entry
 from .runtime_capture import RuntimeLogCapture
 from .runtime_journal import RuntimeJournal
 from .comment_mode import CommentMode
@@ -442,18 +442,20 @@ def _app_argv(args: argparse.Namespace) -> list[str]:
 
 
 def _run(args: argparse.Namespace) -> int:
-    session = DevSession()
-    set_dev_session(session)
-    # Before the user's module is even imported: a construction site is
-    # only knowable while the constructing frame is on the stack, so anything
-    # built at import time is lost if this lands any later.
-    source.install()
+    # Refused before anything process-wide is set, which this return would leave behind.
     if args.editor is not None:
         problem = editor.validate(args.editor)
         if problem is not None:
             print(f"[nuiitivet.dev] --editor: {problem}", file=sys.stderr)
             return 1
         editor.configure(args.editor)
+    project_root = project_root_of(args.target, is_module=args.module)
+    session = DevSession()
+    set_dev_session(session)
+    # Before the user's module is even imported: a construction site is
+    # only knowable while the constructing frame is on the stack, so anything
+    # built at import time is lost if this lands any later.
+    source.install(project_root)
 
     # The runtime log: capture taps route the app's log output and uncaught
     # exceptions (UI, background threads, asyncio) into this journal, which the

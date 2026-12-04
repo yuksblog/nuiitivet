@@ -52,6 +52,11 @@ The caption names the helper's line and counts the other:
 `source_jump.py:18  +1`. Click, and a list of both lines opens. Click a row
 to open it.
 
+The caption and the list name only lines in files under your app's
+directory, the one whose saves reload. A helper in a folder outside it has no
+line there. Click a widget it built, and the editor opens the line in your
+app that calls the helper.
+
 ## Use an editor other than VS Code
 
 With a portable VS Code, or a fork that answers to `vscode://`, the caption

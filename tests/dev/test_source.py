@@ -9,7 +9,10 @@ of inventing one.
 
 from __future__ import annotations
 
+import json
 import os
+import sys
+from pathlib import Path
 from typing import Any, Iterator
 
 import pytest
@@ -29,7 +32,7 @@ def recording() -> Iterator[None]:
     Leaking the wrap would silently attach sites to every widget built by the
     rest of the suite, so it is torn down even when the test fails.
     """
-    source.install()
+    source.install(Path(__file__).parent)
     try:
         yield
     finally:
@@ -291,6 +294,33 @@ def test_a_dependency_frame_is_skipped_like_the_frameworks(recording: None) -> N
     assert functions[:2] == ["_build_in_a_helper", "test_a_dependency_frame_is_skipped_like_the_frameworks"]
 
 
+def test_a_launcher_frame_outside_the_project_root_is_skipped(recording: None, tmp_path: Path) -> None:
+    """A debugger's launcher runs the app from outside every install directory."""
+    launcher = _function_compiled_as(str(tmp_path / "debugpy" / "server" / "cli.py"))
+
+    node = launcher(_build_in_a_helper)
+
+    functions = [frame.function for frame in source.site_of(node)]
+    assert "call" not in functions
+    assert functions[:2] == ["_build_in_a_helper", "test_a_launcher_frame_outside_the_project_root_is_skipped"]
+
+
+def test_a_dependency_in_a_venv_inside_the_project_root_is_skipped(
+    recording: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from nuiitivet.dev import reloader
+
+    venv = Path(__file__).parent / ".venv" / "lib" / "site-packages"
+    monkeypatch.setattr(reloader, "_site_directories", lambda: (venv.resolve(),))
+    dependency = _function_compiled_as(str(venv / "dep" / "clock.py"))
+
+    node = dependency(_build_in_a_helper)
+
+    functions = [frame.function for frame in source.site_of(node)]
+    assert "call" not in functions
+    assert functions[:2] == ["_build_in_a_helper", "test_a_dependency_in_a_venv_inside_the_project_root_is_skipped"]
+
+
 def test_a_frame_without_a_file_is_skipped(recording: None) -> None:
     """``exec`` of a string runs in ``<string>``; nothing there can be edited."""
     pseudo = _function_compiled_as("<string>")
@@ -342,7 +372,7 @@ def test_uninstall_restores_the_original_constructor() -> None:
     from nuiitivet.widgeting.widget import Widget
 
     before = Widget.__init__
-    source.install()
+    source.install(Path(__file__).parent)
     assert Widget.__init__ is not before
 
     source.uninstall()
@@ -355,13 +385,67 @@ def test_install_is_idempotent() -> None:
     """Two installs must not nest, or the walk starts one frame too deep."""
     from nuiitivet.widgeting.widget import Widget
 
-    source.install()
+    source.install(Path(__file__).parent)
     once = Widget.__init__
     try:
-        source.install()
+        source.install(Path(__file__).parent)
 
         assert Widget.__init__ is once
     finally:
+        source.uninstall()
+
+
+_RUNNER_APP = """
+import json
+
+from nuiitivet.dev import source
+from nuiitivet.widgets.text import TextBase as Text
+
+
+def main():
+    node = Text("AAA")
+    with open(RECORD, "w", encoding="utf-8") as handle:
+        json.dump([frame.file for frame in source.site_of(node)], handle)
+"""
+
+
+def test_the_dev_runner_keeps_only_frames_under_the_apps_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The runner's caller -- this test, a debugger's launcher in real use -- is outside the app's directory."""
+    from nuiitivet.dev.__main__ import _parse_args, _run
+    from nuiitivet.dev.session import set_dev_session
+
+    project = tmp_path / "project"
+    project.mkdir()
+    record = tmp_path / "site.json"
+    app = project / "runner_site_app.py"
+    app.write_text(f"RECORD = {str(record)!r}\n{_RUNNER_APP}", encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", list(sys.argv))
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    try:
+        assert _run(_parse_args(["run", str(app)])) == 1  # the entry never calls App.run()
+    finally:
+        set_dev_session(None)
+        source.uninstall()
+        sys.modules.pop("runner_site_app", None)
+
+    assert [Path(file).resolve() for file in json.loads(record.read_text(encoding="utf-8"))] == [app.resolve()]
+
+
+def test_a_refused_editor_leaves_capture_off(tmp_path: Path) -> None:
+    from nuiitivet.dev.__main__ import _parse_args, _run
+    from nuiitivet.dev.session import current_dev_session, set_dev_session
+
+    app = tmp_path / "refused_editor_app.py"
+    app.write_text("def main():\n    pass\n", encoding="utf-8")
+    try:
+        assert _run(_parse_args(["run", str(app), "--editor", "not an editor"])) == 1
+
+        assert source.is_installed() is False
+        assert current_dev_session() is None
+    finally:
+        set_dev_session(None)
         source.uninstall()
 
 
@@ -521,7 +605,7 @@ def test_two_functions_of_one_name_are_two_places(recording: None) -> None:
 def test_a_widget_without_a_site_takes_its_ancestors() -> None:
     """A label built during layout, with no user frame on the stack, still opens the call that built its owner."""
     leaf = Text("AAA")
-    source.install()
+    source.install(Path(__file__).parent)
     try:
         column = Column(children=[leaf])
     finally:
@@ -552,7 +636,7 @@ def test_a_classmethod_factory_on_the_widgets_own_class_is_part_of_its_construct
     from nuiitivet.layout.column import Column
     from nuiitivet.widgets.text import TextBase as Text
 
-    source.install()
+    source.install(Path(__file__).parent)
     try:
         column = Column.builder(["a"], lambda item, index: Text(item))
         frame = source.construction_frame(column)
