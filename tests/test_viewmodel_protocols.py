@@ -149,28 +149,17 @@ class _FakeHandleHost:
     """Minimal ``OverlayHandle`` host so fakes can hand back awaitable handles."""
 
     def __init__(self) -> None:
-        self._futures: dict[int, asyncio.Future[OverlayResult[Any]]] = {}
+        # A list: two loading() calls show the same entry, None.
+        self._handles: dict[int, list[OverlayHandle[Any]]] = {}
+
+    def handle(self, entry: Any) -> OverlayHandle[Any]:
+        handle: OverlayHandle[Any] = OverlayHandle(overlay=self, entry=entry)
+        self._handles.setdefault(id(entry), []).append(handle)
+        return handle
 
     def _close_entry(self, entry: Any, value: Any = None) -> None:
-        future = self._get_future_for_entry(entry)
-        if future is not None and not future.done():
-            future.set_result(OverlayResult(value=value, reason=OverlayDismissReason.CLOSED))
-
-    def _future_for_entry(self, entry: Any) -> asyncio.Future[OverlayResult[Any]]:
-        future = self._futures.get(id(entry))
-        if future is None:
-            future = asyncio.get_event_loop().create_future()
-            self._futures[id(entry)] = future
-        return future
-
-    def _get_future_for_entry(self, entry: Any) -> asyncio.Future[OverlayResult[Any]] | None:
-        return self._futures.get(id(entry))
-
-    def _get_pending_result_for_entry(self, entry: Any) -> OverlayResult[Any] | None:
-        return None
-
-    def _pop_pending_result_for_entry(self, entry: Any) -> OverlayResult[Any] | None:
-        return None
+        for handle in self._handles.pop(id(entry), []):
+            handle._outcome.settle(OverlayResult(value=value, reason=OverlayDismissReason.CLOSED))
 
     def _request_dismiss_entry(self, entry: Any, *, value: Any = None, reason: Any) -> None:
         self._close_entry(entry, value)
@@ -187,20 +176,17 @@ class FakeOverlay:
         self.closed: list[Any] = []
         self._host = _FakeHandleHost()
 
-    def _handle(self, entry: Any) -> OverlayHandle[Any]:
-        return OverlayHandle(overlay=self._host, entry=entry)
-
     def dialog(self, dialog: Widget | Any, *, dismiss_on_outside_tap: bool = True) -> OverlayHandle[Any]:
         self.dialogs.append(dialog)
-        return self._handle(dialog)
+        return self._host.handle(dialog)
 
     def snackbar(self, message: str | nv.Snackbar, *, duration: float = 3.0) -> OverlayHandle[None]:
         self.snackbars.append(str(message))
-        return OverlayHandle(overlay=self._host, entry=message)
+        return self._host.handle(message)
 
     def loading(self, indicator: Widget | Any | None = None) -> OverlayHandle[Any]:
         self.loading_depth += 1
-        return self._handle(indicator)
+        return self._host.handle(indicator)
 
     def while_loading(self, indicator: Widget | Any | None = None) -> WhileLoading:
         return WhileLoading(self, indicator)
@@ -213,11 +199,11 @@ class FakeOverlay:
         dismiss_on_outside_tap: bool = True,
     ) -> OverlayHandle[Any]:
         self.sheets.append(sheet)
-        return self._handle(sheet)
+        return self._host.handle(sheet)
 
     def bottom_sheet(self, sheet: Widget | Any, *, dismiss_on_outside_tap: bool = True) -> OverlayHandle[Any]:
         self.sheets.append(sheet)
-        return self._handle(sheet)
+        return self._host.handle(sheet)
 
     def close(self, value: Any = None, target: Widget | None = None) -> None:
         self.closed.append(value)

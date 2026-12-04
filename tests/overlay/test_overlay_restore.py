@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import gc
+import weakref
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -13,6 +15,7 @@ from nuiitivet.layout.container import Container
 from nuiitivet.material.overlay import MaterialOverlay
 from nuiitivet.material.window import MaterialWindow
 from nuiitivet.overlay.intent_resolver import MappingIntentResolver
+from nuiitivet.overlay.overlay import Overlay
 from nuiitivet.overlay.result import OverlayDismissReason
 from nuiitivet.runtime.app import App
 from nuiitivet.runtime.window import Window
@@ -107,6 +110,20 @@ def test_the_handle_closes_the_re_shown_dialog() -> None:
     assert result is not None and result.value == "done"
 
 
+def test_a_handle_kept_across_a_reload_completes_when_the_re_shown_dialog_closes() -> None:
+    ask = _intent_class("Ask")
+    window = _window(_overlay_factory(1, ask))
+    handle = window.overlay.dialog(ask("hello"))  # type: ignore[attr-defined]
+    _reload(window, _overlay_factory(2, _intent_class("Ask")))
+
+    window.overlay.close("yes")
+
+    assert handle.done()
+    result = handle.result()
+    assert result.value == "yes" and result.reason is OverlayDismissReason.CLOSED
+    assert handle.result() is result
+
+
 def test_a_widget_dialog_closes_on_reload() -> None:
     window = _window(_overlay_factory(1))
     handle = window.overlay.dialog(_Card(1, "widget"))  # type: ignore[attr-defined]
@@ -174,6 +191,20 @@ def test_a_snapshot_without_a_commit_leaves_the_old_dialog_closable() -> None:
 
     result = handle.result()
     assert result is not None and result.value == "kept"
+
+
+def test_a_snapshot_never_restored_keeps_no_closed_entry() -> None:
+    overlay = Overlay()
+    handle = overlay.show(_Card(1, "shown"))
+    overlay._record_for_restore(handle, "shown", lambda target, text: target.show(_Card(2, text)))
+    assert len(overlay.snapshot_stack()) == 1
+    entry = weakref.ref(overlay.open_entries[-1])
+
+    handle.close("done")
+    del handle
+    gc.collect()
+
+    assert entry() is None
 
 
 def test_the_resolver_matches_a_redefined_intent_by_qualified_name() -> None:

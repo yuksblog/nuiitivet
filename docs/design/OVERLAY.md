@@ -24,7 +24,7 @@ flowchart LR
     window -- "overlay_factory() · Stack([navigator, overlay]) · occluding_content_widget() · async_request_close_topmost()" --> overlay
     consumers -- "Overlay.of(context).show(content, passthrough, dismiss_on_outside_tap, backdrop, timeout, position, transition)" --> overlay
     overlay -- "build_layer(layer)" --> layer
-    overlay -- "OverlayHandle(overlay, entry) · complete the future" --> handle
+    overlay -- "OverlayHandle(overlay, entry) · settle the outcome" --> handle
     overlay -- "StackRuntime · TransitionEngine · TransitionSpec" --> kernel
     material -- "is a · show(...) with the MD3 transition" --> overlay
     material -- "MaterialOverlayLayerComposer" --> layer
@@ -79,7 +79,7 @@ flowchart LR
 
 | Module | Role |
 | --- | --- |
-| `overlay/overlay.py` | `Overlay`: the entries, their layers, their futures; `_LayerStack`, the `Stack` of layer widgets; `_OverlayLayer`, one entry with its transition state |
+| `overlay/overlay.py` | `Overlay`: the entries, their layers, their outcomes; `_LayerStack`, the `Stack` of layer widgets; `_OverlayLayer`, one entry with its transition state |
 | `overlay/proxy.py` | `OverlayProxy`: a stand-in made from one widget, forwarding each call to the overlay that widget resolves |
 | `transition/stack.py` | tracks which layers enter, stay and exit ([NAVIGATION.md](NAVIGATION.md)) |
 | `transition/engine.py` | drives a transition's progress ([ANIMATION_SYSTEM.md](ANIMATION_SYSTEM.md)) |
@@ -238,8 +238,8 @@ flowchart LR
     app[the app]
 
     overlay -- "OverlayEntry(builder, on_dispose) · build_widget() · dispose()" --> entry
-    overlay -- "OverlayHandle(overlay, entry)" --> handle
-    handle -- "_close_entry(entry, value) · _request_dismiss_entry(entry, value, reason) · _future_for_entry(entry)" --> overlay
+    overlay -- "OverlayHandle(overlay, entry) · _outcome.settle(result)" --> handle
+    handle -- "_close_entry(entry, value) · _request_dismiss_entry(entry, value, reason)" --> overlay
     overlay -- "OverlayResult(value, reason)" --> result
     overlay -- "_set_overlay_handle(handle)" --> aware
     overlay -- "handle_back_event()" --> willpop
@@ -250,9 +250,9 @@ flowchart LR
 
 | Module | Role |
 | --- | --- |
-| `overlay/overlay.py` | one future per entry; completes it with a reason; the records of the entries shown from an intent |
+| `overlay/overlay.py` | holds the outcome of each entry not yet dismissed; settles it with a reason; the records of the entries shown from an intent |
 | `overlay/overlay_entry.py` | `OverlayEntry`: builds the layer widget on demand, unmounts it on dispose, names its content without building |
-| `overlay/overlay_handle.py` | `OverlayHandle`: `close`, `request_close`, `done`, `result`, awaitable; `disposed_handle()`, a handle with no entry, already completed with `DISPOSED` |
+| `overlay/overlay_handle.py` | `OverlayHandle`: `close`, `request_close`, `done`, `result`, awaitable; `_Outcome`, the result an entry's handles share; `disposed_handle()`, a handle with no entry, already completed with `DISPOSED` |
 | `overlay/result.py` | `OverlayResult`, the value and the reason: `CLOSED`, `OUTSIDE_TAP`, `TIMEOUT` or `DISPOSED` |
 | `overlay/overlay_aware.py` | `OverlayAware`, a content widget that receives its own handle |
 | `modifiers/will_pop.py` | lets the content refuse a dismissal ([MODIFIER.md](MODIFIER.md)) |
@@ -272,23 +272,22 @@ sequenceDiagram
     participant P as modifiers/will_pop.py
 
     A->>H: await handle
-    H->>O: _future_for_entry(entry)
     alt handle.close(value)
         H->>O: _close_entry(entry, value)
-        O->>O: the future: OverlayResult(value, CLOSED)
+        O->>H: settle(OverlayResult(value, CLOSED))
     else an outside tap, Escape, or request_close
         O->>P: handle_back_event(), on the content
         alt refused
             Note over O: the entry stays open
         else
-            O->>O: the future: OverlayResult(value, OUTSIDE_TAP or CLOSED)
+            O->>H: settle(OverlayResult(value, OUTSIDE_TAP or CLOSED))
         end
     else the timeout fires
-        O->>O: the future: OverlayResult(None, TIMEOUT)
+        O->>H: settle(OverlayResult(None, TIMEOUT))
     else the entry is removed any other way
-        O->>O: the future: OverlayResult(None, DISPOSED)
+        O->>H: settle(OverlayResult(None, DISPOSED))
     end
-    O-->>A: the result
+    H-->>A: the result
 ```
 
 #### A reload carries an entry
@@ -306,7 +305,7 @@ sequenceDiagram
     S->>New: restore_stack(records)
     loop each record
         New->>New: replay(self, intent), a new entry
-        New->>Old: take the entry's future
+        New->>New: the new entry takes the old handle's outcome
         New->>New: the old handle now points at the new entry
     end
 ```
@@ -315,8 +314,9 @@ sequenceDiagram
 
 - An await never hangs. An entry removed without a close completes with
   `DISPOSED`, unless a snapshot carried it to the rebuilt overlay.
-- A result is settled once. A settled result survives the entry's removal
-  until the handle reads it.
+- A result is settled once. The handles of the entry share it.
+- An overlay drops an entry's outcome when it dismisses the entry. Once the
+  entry's exit transition finishes, the overlay holds nothing of it.
 - `OverlayAware` content holds its handle before its first build.
 - An entry shown from an intent survives a reload with its handle. One shown
   from a widget does not.

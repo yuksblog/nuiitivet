@@ -421,7 +421,7 @@ sequenceDiagram
     loop each record
         alt the intent still resolves
             New->>New: replay(overlay, intent) → a new entry
-            New->>H: the new entry takes over the future
+            New->>H: the new entry takes over the outcome
         else the intent no longer resolves
             New->>H: DISPOSED
         end
