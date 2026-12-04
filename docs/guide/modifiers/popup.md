@@ -192,8 +192,9 @@ anchor = (
 
 The `tooltip` modifier attaches tooltip behavior to any widget. The tooltip
 opens when the user hovers or focuses the widget (on desktop) or long-presses
-it (on touch). On desktop it hides at once when the pointer or focus leaves.
-A click on the widget hides it too, until the pointer leaves and comes back.
+it (on touch). On desktop it hides as soon as the pointer or focus leaves, by
+default. A click on the widget hides it too, until the pointer leaves and
+comes back.
 
 Unlike `popup`, `tooltip` has no open state to wire up — its lifecycle is driven entirely by pointer and focus events. It always floats, so it never blocks the UI underneath.
 
@@ -206,7 +207,7 @@ target = nv.Container(
     child=nv.Text("Hover me"),
     alignment="center",
 ).modifier(
-    nv.tooltip(nv.Tooltip("This is a tooltip"), delay=0.0)
+    nv.tooltip(nv.Tooltip("This is a tooltip"))
 )
 ```
 
@@ -214,14 +215,59 @@ target = nv.Container(
 
 The `content` widget is usually a `Tooltip` or `RichTooltip` from `nuiitivet.material`, but any widget is accepted.
 
-A pointer that leaves the widget for the tooltip, across the gap between them,
-keeps it open. So the action buttons of a `RichTooltip` can be clicked.
+| Parameter | Type | Default | Description |
+| --- | --- | --- | --- |
+| `content` | `Widget` | required | Widget shown in the tooltip |
+| `show_delay` | `float` | `0.5` | Seconds the pointer rests on the widget, or focus stays on it, before it opens |
+| `hide_delay` | `float` | `0.0` | Seconds after the pointer or focus leaves before it hides |
+| `touch_show_delay` | `float` | `0.5` | Seconds a touch is held on the widget before it opens |
+| `touch_hide_delay` | `float` | `1.5` | Seconds it stays after the finger lifts |
+| `target_anchor` | placement string | `"top-center"` | Reference point on the **anchor widget** |
+| `content_anchor` | placement string | `"bottom-center"` | Reference point on the **content** |
+| `offset` | `(float, float)` | `(0.0, -4.0)` | Extra `(dx, dy)` in pixels |
+| `transition` | `TransitionSpec \| None` | `None` | Entry/exit animation |
 
-`delay` (default `0.5`) is how long the pointer must rest before it opens. On
-touch, the tooltip stays `touch_dismiss_delay` seconds (default `1.5`) after
-the finger lifts. Placement works exactly as in [popup](#placement), with defaults that centre
-the tooltip above the widget (`target_anchor="top-center"`,
-`content_anchor="bottom-center"`, `offset=(0.0, -4.0)`).
+Placement works exactly as in [popup](#placement). The defaults centre the tooltip above
+the widget.
+
+### A rich tooltip with actions
+
+A tooltip hides as the pointer leaves the widget, so the pointer never reaches
+the tooltip's buttons. Show a `RichTooltip` with action buttons through
+`popup` instead. A click on the widget opens it. An outside tap closes it, and
+so does the action, which sets `is_open` back to `False`. The placement
+arguments put it above the widget, where a tooltip opens.
+
+```python
+import nuiitivet.material as nv
+
+is_open: nv.State[bool] = nv.State(False)
+
+def show() -> None:
+    is_open.value = True
+
+def close() -> None:
+    is_open.value = False
+
+tip = nv.RichTooltip(
+    "Autosave keeps a copy of the file every five minutes.",
+    subhead="Autosave",
+    action_label="Got it",
+    on_action_click=close,
+)
+
+info = nv.IconButton("info", on_click=show).modifier(
+    nv.popup(
+        tip,
+        is_open=is_open,
+        target_anchor="top-center",
+        content_anchor="bottom-center",
+        offset=(0.0, -4.0),
+    )
+)
+```
+
+![Rich tooltip with actions](../../assets/modifier_popup_rich_tooltip.png)
 
 ## context_menu
 

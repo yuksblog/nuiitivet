@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from typing import Optional, Tuple
 
 from nuiitivet.input.pointer import PointerEvent, PointerEventType, PointerType
@@ -10,6 +9,7 @@ from nuiitivet.material.tooltip_widgets import RichTooltip, Tooltip
 from nuiitivet.material.styles.tooltip_style import RichTooltipStyle, TooltipStyle
 from nuiitivet.material.theme.color_role import ColorRole
 from nuiitivet.modifiers.tooltip import TooltipBox, TooltipModifier, tooltip
+from nuiitivet.testing.clock import HarnessClock
 from nuiitivet.widgeting.widget import Widget
 from nuiitivet.widgets.clickable import Clickable
 from nuiitivet.widgets.interaction import FocusNode, FocusSource, InteractionRegion
@@ -103,8 +103,8 @@ def test_rich_tooltip_build_returns_box() -> None:
     assert isinstance(built, Box)
 
 
-def test_tooltip_box_hover_opens_at_once_when_delay_is_zero_and_hides_on_the_next_frame(nuiitivet_clock) -> None:
-    box = TooltipBox(_FixedWidget(10, 10), _FixedWidget(20, 20), delay=0.0)
+def test_tooltip_box_hover_opens_at_once_when_show_delay_is_zero_and_hides_on_the_next_frame(nuiitivet_clock) -> None:
+    box = TooltipBox(_FixedWidget(10, 10), _FixedWidget(20, 20), show_delay=0.0)
 
     box._on_hover_change(True)
     assert box._is_open.value is True
@@ -115,7 +115,7 @@ def test_tooltip_box_hover_opens_at_once_when_delay_is_zero_and_hides_on_the_nex
 
 
 def test_tooltip_box_pointer_leave_cancels_the_pending_open(nuiitivet_clock) -> None:
-    box = TooltipBox(_FixedWidget(10, 10), _FixedWidget(20, 20), delay=0.2)
+    box = TooltipBox(_FixedWidget(10, 10), _FixedWidget(20, 20), show_delay=0.2)
 
     box._on_hover_change(True)
     assert box._open_callback is not None
@@ -128,9 +128,9 @@ def test_tooltip_box_pointer_leave_cancels_the_pending_open(nuiitivet_clock) -> 
 
 def test_tooltip_box_crossing_between_anchor_children_keeps_it_open(nuiitivet_clock) -> None:
     """A leave and an enter in one dispatch is the pointer crossing a child boundary."""
-    box = TooltipBox(_FixedWidget(10, 10), _FixedWidget(20, 20), delay=0.0)
+    box = TooltipBox(_FixedWidget(10, 10), _FixedWidget(20, 20), show_delay=0.0)
     box._on_hover_change(True)
-    box.delay = 0.5  # a hide and reopen would now leave it closed
+    box.show_delay = 0.5  # a hide and reopen would now leave it closed
 
     box._on_hover_change(False)
     box._on_hover_change(True)
@@ -139,8 +139,8 @@ def test_tooltip_box_crossing_between_anchor_children_keeps_it_open(nuiitivet_cl
     assert box._is_open.value is True
 
 
-def test_tooltip_box_touch_press_release_tracks_pointer() -> None:
-    box = TooltipBox(_FixedWidget(10, 10), _FixedWidget(20, 20), delay=0.1, touch_dismiss_delay=0.1)
+def test_tooltip_box_touch_press_release_tracks_pointer(nuiitivet_clock) -> None:
+    box = TooltipBox(_FixedWidget(10, 10), _FixedWidget(20, 20), touch_show_delay=0.1, touch_hide_delay=0.1)
 
     press = PointerEvent(
         id=7,
@@ -162,21 +162,130 @@ def test_tooltip_box_touch_press_release_tracks_pointer() -> None:
     assert box._open_callback is not None
 
     box._on_release(release)
+    nuiitivet_clock.pump_immediate()
     assert box._active_touch_pointer_id is None
     assert box._close_callback is not None
 
 
-def test_tooltip_box_touch_release_keeps_the_tooltip_for_the_linger(nuiitivet_clock) -> None:
-    box = TooltipBox(_FixedWidget(10, 10), _FixedWidget(20, 20), delay=0.0, touch_dismiss_delay=1.5)
+# ---------------------------------------------------------------------------
+# Each delay sets its own moment
+# ---------------------------------------------------------------------------
 
-    box._on_press(PointerEvent(id=7, type=PointerEventType.PRESS, x=1.0, y=1.0, pointer_type=PointerType.TOUCH))
+
+def _touch(kind: PointerEventType) -> PointerEvent:
+    return PointerEvent(id=7, type=kind, x=1.0, y=1.0, pointer_type=PointerType.TOUCH)
+
+
+def _elapse(clock: HarnessClock, seconds: float) -> None:
+    """Fire the one-shots armed for ``seconds`` or less, as if that much time had passed."""
+    for pending in clock.pending():
+        if not pending.is_interval and pending.delay <= seconds:
+            clock.unschedule(pending.fn)
+            pending.fn(pending.delay)
+
+
+def test_show_delay_sets_when_the_pointer_opens_the_tooltip(nuiitivet_clock) -> None:
+    box = TooltipBox(_FixedWidget(10, 10), _FixedWidget(20, 20), show_delay=0.8)
+    box._on_hover_change(True)
+
+    _elapse(nuiitivet_clock, 0.5)
+    assert box._is_open.value is False
+
+    _elapse(nuiitivet_clock, 0.8)
     assert box._is_open.value is True
 
-    box._on_release(PointerEvent(id=7, type=PointerEventType.RELEASE, x=1.0, y=1.0, pointer_type=PointerType.TOUCH))
+
+def test_show_delay_sets_when_keyboard_focus_opens_the_tooltip(nuiitivet_clock) -> None:
+    box = TooltipBox(_FixedWidget(10, 10), _FixedWidget(20, 20), show_delay=0.8)
+    box._on_focus_change(True, FocusSource.KEYBOARD)
+
+    _elapse(nuiitivet_clock, 0.5)
+    assert box._is_open.value is False
+
+    _elapse(nuiitivet_clock, 0.8)
+    assert box._is_open.value is True
+
+
+def test_hide_delay_sets_when_the_pointer_leave_hides_the_tooltip(nuiitivet_clock) -> None:
+    box = TooltipBox(_FixedWidget(10, 10), _FixedWidget(20, 20), show_delay=0.0, hide_delay=0.4)
+    box._on_hover_change(True)
+
+    box._on_hover_change(False)
+    nuiitivet_clock.pump_immediate()
+    _elapse(nuiitivet_clock, 0.3)
+    assert box._is_open.value is True
+
+    _elapse(nuiitivet_clock, 0.4)
+    assert box._is_open.value is False
+
+
+def test_hide_delay_sets_when_keyboard_blur_hides_the_tooltip(nuiitivet_clock) -> None:
+    box = TooltipBox(_FixedWidget(10, 10), _FixedWidget(20, 20), show_delay=0.0, hide_delay=0.4)
+    box._on_focus_change(True, FocusSource.KEYBOARD)
+
+    box._on_focus_change(False, FocusSource.KEYBOARD)
+    nuiitivet_clock.pump_immediate()
+    _elapse(nuiitivet_clock, 0.3)
+    assert box._is_open.value is True
+
+    _elapse(nuiitivet_clock, 0.4)
+    assert box._is_open.value is False
+
+
+def test_a_pointer_leave_drops_the_pending_open_even_with_a_hide_delay(nuiitivet_clock) -> None:
+    """Otherwise a pointer back within ``hide_delay`` opens the tooltip on the old timer, without resting."""
+    box = TooltipBox(_FixedWidget(10, 10), _FixedWidget(20, 20), show_delay=0.5, hide_delay=0.3)
+    box._on_hover_change(True)
+
+    box._on_hover_change(False)
+    nuiitivet_clock.pump_immediate()
+
+    assert box._open_callback is None
+    assert [p.delay for p in nuiitivet_clock.pending()] == [0.3]
+
+
+def test_touch_show_delay_sets_when_a_held_touch_opens_the_tooltip(nuiitivet_clock) -> None:
+    box = TooltipBox(_FixedWidget(10, 10), _FixedWidget(20, 20), show_delay=0.0, touch_show_delay=0.8)
+    box._on_press(_touch(PointerEventType.PRESS))
+
+    _elapse(nuiitivet_clock, 0.5)
+    assert box._is_open.value is False
+
+    _elapse(nuiitivet_clock, 0.8)
+    assert box._is_open.value is True
+
+
+def test_touch_hide_delay_sets_how_long_the_tooltip_stays_after_the_touch_lifts(nuiitivet_clock) -> None:
+    box = TooltipBox(_FixedWidget(10, 10), _FixedWidget(20, 20), touch_show_delay=0.0, touch_hide_delay=0.3)
+    box._on_press(_touch(PointerEventType.PRESS))
+
+    box._on_release(_touch(PointerEventType.RELEASE))
+    nuiitivet_clock.pump_immediate()
+    assert box._is_open.value is True
+
+    _elapse(nuiitivet_clock, 0.3)
+    assert box._is_open.value is False
+
+
+def test_a_touch_release_keeps_the_tooltip_for_the_default_touch_hide_delay(nuiitivet_clock) -> None:
+    box = TooltipBox(_FixedWidget(10, 10), _FixedWidget(20, 20), touch_show_delay=0.0)
+    box._on_press(_touch(PointerEventType.PRESS))
+
+    box._on_release(_touch(PointerEventType.RELEASE))
     nuiitivet_clock.pump_immediate()
 
     assert box._is_open.value is True
     assert [p.delay for p in nuiitivet_clock.pending()] == [1.5]
+
+
+def test_a_touch_lifted_before_touch_show_delay_opens_nothing(nuiitivet_clock) -> None:
+    box = TooltipBox(_FixedWidget(10, 10), _FixedWidget(20, 20), touch_show_delay=0.5)
+    box._on_press(_touch(PointerEventType.PRESS))
+    box._on_release(_touch(PointerEventType.RELEASE))
+
+    _elapse(nuiitivet_clock, 0.5)
+
+    assert box._is_open.value is False
 
 
 def test_tooltip_factory_returns_modifier() -> None:
@@ -198,7 +307,7 @@ def test_tooltip_modifier_apply_returns_tooltip_box() -> None:
 def test_tooltip_modifier_wraps_anchor_with_interaction_region_for_hover(nuiitivet_clock) -> None:
     anchor = _FixedWidget(10, 10)
     content = _FixedWidget(20, 20)
-    result = tooltip(content, delay=0.0, touch_dismiss_delay=0.0).apply(anchor)
+    result = tooltip(content, show_delay=0.0).apply(anchor)
 
     assert isinstance(result, TooltipBox)
     assert isinstance(result._child, InteractionRegion)
@@ -229,7 +338,7 @@ def test_tooltip_modifier_wraps_anchor_with_interaction_region_for_hover(nuiitiv
 def test_tooltip_modifier_binds_directly_to_interactive_anchor(nuiitivet_clock) -> None:
     anchor = Clickable(child=_FixedWidget(10, 10))
     content = _FixedWidget(20, 20)
-    result = tooltip(content, delay=0.0, touch_dismiss_delay=0.0).apply(anchor)
+    result = tooltip(content, show_delay=0.0).apply(anchor)
 
     assert isinstance(result, TooltipBox)
     # For interactive widgets, tooltip should attach to the anchor itself.
@@ -298,7 +407,7 @@ def test_tooltip_does_not_suppress_existing_press_handler() -> None:
         on_press=lambda e: press_calls.append(e),
         on_release=lambda e: release_calls.append(e),
     )
-    tooltip(_FixedWidget(20, 20), delay=0.0, touch_dismiss_delay=0.0).apply(anchor)
+    tooltip(_FixedWidget(20, 20), show_delay=0.0).apply(anchor)
 
     press = PointerEvent(id=1, type=PointerEventType.PRESS, x=5.0, y=5.0, pointer_type=PointerType.MOUSE)
     release = PointerEvent(id=1, type=PointerEventType.RELEASE, x=5.0, y=5.0, pointer_type=PointerType.MOUSE)
@@ -315,11 +424,11 @@ def test_tooltip_hover_listener_not_accumulated_across_mount_unmount() -> None:
     anchor = Clickable(child=_FixedWidget(10, 10))
     content = _FixedWidget(20, 20)
 
-    result1 = tooltip(content, delay=0.0, touch_dismiss_delay=0.0).apply(anchor)
+    result1 = tooltip(content, show_delay=0.0).apply(anchor)
     assert isinstance(result1, TooltipBox)
     result1.on_unmount()
 
-    result2 = tooltip(content, delay=0.0, touch_dismiss_delay=0.0).apply(anchor)
+    result2 = tooltip(content, show_delay=0.0).apply(anchor)
     assert isinstance(result2, TooltipBox)
 
     # Trigger hover; only result2's callback should fire (result1 was unsubscribed)
@@ -333,7 +442,7 @@ def test_tooltip_hover_listener_not_accumulated_across_mount_unmount() -> None:
 def test_tooltip_uninstall_stops_hover_after_unmount() -> None:
     """After on_unmount, hover events must not trigger tooltip open."""
     anchor = Clickable(child=_FixedWidget(10, 10))
-    result = tooltip(_FixedWidget(20, 20), delay=0.0, touch_dismiss_delay=0.0).apply(anchor)
+    result = tooltip(_FixedWidget(20, 20), show_delay=0.0).apply(anchor)
     assert isinstance(result, TooltipBox)
 
     result.on_unmount()
@@ -350,7 +459,7 @@ def test_pointer_driven_focus_does_not_hold_the_tooltip(nuiitivet_clock) -> None
     Keyboard focus holds a tooltip open; that focus, once pointer-driven, must
     not, or the tooltip would outlive every pointer leave after the click.
     """
-    box = TooltipBox(_FixedWidget(10, 10), _FixedWidget(20, 20), delay=0.5)
+    box = TooltipBox(_FixedWidget(10, 10), _FixedWidget(20, 20), show_delay=0.5)
 
     box._on_focus_change(True, FocusSource.KEYBOARD)
     box._on_focus_change(True, FocusSource.POINTER)
@@ -375,7 +484,7 @@ def test_tooltip_esc_suppresses_reopen_while_hovered() -> None:
     which uses a background timer that would introduce a threading race condition.
     The deferred-reset path is covered by test_tooltip_esc_suppression_clears_after_pointer_leaves.
     """
-    box = TooltipBox(_FixedWidget(10, 10), _FixedWidget(20, 20), delay=0.5, touch_dismiss_delay=0.5)
+    box = TooltipBox(_FixedWidget(10, 10), _FixedWidget(20, 20), show_delay=0.5)
 
     # Simulate: tooltip is open while the pointer hovers over the anchor widget.
     box._is_hovered = True
@@ -406,7 +515,7 @@ def test_tooltip_esc_suppression_clears_after_pointer_leaves(nuiitivet_clock) ->
     races the assertions from a background thread; ``pump_immediate()`` plays
     the next-frame deferral on the test thread.
     """
-    box = TooltipBox(_FixedWidget(10, 10), _FixedWidget(20, 20), delay=0.0, touch_dismiss_delay=0.5)
+    box = TooltipBox(_FixedWidget(10, 10), _FixedWidget(20, 20), show_delay=0.0)
 
     # Simulate: ESC dismissed while hovered.
     box._is_hovered = True
@@ -500,7 +609,7 @@ def test_tooltip_rejects_a_string_at_the_call() -> None:
 def test_tooltip_widget_opens_on_keyboard_focus(nuiitivet_app) -> None:
     from nuiitivet.material.buttons import IconButton
 
-    button = IconButton("add", on_click=lambda: None).modifier(tooltip(Tooltip("Add item"), delay=0.0))
+    button = IconButton("add", on_click=lambda: None).modifier(tooltip(Tooltip("Add item"), show_delay=0.0))
     app = nuiitivet_app(button, size=(200, 200))
 
     app.key("tab")
@@ -518,11 +627,11 @@ def _messages(app) -> list[str]:
     return [o.message for o in app.open_overlays]
 
 
-def _save_button(**tooltip_kwargs) -> Widget:
+def _save_button() -> Widget:
     from nuiitivet.material.buttons import IconButton
 
     return IconButton("save", on_click=lambda: None, key="save").modifier(
-        tooltip(Tooltip("Save (Ctrl+S)"), delay=0.0, **tooltip_kwargs)
+        tooltip(Tooltip("Save (Ctrl+S)"), show_delay=0.0)
     )
 
 
@@ -578,82 +687,8 @@ async def test_a_click_on_a_tab_focused_anchor_lets_the_pointer_leave_hide_it(nu
     assert _messages(app) == []
 
 
-async def test_rich_tooltip_actions_stay_reachable_with_the_pointer(nuiitivet_app) -> None:
-    from nuiitivet.layout.column import Column
-    from nuiitivet.material.buttons import Button
-
-    clicks: list[str] = []
-    tip = RichTooltip("Saves your work.", action_label="Learn more", on_action_click=lambda: clicks.append("learn"))
-    anchor = Button("Save", key="save").modifier(tooltip(tip, delay=0.0))
-    app = nuiitivet_app(Column([anchor], padding=160), size=(600, 400))
-    app.hover(key="save")
-    await app.idle()
-    ax, ay, aw, _ah = app.get(key="save").rect
-    tip_rect = tip.global_visual_rect
-    assert tip_rect is not None
-    assert tip_rect[1] + tip_rect[3] < ay
-
-    # Each sleep lets the per-frame pointer re-read fire several times.
-    app.hover(x=ax + aw / 2, y=ay - 2)
-    await asyncio.sleep(0.1)
-    await app.idle()
-    assert app.open_overlays == (tip,)
-
-    app.hover(label="Learn more")
-    await asyncio.sleep(0.1)
-    await app.idle()
-    assert app.open_overlays == (tip,)
-
-    app.click(label="Learn more")
-    await app.idle()
-    assert clicks == ["learn"]
-    assert app.open_overlays == (tip,)
-
-    # Off the tooltip, the pointer is re-read each frame; the touch linger would outlast the timeout.
-    app.hover(x=590, y=390)
-    await app.wait_for(lambda: app.open_overlays == (), timeout=0.5)
-
-
-async def test_opening_a_tooltip_hides_the_other_one(nuiitivet_app) -> None:
-    from nuiitivet.layout.row import Row
-    from nuiitivet.material.buttons import IconButton
-
-    printer = IconButton("print", on_click=lambda: None, key="print").modifier(
-        tooltip(Tooltip("Print"), delay=0.0)
-    )
-    app = nuiitivet_app(Row([_save_button(), printer], gap=40, padding=60), size=(400, 300))
-    app.key("tab")
-    assert _messages(app) == ["Save (Ctrl+S)"]
-
-    app.hover(key="print")
-    await app.idle()
-
-    assert _messages(app) == ["Print"]
-
-
-async def test_the_gap_holds_the_tooltip_beside_a_narrow_tooltip(nuiitivet_app) -> None:
-    """A pointer leaving a wide anchor near its corner heads for the tooltip at a slant."""
-    from nuiitivet.layout.column import Column
-    from nuiitivet.material.buttons import Button
-
-    tip = Tooltip("Hi")
-    anchor = Button("Save the current document", key="save").modifier(tooltip(tip, delay=0.0))
-    app = nuiitivet_app(Column([anchor], padding=80), size=(600, 300))
-    app.hover(key="save")
-    await app.idle()
-    ax, ay, _aw, _ah = app.get(key="save").rect
-    tip_rect = tip.global_visual_rect
-    assert tip_rect is not None
-    assert ax + 3 < tip_rect[0]
-
-    app.hover(x=ax + 3, y=ay - 2)
-    await app.idle()
-
-    assert app.open_overlays == (tip,)
-
-
 def test_unmount_forgets_what_the_old_mount_saw() -> None:
-    box = TooltipBox(_FixedWidget(10, 10), _FixedWidget(20, 20), delay=0.0)
+    box = TooltipBox(_FixedWidget(10, 10), _FixedWidget(20, 20), show_delay=0.0)
     box._on_focus_change(True, FocusSource.KEYBOARD)
     box._on_hover_change(True)
     assert box._is_open.value is True
