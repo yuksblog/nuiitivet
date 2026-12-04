@@ -721,8 +721,8 @@ class BuilderHostMixin:
 
         A re-entry of the host's ``build()`` keeps the subtree of a scope that
         nothing invalidated. The scope rebuilds when ``invalidate_scope_id``
-        names it. The host's ``bind_to`` rebuilds it too, given the scope's id or
-        a dependency that the widget from ``factory`` declares through
+        names it. A State the host follows rebuilds it too, given the scope's id
+        or a dependency that the widget from ``factory`` declares through
         ``layout_depends_on`` or ``paint_depends_on``. The scope's id is not
         ``name``: enter ``scope(name)`` and render with
         ``render_scope_with_handle`` to hold the id as ``handle.id``.

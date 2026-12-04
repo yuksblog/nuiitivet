@@ -80,7 +80,7 @@ failed" banner shows the same line above the error.
 | A `State` at module top level | The value resets on a save that changes anything outside a function body, in its file or in a file it imports | Create it inside the root factory |
 | A ViewModel created in the root factory, in `build()` or in an event handler | Its `State`s reset to their initial values | Create it in the `__init__` of the widget that shows it |
 | A `State` that is `True` while a handler's work runs, such as `is_loading`, when the save lands during the work | It stays `True`, and a spinner bound to it never goes away | Restart the app |
-| A part of a widget set only by a function subscribed to a `State` in `on_mount` | The part shows the initial value, and the `State` holds the kept one | [Read the value where you subscribe](../state-management/basic_api.md#subscribing-and-unsubscribing) |
+| A part of a widget set only by a function subscribed to a `State` in `on_mount` | The part shows the initial value, and the `State` holds the kept one | [Subscribe a method in `__init__`](../state-management/basic_api.md#subscribing-and-unsubscribing) |
 | A widget pushed with `Navigator.push(widget)` | It closes, with every widget pushed above it | Push an intent: `Navigator.push(intent)` |
 | A widget shown on the Overlay: `Overlay.dialog(widget)`, `Overlay.side_sheet(widget)`, `Overlay.bottom_sheet(widget)` | It closes | Show an intent: `Overlay.dialog(intent)`, `Overlay.side_sheet(intent)`, `Overlay.bottom_sheet(intent)` |
 | `await Overlay.dialog(intent)` still waiting at the save | The dialog stays open, but the result it returns after the save does not appear on screen | Close the dialog and open it again after the save |

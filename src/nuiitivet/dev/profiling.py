@@ -8,7 +8,7 @@ Start/stop model, like a DevTools performance recording: a
   ``paint`` for the duration of the session),
 - per-host scope-recomposition counts and per-widget binding-update counts
   (via the probe hooks in :mod:`nuiitivet.widgeting.widget_builder` and
-  :mod:`nuiitivet.widgeting.widget_binding`),
+  :mod:`nuiitivet.widgeting.binding_probe`),
 - the duration of each painted frame's tree walk (recorded by the render
   path while a session is active).
 
@@ -29,7 +29,7 @@ import time
 import weakref
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
-from nuiitivet.widgeting import widget_binding, widget_builder
+from nuiitivet.widgeting import binding_probe, widget_builder
 from nuiitivet.widgeting.widget_kernel import WidgetKernel
 
 _PAINT_WRAPPER_ATTR = "__nuiitivet_profiling_wrapper__"
@@ -144,7 +144,7 @@ def start() -> ProfilingSession:
     session = ProfilingSession()
     _install_paint_wrappers()
     widget_builder.set_recomposition_probe(_on_recomposition)
-    widget_binding.set_binding_probe(_on_binding)
+    binding_probe.set_binding_probe(_on_binding)
     _active = session
     return session
 
@@ -155,7 +155,7 @@ def stop() -> Optional[ProfilingSession]:
     session = _active
     _active = None
     widget_builder.set_recomposition_probe(None)
-    widget_binding.set_binding_probe(None)
+    binding_probe.set_binding_probe(None)
     _uninstall_paint_wrappers()
     return session
 

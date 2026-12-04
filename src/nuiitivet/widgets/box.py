@@ -82,9 +82,9 @@ class Box(CachedPaintMixin, Widget):
 
     @bgcolor.setter
     def bgcolor(self, value: Union[Optional[ColorSpec], StateBase]) -> None:
-        if isinstance(value, StateBase):
-            self.observe(value, lambda v: setattr(self, "bgcolor", v))
-            return
+        self._follow("bgcolor", value, self._apply_bgcolor)
+
+    def _apply_bgcolor(self, value: Optional[ColorSpec]) -> None:
         self._bgcolor = value
         self._handle_visual_state_change()
 
@@ -94,9 +94,9 @@ class Box(CachedPaintMixin, Widget):
 
     @border_color.setter
     def border_color(self, value: Union[Optional[ColorSpec], StateBase]) -> None:
-        if isinstance(value, StateBase):
-            self.observe(value, lambda v: setattr(self, "border_color", v))
-            return
+        self._follow("border_color", value, self._apply_border_color)
+
+    def _apply_border_color(self, value: Optional[ColorSpec]) -> None:
         self._border_color = value
         self._handle_visual_state_change()
 
@@ -107,9 +107,9 @@ class Box(CachedPaintMixin, Widget):
 
     @shadows.setter
     def shadows(self, value: Union[ShadowLike, StateBase]) -> None:
-        if isinstance(value, StateBase):
-            self.observe(value, lambda v: setattr(self, "shadows", v))
-            return
+        self._follow("shadows", value, self._apply_shadows)
+
+    def _apply_shadows(self, value: ShadowLike) -> None:
         self._shadows = normalize_shadows(value)
         self._paint_outsets_changed()
         self._handle_visual_state_change()
@@ -120,9 +120,9 @@ class Box(CachedPaintMixin, Widget):
 
     @corner_radius.setter
     def corner_radius(self, value: Union[float, Tuple[float, float, float, float], StateBase]) -> None:
-        if isinstance(value, StateBase):
-            self.observe(value, lambda v: setattr(self, "corner_radius", v))
-            return
+        self._follow("corner_radius", value, self._apply_corner_radius)
+
+    def _apply_corner_radius(self, value: Union[float, Tuple[float, float, float, float]]) -> None:
         self._corner_radius = value
         self._handle_visual_state_change()
 
@@ -132,9 +132,9 @@ class Box(CachedPaintMixin, Widget):
 
     @border_width.setter
     def border_width(self, value: Union[float, StateBase]) -> None:
-        if isinstance(value, StateBase):
-            self.observe(value, lambda v: setattr(self, "border_width", v))
-            return
+        self._follow("border_width", value, self._apply_border_width)
+
+    def _apply_border_width(self, value: Optional[float]) -> None:
         self._border_width = float(value) if value is not None else 0.0
         self._handle_visual_state_change()
 

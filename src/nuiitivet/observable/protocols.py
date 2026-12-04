@@ -125,9 +125,11 @@ class StateBase(Generic[T]):
     def subscribe(self, cb: Callable[[T], None]) -> Disposable:
         """Call ``cb`` with each new value from now on.
 
-        A subscription that belongs to a ``ViewModel`` is paused while the
+        A method of a widget is called only while the widget is mounted. A
+        subscription that belongs to a ``ViewModel`` is paused while the
         ViewModel is not active: one made with a method of the ViewModel, or
-        made while its constructor runs.
+        made while its constructor runs. When the owner resumes, ``cb`` is
+        called once with the current value if it changed meanwhile.
 
         Args:
             cb: Receives each new value.
@@ -209,10 +211,10 @@ class Listener:
 class SubscriptionOwner(Listener):
     """An owner a ``State`` hands its subscriptions to instead of attaching them.
 
-    Handed over: a subscription made with one of the owner's bound methods, and
-    any made while the owner's constructor runs. The owner attaches the
-    callback while it listens and detaches it while it does not. A State that
-    kept the callback would keep an owner nobody uses alive.
+    Handed over: a subscription made with one of the owner's bound methods,
+    and any made while a ``ViewModel``'s constructor runs. The owner attaches
+    the callback while it listens and detaches it while it does not. A State
+    that kept the callback would keep an owner nobody uses alive.
     """
 
     __slots__ = ()

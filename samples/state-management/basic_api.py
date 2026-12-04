@@ -59,17 +59,18 @@ class BasicApiApp(nv.ComposableWidget):
         self.frame_label = self.frame.map(lambda f: f"Frame fill: {int(f[0, 0])}")
 
         # --- Subscribing ---
+        # A method of the widget is called while the widget is mounted.
         # Dispose the returned Disposable to stop the subscription.
-        self._age_sub = self.age.subscribe(lambda v: print(f"[subscribe] age changed -> {v}"))
-
-    def on_mount(self) -> None:
-        super().on_mount()
+        self._age_sub = self.age.subscribe(self._log_age)
         # A subscriber is called at the next change only: read the value now too.
-        self.bind(self.items.subscribe(self._show_item_count))
+        self.items.subscribe(self._show_item_count)
         self._show_item_count(self.items.value)
 
+    def _log_age(self, age: int) -> None:
+        print(f"[subscribe] age changed -> {age}")
+
     def _show_item_count(self, items: list[str]) -> None:
-        print(f"[on_mount subscribe] {len(items)} item(s)")
+        print(f"[subscribe] {len(items)} item(s)")
 
     # --- Getting and setting values via methods (value = ...) ---
 

@@ -133,12 +133,12 @@ GitHub, diffs as text, and a tool that never renders it can still read it.
 - a `text` fence for a small spatial nesting (boxes inside boxes) when the
   drawing *is* the point
 
-`mkdocs build --strict` does not validate Mermaid syntax. Check a new diagram
-in `mkdocs serve` or the GitHub preview. A node id that is a Mermaid keyword
-does not parse: `style`, `call`, `interpolate`, `end`, `class`, `click`,
-`default`, `subgraph`, `direction`. Name the node after the module
-(`mbstyle`, `safecall`, `lerp`). A `;` inside a label breaks a
-`sequenceDiagram`.
+`mkdocs build --strict` does not validate Mermaid syntax.
+`tests/test_docs_mermaid_diagrams.py` checks every diagram under `docs/` for
+the mistakes made before: a node id that is a Mermaid keyword (`style`,
+`end`), a block without its `end`, a `;` in a sequence diagram's text, a
+participant never declared. Name the node after the module (`mbstyle`,
+`safecall`, `lerp`).
 
 ## Review by a Fresh Reader
 
@@ -181,7 +181,7 @@ reviewed.
 - [ ] Each promise that rests on an order has that order as a `####` case under Sequence, or the order closes inside one module; the promise states what holds, not the steps
 - [ ] No reason, no alternative, no history: `grep -nwE 'because|since|so that' docs/design/<page>.md`, every hit read, every reason deleted
 - [ ] No link into `docs/guide/`, no issue number: `uv run pytest tests/test_design_docs_stand_alone.py`
-- [ ] Structure drawn as `mermaid`; every new diagram rendered once
+- [ ] Structure drawn as `mermaid`; `uv run pytest tests/test_docs_mermaid_diagrams.py` passes
 - [ ] One fact per sentence; no two that stand alone joined by "and" or a colon
 - [ ] Each pair of terms in one order on the whole page and in every text of the change: grep for each pair
 - [ ] Lines wrap by the rendered width, a link counted as its text: `uv run python scripts/docs/check_wrap.py docs/design/<page>.md` prints nothing

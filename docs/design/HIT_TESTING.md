@@ -136,7 +136,7 @@ flowchart LR
 
     modifiers & overlay -- "HitParticipationBox(child, condition, descend_children, self_opaque)" --> box
     box -- "child._hit_test_children(x, y) · _resolve_hit(x, y, child_hit, self_opaque)" --> kernel
-    box -- "observe(condition, _set_active)" --> binding
+    box -- "_observe(condition, _set_active)" --> binding
     binding -- "subscribe" --> observable
     shortcuts -- "is_inert" --> box
 ```

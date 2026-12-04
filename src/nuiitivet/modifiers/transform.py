@@ -59,10 +59,6 @@ class TransformBox(Widget):
         self._translate_x: float = 0.0
         self._translate_y: float = 0.0
         self._opacity: float = 1.0
-        self._rotation_source: Optional[AngleLike] = None
-        self._scale_source: Optional[ScaleLike] = None
-        self._translation_source: Optional[TranslateLike] = None
-        self._opacity_source: Optional[OpacityLike] = None
         self.add_child(child)
 
         if rotation is not None:
@@ -83,18 +79,10 @@ class TransformBox(Widget):
         return None
 
     def _bind_rotation(self, rotation: AngleLike) -> None:
-        self._rotation_source = rotation
         if isinstance(rotation, StateBase):
-            try:
-                self.observe(rotation, self._set_rotation)
-                return
-            except Exception:
-                exception_once(
-                    logger,
-                    "transform_box_bind_rotation_exc",
-                    "TransformBox failed to bind to rotation State",
-                )
-        self._set_rotation(rotation)  # type: ignore[arg-type]
+            self._observe(rotation, self._set_rotation)
+        else:
+            self._set_rotation(rotation)
 
     def _set_rotation(self, value: float) -> None:
         try:
@@ -105,18 +93,10 @@ class TransformBox(Widget):
         self.invalidate()
 
     def _bind_scale(self, scale: ScaleLike) -> None:
-        self._scale_source = scale
         if isinstance(scale, StateBase):
-            try:
-                self.observe(scale, self._set_scale)
-                return
-            except Exception:
-                exception_once(
-                    logger,
-                    "transform_box_bind_scale_exc",
-                    "TransformBox failed to bind to scale State",
-                )
-        self._set_scale(scale)  # type: ignore[arg-type]
+            self._observe(scale, self._set_scale)
+        else:
+            self._set_scale(scale)
 
     def _set_scale(self, value: Union[float, Tuple[float, float]]) -> None:
         try:
@@ -132,18 +112,10 @@ class TransformBox(Widget):
         self.invalidate()
 
     def _bind_translation(self, translation: TranslateLike) -> None:
-        self._translation_source = translation
         if isinstance(translation, StateBase):
-            try:
-                self.observe(translation, self._set_translation)
-                return
-            except Exception:
-                exception_once(
-                    logger,
-                    "transform_box_bind_translation_exc",
-                    "TransformBox failed to bind to translation State",
-                )
-        self._set_translation(translation)  # type: ignore[arg-type]
+            self._observe(translation, self._set_translation)
+        else:
+            self._set_translation(translation)
 
     def _set_translation(self, value: Tuple[float, float]) -> None:
         try:
@@ -156,18 +128,10 @@ class TransformBox(Widget):
         self.invalidate()
 
     def _bind_opacity(self, opacity: OpacityLike) -> None:
-        self._opacity_source = opacity
         if isinstance(opacity, StateBase):
-            try:
-                self.observe(opacity, self._set_opacity)
-                return
-            except Exception:
-                exception_once(
-                    logger,
-                    "transform_box_bind_opacity_exc",
-                    "TransformBox failed to bind to opacity State",
-                )
-        self._set_opacity(opacity)  # type: ignore[arg-type]
+            self._observe(opacity, self._set_opacity)
+        else:
+            self._set_opacity(opacity)
 
     def _set_opacity(self, value: float) -> None:
         try:
@@ -175,21 +139,6 @@ class TransformBox(Widget):
         except Exception:
             self._opacity = 1.0
         self.invalidate()
-
-    def on_mount(self) -> None:
-        super().on_mount()
-        bindings = getattr(self, "_bindings", None)
-        if isinstance(bindings, list) and len(bindings) > 0:
-            return
-
-        if self._rotation_source is not None:
-            self._bind_rotation(self._rotation_source)
-        if self._scale_source is not None:
-            self._bind_scale(self._scale_source)
-        if self._translation_source is not None:
-            self._bind_translation(self._translation_source)
-        if self._opacity_source is not None:
-            self._bind_opacity(self._opacity_source)
 
     def _resolve_origin(self, width: int, height: int) -> Tuple[float, float]:
         if isinstance(self._transform_origin, str):

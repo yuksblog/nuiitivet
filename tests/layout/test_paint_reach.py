@@ -123,6 +123,7 @@ def test_a_child_translated_into_view_after_the_layout_is_painted() -> None:
     translation: State[Tuple[float, float]] = State((0.0, 0.0))
     moved = TransformBox(leaf, translation=translation)
     column = Column(children=[*[_Leaf() for _ in range(9)], moved])
+    column.mount(None)
     column.layout(100, 500)
     column.paint(_canvas(), 0, 0, 100, 500)
     assert leaf.painted == 0

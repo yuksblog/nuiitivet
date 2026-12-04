@@ -63,6 +63,7 @@ def test_image_state_none_to_bytes_updates_and_draws(monkeypatch) -> None:
 
     source: State[bytes | None] = State(None)
     w = Image(source, width=100, height=100)
+    w.mount(None)
     canvas = MagicMock()
 
     w.paint(canvas, 0, 0, 100, 100)
@@ -220,7 +221,7 @@ def test_image_does_not_observe_a_raw_source_of_the_wrong_type(monkeypatch) -> N
     def refuse(*_args) -> None:
         raise AssertionError("observed")
 
-    monkeypatch.setattr(Image, "observe", refuse)
+    monkeypatch.setattr(Image, "_observe", refuse)
 
     w = Image(bytearray(b"ok"))  # type: ignore[arg-type]
 

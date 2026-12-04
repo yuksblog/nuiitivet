@@ -12,6 +12,7 @@ from nuiitivet.observable import State
 from nuiitivet.widgeting import widget_binding, widget_builder
 from nuiitivet.widgeting.paint_replay import replay_safe
 from nuiitivet.widgeting.widget_kernel import WidgetKernel
+from nuiitivet.widgets.box import Box
 
 
 class _Leaf(WidgetKernel):
@@ -109,7 +110,7 @@ def test_recomposition_probe_counts_flushed_scopes(profiled: profiling.Profiling
 def test_binding_probe_counts_observe_updates(profiled: profiling.ProfilingSession) -> None:
     obs = State(0)
     widget = _Bindable()
-    widget.observe(obs, lambda _v: None)
+    widget._observe(obs, lambda _v: None)
     # The mount-time initial apply is not an update and must not count.
     assert id(widget) not in profiled.binding_counts
     obs.value = 1
@@ -117,10 +118,20 @@ def test_binding_probe_counts_observe_updates(profiled: profiling.ProfilingSessi
     assert profiled.binding_counts[id(widget)] == 2
 
 
-def test_binding_probe_counts_bind_to_updates(profiled: profiling.ProfilingSession) -> None:
+def test_binding_probe_counts_updates_to_a_method_the_widget_holds(profiled: profiling.ProfilingSession) -> None:
+    obs = State((0, 0, 0, 255))
+    box = Box()
+    box.bgcolor = obs
+    box.mount(None)
+    assert id(box) not in profiled.binding_counts
+    obs.value = (255, 0, 0, 255)
+    assert profiled.binding_counts[id(box)] == 1
+
+
+def test_binding_probe_counts_updates_with_a_dependency(profiled: profiling.ProfilingSession) -> None:
     obs = State(0)
     widget = _Bindable()
-    widget.bind_to(obs, lambda _v: None, dependency="text")
+    widget._observe(obs, lambda _v: None, dependency="text")
     assert id(widget) not in profiled.binding_counts
     obs.value = 1
     assert profiled.binding_counts[id(widget)] == 1
@@ -136,7 +147,7 @@ def test_nothing_counts_outside_a_session() -> None:
     widget_builder.flush_scope_recompositions()
     obs = State(0)
     widget = _Bindable()
-    widget.observe(obs, lambda _v: None)
+    widget._observe(obs, lambda _v: None)
     obs.value = 1
 
     assert session.paint_counts == {}

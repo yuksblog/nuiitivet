@@ -24,7 +24,7 @@ class _Leaky(Widget):
 
     def on_mount(self) -> None:
         super().on_mount()
-        self._source.subscribe(self._record)
+        self._source.subscribe(lambda value: self._record(value))
 
     def _record(self, value) -> None:
         self.seen.append(value)
@@ -43,6 +43,22 @@ class _LeakyLambda(Widget):
         self._source.subscribe(lambda value: self.seen.append(value))
 
 
+class _MethodOnMount(Widget):
+    """Subscribes its own method on mount and never disposes it."""
+
+    def __init__(self, source) -> None:
+        super().__init__()
+        self._source = source
+        self.seen: list = []
+
+    def on_mount(self) -> None:
+        super().on_mount()
+        self._source.subscribe(self._record)
+
+    def _record(self, value) -> None:
+        self.seen.append(value)
+
+
 class _Bound(Widget):
     """The same subscription, done correctly."""
 
@@ -57,12 +73,12 @@ class _Bound(Widget):
 
 
 class _LeakyInConstructor(Widget):
-    """Subscribes before ``mount()`` can see it -- Toggleable's old shape."""
+    """Subscribes a lambda before ``mount()`` can see it."""
 
     def __init__(self, source) -> None:
         super().__init__()
         self.seen: list = []
-        source.subscribe(self._record)
+        source.subscribe(lambda value: self._record(value))
 
     def _record(self, value) -> None:
         self.seen.append(value)
@@ -153,6 +169,14 @@ def test_a_bound_subscription_passes():
     with mount(_Bound(source)) as host:
         host.layout(100, 100)
         source.value = 1
+    assert source._subs == []
+
+
+def test_a_method_the_widget_subscribed_is_not_a_leak():
+    """The widget holds it and detaches it at the unmount."""
+    source = _StateValue(0)
+    with mount(_MethodOnMount(source)) as host:
+        host.layout(100, 100)
     assert source._subs == []
 
 
@@ -278,11 +302,15 @@ def test_an_invalid_level_is_refused():
 def test_attribute_recovers_state_callback_and_owner():
     source = _StateValue(0)
     widget = _LeakyInConstructor(source)
+
+    def record(value: int) -> None:
+        widget.seen.append(value)
+
     with track_subscriptions() as registry:
-        disposable = source.subscribe(widget._record)
+        disposable = source.subscribe(record)
     state, callback, owner = attribute(disposable)
     assert state is source
-    assert callback == widget._record
+    assert callback is record
     assert owner is widget
     assert registry.records
 

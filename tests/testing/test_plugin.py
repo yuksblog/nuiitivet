@@ -545,7 +545,7 @@ _LEAKY_MODULE = """
 
         def on_mount(self):
             super().on_mount()
-            self._source.subscribe(self._noop)
+            self._source.subscribe(lambda value: self._noop(value))
 
         def _noop(self, value):
             pass

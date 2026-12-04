@@ -6,7 +6,7 @@ import threading
 from typing import Any, Callable, Dict, Optional, TypeVar, cast
 
 from nuiitivet.observable.computed import ComputedState
-from nuiitivet.observable.protocols import CompareFunc, StateBase
+from nuiitivet.observable.protocols import CompareFunc, Disposable, StateBase
 from nuiitivet.observable.value import _StateValue
 from nuiitivet.observable import runtime
 
@@ -209,8 +209,8 @@ class Animatable(StateBase[T]):
             self._state.velocity = [0.0 for _ in current_vector]
             self._state.done = True
 
-    def subscribe(self, cb: Callable[[T], None]):
-        return self._value.subscribe(cb)
+    def _attach(self, cb: Callable[[T], None]) -> Disposable:
+        return self._value._attach(cb)
 
     def map(self, transform: Callable[[T], Any], *, compare: Optional[CompareFunc[Any]] = None) -> ComputedState[Any]:
         """State of ``transform`` applied to the animated value, as ``State.map``."""

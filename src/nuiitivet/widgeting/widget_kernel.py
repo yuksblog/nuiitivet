@@ -349,6 +349,14 @@ class WidgetKernel:
             invoke_size_callback(callback, size, owner_name=owner_name)
         return True
 
+    def _follow_or_apply(self, key: str, value: object, apply: Callable[[Any], None]) -> None:
+        """Hand ``value`` to the widget's ``_follow``; without one, apply a plain value and drop a State."""
+        follow = getattr(self, "_follow", None)
+        if follow is not None:
+            follow(key, value, apply)
+        elif not isinstance(value, StateBase):
+            apply(value)
+
     # --- Sizing helpers -------------------------------------------------
     @property
     def width_sizing(self) -> Sizing:
@@ -356,10 +364,9 @@ class WidgetKernel:
 
     @width_sizing.setter
     def width_sizing(self, value: Union[SizingLike, StateBase]) -> None:
-        if isinstance(value, StateBase):
-            if hasattr(self, "observe"):
-                self.observe(value, lambda v: setattr(self, "width_sizing", v))  # type: ignore
-            return
+        self._follow_or_apply("width_sizing", value, self._apply_width_sizing)
+
+    def _apply_width_sizing(self, value: SizingLike) -> None:
         self._width_sizing = parse_sizing(value)
         self._notify_layout_param_changed()
 
@@ -369,10 +376,9 @@ class WidgetKernel:
 
     @height_sizing.setter
     def height_sizing(self, value: Union[SizingLike, StateBase]) -> None:
-        if isinstance(value, StateBase):
-            if hasattr(self, "observe"):
-                self.observe(value, lambda v: setattr(self, "height_sizing", v))  # type: ignore
-            return
+        self._follow_or_apply("height_sizing", value, self._apply_height_sizing)
+
+    def _apply_height_sizing(self, value: SizingLike) -> None:
         self._height_sizing = parse_sizing(value)
         self._notify_layout_param_changed()
 
@@ -383,10 +389,9 @@ class WidgetKernel:
 
     @padding.setter
     def padding(self, pad: Union[PaddingLike, StateBase]) -> None:
-        if isinstance(pad, StateBase):
-            if hasattr(self, "observe"):
-                self.observe(pad, lambda v: setattr(self, "padding", v))  # type: ignore
-            return
+        self._follow_or_apply("padding", pad, self._apply_padding)
+
+    def _apply_padding(self, pad: PaddingLike) -> None:
         try:
             self._padding = parse_padding(pad)
         except Exception:

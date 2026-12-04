@@ -12,7 +12,7 @@ from typing import Any, Callable, List, Literal, NamedTuple, Optional, Tuple, Un
 
 from nuiitivet.common.logging_once import exception_once
 from nuiitivet.widgeting.widget import Widget
-from nuiitivet.widgeting.widget_binding import notify_binding_probe
+from nuiitivet.widgeting.binding_probe import notify_binding_probe
 from nuiitivet.observable import Disposable, ReadOnlyStateProtocol
 from nuiitivet.rendering.skia import (
     get_typeface,

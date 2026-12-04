@@ -208,7 +208,7 @@ class RasterSurface(Widget):
         """Follow the data while mounted. A surface mounted again draws the data's current value."""
         super().on_mount()
         if self._source is not None:
-            self.observe(self._source[0], lambda _value: self.request_render())
+            self._observe(self._source[0], lambda _value: self.request_render())
 
     def on_unmount(self) -> None:
         """Stop following the data; a call still awaited is cancelled, and one on a thread is not shown."""

@@ -302,7 +302,7 @@ class _ProgressIndicatorBase(Widget):
     def on_mount(self) -> None:
         super().on_mount()
         if self._disabled_external is not None:
-            self.observe(self._disabled_external, lambda _v: self._sync_disabled_from_external())
+            self._observe(self._disabled_external, lambda _v: self._sync_disabled_from_external())
         self._sync_disabled_from_external()
 
 
@@ -374,7 +374,7 @@ class _DeterminateProgressBase(_ProgressIndicatorBase):
     def on_mount(self) -> None:
         super().on_mount()
         if self._value_external is not None:
-            self.observe(self._value_external, lambda _v: self._sync_value_from_external())
+            self._observe(self._value_external, lambda _v: self._sync_value_from_external())
         self._sync_value_from_external()
 
 

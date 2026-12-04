@@ -201,7 +201,7 @@ class _ScrollableBase(Widget):
 
         # Reactive scrollbar visibility: relayout / repaint when it changes.
         if isinstance(self._scrollbar_visible, StateBase):
-            self.observe(self._scrollbar_visible, self._on_scrollbar_visible_changed)
+            self._observe(self._scrollbar_visible, self._on_scrollbar_visible_changed)
 
     def _on_scrollbar_visible_changed(self, _value: bool) -> None:
         self.mark_needs_layout()

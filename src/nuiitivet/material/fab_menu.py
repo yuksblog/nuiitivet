@@ -288,7 +288,7 @@ def _build_morph_fab_class() -> type:
             super().on_mount()
             self.bind(self._morph_anim.subscribe(self._on_morph_tick))
             self._on_morph_tick(self._morph_anim.value)
-            self.observe(self._is_open_ref, self._retarget)
+            self._observe(self._is_open_ref, self._retarget)
             self._retarget(bool(self._is_open_ref.value))
 
         def _retarget(self, is_open_value: bool) -> None:

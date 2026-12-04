@@ -298,10 +298,13 @@ class ComposableWidget(BuilderHostMixin, Widget):
 
     @width_sizing.setter
     def width_sizing(self, value: Union[SizingLike, StateBase]) -> None:
+        WidgetKernel.width_sizing.fset(self, value)  # type: ignore[attr-defined]
+
+    def _apply_width_sizing(self, value: SizingLike) -> None:
         # ``None`` is the "undeclared" marker; an explicit "auto" is a
         # declaration and pins the intrinsic size (the opt-out from derivation).
         self._width_declared = value is not None
-        WidgetKernel.width_sizing.fset(self, value)  # type: ignore[attr-defined]
+        super()._apply_width_sizing(value)
 
     @property
     def height_sizing(self) -> Sizing:
@@ -313,8 +316,11 @@ class ComposableWidget(BuilderHostMixin, Widget):
 
     @height_sizing.setter
     def height_sizing(self, value: Union[SizingLike, StateBase]) -> None:
-        self._height_declared = value is not None
         WidgetKernel.height_sizing.fset(self, value)  # type: ignore[attr-defined]
+
+    def _apply_height_sizing(self, value: SizingLike) -> None:
+        self._height_declared = value is not None
+        super()._apply_height_sizing(value)
 
     def preferred_size(self, max_width: Optional[int] = None, max_height: Optional[int] = None) -> Tuple[int, int]:
         """Return the built child's measure, with a fixed width or height declared here winning.

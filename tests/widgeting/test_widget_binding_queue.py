@@ -85,7 +85,7 @@ def test_binding_queue_batches_per_frame() -> None:
     widget._app = _AppStub()
     emitter = _Emitter()
     values: List[int] = []
-    widget.bind_to(emitter, lambda v: values.append(v), dependency="size")
+    widget._observe(emitter, lambda v: values.append(v), dependency="size")  # type: ignore[arg-type]
 
     emitter.emit(1)
     emitter.emit(2)
@@ -102,10 +102,8 @@ def test_binding_queue_batches_per_frame() -> None:
 
 def test_binding_queue_full_invalidation_without_app() -> None:
     widget = _TestWidget()
-    emitter = _Emitter()
-    widget.bind_to(emitter, lambda v: None)
 
-    emitter.emit("color-change")
+    widget._invalidate_binding_dependency(None, None)
 
     # No app attached, so flush happens immediately.
     assert widget.layout_hits == 1
@@ -119,7 +117,7 @@ def test_binding_queue_targets_scope_before_cache_clear() -> None:
     # The fragment built while its scope was rendered is the one that mounts.
     assert widget.scope_recomposes == 1
     emitter = _Emitter()
-    widget.bind_to(emitter, lambda v: None, dependency="alpha")
+    widget._observe(emitter, lambda v: None, dependency="alpha")  # type: ignore[arg-type]
 
     emitter.emit("update")
 

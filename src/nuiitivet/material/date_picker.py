@@ -1344,7 +1344,7 @@ class DatePicker(ComposableWidget):
         self._year_rotation: Animatable[float] = Animatable(0.0, motion=EXPRESSIVE_DEFAULT_SPATIAL)
 
         # Value last reflected in the built subtree. Used to suppress the
-        # redundant rebuild that ``observe`` would otherwise trigger by applying
+        # redundant rebuild that ``_observe`` would otherwise trigger by applying
         # the current value immediately on (re)mount.
         self._synced_value: Any = initial
 
@@ -1361,12 +1361,12 @@ class DatePicker(ComposableWidget):
         """Subscribe to external value changes to keep the display in sync."""
         super().on_mount()
         self._synced_value = getattr(self._value_obs, "value", None)
-        self.observe(self._value_obs, self._on_value_changed)
+        self._observe(self._value_obs, self._on_value_changed)
 
     def _on_value_changed(self, new_value: Any) -> None:
         """Rebuild only when an external write actually changes the value.
 
-        ``observe`` applies the current value immediately on every (re)mount;
+        ``_observe`` applies the current value immediately on every (re)mount;
         the freshly built subtree already reflects it, so rebuilding then is
         pure waste.  Guard on the value to skip those redundant rebuilds.
         """
@@ -1757,8 +1757,8 @@ class DockedDatePicker(ComposableWidget):
         echo back into ``value`` -- there is nothing here to guard against.
         """
         super().on_mount()
-        self.observe(self._value_obs, self._place_calendar)
-        self.observe(self._is_open, self._on_open_changed)
+        self._observe(self._value_obs, self._place_calendar)
+        self._observe(self._is_open, self._on_open_changed)
 
     def _toggle_dropdown(self) -> None:
         self._is_open.value = not self._is_open.value
@@ -2440,7 +2440,7 @@ class ModalDateInput(ComposableWidget, OverlayAware[Optional[_Date]]):
     def on_mount(self) -> None:
         """Subscribe to text changes to keep the header date display in sync."""
         super().on_mount()
-        self.observe(self._text_obs, lambda _: self.rebuild())
+        self._observe(self._text_obs, lambda _: self.rebuild())
 
     def build(self) -> Widget:
         """Build the modal date input with header, text field, and action buttons."""

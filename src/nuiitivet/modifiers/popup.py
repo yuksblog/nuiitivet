@@ -138,7 +138,7 @@ class PopupBox(Widget):
     def on_mount(self) -> None:
         """Subscribe to *is_open* and drive overlay open/close reactively."""
         super().on_mount()
-        self.observe(self._is_open, self._on_is_open_changed)
+        self._observe(self._is_open, self._on_is_open_changed)
 
     def on_unmount(self) -> None:
         """Release scheduled callbacks and close overlay during unmount."""

@@ -234,7 +234,7 @@ def test_bindings_registered_in_on_mount_are_disposed_on_unmount() -> None:
     class _Observer(Box):
         def on_mount(self) -> None:
             super().on_mount()
-            self.observe(source, seen.append)
+            self._observe(source, seen.append)
 
     widget = _Observer()
     app = _DummyApp()

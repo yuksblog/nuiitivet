@@ -351,7 +351,7 @@ def test_docked_date_picker_day_tap_edits_the_draft_only():
     """A day tap is a selection, not a commit: the text stays put."""
     obs: State[str] = State("06/25/2026")
     picker = DockedDatePicker(value=obs)
-    picker.on_mount()
+    picker.mount(None)
     picker._is_open.value = True
 
     # Drive the embedded calendar the way a day-cell tap does.
@@ -366,7 +366,7 @@ def test_docked_date_picker_ok_writes_the_draft_back_as_text():
     """OK formats the draft into the bound State and closes the dropdown."""
     obs: State[str] = State("06/25/2026")
     picker = DockedDatePicker(value=obs)
-    picker.on_mount()
+    picker.mount(None)
     picker._is_open.value = True
     picker._calendar._on_day_tap(date(2026, 7, 1))
     picker._calendar._on_day_tap(date(2026, 7, 4))
@@ -382,7 +382,7 @@ def test_docked_date_picker_cancel_discards_the_draft():
     """Cancel abandons the selection; the text never saw it."""
     obs: State[str] = State("06/25/2026")
     picker = DockedDatePicker(value=obs)
-    picker.on_mount()
+    picker.mount(None)
     picker._is_open.value = True
     picker._calendar._on_day_tap(date(2026, 7, 4))
 
@@ -396,7 +396,7 @@ def test_docked_date_picker_cancel_does_not_clear_the_text():
     """Cancel must not fall through to DatePicker's clear-the-value default."""
     obs: State[str] = State("06/25/2026")
     picker = DockedDatePicker(value=obs)
-    picker.on_mount()
+    picker.mount(None)
     picker._is_open.value = True
 
     picker._calendar._on_cancel()
@@ -408,7 +408,7 @@ def test_docked_date_picker_dismissing_by_outside_tap_discards_the_draft():
     """An outside tap closes the dropdown without committing the selection."""
     obs: State[str] = State("06/25/2026")
     picker = DockedDatePicker(value=obs)
-    picker.on_mount()
+    picker.mount(None)
     picker._is_open.value = True
     picker._calendar._on_day_tap(date(2026, 7, 4))
 
@@ -422,7 +422,7 @@ def test_docked_date_picker_reopening_reseeds_the_draft_from_the_text():
     """A draft abandoned by cancel does not survive into the next open."""
     obs: State[str] = State("06/25/2026")
     picker = DockedDatePicker(value=obs)
-    picker.on_mount()
+    picker.mount(None)
 
     picker._is_open.value = True
     picker._calendar._on_day_tap(date(2026, 8, 1))
@@ -437,7 +437,7 @@ def test_docked_date_picker_opening_moves_the_calendar_to_the_typed_month():
     """The dropdown opens on the month the text reads as."""
     obs: State[str] = State("06/25/2026")
     picker = DockedDatePicker(value=obs)
-    picker.on_mount()
+    picker.mount(None)
     picker._calendar.show_month(2020, 1)
 
     picker._is_open.value = True
@@ -449,7 +449,7 @@ def test_docked_date_picker_typing_moves_the_calendar_without_writing_anything()
     """Text drives the calendar one way only; the widget writes to no cell of its own."""
     obs: State[str] = State("")
     picker = DockedDatePicker(value=obs)
-    picker.on_mount()
+    picker.mount(None)
 
     obs.value = "03/15/2025"
 
@@ -466,7 +466,7 @@ def test_docked_date_picker_half_typed_text_leaves_the_month_alone():
     """
     obs: State[str] = State("03/15/2025")
     picker = DockedDatePicker(value=obs)
-    picker.on_mount()
+    picker.mount(None)
 
     obs.value = "03/1"
 
@@ -479,7 +479,7 @@ def test_docked_date_picker_reports_no_errors_of_its_own():
     """Unparseable text is a normal state of a typeable field: not the widget's call."""
     obs: State[str] = State("")
     picker = DockedDatePicker(value=obs)
-    picker.on_mount()
+    picker.mount(None)
 
     obs.value = "not a date"
 
@@ -493,7 +493,7 @@ def test_docked_date_picker_takes_supporting_text_and_is_error_from_the_caller()
     err: State[bool] = State(False)
     msg: State[str | None] = State("mm/dd/yyyy")
     picker = DockedDatePicker(value=obs, supporting_text=msg, is_error=err)
-    picker.on_mount()
+    picker.mount(None)
 
     assert picker._text_field._is_error_source is err
     assert picker._text_field._supporting_text_source is msg
@@ -506,7 +506,7 @@ def test_docked_date_picker_accepts_an_is_error_derived_from_the_same_text():
         value=obs,
         is_error=obs.map(lambda t: bool(t) and not is_date(t)),
     )
-    picker.on_mount()
+    picker.mount(None)
     assert picker._text_field.is_error is False
 
     obs.value = "nope"
@@ -518,7 +518,7 @@ def test_docked_date_picker_min_max_scope_the_calendar_only():
     """Bounds constrain what can be picked; typed text is the application's to police."""
     obs: State[str] = State("")
     picker = DockedDatePicker(value=obs, min_date=date(2026, 1, 1), max_date=date(2026, 12, 31))
-    picker.on_mount()
+    picker.mount(None)
 
     assert picker._calendar._min_date == date(2026, 1, 1)
     assert picker._calendar._max_date == date(2026, 12, 31)
@@ -534,7 +534,7 @@ def test_docked_date_picker_reads_the_text_with_the_given_format():
     """A custom format places the calendar, so it agrees with the caller's derivation."""
     obs: State[str] = State("15.03.2025")
     picker = DockedDatePicker(value=obs, date_format=DateFormat("dd.mm.yyyy"))
-    picker.on_mount()
+    picker.mount(None)
 
     assert picker._draft_obs.value == date(2025, 3, 15)
 
@@ -543,7 +543,7 @@ def test_docked_date_picker_writes_back_in_the_given_format():
     """The calendar emits the caller's pattern, not the default one."""
     obs: State[str] = State("")
     picker = DockedDatePicker(value=obs, date_format=DateFormat("dd.mm.yyyy"))
-    picker.on_mount()
+    picker.mount(None)
     picker._is_open.value = True
     picker._calendar._on_day_tap(date(2026, 7, 4))
 
@@ -557,7 +557,7 @@ def test_docked_date_picker_round_trips_through_one_format():
     fmt = DateFormat("yyyy-mm-dd")
     obs: State[str] = State("")
     picker = DockedDatePicker(value=obs, date_format=fmt)
-    picker.on_mount()
+    picker.mount(None)
     picker._is_open.value = True
     picker._calendar._on_day_tap(date(2026, 7, 4))
     picker._calendar._on_ok()
@@ -587,7 +587,7 @@ def test_docked_date_picker_read_only_value_is_display_only():
     """With nowhere to write, OK is a no-op -- the same rule TextField applies."""
     source: State[str] = State("06/25/2026")
     picker = DockedDatePicker(value=source.map(lambda t: t))
-    picker.on_mount()
+    picker.mount(None)
     picker._is_open.value = True
     picker._calendar._on_day_tap(date(2026, 7, 4))
 
@@ -602,7 +602,7 @@ def test_docked_date_picker_mount_does_not_write_to_the_bound_text():
     obs: State[str] = State("06/10/2026")
     picker = DockedDatePicker(value=obs)
 
-    picker.on_mount()
+    picker.mount(None)
 
     assert obs.value == "06/10/2026"
 

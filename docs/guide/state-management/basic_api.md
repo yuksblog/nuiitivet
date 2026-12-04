@@ -38,22 +38,27 @@ subscription = age.subscribe(lambda value: print(value))
 subscription.dispose()
 ```
 
-Inside a widget, `self.bind(age.subscribe(...))` disposes the subscription when
-the widget unmounts.
+Inside a widget, subscribe a method of the widget in `__init__`. The widget
+calls it while it is mounted. At a mount, it calls the method once if the
+value changed while the widget was not mounted. Nothing needs disposing.
 
-`subscribe()` calls your function at the next change. It does not call it
-with the value the `State` holds now. When a widget subscribes in `on_mount`
-to keep something in step with a `State` it holds, read the value there too:
+`subscribe()` calls your method at the next change. It does not call it with
+the value the `State` holds now. When the method keeps something in step with
+the `State`, call it once yourself:
 
 ```python
-def on_mount(self) -> None:
-    super().on_mount()
-    self.bind(self.items.subscribe(self._show_item_count))
+def __init__(self) -> None:
+    super().__init__()
+    self.items: nv.State[list[str]] = nv.State([])
+    self.items.subscribe(self._show_item_count)
     self._show_item_count(self.items.value)  # the value now
 ```
 
-Without the last line, the count is missing until `items` next changes. You
-see that after a [hot reload](../coding_agent/hot_reload.md): the list keeps its items, and no count is shown.
+Without the last line, the count is missing until `items` next changes.
+
+A lambda is called after the widget unmounts too. Subscribe it in `on_mount`
+and pass what `subscribe()` returns to `self.bind()`, which disposes it at the
+unmount.
 
 ## Custom Comparison Function
 

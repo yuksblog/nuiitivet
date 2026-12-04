@@ -58,7 +58,7 @@ def test_toggle_button_accepts_state_selected(style_factory):
     called: list[bool] = []
 
     btn = _make_toggle(style_factory, selected=selected, on_change=lambda v: called.append(v))
-    btn.on_mount()
+    btn.mount(None)
     try:
         assert btn.selected is False
 
@@ -73,7 +73,7 @@ def test_toggle_button_accepts_state_selected(style_factory):
         assert selected.value is False
         assert called == [False]
     finally:
-        btn.on_unmount()
+        btn.unmount()
 
 
 @pytest.mark.parametrize("style_factory", _STYLE_FACTORIES)

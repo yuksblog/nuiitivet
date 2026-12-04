@@ -137,6 +137,7 @@ def test_plot_runs_on_each_value_before_the_draw_and_not_on_a_resize(theme: list
         line.set_ydata([0, value])
 
     widget = MatplotlibFigure.plot(figure, data, plot, width=160, height=100)
+    widget.mount(None)
     _rendered(widget)
     assert plotted == [1.0]
     assert to_hex(line.get_color()) == _role(LIGHT, ColorRole.PRIMARY)
@@ -342,3 +343,19 @@ def test_a_raising_handler_is_logged_and_the_widget_goes_on(
     widget.dispatch_pointer_event(_pointer(PointerEventType.PRESS, 50, 50, button=BUTTON_LEFT))
 
     assert "matplotlib event handler raised" in caplog.text
+
+
+def test_plot_follows_its_data_after_a_remount(theme: list[Theme]) -> None:
+    figure = Figure()
+    data: State[float] = State(1.0)
+    plotted: list[float] = []
+    widget = MatplotlibFigure.plot(figure, data, lambda _fig, value: plotted.append(value), width=160, height=100)
+    widget.mount(None)
+    widget.unmount()
+    widget.mount(None)
+    _rendered(widget)
+
+    data.value = 2.0
+    flush_size_change_callbacks()
+
+    assert plotted[-1] == 2.0
