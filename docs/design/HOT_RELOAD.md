@@ -1,9 +1,9 @@
 # Hot Reload
 
 A save rebuilds the content tree from the root factory while the process, the
-window, the GL context and the app's `State` values survive. The dev
-bridge that drives the reloaded app is in [DEV_BRIDGE.md](DEV_BRIDGE.md); the
-layout edit that lands through a reload is in [DEV_MODES.md](DEV_MODES.md).
+window, the GL context and the app's `State` values survive. The dev bridge
+that drives the reloaded app is in [DEV_BRIDGE.md](DEV_BRIDGE.md); the layout edit that lands
+through a reload is in [DEV_MODES.md](DEV_MODES.md).
 
 ## Overview
 
@@ -140,7 +140,7 @@ flowchart LR
     ctrl -- "count_instances(the old classes)" --> patcher
     ctrl -- "retire_pool()" --> pool
     ctrl -- "_rebuild_content_root · _commit_content_root" --> window
-    ctrl -- "snapshot_states · restore_states" --> snap
+    ctrl -- "snapshot_states · restoring_at_mount · restore_states" --> snap
     ctrl -- "snapshot_navigation · restore_navigation" --> navsnap
     ctrl -- "snapshot_overlay · restore_overlay" --> ovsnap
     ctrl -- "restore(each window's rebuilt root)" --> comments
@@ -198,8 +198,10 @@ sequenceDiagram
         C->>L: reload_failed(traceback)
     else built
         C->>Snap: snapshot overlay
+        C->>Snap: restoring_at_mount(the new root), until the navigation is restored
         C->>W: _commit_content_root: unmount the old tree, stop its ViewModels, clear interaction state, mount the new
-        C->>Snap: restore overlay, restore States, restore navigation
+        C->>Snap: restore overlay, restore navigation
+        C->>Snap: restore States
         alt the commit or a restore raised
             C->>R: last
             C->>T: count_instances(the old classes of the edited modules)
@@ -226,6 +228,8 @@ sequenceDiagram
 - No reference into the old tree survives the commit.
 - The old tree's ViewModels stop ahead of the new tree's mount
   ([VIEW_MODEL.md](VIEW_MODEL.md)).
+- The snapshot's mount listener is set only while a reload commits a
+  window's tree and restores its overlay and its navigation.
 - The count of old instances covers the classes a re-executed module
   defined before its re-execution. A widget is not counted.
 - A successful reload's count holds no object that only the old tree or a
@@ -323,8 +327,10 @@ sequenceDiagram
 
 The new tree starts with fresh `State`s, a fresh navigator and a fresh
 overlay. Each snapshot writes into the new tree what the old one held,
-matched by an identity that survives the rebuild. The replay of the route
-stack is in [NAVIGATION.md](NAVIGATION.md).
+matched by an identity that survives the rebuild. A `State`'s value is
+written once: as its holder's widget mounts, or after the new tree is whole
+for a `State` the mount did not reach. The replay of the route stack is in
+[NAVIGATION.md](NAVIGATION.md).
 
 ### Structure
 
@@ -334,27 +340,68 @@ flowchart LR
     navsnap[dev/navigation_snapshot.py]
     ovsnap[dev/overlay_snapshot.py]
     tree[the widget tree]
+    lifecycle[widgeting/widget_lifecycle.py]
+    vm[widgeting/view_model.py]
     obs[observable/protocols.py]
+    value[observable/value.py]
     navigator[navigation/navigator.py]
     overlay[overlay/overlay.py]
 
-    snap -- "children_snapshot() · built_child · key" --> tree
+    snap -- "children · built_child · key · _parent" --> tree
+    snap -- "set_mount_listener(write)" --> lifecycle
+    lifecycle -- "write(widget), as its mount begins" --> snap
+    snap -- "view_models_of(widget)" --> vm
     snap -- "MutableStateBase.value, read and written" --> obs
+    snap -- "getattr(holder, name), for each State its class body declares" --> value
     navsnap -- "snapshot_stack() · restore_stack(log)" --> navigator
     ovsnap -- "snapshot_stack() · restore_stack(records)" --> overlay
 ```
 
 | Module | Role |
 | --- | --- |
-| `dev/snapshot.py` | walks the tree by structural path, copies every mutable `State`'s value, writes it back at the same path |
+| `dev/snapshot.py` | walks the tree by structural path, copies the value of every mutable `State` a widget or a ViewModel of that widget holds, writes it back at the same path |
 | `dev/navigation_snapshot.py` | reads the route log before the swap, replays it after the commit |
 | `dev/overlay_snapshot.py` | reads the entry records before the commit, shows them again after it |
-| the widget tree | what the walk reads: `children_snapshot()`, `built_child`, `key` (`widgeting/`) |
+| the widget tree | what the walk reads: `children`, `built_child`, `key`, and `_parent` for a widget that is mounting (`widgeting/`) |
+| `widgeting/widget_lifecycle.py` | calls the mount listener with each widget as its mount begins ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| `widgeting/view_model.py` | lists the ViewModels a widget owns ([VIEW_MODEL.md](VIEW_MODEL.md)) |
 | `observable/protocols.py` | `MutableStateBase`, the value the snapshot copies |
+| `observable/value.py` | `State`, which a class body declares and which is created for an instance at its first read ([OBSERVABLE.md](OBSERVABLE.md)) |
 | `navigation/navigator.py` | keeps the route log and replays it ([NAVIGATION.md](NAVIGATION.md)) |
 | `overlay/overlay.py` | keeps the entry records, replays them, hands the old handle to the new entry ([OVERLAY.md](OVERLAY.md)) |
 
 ### Sequence
+
+#### A widget's values are written as its mount begins
+
+```mermaid
+sequenceDiagram
+    participant C as controller
+    participant S as dev/snapshot.py
+    participant L as widgeting/widget_lifecycle.py
+    participant V as widgeting/view_model.py
+    participant T as the widget tree
+
+    C->>S: restoring_at_mount(the new root, the snapshot)
+    S->>L: set_mount_listener(write)
+    Note over C,T: the commit mounts the new tree, the restores mount each overlay entry and each route
+    loop each widget, as its mount begins
+        L->>S: write(widget)
+        S->>T: the path, up the parents to the new root
+        alt the path is found
+            S->>V: view_models_of(widget)
+            S->>T: create the States their class bodies declare
+            S->>T: the ViewModels' values, then the widget's
+        else the parents do not lead to the new root
+            Note over S: nothing is written
+        end
+        Note over L,T: the pre-mount hooks start the ViewModels, then on_mount and build() run
+    end
+    C->>S: the block ends
+    S->>L: set_mount_listener(the listener it replaced)
+    C->>S: restore_states(the root, the snapshot, what was written)
+    S->>T: the ViewModels' values, then the widgets', but for a State written at a mount
+```
 
 #### An awaited entry survives a reload
 
@@ -386,9 +433,25 @@ sequenceDiagram
 - A `State`'s value is copied. The object holding it is not.
 - A widget's `key` is its identity for the restore. A keyless widget is
   identified by its position and type.
+- A ViewModel is identified by its owner's path, its place among the
+  owner's ViewModels and its class name.
 - A path with no match in the new tree leaves that `State` at its initial
   value.
-- Only `State`s held by a widget in the tree are restored.
+- Only a `State` held as an attribute is restored: by a widget in the tree,
+  or by a ViewModel such a widget owns.
+- A widget's values are written as its mount begins. Its ViewModels' values
+  are written ahead of its own. None of its ViewModels has started. Neither
+  its `on_mount` nor its `build()` has run.
+- A `State` declared in a class body exists when its holder is written at
+  a mount.
+- A widget is written at its mount only when its parents lead to the new
+  root. Each parent lists it among its children, or holds it as its built
+  child.
+- A `State` written at a mount is not written again. What a start function,
+  `on_mount` or `build()` wrote to it afterwards stays.
+- A `State` not written at a mount is written after the commit and the two
+  restores that mount widgets. The ViewModels' values are written ahead of
+  the widgets'.
 - An intent is resolved by its qualified name.
 - An awaited handle completes once: by its own entry, by the entry that took
   it over, or with `DISPOSED`.

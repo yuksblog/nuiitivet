@@ -62,6 +62,15 @@ class BasicApiApp(nv.ComposableWidget):
         # Dispose the returned Disposable to stop the subscription.
         self._age_sub = self.age.subscribe(lambda v: print(f"[subscribe] age changed -> {v}"))
 
+    def on_mount(self) -> None:
+        super().on_mount()
+        # A subscriber is called at the next change only: read the value now too.
+        self.bind(self.items.subscribe(self._show_item_count))
+        self._show_item_count(self.items.value)
+
+    def _show_item_count(self, items: list[str]) -> None:
+        print(f"[on_mount subscribe] {len(items)} item(s)")
+
     # --- Getting and setting values via methods (value = ...) ---
 
     def _birthday(self) -> None:

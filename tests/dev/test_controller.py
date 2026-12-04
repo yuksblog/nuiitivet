@@ -31,6 +31,11 @@ def _fake_factory() -> Any:
     return object()
 
 
+def _content(widget: Any = None) -> Any:
+    """A stand-in for what a rebuild hands to the commit: the rebuilt root widget."""
+    return types.SimpleNamespace(widget=object() if widget is None else widget)
+
+
 class _FakeApp:
     def __init__(self) -> None:
         self.root = object()
@@ -42,7 +47,7 @@ class _FakeApp:
         self.app = types.SimpleNamespace(windows=[])
 
     def _rebuild_content_root(self, factory: Any) -> Any:
-        return object()
+        return _content()
 
     def _commit_content_root(self, content: Any) -> None:
         pass
@@ -173,7 +178,7 @@ def test_the_rebuild_of_a_reload_is_not_timed(caplog: Any) -> None:
     class _RebuildingApp(_FakeApp):
         def _rebuild_content_root(self, factory: Any) -> Any:
             slow.click()
-            return object()
+            return _content()
 
     controller = HotReloadController(
         _RebuildingApp(), Path("."), _fake_factory, slow_calls=slow.reporter  # type: ignore[arg-type]
@@ -193,7 +198,7 @@ def _fake_window(win_id: int, *, inert: bool) -> Any:
         id=win_id,
         _hot_reload_inert=inert,
         root=object(),
-        _rebuild_content_root=lambda: object(),
+        _rebuild_content_root=lambda: _content(),
         _commit_content_root=lambda content: None,
         invalidate=lambda: None,
     )
@@ -463,10 +468,10 @@ class _TreeWindow(_FakeApp):
         self._rebuilt = rebuilt
 
     def _rebuild_content_root(self, factory: Any = None) -> Any:
-        return self._rebuilt
+        return _content(self._rebuilt)
 
     def _commit_content_root(self, content: Any) -> None:
-        self.root = content
+        self.root = content.widget
 
 
 def test_a_reload_matches_each_comment_mark_in_the_rebuilt_tree_of_its_own_window() -> None:
@@ -504,7 +509,7 @@ def test_a_window_without_a_root_leaves_the_other_windows_comment_marks_restored
         comments = Comments()
         comments.add(old.children[0], root=main.root, window=main)
         controller = HotReloadController(main, Path("."), _fake_factory, comments=comments)  # type: ignore[arg-type]
-        main._commit_content_root(after.root)
+        main._commit_content_root(_content(after.root))
 
         controller._restore_comments()
 

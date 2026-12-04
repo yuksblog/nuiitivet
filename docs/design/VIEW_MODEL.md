@@ -24,6 +24,7 @@ flowchart LR
     action[_interaction/action.py]
     support[testing/_support.py]
     leaks[testing/_leaks.py]
+    snapshot[dev/snapshot.py]
 
     app -- "ViewModel(), in a widget's __init__ · while_active(start)" --> vm
     app -- "state.subscribe(callback)" --> protocols
@@ -46,12 +47,13 @@ flowchart LR
     support -- "flush_view_model_stops()" --> vm
     support -- "the teardown hooks, after the flush" --> leaks
     leaks -- "isinstance(disposable, OwnedSubscription)" --> protocols
+    snapshot -- "view_models_of(widget)" --> vm
 ```
 
 | Module | Role |
 | --- | --- |
 | the app | subclasses `ViewModel`, creates it in a widget's `__init__`, registers start functions, subscribes to a `State` or a `Topic` |
-| `widgeting/view_model.py` | `ViewModel`: finds the owner, keeps the start functions and the held subscriptions, starts and stops; the queue of pending stops and its flush |
+| `widgeting/view_model.py` | `ViewModel`: finds the owner, keeps the start functions and the held subscriptions, starts and stops; the queue of pending stops and its flush; the list of a widget's ViewModels |
 | `widgeting/widget_lifecycle.py` | `LifecycleHostMixin`: runs a widget's pre-mount hooks and unmount hooks ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | `widgeting/callbacks.py` | starts a coroutine as a task; hands a contained exception to the listening sinks ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
 | `observable/protocols.py` | `SubscriptionOwner`, what a `ViewModel` is to the observable graph; `StateBase.subscribe`, which hands a subscription to one; `OwnedSubscription`, the handle of a held subscription ([OBSERVABLE.md](OBSERVABLE.md)) |
@@ -64,6 +66,7 @@ flowchart LR
 | `_interaction/action.py` | `settle`: flushes the pending stops in each pass that stands in for a frame start ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 | `testing/_support.py` | flushes the pending stops when a harness closes, then runs the teardown hooks |
 | `testing/_leaks.py` | the leak check, a teardown hook; tells an `OwnedSubscription` from a leaked one |
+| `dev/snapshot.py` | copies the `State` values of a widget's ViewModels into the tree a reload builds ([HOT_RELOAD.md](HOT_RELOAD.md)) |
 
 ## Sequence
 
@@ -164,8 +167,9 @@ sequenceDiagram
 - A ViewModel created with no widget `__init__` on the call stack, or with a
   `mount` nearer than every one, has no owner.
 - A ViewModel with no owner is active from its creation on.
-- The owner holds the ViewModel through its two hooks. The ViewModel holds
-  the owner weakly.
+- The owner holds the ViewModel through its two hooks and through its list
+  of ViewModels. The ViewModel holds the owner weakly.
+- The owner's list holds its ViewModels in the order they were created.
 - A ViewModel with an owner becomes active in the owner's `mount`, ahead of
   `on_mount`.
 - An unmount of an owner that has an `_app` queues the stop. The ViewModel

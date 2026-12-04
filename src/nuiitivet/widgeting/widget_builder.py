@@ -525,6 +525,8 @@ class BuilderHostMixin:
 
         if isinstance(built, Widget):
             self._adopt_built(built)
+            # Ahead of the mount: the subtree, as it mounts, is the one its host holds.
+            self._built = built
             try:
                 built.mount(getattr(self, "_app", None))
             except Exception:
@@ -533,7 +535,6 @@ class BuilderHostMixin:
                     "widget_builder_mount_built_mount_exc",
                     "built.mount raised in _mount_built",
                 )
-            self._built = built
 
     def _unmount_built(self) -> None:
         built = getattr(self, "_built", None)

@@ -201,8 +201,14 @@ class ChildrenStore:
                 self._items = deque(list(self._items) + [w])
             except Exception:
                 self._items = deque([w])
+        # Ahead of the mount: the child, as it mounts, is among its parent's children.
+        self._dirty_snapshot = True
+        self._link_and_mount(w)
+        self._mark_dirty()
 
-        # lifecycle: parent pointer and mount
+    def _link_and_mount(self, w) -> None:
+        """Point ``w`` at the owner, and mount it when the owner has an app."""
+        owner = self.owner
         try:
             w._parent = owner
         except Exception:
@@ -230,8 +236,6 @@ class ChildrenStore:
                 type(owner).__name__,
                 type(w).__name__,
             )
-
-        self._mark_dirty()
 
     def remove(self, w_or_idx: Union[object, int]) -> None:
         """Remove a child by object or index; unmount and clear parent."""
@@ -381,12 +385,22 @@ class ChildrenStore:
             if id(child) not in desired_ids:
                 self.remove(child)
 
-        # Add (and mount) children that newly appeared, preserving survivors.
         current_ids = {id(child) for child in self._items}
-        for widget in desired_list:
-            if id(widget) not in current_ids:
+        arrivals = [widget for widget in desired_list if id(widget) not in current_ids]
+        if self.max_children is not None:
+            # ``add`` applies the capacity.
+            for widget in arrivals:
                 self.add(widget)
+            self._items = deque(desired_list)
+            self._mark_dirty()
+            return
 
-        # Reorder in place to match ``desired`` without touching lifecycle state.
+        # In the desired order ahead of the mounts: an arrival, as it mounts, is at its place among the children.
         self._items = deque(desired_list)
+        self._dirty_snapshot = True
+        mounted: set[int] = set()
+        for widget in arrivals:
+            if id(widget) not in mounted:
+                mounted.add(id(widget))
+                self._link_and_mount(widget)
         self._mark_dirty()

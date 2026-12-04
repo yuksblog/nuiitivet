@@ -53,10 +53,13 @@ Save`. `python -m nuiitivet.dev --help` lists them.
 ## Edit — change a widget under hot reload
 
 Write or change the widget with the **nuiitivet-app** skill's idioms, then save:
-the running window reloads in place while `State` values survive — no restart,
-no lost state. A broken value survives too: before replaying a reported problem,
-drive the app back to where the human's steps began, or restart the runner.
-Confirm the reload landed in **Verify**.
+the running window reloads in place, with no restart. A `State` keeps its value
+when a widget on screen holds it, or an `nv.ViewModel` that such a widget
+created in its `__init__`. Each widget has those values back before its
+`build()` runs, its ViewModels' first. A `State` held anywhere else resets. A
+broken value survives too: before replaying a reported problem, drive the app
+back to where the human's steps began, or restart the runner. Confirm the
+reload landed in **Verify**.
 
 ## See — check the running app
 

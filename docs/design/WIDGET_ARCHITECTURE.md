@@ -67,6 +67,7 @@ flowchart LR
     pointer[runtime/pointer.py]
     window[runtime/window.py]
     viewmodel[widgeting/view_model.py]
+    snapshot[dev/snapshot.py]
     app[the app]
 
     window -- "root.mount(window) · root.unmount()" --> lifecycle
@@ -76,6 +77,8 @@ flowchart LR
     lookup -- "_add_pre_mount_hook(_keep)" --> lifecycle
     geometry -- "_add_pre_mount_hook(_follow) · add_unmount_callback(_release)" --> lifecycle
     viewmodel -- "_add_pre_mount_hook(start, or take the queued stop back) · _add_unmount_hook(queue the stop, or stop)" --> lifecycle
+    snapshot -- "set_mount_listener(write)" --> lifecycle
+    lifecycle -- "write(widget), as its mount begins" --> snapshot
     lifecycle -- "report_contained(exc, owner, site) · invoke_event_handler(callback)" --> callbacks
     binding -- "on_unmount(): _dispose_bindings()" --> lifecycle
     builder -- "on_mount(): evaluate_build() · on_unmount(): _unmount_built()" --> lifecycle
@@ -95,6 +98,7 @@ flowchart LR
 | `runtime/pointer.py` | the pointer captures released when a widget unmounts ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
 | `runtime/window.py` | mounts and unmounts the root ([APP_WINDOW.md](APP_WINDOW.md)) |
 | `widgeting/view_model.py` | `ViewModel`, whose hooks start it at its owner's mount, or take its queued stop back, and at the unmount queue its stop, or stop it when the owner has no app ([VIEW_MODEL.md](VIEW_MODEL.md)) |
+| `dev/snapshot.py` | a reload's mount listener, which writes the `State` values of a widget and of its ViewModels as the widget's mount begins ([HOT_RELOAD.md](HOT_RELOAD.md)) |
 | the app | the widget's overrides and callbacks |
 
 ### Sequence
@@ -107,8 +111,12 @@ sequenceDiagram
     participant L as widget_lifecycle.py
     participant A as the app
     participant B as widget_builder.py
+    participant D as dev/snapshot.py
 
     S->>L: mount(app)
+    opt a mount listener is set
+        L->>D: write(widget)
+    end
     L->>L: _mounted = True, _app = app, forget_app_scope
     L->>L: the pre-mount hooks
     L->>A: on_mount(), contained
@@ -154,6 +162,9 @@ sequenceDiagram
 ### Promises
 
 - A second `mount(app)` on a widget mounted to the same app returns at once.
+- The mount listener is called with a widget as its mount begins, ahead of
+  the mounted flag and of every pre-mount hook. A mount that returns at once
+  does not call it.
 - A pre-mount hook runs at each mount, ahead of `on_mount` and so ahead of
   any build `on_mount` runs. One added to a mounted widget runs at once.
 - An unmount hook runs at each unmount, once the children have unmounted.
@@ -307,6 +318,7 @@ sequenceDiagram
 ### Promises
 
 - A build result is parented to its host as soon as it is built.
+- A host holds the subtree it built when that subtree's mount begins.
 - A subtree that `rebuild()` built before its host mounts is the subtree
   that mounts. `on_mount` builds only a host that holds none.
   `preferred_size` on an unmounted host measures the subtree it builds and
@@ -359,6 +371,9 @@ flowchart LR
 
 - A child added to a mounted owner is mounted at once. A child removed is
   unmounted.
+- A child is among its owner's `children` when its mount begins. A
+  reconcile of a store with no capacity puts the children in the wanted
+  order ahead of mounting the arrivals.
 - The store clears a child's `_parent` only while it still points at the
   store's owner.
 - A child's link to its parent does not keep the parent alive. Neither does

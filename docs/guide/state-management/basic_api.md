@@ -41,6 +41,20 @@ subscription.dispose()
 Inside a widget, `self.bind(age.subscribe(...))` disposes the subscription when
 the widget unmounts.
 
+`subscribe()` calls your function at the next change. It does not call it
+with the value the `State` holds now. When a widget subscribes in `on_mount`
+to keep something in step with a `State` it holds, read the value there too:
+
+```python
+def on_mount(self) -> None:
+    super().on_mount()
+    self.bind(self.items.subscribe(self._show_item_count))
+    self._show_item_count(self.items.value)  # the value now
+```
+
+Without the last line, the count is missing until `items` next changes. You
+see that after a [hot reload](../coding_agent/hot_reload.md): the list keeps its items, and no count is shown.
+
 ## Custom Comparison Function
 
 By default, value equality uses `==`.

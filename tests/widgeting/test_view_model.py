@@ -26,7 +26,7 @@ from nuiitivet.runtime.window import Window
 from nuiitivet.testing import AppHarness, mount
 from nuiitivet.testing._leaks import _classify, track_subscriptions
 from nuiitivet.widgeting import view_model
-from nuiitivet.widgeting.view_model import ViewModel, flush_view_model_stops
+from nuiitivet.widgeting.view_model import ViewModel, flush_view_model_stops, view_models_of
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
 
 _LOGGER = "nuiitivet.widgeting.view_model"
@@ -965,3 +965,48 @@ def test_an_undo_that_writes_a_state_does_not_call_the_stopping_view_model() -> 
 
     assert seen == [1]
     assert model.value == -1
+
+
+# -- the ViewModels of a widget --------------------------------------------------
+
+
+class _Plain(ViewModel):
+    pass
+
+
+class _OwnsTwo(Widget):
+    def __init__(self, handed: _Plain) -> None:
+        super().__init__()
+        self.first = _Plain()
+        self.second = _Plain()
+        self.handed = handed
+
+    def build(self) -> Widget:
+        return self
+
+
+def test_a_widgets_view_models_are_the_ones_its_init_created_in_that_order() -> None:
+    handed = _Plain()
+    owner = _OwnsTwo(handed)
+
+    assert view_models_of(owner) == (owner.first, owner.second)
+    assert view_models_of(Text("no view model")) == ()
+
+
+class _KeepsItsOwnList(Widget):
+    """Uses for itself the name an owner's list could have taken."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._view_models = {"mine": 1}
+        self.vm = _Plain()
+
+    def build(self) -> Widget:
+        return self
+
+
+def test_a_widgets_own_attribute_does_not_stand_in_for_the_list_of_its_view_models() -> None:
+    owner = _KeepsItsOwnList()
+
+    assert view_models_of(owner) == (owner.vm,)
+    assert owner._view_models == {"mine": 1}

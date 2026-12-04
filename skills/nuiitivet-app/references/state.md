@@ -371,6 +371,22 @@ async def start(self) -> None:
 self.bind(self.user.subscribe(self._log_change))
 ```
 
+`subscribe(fn)` calls `fn` at the next change, never with the current value. A
+subscriber made in `on_mount` that keeps something in step with the `State`
+also applies the current value there. The value can differ from the one the
+widget was built with: it changed before the mount, or a hot reload put a kept
+value back before `on_mount`.
+
+```python
+def on_mount(self) -> None:
+    super().on_mount()
+    self.bind(self.items.subscribe(self._show_item_count))
+    self._show_item_count(self.items.value)   # the value now
+```
+
+A side effect that reports a change (a log line, a snackbar) subscribes
+without that last line.
+
 Dropping it fails in one of two opposite ways, so neither symptom points at the
 cause on its own:
 
