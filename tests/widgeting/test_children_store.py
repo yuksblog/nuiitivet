@@ -49,3 +49,36 @@ def test_remove_and_unmount():
     owner.remove_child(a)
     assert a._parent is None
     assert a._app is None
+
+
+class _SeesItsSiblings(Dummy):
+    def on_mount(self) -> None:
+        self.seen = list(getattr(self._parent, "children"))
+        super().on_mount()
+
+
+def test_a_child_added_to_a_mounted_owner_is_among_its_children_as_it_mounts():
+    owner = Dummy()
+    owner.mount("app")
+    first = Dummy()
+    owner.add_child(first)
+    assert owner.children == (first,)  # the owner's view of its children is now up to date
+
+    second = _SeesItsSiblings()
+    owner.add_child(second)
+
+    assert second.seen == [first, second]
+
+
+def test_a_child_that_arrives_in_a_reconcile_is_at_its_place_as_it_mounts():
+    owner = Dummy()
+    owner.mount("app")
+    survivor = Dummy()
+    owner.add_child(survivor)
+    arrival = _SeesItsSiblings()
+
+    owner._children_store.reconcile([arrival, survivor])
+
+    assert arrival.seen == [arrival, survivor]
+    assert arrival._app == "app"
+    assert owner.children == (arrival, survivor)

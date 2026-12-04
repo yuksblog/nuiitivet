@@ -15,6 +15,29 @@ from .context_lookup import forget_app_scope
 
 _logger = logging.getLogger(__name__)
 
+# ``None`` in a plain run. A reload sets it for the length of its commit.
+_mount_listener: Optional[Callable[["LifecycleHostMixin"], None]] = None
+
+
+def set_mount_listener(
+    listener: Optional[Callable[["LifecycleHostMixin"], None]],
+) -> Optional[Callable[["LifecycleHostMixin"], None]]:
+    """Install the function called with each widget as its mount begins, or clear it with ``None``.
+
+    The widget is as its constructor left it, with its parent set: no hook has
+    run, and ``on_mount`` has not.
+
+    Args:
+        listener: Called on the UI thread. An exception it raises is logged.
+
+    Returns:
+        The listener that was installed.
+    """
+    global _mount_listener
+    previous = _mount_listener
+    _mount_listener = listener
+    return previous
+
 
 class LifecycleHostMixin(Listener):
     """Manages app association and lifecycle hooks."""
@@ -65,6 +88,9 @@ class LifecycleHostMixin(Listener):
         # flag rather than ``_app`` tracks whether we are already mounted.)
         if self._mounted and self._app is app:
             return
+        listener = _mount_listener
+        if listener is not None:
+            self._safe_call(listener, self)
         self._unmounted = False
         self._mounted = True
         self._app = app

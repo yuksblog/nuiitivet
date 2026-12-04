@@ -40,7 +40,7 @@ from .comments import Comments
 from .patcher import count_instances
 from .reloader import Reloader, ReloadResult
 from .slow_calls import SlowCallReporter
-from .snapshot import restore_states, snapshot_states
+from .snapshot import restore_states, restoring_at_mount, snapshot_states
 from .source_edit import EditLog
 from .watcher import FileWatcher
 
@@ -152,11 +152,14 @@ class HotReloadController:
         # Taken only once the rebuild succeeded: from here the old overlay hands its entries over.
         overlay_snapshot = snapshot_overlay(app)
         try:
-            app._commit_content_root(new_content)
-            # Before the State restore, so a re-shown dialog gets its state back too.
-            restored_entries = restore_overlay(app, overlay_snapshot)
-            restored = restore_states(app.root, snapshot)
-            restored_routes = restore_navigation(app, nav_snapshot)
+            # The new tree, each dialog shown again and each route pushed again is built from the values
+            # the old tree held.
+            with restoring_at_mount(new_content.widget, snapshot) as written:
+                app._commit_content_root(new_content)
+                restored_entries = restore_overlay(app, overlay_snapshot)
+                restored_routes = restore_navigation(app, nav_snapshot)
+            # For the widgets the mount could not place.
+            restored = restore_states(app.root, snapshot, written)
         except Exception:
             # The new root is already committed; report but stay alive.
             self._reload_failed(app, traceback.format_exc())
@@ -297,8 +300,9 @@ class HotReloadController:
             snapshot = snapshot_states(window.root)
             try:
                 content = window._rebuild_content_root()
-                window._commit_content_root(content)
-                restore_states(window.root, snapshot)
+                with restoring_at_mount(content.widget, snapshot) as written:
+                    window._commit_content_root(content)
+                restore_states(window.root, snapshot, written)
             except Exception:
                 tb = traceback.format_exc()
                 if self._journal is not None:

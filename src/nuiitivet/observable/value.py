@@ -324,8 +324,12 @@ class State(_StateValue[T]):
         self._name = name
         self.name = name
 
+    def _storage_name(self) -> str:
+        """The instance attribute that keeps the State of a ``name = State(...)`` in a class body."""
+        return "_obs_" + (self.name if self.name is not None else "")
+
     def _ensure(self, instance) -> _StateValue[T]:
-        storage_name = "_obs_" + (self.name if self.name is not None else "")
+        storage_name = self._storage_name()
         storage = instance.__dict__.get(storage_name)
         if storage is None:
             storage = _StateValue(

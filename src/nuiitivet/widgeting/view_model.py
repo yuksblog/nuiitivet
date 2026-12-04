@@ -8,7 +8,7 @@ import sys
 import weakref
 from abc import ABCMeta
 from types import FrameType, MethodType
-from typing import TYPE_CHECKING, Any, Awaitable, Callable, Generic, List, Optional, Self, TypeVar, Union
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, Generic, List, Optional, Self, Tuple, TypeVar, Union
 
 from nuiitivet.common.call_probe import call_probe
 from nuiitivet.common.logging_once import exception_once_per_exc
@@ -39,6 +39,9 @@ StartFunction = Union[Callable[[], Undo], Callable[[], Awaitable[None]]]
 
 _MOUNT_CODE = LifecycleHostMixin.mount.__code__
 
+# The owner's attribute that lists its ViewModels. A name no widget of an app takes.
+_OWNED = "__nuiitivet_view_models__"
+
 # The stops of the ViewModels whose owner unmounted, until the frame's update
 # ends. An owner that a rebuild unmounts and mounts again takes its stop back.
 _pending_stops: List[Callable[[], None]] = []
@@ -55,6 +58,11 @@ def flush_view_model_stops() -> None:
             stop()
         except Exception:
             exception_once_per_exc(_logger, "view_model_flush_exc", "Stopping a ViewModel raised")
+
+
+def view_models_of(widget: object) -> Tuple["ViewModel", ...]:
+    """The ViewModels ``widget`` owns, in the order its ``__init__`` created them."""
+    return tuple(getattr(widget, _OWNED, ()))
 
 
 def _constructing_widget() -> Optional[LifecycleHostMixin]:
@@ -186,6 +194,7 @@ class ViewModel(SubscriptionOwner, metaclass=_ViewModelMeta):
         self.__active = owner is None
         if owner is not None:
             self.__owner = weakref.ref(owner)
+            vars(owner).setdefault(_OWNED, []).append(self)
             owner._add_pre_mount_hook(self.__owner_mounted)
             owner._add_unmount_hook(self.__owner_unmounted)
         return self
@@ -304,4 +313,4 @@ class ViewModel(SubscriptionOwner, metaclass=_ViewModelMeta):
         report_contained(exc, owner=name, site=key)
 
 
-__all__ = ["StartFunction", "Undo", "ViewModel", "flush_view_model_stops"]
+__all__ = ["StartFunction", "Undo", "ViewModel", "flush_view_model_stops", "view_models_of"]
