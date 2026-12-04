@@ -225,6 +225,7 @@ nav:
           - The dev bridge: guide/coding_agent/dev_bridge.md
       - Testing:
           - guide/testing/index.md
+          - Testing a ViewModel: guide/testing/view_models.md
           - Testing a widget: guide/testing/widgets.md
           - Testing a screen: guide/testing/screens.md
           - Testing async flows: guide/testing/async.md

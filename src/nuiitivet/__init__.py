@@ -73,7 +73,14 @@ from nuiitivet.navigation import Navigator, NavigatorProtocol
 from nuiitivet.transition import Transitions
 
 # Overlay
-from nuiitivet.overlay import OverlayAware, OverlayProtocol
+from nuiitivet.overlay import (
+    OverlayAware,
+    OverlayDismissReason,
+    OverlayHandle,
+    OverlayPosition,
+    OverlayProtocol,
+    OverlayResult,
+)
 
 # State Management
 from nuiitivet.observable import (
@@ -245,7 +252,11 @@ __all__: list[str] = [
     "Transitions",
     # Overlay
     "OverlayAware",
+    "OverlayDismissReason",
+    "OverlayHandle",
+    "OverlayPosition",
     "OverlayProtocol",
+    "OverlayResult",
     # State Management
     "State",
     "Topic",

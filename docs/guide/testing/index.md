@@ -18,6 +18,9 @@ Targeting is by `key` at every level and the action verbs are the dev bridge's,
 so what you learn at any level carries to the others. This page covers the
 environment underneath all three.
 
+A ViewModel needs none of the three. [Testing a ViewModel](view_models.md)
+passes fakes to its constructor.
+
 ## Why the isolation exists
 
 The framework keeps process-global state: pending widget invalidations, the

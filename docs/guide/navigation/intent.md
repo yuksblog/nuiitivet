@@ -154,35 +154,4 @@ ViewModel's constructor.
 covers why it is not `nv.Navigator.of(self)`, and what `push()` does once the screen
 has been popped.
 
-Because the ViewModel only depends on `NavigatorProtocol` and `DetailsIntent`, you can test the navigation decision logic in isolation.
-
-## Testing a ViewModel
-
-A fake needs only `push()`, `pop()`, and `can_pop()` — no widget tree, no `App`.
-
-```python
-class FakeNavigator:
-    def __init__(self):
-        self.pushed = []
-
-    def push(self, screen, transition=None):
-        self.pushed.append(screen)
-
-    def pop(self):
-        if self.pushed:
-            self.pushed.pop()
-
-    def can_pop(self):
-        return bool(self.pushed)
-
-
-def test_selecting_an_item_navigates_to_details():
-    navigator = FakeNavigator()
-
-    ItemViewModel(item_id=42, navigator=navigator).on_item_selected()
-
-    assert navigator.pushed == [DetailsIntent(item_id=42)]
-```
-
-For the overlay side of the same boundary, see
-[Dialogs](../overlay/dialogs.md#architecting-dialogs-in-mvvm).
+[Testing a ViewModel](../testing/view_models.md) tests such a ViewModel with a fake navigator.

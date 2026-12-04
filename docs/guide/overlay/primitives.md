@@ -49,14 +49,14 @@ overlay.show(
     nv.Text("Operation complete"),
     passthrough=True,
     timeout=3.0,
-    position=OverlayPosition.aligned("bottom-center", offset=(0, -24)),
+    position=nv.OverlayPosition.aligned("bottom-center", offset=(0, -24)),
 )
 
 # Menu: blocks the app without dimming it, closes on an outside tap
 overlay.show(
     MenuWidget(),
     dismiss_on_outside_tap=True,
-    position=OverlayPosition.aligned("top-left"),
+    position=nv.OverlayPosition.aligned("top-left"),
 )
 ```
 
@@ -104,7 +104,7 @@ print(result.reason)    # OverlayDismissReason.CLOSED
 
 ```python
 # Bottom center with 24 px upward offset
-position = OverlayPosition.aligned("bottom-center", offset=(0, -24))
+position = nv.OverlayPosition.aligned("bottom-center", offset=(0, -24))
 ```
 
 ### Relative to a widget

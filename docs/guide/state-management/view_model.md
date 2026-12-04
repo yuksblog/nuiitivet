@@ -2,11 +2,11 @@
 
 A ViewModel holds the state and the logic of one screen, outside the widget
 that draws it. The widget keeps `build()` and forwards what the user does.
-The logic can then be tested without a widget.
+The logic can then be [tested without a widget](../testing/view_models.md).
 
 The framework starts a ViewModel and stops it with its widget.
 
-## Show a download count in a dialog
+## Write a ViewModel for a widget
 
 A downloader lives as long as your app. It keeps the number of finished
 files in `count`. It calls a callback you register each time a file is done.
@@ -50,7 +50,7 @@ class DownloadsViewModel(nv.ViewModel):
         self.finished = nv.State(0)
 ```
 
-### 2. Create it in the dialog's `__init__`
+### 2. Create it in the widget's `__init__`
 
 Create the ViewModel in the `__init__` of the dialog. `build()` shows its
 `finished`:
@@ -73,7 +73,7 @@ class DownloadsDialog(nv.ComposableWidget):
 Open the dialog, and it shows `0 file(s) downloaded`. Nothing feeds the count
 yet.
 
-### 3. Listen to the downloader while the dialog is open
+### 3. Listen while the widget is mounted
 
 Hand `while_active()` a method that registers the callback and returns what
 removes it:

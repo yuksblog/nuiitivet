@@ -32,21 +32,28 @@ class _OverlayHandleHost(Protocol):
 
 
 class OverlayHandle(Generic[T]):
-    """Handle returned by Overlay APIs.
+    """What an overlay call returns: the handle of the entry it showed.
 
-    This is intentionally lightweight:
-    - `close(value)` closes this specific entry.
-    - `await handle` waits for an OverlayResult.
-
-    Notes:
-        Awaiting requires a running async runtime.
+    ``await handle`` returns the entry's ``OverlayResult`` once the entry has
+    ended. Awaiting needs a running event loop.
     """
 
     def __init__(self, *, overlay: _OverlayHandleHost, entry: Any) -> None:
+        """Bind the handle to an entry. An overlay creates its own handles.
+
+        Args:
+            overlay: The overlay that shows the entry.
+            entry: The entry this handle closes and awaits.
+        """
         self._overlay = overlay
         self._entry = entry
 
     def close(self, value: T | None = None) -> None:
+        """Close this entry.
+
+        Args:
+            value: The value its result carries.
+        """
         self._overlay._close_entry(self._entry, value)
 
     def request_close(self, value: T | None = None) -> None:
@@ -56,6 +63,9 @@ class OverlayHandle(Generic[T]):
         is aborted and the entry stays open. With no ``will_pop`` present this
         behaves like :meth:`close`. Used by the framework for unified dismissal
         paths (Close button, ESC, scrim tap).
+
+        Args:
+            value: The value the entry's result carries when it closes.
         """
         from .result import OverlayDismissReason
 
@@ -66,6 +76,11 @@ class OverlayHandle(Generic[T]):
         return future.__await__()
 
     def done(self) -> bool:
+        """Return whether the entry has ended.
+
+        On a handle that was never awaited, it is ``False`` again once
+        :meth:`result` has returned.
+        """
         pending = self._overlay._get_pending_result_for_entry(self._entry)
         if pending is not None:
             return True
@@ -73,6 +88,16 @@ class OverlayHandle(Generic[T]):
         return future is not None and future.done()
 
     def result(self) -> Optional[OverlayResult[T]]:
+        """Return the result of an entry that has ended.
+
+        A handle that was never awaited returns it to the first call only.
+
+        Raises:
+            RuntimeError: The handle was never awaited, and the entry has not
+                ended or an earlier call took the result.
+            asyncio.InvalidStateError: The handle was awaited and the entry
+                has not ended.
+        """
         pending = self._overlay._pop_pending_result_for_entry(self._entry)
         if pending is not None:
             return pending  # type: ignore[return-value]

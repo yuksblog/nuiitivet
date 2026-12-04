@@ -15,7 +15,7 @@ A `Topic` is for this. You subscribe a method, and it is called each time you
 publish. Here, the import publishes when a file is done, and the subscribed
 method shows the snackbar.
 
-## Show a snackbar when a file is done
+## Publish an event to a screen
 
 The diagram follows one press of Import to the snackbars:
 
@@ -36,7 +36,7 @@ sequenceDiagram
     end
 ```
 
-### 1. Publish when a file is done
+### 1. Publish the event
 
 Declare the `Topic` on the class that runs the import. Call `publish()` each
 time a file is done:
@@ -63,7 +63,7 @@ class CsvImporter:
 The type in the brackets is what the subscribed method receives. Each
 `CsvImporter` has its own `finished`.
 
-### 2. Show the snackbar
+### 2. Subscribe a method of the screen
 
 Subscribe a method of the screen in `__init__`:
 
