@@ -6,8 +6,11 @@ import pytest
 
 from nuiitivet.layout.column import Column
 from nuiitivet.material.text import Text
-from nuiitivet.widgeting.widget import Widget
+from nuiitivet.widgeting.view_model import ViewModel
+from nuiitivet.widgeting.widget import ComposableWidget, Widget
 from nuiitivet.observable import State
+from nuiitivet.runtime.app import App
+from nuiitivet.runtime.protocols import AppProtocol
 from nuiitivet.testing import StaleNodeError, TargetNotFoundError, mount
 from nuiitivet.theme.plain_theme import PlainTheme
 from nuiitivet.theme.theme import Theme
@@ -126,6 +129,49 @@ def test_invalidate_takes_the_full_signature() -> None:
         assert host.invalidate_count == before + 3
         assert host.invalidations[-1].content is False
         assert host.invalidations[-2].immediate is True
+
+
+class _Inbox(ComposableWidget):
+    """Writes the app's badge as it mounts."""
+
+    def on_mount(self) -> None:
+        super().on_mount()
+        App.of(self).badge.value = 3
+
+    def build(self) -> Widget:
+        return Text("Inbox")
+
+
+def test_badge_written_on_mount_is_read_from_the_host() -> None:
+    with mount(_Inbox()) as host:
+        host.layout(200, 100)
+        assert host.badge.value == 3
+
+
+class _ZoomViewModel(ViewModel):
+    """Writes the app's UI scale while its screen is mounted."""
+
+    def __init__(self, app: AppProtocol) -> None:
+        self._app = app
+        self.while_active(self._zoom)
+
+    def _zoom(self) -> None:
+        self._app.ui_scale.value = 2.0
+
+
+class _ZoomScreen(ComposableWidget):
+    def __init__(self) -> None:
+        super().__init__()
+        self.vm = _ZoomViewModel(App.proxy(self))
+
+    def build(self) -> Widget:
+        return Text("Zoomed")
+
+
+def test_ui_scale_written_through_the_proxy_is_read_from_the_host() -> None:
+    with mount(_ZoomScreen()) as host:
+        host.layout(200, 100)
+        assert host.ui_scale.value == 2.0
 
 
 def test_settle_does_not_request_a_repaint() -> None:

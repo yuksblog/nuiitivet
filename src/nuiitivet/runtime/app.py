@@ -243,8 +243,8 @@ class App:
 
         The declared type is :class:`~nuiitivet.runtime.protocols.AppProtocol`
         so callers in the widget tree depend only on the narrow surface
-        (``exit``, ``set_theme``, ``register_themes``, ``badge``). For a
-        ViewModel, or in ``__init__``, use :meth:`proxy`.
+        (``exit``, ``set_theme``, ``register_themes``, ``badge``,
+        ``ui_scale``). For a ViewModel, or in ``__init__``, use :meth:`proxy`.
 
         Args:
             context: The widget context.
