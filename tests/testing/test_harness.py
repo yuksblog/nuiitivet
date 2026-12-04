@@ -496,7 +496,7 @@ def test_hover_onto_a_covered_target_raises(nuiitivet_app) -> None:
 async def test_hover_opens_a_tooltip_and_moving_away_closes_it(nuiitivet_app) -> None:
     from nuiitivet.material.buttons import Button
 
-    tip = tooltip(Tooltip("Save the file"), delay=0.05, dismiss_delay=0.05)
+    tip = tooltip(Tooltip("Save the file"), delay=0.05)
     screen = Column(children=[Button("Save", key="save").modifier(tip)], padding=100)
     app = nuiitivet_app(screen, size=(400, 300))
 
