@@ -8,6 +8,7 @@ from dataclasses import dataclass
 import inspect
 import logging
 from typing import Any, Callable, Dict, TypeVar
+import weakref
 
 from nuiitivet.widgeting.callbacks import spawn_task
 from nuiitivet.widgeting.context_lookup import find_provider, find_window, raise_if_premature_lookup
@@ -33,7 +34,7 @@ from nuiitivet.transition.state import TransitionState
 from nuiitivet.common.logging_once import exception_once
 from .overlay_aware import OverlayAware
 from .overlay_entry import OverlayEntry
-from .overlay_handle import OverlayHandle
+from .overlay_handle import OverlayHandle, _Outcome
 from .overlay_position import OverlayPosition
 from .protocols import OverlayProtocol
 from .proxy import OverlayProxy
@@ -364,48 +365,14 @@ class Overlay(ComposableWidget):
 
         self._layer_stack: _LayerStack = _LayerStack()
         self._entry_to_layer: Dict[OverlayEntry, _OverlayLayer] = {}
-        self._entry_to_future: Dict[OverlayEntry, asyncio.Future[OverlayResult[Any]]] = {}
-        self._entry_to_pending_result: Dict[OverlayEntry, OverlayResult[Any]] = {}
+        # Until the entry is dismissed; after that only its handles hold the outcome.
+        self._entry_to_outcome: Dict[OverlayEntry, _Outcome] = {}
         self._entry_to_timeout_cb: Dict[OverlayEntry, Callable[[float], None]] = {}
         self._layer_composer: OverlayLayerComposer = layer_composer or _DefaultOverlayLayerComposer()
         self._entry_to_record: Dict[OverlayEntry, _ShowRecord] = {}
-        # Entries handed to a rebuilt overlay; disposing them here must not complete their futures.
-        self._carried_entries: set[OverlayEntry] = set()
-
-    def _get_future_for_entry(self, entry: OverlayEntry) -> asyncio.Future[OverlayResult[Any]] | None:
-        return self._entry_to_future.get(entry)
-
-    def _get_pending_result_for_entry(self, entry: OverlayEntry) -> OverlayResult[Any] | None:
-        return self._entry_to_pending_result.get(entry)
-
-    def _pop_pending_result_for_entry(self, entry: OverlayEntry) -> OverlayResult[Any] | None:
-        return self._entry_to_pending_result.pop(entry, None)
-
-    def _future_for_entry(self, entry: OverlayEntry) -> asyncio.Future[OverlayResult[Any]]:
-        existing = self._entry_to_future.get(entry)
-        if existing is not None:
-            return existing
-
-        pending = self._pop_pending_result_for_entry(entry)
-
-        try:
-            loop = asyncio.get_running_loop()
-        except RuntimeError as exc:
-            raise RuntimeError(
-                "Async runtime is not running. "
-                "Awaiting Overlay handles requires the framework async runtime to be active."
-            ) from exc
-
-        future: asyncio.Future[OverlayResult[Any]] = loop.create_future()
-        self._entry_to_future[entry] = future
-
-        if pending is not None and not future.done():
-            try:
-                future.set_result(pending)
-            except Exception:
-                exception_once(logger, "overlay_future_set_result_pending_exc", "Overlay future.set_result raised")
-
-        return future
+        # Entries handed to a rebuilt overlay; disposing them here must not settle their outcomes.
+        # Weak: a reload that never restores must not keep them.
+        self._carried_entries: weakref.WeakSet[OverlayEntry] = weakref.WeakSet()
 
     def _cancel_timeout_if_any(self, entry: OverlayEntry) -> None:
         cb = self._entry_to_timeout_cb.pop(entry, None)
@@ -416,27 +383,15 @@ class Overlay(ComposableWidget):
         except Exception:
             exception_once(logger, "overlay_timeout_unschedule_exc", "Overlay timeout unschedule raised")
 
-    def _complete_entry_future(self, entry: OverlayEntry, result: OverlayResult[Any]) -> None:
-        if entry in self._entry_to_pending_result:
-            return
+    def _settle_entry(self, entry: OverlayEntry, result: OverlayResult[Any]) -> None:
         if entry in self._carried_entries and result.reason is OverlayDismissReason.DISPOSED:
             return
-
-        future = self._entry_to_future.get(entry)
-        if future is None:
-            self._entry_to_pending_result[entry] = result
+        outcome = self._entry_to_outcome.get(entry)
+        if outcome is not None and outcome.settle(result):
             self._cancel_timeout_if_any(entry)
-            return
-        if future.done():
-            return
-        try:
-            future.set_result(result)
-            self._cancel_timeout_if_any(entry)
-        except Exception:
-            exception_once(logger, "overlay_future_set_result_exc", "Overlay future.set_result raised")
 
     def _close_entry(self, entry: OverlayEntry, value: Any = None) -> None:
-        self._complete_entry_future(entry, OverlayResult(value=value, reason=OverlayDismissReason.CLOSED))
+        self._settle_entry(entry, OverlayResult(value=value, reason=OverlayDismissReason.CLOSED))
         self.remove_entry(entry)
 
     def _entry_content_widget(self, entry: OverlayEntry) -> Widget | None:
@@ -562,11 +517,11 @@ class Overlay(ComposableWidget):
         value: Any,
         reason: OverlayDismissReason,
     ) -> None:
-        self._complete_entry_future(entry, OverlayResult(value=value, reason=reason))
+        self._settle_entry(entry, OverlayResult(value=value, reason=reason))
         self.remove_entry(entry)
 
     def _dismiss_entry(self, entry: OverlayEntry, *, reason: OverlayDismissReason) -> None:
-        self._complete_entry_future(entry, OverlayResult(value=None, reason=reason))
+        self._settle_entry(entry, OverlayResult(value=None, reason=reason))
         self.remove_entry(entry)
 
     def show(
@@ -631,7 +586,7 @@ class Overlay(ComposableWidget):
             return effective_position.make_position_content(content)
 
         def on_dispose() -> None:
-            self._complete_entry_future(entry, OverlayResult(value=None, reason=OverlayDismissReason.DISPOSED))
+            self._settle_entry(entry, OverlayResult(value=None, reason=OverlayDismissReason.DISPOSED))
 
         def build_layer(layer: _OverlayLayer) -> Widget:
             context = OverlayLayerCompositionContext(
@@ -694,6 +649,7 @@ class Overlay(ComposableWidget):
 
         # Before insertion, so OverlayAware content has its handle by first build.
         handle: OverlayHandle[Any] = OverlayHandle(overlay=self, entry=entry)
+        self._entry_to_outcome[entry] = handle._outcome
         aware = _find_overlay_aware(content_widget)
         if aware is not None:
             aware._set_overlay_handle(handle)
@@ -739,15 +695,9 @@ class Overlay(ComposableWidget):
             return
         self._entry_to_record.pop(entry, None)
 
-        self._complete_entry_future(entry, OverlayResult(value=None, reason=OverlayDismissReason.DISPOSED))
+        self._settle_entry(entry, OverlayResult(value=None, reason=OverlayDismissReason.DISPOSED))
         self._cancel_timeout_if_any(entry)
-
-        future = self._entry_to_future.pop(entry, None)
-        if future is not None and future.done() and entry not in self._entry_to_pending_result:
-            try:
-                self._entry_to_pending_result[entry] = future.result()
-            except Exception:
-                self._entry_to_pending_result[entry] = OverlayResult(value=None, reason=OverlayDismissReason.DISPOSED)
+        self._entry_to_outcome.pop(entry, None)
 
         self._layer_stack.remove(layer, on_disposed=entry.dispose)
 
@@ -786,7 +736,7 @@ class Overlay(ComposableWidget):
             for entry in self.open_entries
             if entry in self._entry_to_record and entry in self._entry_to_layer
         ]
-        self._carried_entries = {record.handle._entry for record in records}
+        self._carried_entries = weakref.WeakSet(record.handle._entry for record in records)
         return records
 
     def restore_stack(self, records: Sequence[_ShowRecord]) -> int:
@@ -814,15 +764,13 @@ class Overlay(ComposableWidget):
             except Exception:
                 exception_once(logger, "overlay_restore_replay_exc", "Overlay entry could not be shown again")
                 old_overlay._carried_entries.discard(old_entry)
-                old_overlay._complete_entry_future(
-                    old_entry, OverlayResult(value=None, reason=OverlayDismissReason.DISPOSED)
-                )
+                old_handle._outcome.settle(OverlayResult(value=None, reason=OverlayDismissReason.DISPOSED))
                 continue
             new_entry = new_handle._entry
             old_overlay._carried_entries.discard(old_entry)
-            future = old_overlay._entry_to_future.pop(old_entry, None)
-            if future is not None:
-                self._entry_to_future[new_entry] = future
+            # The new handle may already sit on OverlayAware content; both must report the same end.
+            new_handle._outcome = old_handle._outcome
+            self._entry_to_outcome[new_entry] = old_handle._outcome
             old_handle._overlay = self
             old_handle._entry = new_entry
             new_record = self._entry_to_record.get(new_entry)
@@ -838,6 +786,7 @@ class Overlay(ComposableWidget):
             self._entry_to_record.pop(entry, None)
             self._cancel_timeout_if_any(entry)
             entry.dispose()
+            self._entry_to_outcome.pop(entry, None)
         self._layer_stack.dispose_all()
         super().on_unmount()
 
@@ -869,7 +818,7 @@ class Overlay(ComposableWidget):
 
                 if current in layer_widget_to_entry:
                     entry = layer_widget_to_entry[current]
-                    self._complete_entry_future(entry, OverlayResult(value=value, reason=OverlayDismissReason.CLOSED))
+                    self._settle_entry(entry, OverlayResult(value=value, reason=OverlayDismissReason.CLOSED))
                     self.remove_entry(entry)
                     return
 
@@ -887,7 +836,7 @@ class Overlay(ComposableWidget):
         top_layer = layers[-1]
         for entry, layer in reversed(list(self._entry_to_layer.items())):
             if layer is top_layer:
-                self._complete_entry_future(entry, OverlayResult(value=value, reason=OverlayDismissReason.CLOSED))
+                self._settle_entry(entry, OverlayResult(value=value, reason=OverlayDismissReason.CLOSED))
                 self.remove_entry(entry)
                 return
 
