@@ -182,9 +182,9 @@ class Checkbox(Toggleable, InteractiveWidget):
 
         initial_selection = 1.0 if self.value is True or self.value is None else 0.0
         self._state_layer_anim: Animatable[float] = Animatable(0.0, motion=EXPRESSIVE_DEFAULT_EFFECTS)
-        self.bind(self._state_layer_anim.subscribe(lambda _: self.invalidate()))
+        self._state_layer_anim.subscribe(self._invalidate_on_value)
         self._selection_anim: Animatable[float] = Animatable(initial_selection, motion=EXPRESSIVE_DEFAULT_SPATIAL)
-        self.bind(self._selection_anim.subscribe(lambda _: self.invalidate()))
+        self._selection_anim.subscribe(self._invalidate_on_value)
 
     def _effective_value_from_external(self) -> Optional[bool]:
         if self._checked_external_tri is not None:
@@ -223,11 +223,11 @@ class Checkbox(Toggleable, InteractiveWidget):
         super().on_mount()
 
         if self._checked_external_tri is not None:
-            self.observe(self._checked_external_tri, lambda _v: self._sync_from_external())
+            self._observe(self._checked_external_tri, lambda _v: self._sync_from_external())
         if self._checked_external_bool is not None:
-            self.observe(self._checked_external_bool, lambda _v: self._sync_from_external())
+            self._observe(self._checked_external_bool, lambda _v: self._sync_from_external())
         if self._indeterminate_external is not None:
-            self.observe(self._indeterminate_external, lambda _v: self._sync_from_external())
+            self._observe(self._indeterminate_external, lambda _v: self._sync_from_external())
 
         self._sync_from_external()
 
@@ -597,7 +597,7 @@ class RadioGroup(InteractionHostMixin, Container):
     def on_mount(self) -> None:
         super().on_mount()
         if self._value_external is not None:
-            self.observe(self._value_external, lambda _v: self._invalidate_descendant_radios())
+            self._observe(self._value_external, lambda _v: self._invalidate_descendant_radios())
 
     def radios(self) -> list["RadioButton"]:
         """Return the radios the keyboard can rove, in tree order.
@@ -727,10 +727,10 @@ class RadioButton(Toggleable, InteractiveWidget):
         )
 
         self._state_layer_anim: Animatable[float] = Animatable(0.0, motion=EXPRESSIVE_DEFAULT_EFFECTS)
-        self.bind(self._state_layer_anim.subscribe(lambda _: self.invalidate()))
+        self._state_layer_anim.subscribe(self._invalidate_on_value)
 
         self._selection_anim: Animatable[float] = Animatable(0.0, motion=EXPRESSIVE_DEFAULT_SPATIAL)
-        self.bind(self._selection_anim.subscribe(lambda _: self.invalidate()))
+        self._selection_anim.subscribe(self._invalidate_on_value)
 
     @property
     def style(self) -> "RadioButtonStyle":
@@ -969,10 +969,10 @@ class Switch(Toggleable, InteractiveWidget):
         )
 
         self._state_layer_anim: Animatable[float] = Animatable(0.0, motion=EXPRESSIVE_DEFAULT_EFFECTS)
-        self.bind(self._state_layer_anim.subscribe(lambda _: self.invalidate()))
+        self._state_layer_anim.subscribe(self._invalidate_on_value)
         initial_selection = 1.0 if bool(self.value) else 0.0
         self._selection_anim: Animatable[float] = Animatable(initial_selection, motion=EXPRESSIVE_DEFAULT_SPATIAL)
-        self.bind(self._selection_anim.subscribe(lambda _: self.invalidate()))
+        self._selection_anim.subscribe(self._invalidate_on_value)
         self._look: ThemeKept[_SwitchLook] = ThemeKept()
 
     @property

@@ -20,7 +20,6 @@ from ..rendering.sizing import SizingLike
 from nuiitivet.common.back_reference import back_reference, is_bound_to, weak_method_call
 from nuiitivet.common.logging_once import exception_once
 from nuiitivet.widgeting.callbacks import invoke_event_handler, VoidCallback, BoolCallback
-from nuiitivet.widgeting.widget_binding import notify_binding_probe
 
 # PointerEvent-specific callback aliases (defined here to avoid circular imports).
 PointerEventCallback = Union[
@@ -1643,7 +1642,6 @@ class InteractionRegion(InteractionHostMixin, Widget):
             subscription.dispose()
 
     def _on_mouse_cursor_state(self, value: MouseCursor) -> None:
-        notify_binding_probe(self)
         self.mouse_cursor = value
 
     def layout(self, width: int, height: int) -> None:

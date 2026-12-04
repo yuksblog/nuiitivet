@@ -525,9 +525,9 @@ def test_reactive_scrollbar_visibility_binding_is_disposed_on_unmount():
     """A re-mounted Scrollable must not accumulate visibility subscriptions.
 
     ``on_mount`` registers the ``scrollbar_visible`` observer through
-    ``observe()``, and only ``BindingHostMixin.on_unmount`` disposes it -- so
-    an ``on_unmount`` that skipped ``super()`` left one live subscription per
-    mount, each firing a relayout against a detached widget.
+    ``_observe()``. The unmount drops a subscription a mount made, so the next
+    mount does not add a second one, each firing a relayout against a detached
+    widget.
     """
     from nuiitivet.observable import State
 

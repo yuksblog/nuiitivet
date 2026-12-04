@@ -7,25 +7,21 @@ import logging
 import sys
 import weakref
 from abc import ABCMeta
-from types import FrameType, MethodType
-from typing import TYPE_CHECKING, Any, Awaitable, Callable, Generic, List, Optional, Self, Tuple, TypeVar, Union
+from types import FrameType
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, List, Optional, Self, Tuple, TypeVar, Union
 
 from nuiitivet.common.call_probe import call_probe
 from nuiitivet.common.logging_once import exception_once_per_exc
-from nuiitivet.observable._notify import notify_all
-from nuiitivet.observable.computed import ComputedState
-from nuiitivet.observable.contexts import _constructing, _tracking_context
-from nuiitivet.observable.equality import values_equal
+from nuiitivet.observable.contexts import _constructing
 from nuiitivet.observable.protocols import (
-    Disposable,
     DisposableProtocol,
     OwnedSubscription,
     StateBase,
     SubscriptionOwner,
 )
-from nuiitivet.observable.value import _StateValue
 
 from .callbacks import report_contained, schedule_handler
+from .held_subscription import HeldSubscription, hold
 from .widget_lifecycle import LifecycleHostMixin
 
 _logger = logging.getLogger(__name__)
@@ -84,57 +80,6 @@ def _constructing_widget() -> Optional[LifecycleHostMixin]:
     return None
 
 
-def _untracked_value(state: StateBase[T]) -> T:
-    """``state.value``, read without making a running derivation depend on it."""
-    token = _tracking_context.set(None)
-    try:
-        return state.value
-    finally:
-        _tracking_context.reset(token)
-
-
-class _Held(Generic[T]):
-    """One ``State`` subscription a ViewModel holds."""
-
-    __slots__ = ("state", "callback", "is_own_method", "attached", "seen", "disposed")
-
-    def __init__(self, state: StateBase[T], callback: Callable[[T], None], owner: "ViewModel") -> None:
-        self.state = state
-        # The owner keeps this record. Its own method is kept as the plain
-        # function, so that the record does not hold the owner in a cycle.
-        self.is_own_method = type(callback) is MethodType and callback.__self__ is owner
-        self.callback: Callable[..., None] = callback.__func__ if self.is_own_method else callback  # type: ignore
-        self.attached: Optional[Disposable] = None
-        # Set by the handle's dispose: a start that is under way skips the record.
-        self.disposed = False
-        # The value the callback's owner last knew.
-        self.seen: T = _untracked_value(state)
-
-    def attach(self, owner: "ViewModel") -> None:
-        """Attach the callback, and call it when the value changed while it was detached."""
-        if self.attached is not None or self.disposed:
-            return
-        callback: Callable[[T], None] = MethodType(self.callback, owner) if self.is_own_method else self.callback
-        self.attached = self.state._attach(callback)
-        current = _untracked_value(self.state)
-        if self._is_change(current):
-            self.seen = current
-            notify_all([callback], lambda: current, logger=_logger, key="view_model")
-
-    def detach(self) -> None:
-        if self.attached is None:
-            return
-        self.attached.dispose()
-        self.attached = None
-        self.seen = _untracked_value(self.state)
-
-    def _is_change(self, current: T) -> bool:
-        state = self.state
-        compare = state._compare if isinstance(state, (_StateValue, ComputedState)) else None
-        subject = f"{type(state).__name__} a ViewModel subscribed to"
-        return not values_equal(compare, self.seen, current, lambda: subject)
-
-
 class _ViewModelMeta(ABCMeta):
     """Marks the ViewModel being constructed for the length of its constructor.
 
@@ -180,7 +125,7 @@ class ViewModel(SubscriptionOwner, metaclass=_ViewModelMeta):
     # Private by name mangling: a subclass sets its own ``_active`` or ``_owner``.
     __starts: List[StartFunction]
     __stops: List[Callable[[], object]]
-    __held: List[_Held[Any]]
+    __held: List[HeldSubscription[Any]]
     __owner: Optional[weakref.ReferenceType[LifecycleHostMixin]]
     __active: bool
 
@@ -224,19 +169,7 @@ class ViewModel(SubscriptionOwner, metaclass=_ViewModelMeta):
         return self.__active
 
     def _hold_subscription(self, state: StateBase[T], callback: Callable[[T], None]) -> OwnedSubscription:
-        held = _Held(state, callback, self)
-        holds = self.__held
-        holds.append(held)
-        if self.__active:
-            held.attach(self)
-
-        def _dispose() -> None:
-            held.disposed = True
-            held.detach()
-            if held in holds:
-                holds.remove(held)
-
-        return OwnedSubscription(_dispose)
+        return hold(self.__held, state, callback, self, listening=self.__active)
 
     def __owner_mounted(self) -> None:
         try:

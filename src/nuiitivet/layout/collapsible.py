@@ -176,7 +176,7 @@ class Collapsible(FocusTraversalBlocker, Widget):
         if self._animates_height():
             self._height_sub = self._height_anim.subscribe(self._on_tick)
         if isinstance(self._opened, StateBase):
-            self.observe(self._opened, self._on_opened_changed)
+            self._observe(self._opened, self._on_opened_changed)
 
     def on_unmount(self) -> None:
         self._dispose_subscription(self._width_sub)

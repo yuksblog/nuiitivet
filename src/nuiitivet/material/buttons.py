@@ -419,7 +419,7 @@ class MaterialButtonBase(InteractiveWidget):
         self.disabled_opacity = disabled_opacity
 
         self._state_layer_anim: Animatable[float] = Animatable(0.0, motion=_STATE_LAYER_MOTION)
-        self.bind(self._state_layer_anim.subscribe(lambda _: self.invalidate()))
+        self._state_layer_anim.subscribe(self._invalidate_on_value)
 
         self._resting_corner_radius: Union[float, Tuple[float, float, float, float]] = corner_radius
         self._pressed_corner_radius: Optional[float] = pressed_corner_radius
@@ -428,7 +428,7 @@ class MaterialButtonBase(InteractiveWidget):
         self._corner_anim: Optional[Animatable[float]] = None
         if not isinstance(corner_radius, (list, tuple)):
             self._corner_anim = Animatable(float(corner_radius), motion=_CORNER_MOTION)
-            self.bind(self._corner_anim.subscribe(lambda r: setattr(self, "corner_radius", r)))
+            self._corner_anim.subscribe(self._apply_corner_radius)
 
         self._foreground_targets: list[Widget] = []
         self._bg_color_anim: Optional[Animatable[Tuple[int, int, int, int]]] = None
@@ -1075,7 +1075,7 @@ class ToggleButtonBase(MaterialButtonBase):
     def on_mount(self) -> None:
         super().on_mount()
         if self._selected_external is not None:
-            self.observe(self._selected_external, self._on_selected_external_change)
+            self._observe(self._selected_external, self._on_selected_external_change)
             self._sync_selected_state()
 
     def _resolve_style_for_selected(self, selected: bool) -> ButtonStyle:
@@ -1337,8 +1337,8 @@ class _FabBase(MaterialButtonBase):
         """
         self._press_scale_x_anim: Animatable[float] = Animatable(1.0, motion=EXPRESSIVE_FAST_SPATIAL)
         self._press_scale_y_anim: Animatable[float] = Animatable(1.0, motion=EXPRESSIVE_FAST_SPATIAL)
-        self.bind(self._press_scale_x_anim.subscribe(lambda _: self.invalidate()))
-        self.bind(self._press_scale_y_anim.subscribe(lambda _: self.invalidate()))
+        self._press_scale_x_anim.subscribe(self._invalidate_on_value)
+        self._press_scale_y_anim.subscribe(self._invalidate_on_value)
 
     def _on_theme_change(self, theme) -> None:
         params = resolve_button_style_params(
@@ -1646,13 +1646,13 @@ class ExtendedFab(_FabBase):
 
         initial_t = 1.0 if self._effective_expanded() else 0.0
         self._morph_anim: Animatable[float] = Animatable(initial_t, motion=EXPRESSIVE_DEFAULT_SPATIAL)
-        self.bind(self._morph_anim.subscribe(lambda _: self._on_morph_tick()))
+        self._morph_anim.subscribe(self._on_morph_tick)
         self._apply_morph_label_alpha()
 
     def on_mount(self) -> None:
         super().on_mount()
         if self._expanded_external is not None:
-            self.observe(self._expanded_external, self._on_expanded_external_change)
+            self._observe(self._expanded_external, self._on_expanded_external_change)
             self._update_morph_target()
 
     def _on_expanded_external_change(self, _new_value: bool) -> None:
@@ -1669,7 +1669,7 @@ class ExtendedFab(_FabBase):
         self.mark_needs_layout()
         self.invalidate()
 
-    def _on_morph_tick(self) -> None:
+    def _on_morph_tick(self, _t: float) -> None:
         self._apply_morph_label_alpha()
         self.mark_needs_layout()
         self.invalidate()

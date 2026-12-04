@@ -79,6 +79,10 @@ class InteractiveWidget(Clickable):
         self.state_layer_color = state_layer_color
         self._focus_from_pointer = False
 
+    def _invalidate_on_value(self, _value: object) -> None:
+        """Repaint; subscribed to an animation the widget draws from."""
+        self.invalidate()
+
     def _create_focus_node(self) -> FocusNode:
         return FocusNode(
             traversable=self._traversable,

@@ -105,10 +105,24 @@ def test_a_shrunk_picture_shows_no_moire() -> None:
 def test_a_new_raster_of_the_same_size_keeps_the_layout() -> None:
     source: State[Raster | None] = State(_gray_raster([[0, 0]]))
     widget = Image(source)
+    widget.mount(None)
     widget.clear_needs_layout()
 
     source.value = _gray_raster([[255, 255]])
     assert not widget.needs_layout
 
     source.value = _gray_raster([[255, 255, 255]])
+    assert widget.needs_layout
+
+
+def test_an_image_follows_its_source_after_a_remount() -> None:
+    source: State[Raster | None] = State(_gray_raster([[0, 0]]))
+    widget = Image(source)
+    widget.mount(None)
+    widget.unmount()
+    widget.mount(None)
+    widget.clear_needs_layout()
+
+    source.value = _gray_raster([[255, 255, 255]])
+
     assert widget.needs_layout

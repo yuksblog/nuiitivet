@@ -12,6 +12,7 @@ its start functions acquired has been given back.
 flowchart LR
     app[the app]
     vm[widgeting/view_model.py]
+    held[widgeting/held_subscription.py]
     lifecycle[widgeting/widget_lifecycle.py]
     callbacks[widgeting/callbacks.py]
     protocols[observable/protocols.py]
@@ -35,11 +36,12 @@ flowchart LR
     vm -- "the mark, set around __init__" --> contexts
     protocols -- "the mark, read in subscribe" --> contexts
     protocols -- "_hold_subscription(state, callback)" --> vm
-    vm -- "_attach(callback) · dispose() · OwnedSubscription" --> protocols
-    vm -- "notify_all(the callback, the current value)" --> notify
+    vm -- "hold() · attach(vm) · detach()" --> held
+    held -- "_attach(callback) · dispose() · OwnedSubscription" --> protocols
+    held -- "notify_all(the callback, the current value)" --> notify
     topic -- "notify_all(the subscribers, value, ask_listeners=True)" --> notify
     notify -- "_is_listening()" --> vm
-    vm -- "_compare · values_equal(compare, seen, current)" --> nodes
+    held -- "_compare · values_equal(compare, seen, current)" --> nodes
     vm -- "schedule_handler(start, coroutine) · report_contained(exc)" --> callbacks
     vm -- "call_probe(), around start()" --> probe
     window -- "flush_view_model_stops()" --> vm
@@ -54,9 +56,10 @@ flowchart LR
 | --- | --- |
 | the app | subclasses `ViewModel`, creates it in a widget's `__init__`, registers start functions, subscribes to a `State` or a `Topic` |
 | `widgeting/view_model.py` | `ViewModel`: finds the owner, keeps the start functions and the held subscriptions, starts and stops; the queue of pending stops and its flush; the list of a widget's ViewModels |
+| `widgeting/held_subscription.py` | `HeldSubscription`: one held subscription, attached and detached, called with the value it missed; a widget holds its own the same way ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | `widgeting/widget_lifecycle.py` | `LifecycleHostMixin`: runs a widget's pre-mount hooks and unmount hooks ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | `widgeting/callbacks.py` | starts a coroutine as a task; hands a contained exception to the listening sinks ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
-| `observable/protocols.py` | `SubscriptionOwner`, what a `ViewModel` is to the observable graph; `StateBase.subscribe`, which hands a subscription to one; `OwnedSubscription`, the handle of a held subscription ([OBSERVABLE.md](OBSERVABLE.md)) |
+| `observable/protocols.py` | `SubscriptionOwner`, what a `ViewModel` and a widget are to the observable graph; `StateBase.subscribe`, which hands a subscription to one; `OwnedSubscription`, the handle of a held subscription ([OBSERVABLE.md](OBSERVABLE.md)) |
 | `observable/contexts.py` | the mark: the `SubscriptionOwner` whose constructor is running on the thread |
 | `observable/topic.py` | `Topic`, which delivers a publish through `notify_all()` |
 | `observable/_notify.py` | `notify_all()`: asks a `Listener` before a `Topic` calls its method; carries the value a held subscription missed to its callback |
@@ -76,6 +79,7 @@ flowchart LR
 sequenceDiagram
     participant A as the app
     participant V as widgeting/view_model.py
+    participant H as widgeting/held_subscription.py
     participant L as widgeting/widget_lifecycle.py
     participant C as observable/contexts.py
     participant P as observable/protocols.py
@@ -91,18 +95,20 @@ sequenceDiagram
     V->>C: the mark = this ViewModel
     V->>A: __init__()
     A->>P: state.subscribe(callback)
-    alt the callback is a bound method of a SubscriptionOwner
-        P->>V: _hold_subscription(state, callback), on that owner
-    else the mark is set, and the callback is none of the observable graph's own edges
-        P->>C: read the mark
-        P->>V: _hold_subscription(state, callback), on the marked ViewModel
+    alt the callback is a bound method of a ViewModel, or the mark is set and the callback is none of the observable graph's own edges
+        opt no bound method
+            P->>C: read the mark
+        end
+        P->>V: _hold_subscription(state, callback), on that ViewModel
+        V->>H: hold()
+        opt the ViewModel is active
+            H->>P: _attach(callback)
+        end
+        H-->>V: OwnedSubscription
+        V-->>P: OwnedSubscription
     else neither
         P->>P: _attach(callback)
     end
-    opt handed over to an active ViewModel
-        V->>P: _attach(callback)
-    end
-    V-->>P: OwnedSubscription
     P-->>A: the handle
     V->>C: the mark = what it was
 ```
@@ -113,6 +119,7 @@ sequenceDiagram
 sequenceDiagram
     participant L as widgeting/widget_lifecycle.py
     participant V as widgeting/view_model.py
+    participant H as widgeting/held_subscription.py
     participant P as observable/protocols.py
     participant N as observable/_notify.py
     participant A as the app
@@ -121,9 +128,10 @@ sequenceDiagram
     L->>V: the pre-mount hook, ahead of on_mount
     Note over V: active
     loop each held subscription
-        V->>P: _attach(callback)
+        V->>H: attach(vm)
+        H->>P: _attach(callback)
         opt the value differs from the one the callback last saw
-            V->>N: notify_all(the callback, the current value)
+            H->>N: notify_all(the callback, the current value)
             N->>A: callback(the current value)
         end
     end
@@ -138,7 +146,8 @@ sequenceDiagram
         Note over V: the stop runs in the hook
     end
     Note over V: not active
-    V->>P: dispose(), each attached subscription
+    V->>H: detach(), each held subscription
+    H->>P: dispose()
     V->>A: each undo, the last first
 ```
 

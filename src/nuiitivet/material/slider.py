@@ -140,8 +140,8 @@ class _SliderBase(InteractiveWidget):
             key=key,
         )
 
-        self.bind(self._state_layer_anim.subscribe(lambda _v: self.invalidate()))
-        self.bind(self._handle_width_anim.subscribe(lambda _v: self.invalidate()))
+        self._state_layer_anim.subscribe(self._invalidate_on_value)
+        self._handle_width_anim.subscribe(self._invalidate_on_value)
 
         self._drag_node = DraggableNode(
             on_drag_start=self._on_drag_start,
@@ -191,9 +191,9 @@ class _SliderBase(InteractiveWidget):
     def on_mount(self) -> None:
         super().on_mount()
         if self._min_state is not None:
-            self.observe(self._min_state, lambda v: self._set_range(float(v), self._max_value))
+            self._observe(self._min_state, lambda v: self._set_range(float(v), self._max_value))
         if self._max_state is not None:
-            self.observe(self._max_state, lambda v: self._set_range(self._min_value, float(v)))
+            self._observe(self._max_state, lambda v: self._set_range(self._min_value, float(v)))
 
     def _set_range(self, minimum: float, maximum: float) -> None:
         """Redraw for a new range; the value is not written, since an app may send each write to a device."""
@@ -855,7 +855,7 @@ class _Slider(_SliderBase):
     def on_mount(self) -> None:
         super().on_mount()
         if self._value_external is not None:
-            self.observe(self._value_external, lambda _v: self._sync_from_external())
+            self._observe(self._value_external, lambda _v: self._sync_from_external())
             self._sync_from_external()
 
     def _sync_from_external(self) -> None:
@@ -1135,9 +1135,9 @@ class _RangeSlider(_SliderBase):
     def on_mount(self) -> None:
         super().on_mount()
         if self._value_start_external is not None:
-            self.observe(self._value_start_external, lambda _v: self._sync_from_external())
+            self._observe(self._value_start_external, lambda _v: self._sync_from_external())
         if self._value_end_external is not None:
-            self.observe(self._value_end_external, lambda _v: self._sync_from_external())
+            self._observe(self._value_end_external, lambda _v: self._sync_from_external())
         self._sync_from_external()
 
     def _sync_from_external(self) -> None:

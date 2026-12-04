@@ -462,15 +462,21 @@ def test_a_lambda_over_a_widget_is_called_whatever_its_mount_state() -> None:
     assert probe.seen == [1]
 
 
-def test_a_state_calls_a_widget_method_whatever_its_mount_state() -> None:
+def test_a_state_calls_a_widget_method_only_while_it_is_mounted() -> None:
     state: State[int] = State(0)
     probe = _Probe()
-    subscription = state.subscribe(probe._record)
+    state.subscribe(probe._record)
 
     state.value = 1
-    subscription.dispose()
+    assert probe.seen == []
 
-    assert probe.seen == [1]
+    probe.mount(None)
+    assert probe.seen == [1], "the mount brings the value missed"
+    state.value = 2
+    probe.unmount()
+    state.value = 3
+
+    assert probe.seen == [1, 2]
 
 
 # -- the leak check ---------------------------------------------------------

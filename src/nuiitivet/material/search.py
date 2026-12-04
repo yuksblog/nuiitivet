@@ -482,7 +482,7 @@ class _SearchPane(Widget):
         # Bound rather than subscribed bare: a running Animatable is held by
         # the clock, so a bare subscribe keeps every unmounted pane alive.
         self.bind(self._margin.subscribe(lambda _v: self.mark_needs_layout()))
-        self.observe(self._core.focused, self._on_focus_changed)
+        self._observe(self._core.focused, self._on_focus_changed)
 
     def _on_focus_changed(self, focused: bool) -> None:
         style = self._core._dense

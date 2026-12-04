@@ -102,6 +102,7 @@ def test_corner_radius_keeps_background_state_binding():
 
     w = MockWidget()
     result = w.modifier(background(color) | corner_radius(10))
+    result.mount(None)
 
     assert isinstance(result, Box)
     assert result.bgcolor == "#E0E0E0"

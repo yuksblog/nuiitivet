@@ -9,7 +9,7 @@ def test_icon_name_state_updates_from_str() -> None:
     name_obs = _StateValue("home")
     icon = Icon(name_obs)
 
-    icon.on_mount()
+    icon.mount(None)
     assert icon.name == "home"
 
     name_obs.value = "menu"
@@ -20,7 +20,7 @@ def test_icon_name_state_updates_from_symbol() -> None:
     name_obs = _StateValue(Symbols.home)
     icon = Icon(name_obs)
 
-    icon.on_mount()
+    icon.mount(None)
     assert icon.name == Symbols.home.ligature()
     assert icon._symbol_codepoint == Symbols.home.glyph()
 
@@ -33,8 +33,8 @@ def test_icon_name_state_unsubscribes_on_unmount() -> None:
     name_obs = _StateValue("home")
     icon = Icon(name_obs)
 
-    icon.on_mount()
-    icon.on_unmount()
+    icon.mount(None)
+    icon.unmount()
 
     name_obs.value = "menu"
     assert icon.name == "home"

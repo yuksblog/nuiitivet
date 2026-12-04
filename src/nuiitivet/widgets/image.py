@@ -65,7 +65,7 @@ class Image(Widget):
         self._decoded_image: Any | None = None
 
         if isinstance(source, ReadOnlyStateProtocol):
-            self.observe(source, self._on_source_change)
+            self._observe(source, self._on_source_change)
         else:
             self._on_source_change(source)
 

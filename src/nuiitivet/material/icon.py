@@ -180,7 +180,7 @@ class Icon(IconBase):
         src = self._name_source
         if hasattr(src, "subscribe"):
             try:
-                self.bind_to(src, self._apply_name, dependency="name")
+                self._observe(src, self._apply_name, dependency="name")
             except Exception:
                 exception_once(logger, "icon_name_bind_exc", "Failed to bind icon name State")
 

@@ -431,6 +431,7 @@ def test_animation_transition_collapsed_to_expanded_container_width():
     items = [RailItem(icon="home", label="Home")]
     with _fake_clock() as clock:
         rail = NavigationRail(children=items, expanded=False)
+        rail.mount(None)
         rail._toggle_expanded()
         clock.advance_frames(_SETTLE_FRAMES)
 
@@ -492,6 +493,7 @@ def test_animation_transition_expanded_to_collapsed_container_width():
     items = [RailItem(icon="home", label="Home")]
     with _fake_clock() as clock:
         rail = NavigationRail(children=items, expanded=True)
+        rail.mount(None)
         rail._toggle_expanded()
         clock.advance_frames(_SETTLE_FRAMES)
 

@@ -263,10 +263,10 @@ not show it. Draw a `mermaid` `sequenceDiagram` where the round starts,
 before its first step. It starts from the user's action ("You: press
 Import") and ends at what they see, and it notes the thread where the thread
 changes. `mkdocs build --strict` does not validate Mermaid syntax.
-Check a new diagram in `mkdocs serve` or the GitHub preview. A node id that
-is a Mermaid keyword does not parse: `style`, `call`, `interpolate`, `end`,
-`class`, `click`, `default`, `subgraph`, `direction`. A `;` inside a label
-breaks a `sequenceDiagram`.
+`tests/test_docs_mermaid_diagrams.py` checks every diagram under `docs/` for
+the mistakes made before: a node id that is a Mermaid keyword (`style`,
+`end`), a block without its `end`, a `;` in a sequence diagram's text, a
+participant never declared.
 
 ### Sentences
 
@@ -534,7 +534,7 @@ reviewed.
 - [ ] A feature the framework runs on its own: what the reader gets with no code comes first, as a table of what each widget yields; every section that changes a default opens with what is seen or heard without the fix, then the fix
 - [ ] No full listing of the sample, its path named once; a sentence or two before every code block; no snippet written the wrong way or invented to exhibit an API; comments only on what the page teaches
 - [ ] Every snippet executed, including inline ones
-- [ ] Every `mermaid` diagram rendered; the round's diagram starts from the user's action and notes the thread
+- [ ] `uv run pytest tests/test_docs_mermaid_diagrams.py` passes; the round's diagram starts from the user's action and notes the thread
 - [ ] Each sentence starts from what the app author wants, writes or sees, and names the line they write; none says how a framework type works inside
 - [ ] Short sentences, one fact each, dense throughout; a fact repeated only where two places are far apart
 - [ ] Each sentence checked against `docs/design/` and the docstrings, both open beside the draft; what either already says is deleted

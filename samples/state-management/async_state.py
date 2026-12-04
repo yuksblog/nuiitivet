@@ -4,7 +4,7 @@ Demonstrates:
 - switch_map() to run a slow query off the UI thread and keep only the newest result
 - Returning failure as a *value*, so one type carries both outcomes
 - A CancelToken check that stops a superseded run from finishing its pages
-- A toast raised from the outcome, in the View where Overlay is reachable
+- A snackbar shown by a method of the screen subscribed to the outcome
 
 Type fast: every keystroke restarts the search, and only the last one is ever
 displayed -- even when an earlier, slower query finishes after it.
@@ -105,20 +105,12 @@ class SearchScreen(nv.ComposableWidget):
     def __init__(self) -> None:
         super().__init__()
         self.model = SearchModel()
+        self._overlay = nv.Overlay.proxy(self)
+        self.model.outcome.subscribe(self._toast)
 
-    def on_mount(self) -> None:
-        # super() is what runs build(); overriding without it leaves the screen
-        # empty and raises nothing.
-        super().on_mount()
-
-        # Overlay.of() needs a mounted ancestor, so not in __init__.
-        overlay = nv.Overlay.of(self)
-
-        def toast(outcome: SearchOutcome) -> None:
-            if outcome.error is not None:
-                overlay.snackbar(f"⚠ {outcome.error}")
-
-        self.bind(self.model.outcome.subscribe(toast))
+    def _toast(self, outcome: SearchOutcome) -> None:
+        if outcome.error is not None:
+            self._overlay.snackbar(f"⚠ {outcome.error}")
 
     def build(self) -> nv.Widget:
         return nv.Box(

@@ -66,7 +66,7 @@ class BlockFocusTraversalBox(FocusTraversalBlocker, Widget):
     def on_mount(self) -> None:
         super().on_mount()
         if isinstance(self._condition, StateBase):
-            self.observe(self._condition, self._set_active)
+            self._observe(self._condition, self._set_active)
 
     def _set_active(self, value: bool) -> None:
         next_active = bool(value)

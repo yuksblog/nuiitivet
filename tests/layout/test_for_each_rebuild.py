@@ -50,7 +50,7 @@ def test_state_items_trigger_rebuild():
         return DummyWidget(10, 5, tag=item)
 
     fe = ForEach(s, builder)
-    fe.on_mount()
+    fe.mount(None)
     fe.evaluate_build()
     assert _child_tags(fe) == [1, 2, 3]
     s.value = [42]
@@ -67,7 +67,7 @@ def test_value_change_in_place_invalidates_scope():
         return DummyWidget(6, 4, tag=item)
 
     fe = ForEach(s, builder)
-    fe.on_mount()
+    fe.mount(None)
     fe.evaluate_build()
     calls.clear()
     s.value = [1, 42, 3]

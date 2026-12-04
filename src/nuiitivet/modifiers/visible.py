@@ -120,7 +120,7 @@ class _AnimatedVisibleBox(Widget):
     def on_mount(self) -> None:
         super().on_mount()
         if isinstance(self._condition, StateBase):
-            self.observe(self._condition, self._on_condition_changed)
+            self._observe(self._condition, self._on_condition_changed)
 
     def on_unmount(self) -> None:
         self._stop_animation_subscription()

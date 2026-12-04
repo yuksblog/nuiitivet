@@ -94,26 +94,19 @@ An error message is ordinary binding:
 nv.Text(self.outcome.map(lambda outcome: outcome.error or "")),
 ```
 
-A toast is a side effect, so it belongs in the View where `Overlay` is reachable:
+The screen shows a snackbar for each error. In `__init__`, it takes the overlay
+with `nv.Overlay.proxy(self)` and subscribes a method:
 
 ```python
-    def on_mount(self) -> None:
-        super().on_mount()                 # this is what runs build() — never skip it
-        overlay = nv.Overlay.of(self)      # not in __init__ — needs a mounted ancestor
+        self._overlay = nv.Overlay.proxy(self)
+        self.outcome.subscribe(self._toast)
 
-        def toast(outcome: SearchOutcome) -> None:
-            if outcome.error is not None:
-                overlay.snackbar(f"⚠ {outcome.error}")
-
-        self.bind(self.outcome.subscribe(toast))
+    def _toast(self, outcome: SearchOutcome) -> None:
+        if outcome.error is not None:
+            self._overlay.snackbar(f"⚠ {outcome.error}")
 ```
 
-Overriding `on_mount` without calling `super()` leaves the screen blank, because
-the base implementation is what calls `build()`. The log then shows a
-`RuntimeError` that names the missing call. Under `python -O` nothing is logged.
-
-Discarded searches never emit, so this fires once per outcome that actually
-lands. You do not need a stale-result guard.
+A discarded search shows no snackbar. You do not need a stale-result guard.
 
 ## `CancelToken`
 

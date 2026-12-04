@@ -58,7 +58,7 @@ _PLUMBING = (
 )
 
 # How far up to look for a call site before giving up. Deep enough for the
-# longest in-tree chain (widget -> bind_to -> Animatable.subscribe ->
+# longest in-tree chain (widget -> _observe -> Animatable.subscribe ->
 # _StateValue.subscribe -> Disposable), with room to spare.
 _MAX_SITE_DEPTH = 16
 
@@ -386,8 +386,8 @@ def format_leak_report(widget_leaks: List[Tuple[str, str]], other: int = 0) -> O
     lines.extend(
         [
             "",
-            "Wrap the call in self.bind(...), which disposes it on unmount, or use "
-            "self.observe(obs, cb) / self.bind_to(obs, setter) which do it for you. "
+            "Subscribe a method of the widget, which the widget holds while it is "
+            "mounted, or wrap the call in self.bind(...), which disposes it on unmount. "
             'If the subscription genuinely outlives the widget, set '
             'leak_check="off" for this test.',
         ]

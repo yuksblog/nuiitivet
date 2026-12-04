@@ -198,7 +198,7 @@ class MatplotlibFigure(InteractionHostMixin, RasterSurface):
         """
         widget = cls(figure, themed=themed, width=width, height=height, padding=padding, key=key)
         widget._plot_fn = plot
-        widget.observe(data, widget._on_data)
+        widget._observe(data, widget._on_data)
         return widget
 
     @property

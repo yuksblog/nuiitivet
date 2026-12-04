@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import functools
 import logging
 import weakref
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple, TypeVar
+from types import MethodType
+from typing import Any, Callable, Dict, List, Optional, Protocol, Set, Tuple, TypeVar, cast
 
 from nuiitivet.common.logging_once import exception_once
+from .binding_probe import notify_binding_probe
 from .callbacks import report_contained
 from .widget_builder import flush_scope_recompositions
-from nuiitivet.observable.protocols import DisposableProtocol, ReadOnlyStateProtocol
+from nuiitivet.observable.protocols import DisposableProtocol, ReadOnlyStateProtocol, StateBase
 
 _logger = logging.getLogger(__name__)
 
@@ -53,38 +56,6 @@ def _queue_binding_invalidation(widget: Any, dependency: Optional[str], scope_id
     if scope_id is not None:
         scopes.add(scope_id)
     return first_insert
-
-
-# Dev-only observation point: receives the widget each time a State
-# update is delivered to it (``observe`` and ``bind_to`` subscriptions; the
-# initial mount-time apply is not an update and does not fire it). ``None``
-# outside a profiling session.
-_binding_probe: Optional[Callable[[Any], None]] = None
-
-
-def set_binding_probe(probe: Optional[Callable[[Any], None]]) -> None:
-    """Install or clear the binding-update probe (dev profiling only)."""
-    global _binding_probe
-    _binding_probe = probe
-
-
-def notify_binding_probe(widget: Any) -> None:
-    """Report one State update delivered to *widget* (no-op when idle).
-
-    For binding paths outside :class:`BindingHostMixin` (e.g. a Text label
-    subscription) to participate in dev profiling.
-    """
-    probe = _binding_probe
-    if probe is None:
-        return
-    try:
-        probe(widget)
-    except Exception:
-        exception_once(
-            _logger,
-            "widget_binding_probe_exc",
-            "Binding-update probe raised",
-        )
 
 
 def flush_binding_invalidations() -> None:
@@ -180,23 +151,70 @@ def flush_binding_invalidations() -> None:
         )
 
 
+class _NoSubscription:
+    """What :meth:`BindingHostMixin._observe` returns when ``subscribe`` raised."""
+
+    def dispose(self) -> None:
+        pass
+
+
+class _Holder(Protocol):
+    """A widget's ``LifecycleHostMixin._hold``, seen from the binding mixin."""
+
+    def _hold(
+        self,
+        state: StateBase[Any],
+        callback: Callable[[Any], None],
+        *,
+        after_deliver: Optional[Callable[[Any], None]] = None,
+    ) -> DisposableProtocol: ...
+
+
+def _invalidate_dependency(widget: "BindingHostMixin", *, dependency: Optional[str], scope_id: Optional[str]) -> None:
+    widget._invalidate_binding_dependency(dependency, scope_id)
+
+
 class BindingHostMixin:
     """Stores disposables tied to widget lifetime."""
 
     _bindings: List[DisposableProtocol]
+    # A class default, created at the first State a property follows.
+    _followed: Optional[Dict[str, DisposableProtocol]] = None
 
     def __init__(self, *args, **kwargs) -> None:  # type: ignore[override]
         self._bindings = []
         super().__init__(*args, **kwargs)
 
-    def observe(self, state: ReadOnlyStateProtocol[T], callback: Callable[[T], None]) -> None:
-        """Subscribe to a State and manage the subscription lifecycle.
+    def _observe(
+        self,
+        state: ReadOnlyStateProtocol[T],
+        callback: Callable[[T], None],
+        *,
+        dependency: Optional[str] = None,
+        scope_id: Optional[str] = None,
+    ) -> DisposableProtocol:
+        """Call ``callback`` with the value of ``state`` now and at each change.
 
-        Applies the current value immediately, then updates on changes.
+        A method of this widget is held by the widget: called only while it is
+        mounted, and once at a mount when the value changed meanwhile. One made
+        by ``on_mount`` ends at the next unmount, as the next mount makes it
+        again. Any other callable is called until the next unmount.
+
+        ``dependency`` or ``scope_id`` names what a change invalidates. The call
+        made now invalidates nothing.
+
+        Args:
+            state: The State to follow.
+            callback: Receives the value.
+            dependency: The cache a change drops, or the dependency a scope reads.
+            scope_id: The scope a change recomposes.
+
+        Returns:
+            The subscription. Its ``dispose()`` ends it early.
         """
-        # Apply initial value
         try:
-            callback(state.value)
+            if hasattr(state, "value"):
+                callback(state.value)
         except Exception:
             exception_once(
                 _logger,
@@ -204,8 +222,25 @@ class BindingHostMixin:
                 "Exception in observe initial callback for widget=%s",
                 type(self).__name__,
             )
+        invalidates = dependency is not None or scope_id is not None
 
-        # Create subscription wrapper
+        if isinstance(state, StateBase) and type(callback) is MethodType and callback.__self__ is self:
+            after = (
+                functools.partial(_invalidate_dependency, dependency=dependency, scope_id=scope_id)
+                if invalidates
+                else None
+            )
+            try:
+                return cast(_Holder, self)._hold(state, callback, after_deliver=after)
+            except Exception:
+                exception_once(
+                    _logger,
+                    f"widget_binding_observe_subscribe_exc:{type(self).__name__}",
+                    "Failed to subscribe in observe for widget=%s",
+                    type(self).__name__,
+                )
+                return _NoSubscription()
+
         def _on_change(val: T) -> None:
             notify_binding_probe(self)
             try:
@@ -217,10 +252,11 @@ class BindingHostMixin:
                     "Exception in observe callback for widget=%s",
                     type(self).__name__,
                 )
+            if invalidates:
+                self._invalidate_binding_dependency(dependency, scope_id)
 
         try:
             sub = state.subscribe(_on_change)
-            self.bind(sub)
         except Exception:
             exception_once(
                 _logger,
@@ -228,6 +264,28 @@ class BindingHostMixin:
                 "Failed to subscribe in observe for widget=%s",
                 type(self).__name__,
             )
+            return _NoSubscription()
+        self.bind(sub)
+        return sub
+
+    def _follow(self, key: str, value: object, apply: Callable[[Any], None]) -> None:
+        """Pass ``value`` to ``apply``, or :meth:`_observe` it with ``apply`` when it is a State.
+
+        A State ends the State an earlier call with the same ``key`` followed.
+        A plain value is applied and leaves the followed State in place: the
+        next change of that State overrides it. ``apply`` is a method of this
+        widget.
+        """
+        if not isinstance(value, StateBase):
+            apply(value)
+            return
+        followed = self._followed
+        if followed is None:
+            followed = self._followed = {}
+        previous = followed.pop(key, None)
+        if previous is not None:
+            previous.dispose()
+        followed[key] = self._observe(value, apply)
 
     def bind(self, disposable: DisposableProtocol) -> None:
         """Dispose ``disposable`` when this widget unmounts.
@@ -251,76 +309,6 @@ class BindingHostMixin:
                 "Failed to append binding disposable for widget=%s",
                 type(self).__name__,
             )
-
-    def bind_to(
-        self,
-        state,
-        setter,
-        *,
-        dependency: Optional[str] = None,
-        scope_id: Optional[str] = None,
-    ) -> None:
-        """Subscribe *state* to *setter*, invalidating a named dependency.
-
-        Applies the current value first, like :meth:`observe`. That initial call
-        does not queue a dependency invalidation: nothing is cached yet at this
-        point, and the call sites that used to seed this by hand did not queue
-        one either.
-        """
-        if not hasattr(state, "subscribe"):
-            return
-
-        if hasattr(state, "value"):
-            try:
-                setter(state.value)
-            except Exception:
-                exception_once(
-                    _logger,
-                    f"widget_binding_bind_to_initial_exc:{type(self).__name__}",
-                    "Exception in bind_to initial setter for widget=%s dependency=%s",
-                    type(self).__name__,
-                    dependency,
-                )
-
-        def _on_value(value) -> None:
-            notify_binding_probe(self)
-            try:
-                setter(value)
-            except Exception:
-                exception_once(
-                    _logger,
-                    f"widget_binding_setter_exc:{type(self).__name__}",
-                    "Exception in binding setter for widget=%s dependency=%s scope_id=%s",
-                    type(self).__name__,
-                    dependency,
-                    scope_id,
-                )
-            self._invalidate_binding_dependency(dependency, scope_id)
-
-        try:
-            disposable = state.subscribe(_on_value)
-        except Exception:
-            exception_once(
-                _logger,
-                f"widget_binding_subscribe_exc:{type(self).__name__}",
-                "Failed to subscribe State for widget=%s dependency=%s scope_id=%s",
-                type(self).__name__,
-                dependency,
-                scope_id,
-            )
-            return
-        if hasattr(disposable, "dispose"):
-            self.bind(disposable)
-        elif callable(disposable):
-            try:
-                disposable()
-            except Exception:
-                exception_once(
-                    _logger,
-                    f"widget_binding_callable_disposable_exc:{type(self).__name__}",
-                    "Exception while calling disposable callback for widget=%s",
-                    type(self).__name__,
-                )
 
     def _invalidate_binding_dependency(self, dependency: Optional[str], scope_id: Optional[str]) -> None:
         should_request_frame = _queue_binding_invalidation(self, dependency, scope_id)

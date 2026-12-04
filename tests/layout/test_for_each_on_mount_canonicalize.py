@@ -51,10 +51,10 @@ def test_foreach_mount_subscribes_to_canonical_state():
         return DummyWidget(tag=item)
 
     widget = ForEach(transient, builder)
-    widget.on_mount()
+    widget.mount(None)
     try:
         assert _child_tags(widget) == ["alpha", "beta"]
         model.items.value = ["updated"]
         assert _child_tags(widget) == ["updated"]
     finally:
-        widget.on_unmount()
+        widget.unmount()

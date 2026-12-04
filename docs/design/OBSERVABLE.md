@@ -159,9 +159,9 @@ sequenceDiagram
 - The graph's own edges carry `mark_internal_subscription`. An exception on
   one of them re-raises. The leak check in `testing/_leaks.py` exempts them.
 - Every node subscribes through `StateBase.subscribe`. It hands a
-  subscription that belongs to a `SubscriptionOwner` to that owner
-  ([VIEW_MODEL.md](VIEW_MODEL.md)). A node's `_attach` adds a callback to its own
-  subscribers.
+  subscription that belongs to a `SubscriptionOwner` to that owner, a
+  ViewModel ([VIEW_MODEL.md](VIEW_MODEL.md)) or a widget ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)). A node's
+  `_attach` adds a callback to its own subscribers.
 
 ## Deriving Operators
 

@@ -44,6 +44,18 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
 - `__init__` takes content and config, calls `super().__init__()`
 - `paint(self, canvas, x, y, width, height)` when needed, side-effect free
 - `layout(self, constraints)` only for custom layout
+- A `State` or an animation the widget follows is subscribed in `__init__`,
+  with a method of the widget. The widget holds it: called while mounted,
+  attached again after a re-mount, never passed to `bind()`.
+  - A side effect at each change: `state.subscribe(self._on_x)`
+  - In step with the `State`, the value now included:
+    `self._observe(state, self._apply_x)`; `dependency=` when a change drops
+    a named cache or recomposes a scope
+  - A property that takes a value or a `State`: the setter calls
+    `self._follow("x", value, self._apply_x)`, which ends what it followed
+    before
+  - A lambda, or anything that is not a subscription: `self.bind(...)` in
+    `on_mount`, which ends it at the unmount
 
 ### 3. Registration
 
@@ -128,5 +140,6 @@ class MyWidget(Widget):
 - [ ] `__init__` handles its arguments and calls `super()`
 - [ ] Interactive: state layer and focus indicator drawn
 - [ ] A user-set value is published as `value`; a composite `value`'s shape was reviewed
+- [ ] Every `State` and animation the widget follows is subscribed with its own method; a test mounts, unmounts and mounts the widget, then changes the `State`
 - [ ] Exported in the right `__init__.py`
 - [ ] Test file created and passing (`uv run pytest tests/...`)

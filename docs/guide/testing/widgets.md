@@ -119,33 +119,39 @@ unmounted, so firing it now mutates a dead tree:
 
   MyCard  subscribed at myapp/cards.py:64
 
-Wrap the call in self.bind(...), which disposes it on unmount, ...
+Subscribe a method of the widget, which the widget holds while it is mounted, ...
 ```
 
 You get this without asking for it, because it is the framework's most common
-bug and it is silent where it is introduced. A `State` that outlives your
-widget — one the app passed in — keeps a reference to a callback into a tree that
-is gone; the symptom shows up somewhere unrelated, much later.
+bug and it is silent where it is introduced. A lambda subscribed to a `State`
+that outlives your widget — one the app passed in — is still called after the
+widget unmounts. The symptom shows up somewhere unrelated, much later.
 
-**The fix is `bind()`.** It stores the `Disposable` and disposes it on unmount:
+**The fix is to subscribe a method of the widget in `__init__`.** The widget
+calls it while it is mounted, and nothing is left to dispose:
+
+```python
+def __init__(self, source: nv.State[int]) -> None:
+    super().__init__()
+    self.source = source
+    self.source.subscribe(self._on_value)     # a method, not a lambda
+```
+
+A lambda needs `bind()`. Subscribe it in `on_mount`, and `bind()` disposes it at
+the unmount:
 
 ```python
 def on_mount(self) -> None:
     super().on_mount()
-    self.bind(self.source.subscribe(self._on_value))     # instead of a bare subscribe
+    self.bind(self.source.subscribe(lambda _value: self.invalidate()))
 ```
-
-`observe(obs, cb)` and `bind_to(obs, setter)` already do this for you, so a widget
-built out of those cannot leak. Subscribe **in `on_mount`, not `__init__`**: the
-binding is released at unmount, so a widget that subscribed in its constructor
-stops working if it is ever re-mounted.
 
 What is *not* reported: a widget that was never mounted (nothing outlived
 anything), a widget still mounted in another harness, a widget's own method
-subscribed to a `Topic` (it is not called after the unmount), and the observable
-graph's own internal edges. A subscription with no widget behind it — app code
-with a lifetime the harness cannot know — is counted in the message but never
-fails a test on its own.
+subscribed to a `State` or a `Topic` (it is not called after the unmount), and
+the observable graph's own internal edges. A subscription with no widget behind
+it — app code with a lifetime the harness cannot know — is counted in the
+message but never fails a test on its own.
 
 To turn it down, narrowest wins:
 

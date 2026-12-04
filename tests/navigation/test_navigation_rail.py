@@ -64,6 +64,7 @@ def test_navigation_rail_with_state_index():
         RailItem(icon="person", label="Profile"),
     ]
     rail = NavigationRail(children=items, index=index_obs)
+    rail.mount(None)
 
     assert rail.current_index == 0
 
@@ -80,6 +81,7 @@ def test_navigation_rail_with_state_expanded():
         RailItem(icon="search", label="Search"),
     ]
     rail = NavigationRail(children=items, expanded=expanded_obs)
+    rail.mount(None)
 
     assert not rail.is_expanded
 
@@ -227,6 +229,7 @@ def test_navigation_rail_with_int_enum():
         RailItem(icon="person", label="Profile"),
     ]
     rail = NavigationRail(children=items, index=index_obs)
+    rail.mount(None)
 
     assert rail.current_index == 0
 
@@ -242,8 +245,8 @@ def test_navigation_rail_empty_children():
     assert len(rail._rail_items) == 0
 
 
-def test_navigation_rail_dispose_cleanup():
-    """NavigationRail should clean up subscriptions on dispose."""
+def test_navigation_rail_follows_its_states_after_a_remount():
+    """An unmounted rail holds no subscription on its States; the next mount follows them again."""
     index_obs = _StateValue(0)
     expanded_obs = _StateValue(False)
     items = [
@@ -251,15 +254,17 @@ def test_navigation_rail_dispose_cleanup():
         RailItem(icon="search", label="Search"),
     ]
     rail = NavigationRail(children=items, index=index_obs, expanded=expanded_obs)
+    rail.mount(None)
+    rail.unmount()
+    assert index_obs._subs == []
+    assert expanded_obs._subs == []
 
-    # Should have subscriptions
-    assert rail._index_subscription is not None
-    assert rail._expanded_subscription is not None
+    rail.mount(None)
+    index_obs.value = 1
+    expanded_obs.value = True
 
-    # Dispose should clean up
-    rail.dispose()
-    assert rail._index_subscription is None
-    assert rail._expanded_subscription is None
+    assert rail.current_index == 1
+    assert rail.is_expanded
 
 
 def test_navigation_rail_with_style():
@@ -417,6 +422,7 @@ def test_rail_item_button_small_badge_false_hides_widget():
     small_obs: _StateValue[bool] = _StateValue(True)
     items = [RailItem(icon="home", label="Home", small_badge=small_obs)]
     rail = NavigationRail(children=items)
+    rail.mount(None)
 
     button = rail._item_buttons[0]
     assert button._badge_widget is not None
@@ -430,6 +436,7 @@ def test_rail_item_button_large_badge_none_hides_widget():
     large_obs: _StateValue[Optional[str]] = _StateValue("3")
     items = [RailItem(icon="home", label="Home", large_badge=large_obs)]
     rail = NavigationRail(children=items)
+    rail.mount(None)
 
     button = rail._item_buttons[0]
     assert button._badge_widget is not None
@@ -479,20 +486,22 @@ def test_rail_item_badge_layout_large():
     assert bw > 0 and bh > 0
 
 
-def test_rail_item_badge_subscription_disposed():
-    """Badge subscriptions should be cleaned up on button dispose."""
-    small_obs: _StateValue[bool] = _StateValue(True)
-    large_obs: _StateValue[Optional[str]] = _StateValue("1")
+def test_rail_item_follows_its_badges_after_a_remount():
+    """An unmounted item holds no subscription on its badge States; the next mount follows them again."""
+    small_obs: _StateValue[bool] = _StateValue(False)
+    large_obs: _StateValue[Optional[str]] = _StateValue(None)
     items = [RailItem(icon="home", label="Home", small_badge=small_obs, large_badge=large_obs)]
     rail = NavigationRail(children=items)
+    rail.mount(None)
+    rail.unmount()
+    assert small_obs._subs == []
+    assert large_obs._subs == []
+
+    rail.mount(None)
+    large_obs.value = "3"
 
     button = rail._item_buttons[0]
-    assert button._small_badge_subscription is not None
-    assert button._large_badge_subscription is not None
-
-    button._dispose_badge()
-    assert button._small_badge_subscription is None
-    assert button._large_badge_subscription is None
+    assert isinstance(button._badge_widget, LargeBadge)
 
 
 def test_rail_item_key_reaches_the_tree_and_click_selects_it() -> None:

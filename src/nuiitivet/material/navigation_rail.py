@@ -267,8 +267,6 @@ class _RailItemButton(InteractiveWidget):
         self._badge_rect: Optional[Tuple[int, int, int, int]] = None
         self._small_badge_value: bool = False
         self._large_badge_value: Optional[str] = None
-        self._small_badge_subscription = None
-        self._large_badge_subscription = None
 
         # The item can hold the focus, but the rail is the Tab stop: its
         # FocusScope hands the focus to an item and the arrow keys rove it.
@@ -299,15 +297,11 @@ class _RailItemButton(InteractiveWidget):
         large_badge_obs = rail_item.large_badge_state
         if small_badge_obs is not None:
             self._small_badge_value = small_badge_obs.value
-            self._small_badge_subscription = small_badge_obs.subscribe(self._on_small_badge_changed)
+            small_badge_obs.subscribe(self._on_small_badge_changed)
         if large_badge_obs is not None:
             self._large_badge_value = large_badge_obs.value
-            self._large_badge_subscription = large_badge_obs.subscribe(self._on_large_badge_changed)
+            large_badge_obs.subscribe(self._on_large_badge_changed)
         self._refresh_badge_widget()
-
-        self.on_dispose(self._dispose_badge)
-
-    # Bindings are automatically disposed by BindingHostMixin/observe.
 
     def _semantics(self) -> Optional[Semantics]:
         # The label is drawn twice, collapsed and expanded; say it once.
@@ -321,14 +315,6 @@ class _RailItemButton(InteractiveWidget):
             selected=True if self.state.selected else None,
             disabled=self.disabled,
         )
-
-    def _dispose_badge(self) -> None:
-        if self._small_badge_subscription is not None:
-            self._small_badge_subscription.dispose()
-            self._small_badge_subscription = None
-        if self._large_badge_subscription is not None:
-            self._large_badge_subscription.dispose()
-            self._large_badge_subscription = None
 
     def _on_small_badge_changed(self, value: bool) -> None:
         """React to small_badge State changes."""
@@ -718,13 +704,11 @@ class _NavigationRailLayout(Widget):
         self._item_group = item_group
         self._animation = animation
         self._style = style
-        self._expand_subscription = animation.subscribe(self._on_animation_tick)
+        animation.subscribe(self._on_animation_tick)
 
         if menu_button is not None:
             self.add_child(menu_button)
         self.add_child(item_group)
-
-        self.on_dispose(self.dispose)
 
     def _on_animation_tick(self, _: float) -> None:
         self.mark_needs_layout()
@@ -815,11 +799,6 @@ class _NavigationRailLayout(Widget):
             cy = y + rel_y
             child.set_last_rect(cx, cy, child_w, child_h)
             child.paint(canvas, cx, cy, child_w, child_h)
-
-    def dispose(self) -> None:
-        if self._expand_subscription is not None:
-            self._expand_subscription.dispose()
-            self._expand_subscription = None
 
 
 class _RailTraversalPolicy(FocusNodePolicy):
@@ -1046,24 +1025,21 @@ class NavigationRail(InteractionHostMixin, Widget):
 
         # Handle index.
         self._index_state: Optional[MutableStateBase[int]] = None
-        self._index_subscription = None
         if isinstance(index, MutableStateBase):
             self._index_state = index
             self._current_index = self._validate_index(index.value)
-            self._index_subscription = index.subscribe(self._on_index_changed)
+            index.subscribe(self._on_index_changed)
         else:
             self._current_index = self._validate_index(int(index))
 
         # Handle expanded state.
         self._expanded_state: Optional[MutableStateBase[bool]] = None
-        self._expanded_subscription = None
         if isinstance(expanded, MutableStateBase):
             self._expanded_state = expanded
             # _is_expanded already set above
-            self._expanded_subscription = expanded.subscribe(self._on_expanded_changed)
+            expanded.subscribe(self._on_expanded_changed)
         # else: _is_expanded already set above
 
-        # Ensure subscriptions are released when removed from the tree.
         self.on_dispose(self.dispose)
 
         # Build UI.
@@ -1336,14 +1312,8 @@ class NavigationRail(InteractionHostMixin, Widget):
         child.paint(canvas, abs_x, abs_y, w, h)
 
     def dispose(self) -> None:
-        """Clean up subscriptions."""
+        """Stop the rail's animations."""
         logger.debug("NavigationRail dispose id=%s", self._log_instance_id)
-        if self._index_subscription is not None:
-            self._index_subscription.dispose()
-            self._index_subscription = None
-        if self._expanded_subscription is not None:
-            self._expanded_subscription.dispose()
-            self._expanded_subscription = None
         self._expand_animation.stop()  # Ensure ticker stopped
         self._label_animation.stop()
         self._menu_rotation_anim.stop()

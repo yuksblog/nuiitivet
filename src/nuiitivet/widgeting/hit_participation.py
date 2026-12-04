@@ -92,7 +92,7 @@ class HitParticipationBox(Widget):
     def on_mount(self) -> None:
         super().on_mount()
         if isinstance(self._condition, StateBase):
-            self.observe(self._condition, self._set_active)
+            self._observe(self._condition, self._set_active)
 
     @property
     def is_inert(self) -> bool:

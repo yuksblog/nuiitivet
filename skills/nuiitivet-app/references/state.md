@@ -178,17 +178,18 @@ counter. Where a click or a keystroke is what you are counting, write
 ## Hold what you derive
 
 `q.debounce(0.3)` creates a new `State`, and like every derived `State` it
-is collected unless something holds it — by name, or by the `Disposable` that
-`subscribe()` returns:
+is collected unless something holds it — by name, by the widget or ViewModel
+whose method subscribes to it, or by the `Disposable` that `subscribe()`
+returns:
 
 ```python
 self.results = self.query.debounce(0.3).map(format_query)       # named -> held
-self.bind(self.query.debounce(0.3).subscribe(self._on_query))   # bind keeps the Disposable
-self._sub = self.query.debounce(0.3).subscribe(self._on_query)  # no bind()? keep it yourself
+self.query.debounce(0.3).subscribe(self._on_query)              # a method -> the widget holds it
+self._sub = self.query.debounce(0.3).subscribe(print)           # any other callable: keep it
 
-self.query.debounce(0.3).subscribe(self._on_query)              # nothing held -> never fires
+self.query.debounce(0.3).subscribe(print)                       # nothing held -> never fires
 debounced = self.query.debounce(0.3)                            # a local in __init__ is
-debounced.subscribe(self._on_query)                             # ...gone when it returns
+debounced.subscribe(print)                                      # ...gone when it returns
 ```
 
 `debounce` / `throttle` / `filter` invite the mistake because they look like Rx streams,
@@ -364,31 +365,37 @@ async def start(self) -> None:
 - Anti-pattern: subscribing to copy a value into a widget. That is what binding
   is for; pass the `State` into the widget instead.
 
-`subscribe(fn)` returns a `Disposable`; keep it. In a widget that means
-`self.bind(...)`, which disposes it at unmount:
+In a widget, subscribe a method of the widget in `__init__`. The widget holds
+it: called while mounted, never after the unmount, and again after a re-mount.
+No `bind()`, no `on_mount`:
 
 ```python
-self.bind(self.user.subscribe(self._log_change))
+self.user.subscribe(self._log_change)
 ```
 
 `subscribe(fn)` calls `fn` at the next change, never with the current value. A
-subscriber made in `on_mount` that keeps something in step with the `State`
-also applies the current value there. The value can differ from the one the
-widget was built with: it changed before the mount, or a hot reload put a kept
-value back before `on_mount`.
+subscriber that keeps something in step with the `State` also applies the
+current value once, in `__init__`. A mount calls the method again when the value
+changed while the widget was not mounted, a hot reload putting a kept value back
+included.
 
 ```python
-def on_mount(self) -> None:
-    super().on_mount()
-    self.bind(self.items.subscribe(self._show_item_count))
+def __init__(self) -> None:
+    super().__init__()
+    self.items.subscribe(self._show_item_count)
     self._show_item_count(self.items.value)   # the value now
 ```
 
 A side effect that reports a change (a log line, a snackbar) subscribes
 without that last line.
 
-Dropping it fails in one of two opposite ways, so neither symptom points at the
-cause on its own:
+A lambda is not held. Subscribe it in `on_mount` and keep its `Disposable` with
+`self.bind(...)`, which disposes it at the unmount. In `__init__`, `self.bind()`
+around a method's subscription ends it at the first unmount, and nothing makes
+it again.
+
+A lambda whose `Disposable` is dropped fails in one of two opposite ways, so
+neither symptom points at the cause on its own:
 
 | Subscribed to | Symptom |
 | --- | --- |
@@ -463,7 +470,7 @@ widget mounts with no children. Put it first, or last if `build()` reads what th
 setup produces. A debug build raises when it is missing.
 
 `on_unmount` needs `super()` too, on every widget: it disposes the bindings, so
-omitting it leaks each `observe()` on every re-mount.
+omitting it leaks each `bind()` on every re-mount.
 
 Inside `build()` it is different: `X.modifier(nv.on_mount(cb))` registers on a
 widget that is rebuilt every time, so guard it with a flag owned by something that

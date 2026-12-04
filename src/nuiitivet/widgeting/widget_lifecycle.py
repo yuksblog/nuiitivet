@@ -4,16 +4,20 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Any, Callable, List, Optional, Tuple
+from typing import Any, Callable, List, Optional, Tuple, TypeVar
 
 from ..common.logging_once import exception_once
-from ..observable.protocols import Listener
+from ..observable.protocols import OwnedSubscription, StateBase, SubscriptionOwner
 from ..runtime.threading import assert_ui_thread
+from .binding_probe import notify_binding_probe
 from .callbacks import PendingTask, VoidCallback, invoke_event_handler, report_contained
 from .context_lookup import forget_app_scope
+from .held_subscription import HeldSubscription, detach_all, hold
 
 
 _logger = logging.getLogger(__name__)
+
+T = TypeVar("T")
 
 # ``None`` in a plain run. A reload sets it for the length of its commit.
 _mount_listener: Optional[Callable[["LifecycleHostMixin"], None]] = None
@@ -39,7 +43,7 @@ def set_mount_listener(
     return previous
 
 
-class LifecycleHostMixin(Listener):
+class LifecycleHostMixin(SubscriptionOwner):
     """Manages app association and lifecycle hooks."""
 
     # The base hooks below end both super() chains, so a flag set there tells
@@ -56,6 +60,16 @@ class LifecycleHostMixin(Listener):
     # ``super().__init__()``.
     _pre_mount_hooks: Tuple[Callable[[], None], ...] = ()
     _unmount_hooks: Tuple[Callable[[], None], ...] = ()
+
+    # A class default, created at the first hold: a widget may subscribe above
+    # ``super().__init__()``.
+    _held_subscriptions: Optional[List[HeldSubscription[Any]]] = None
+    # True while this widget's own ``mount`` runs. A subscription made then is
+    # made again by the next mount, so the unmount drops it.
+    _mounting: bool = False
+    # True from the detach of the held subscriptions to the end of ``unmount``:
+    # one made then waits for the next mount.
+    _unmounting: bool = False
 
     _app: Any
     _mount_callbacks: List[VoidCallback]
@@ -75,6 +89,34 @@ class LifecycleHostMixin(Listener):
 
     def _is_listening(self) -> bool:
         return self._mounted
+
+    def _hold_subscription(self, state: StateBase[T], callback: Callable[[T], None]) -> OwnedSubscription:
+        return self._hold(state, callback)
+
+    def _hold(
+        self,
+        state: StateBase[T],
+        callback: Callable[[T], None],
+        *,
+        after_deliver: Optional[Callable[[Any], None]] = None,
+    ) -> OwnedSubscription:
+        """Hold ``callback`` on ``state``: attached while mounted, dropped at the unmount when made by a mount.
+
+        ``after_deliver`` is called with the widget after each value delivered.
+        """
+        holds = self._held_subscriptions
+        if holds is None:
+            holds = self._held_subscriptions = []
+        return hold(
+            holds,
+            state,
+            callback,
+            self,
+            listening=self._mounted and not self._unmounting,
+            until_detach=self._mounting,
+            on_deliver=notify_binding_probe,
+            after_deliver=after_deliver,
+        )
 
     # --- Lifecycle ---------------------------------------------------------
     def mount(self, app) -> None:
@@ -98,12 +140,18 @@ class LifecycleHostMixin(Listener):
         forget_app_scope(self)
         for hook in self._pre_mount_hooks:
             self._safe_call(hook)
+        for held in list(self._held_subscriptions or ()):
+            held.attach(self)
         if __debug__:
             # Per mount, not per instance: a re-mount is checked again.
             self._on_mount_chained = False
-        ran_clean = self._call_contained(self.on_mount)[0]
-        for callback in list(self._mount_callbacks):
-            self._invoke_mount_callback(callback)
+        self._mounting = True
+        try:
+            ran_clean = self._call_contained(self.on_mount)[0]
+            for callback in list(self._mount_callbacks):
+                self._invoke_mount_callback(callback)
+        finally:
+            self._mounting = False
         for child in self._safe_children_snapshot():
             self._safe_call(child.mount, app)
         # After the mount, so the widget is not left half-mounted. ``ran_clean``
@@ -120,6 +168,10 @@ class LifecycleHostMixin(Listener):
             assert_ui_thread()
         if self._unmounted:
             return
+        # First: a State that ``on_unmount`` writes must not reach the widget leaving.
+        self._unmounting = True
+        if self._held_subscriptions:
+            detach_all(self._held_subscriptions)
         # Call parent's on_unmount first
         if __debug__:
             self._on_unmount_chained = False
@@ -171,13 +223,14 @@ class LifecycleHostMixin(Listener):
         forget_app_scope(self)
         self._unmounted = True
         self._mounted = False
+        self._unmounting = False
         # As in ``mount``: after the teardown, and only if the override ran clean.
         if __debug__ and ran_clean and not self._on_unmount_chained:
             self._raise_missing_super(
                 "on_unmount",
                 "The base implementation disposes the widget's bindings, so "
-                "every observe()/bind() subscription leaks and accumulates on "
-                "each re-mount.",
+                "every bind() subscription leaks and accumulates on each "
+                "re-mount.",
             )
 
     def on_mount(self) -> None:

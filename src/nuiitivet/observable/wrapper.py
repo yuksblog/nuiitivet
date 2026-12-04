@@ -15,18 +15,16 @@ reachable forever. The subscription therefore goes through a weak reference to
 ``self``, the same shape :class:`~nuiitivet.observable.computed.ComputedState`
 already uses for its dependency edges.
 
-**So a wrapper lives exactly as long as something holds it.** Either the object
-itself (``self.results = query.debounce(0.3)``) or the ``Disposable`` that
-:meth:`~SourceSubscribingState.subscribe` returns, whose closure holds the
-wrapper. That second half is what makes the framework's own convention correct
-without further thought::
+**So a wrapper lives exactly as long as something holds it.** The object itself
+(``self.results = query.debounce(0.3)``), the owner a method subscriber belongs
+to, or the ``Disposable`` that :meth:`~SourceSubscribingState.subscribe`
+returns, whose closure holds the wrapper. A widget or a ViewModel holds the
+subscription of its own method, and the chain with it::
 
-    self.bind(self.query.debounce(0.3).subscribe(self._on_query))
+    self.query.debounce(0.3).subscribe(self._on_query)
 
-``bind()`` retains the ``Disposable``, which retains the chain, and unmount
-disposes it — after which nothing holds the chain and all of it is collectable.
-Dropping the ``Disposable`` on the floor instead drops the chain with it, which
-is the same rule ``compute`` and ``map`` already follow: a derived State
+Dropping the ``Disposable`` of any other callback drops the chain with it,
+which is the same rule ``compute`` and ``map`` already follow: a derived State
 nobody holds does not exist.
 
 **A wrapper holds the value it last emitted.** Shaping is not a property of the

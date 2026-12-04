@@ -117,6 +117,7 @@ def test_transform_box_with_state_rotation():
     angle_obs = _StateValue(0.0)
     widget = MockWidget()
     modified = widget.modifier(rotate(angle_obs))
+    modified.mount(None)
 
     assert modified._rotation == 0.0
 
@@ -130,6 +131,7 @@ def test_transform_box_with_state_scale():
     scale_obs = _StateValue(1.0)
     widget = MockWidget()
     modified = widget.modifier(scale(scale_obs))
+    modified.mount(None)
 
     assert modified._scale_x == 1.0
     assert modified._scale_y == 1.0
@@ -145,6 +147,7 @@ def test_transform_box_with_state_translation():
     trans_obs = _StateValue((0.0, 0.0))
     widget = MockWidget()
     modified = widget.modifier(translate(trans_obs))
+    modified.mount(None)
 
     assert modified._translate_x == 0.0
     assert modified._translate_y == 0.0
@@ -160,6 +163,7 @@ def test_transform_box_with_state_opacity():
     opacity_obs = _StateValue(1.0)
     widget = MockWidget()
     modified = widget.modifier(opacity(opacity_obs))
+    modified.mount(None)
 
     assert modified._opacity == 1.0
 
@@ -175,6 +179,7 @@ def test_chained_transform_preserves_existing_state_bindings() -> None:
 
     widget = MockWidget()
     modified = widget.modifier(opacity(opacity_obs) | scale(scale_obs))
+    modified.mount(None)
 
     assert isinstance(modified, TransformBox)
     assert modified._opacity == 0.0

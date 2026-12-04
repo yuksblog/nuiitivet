@@ -73,10 +73,9 @@ class Row(Widget):
 
     @gap.setter
     def gap(self, value: Union[int, StateBase]) -> None:
-        if isinstance(value, StateBase):
-            if hasattr(self, "observe"):
-                self.observe(value, lambda v: setattr(self, "gap", v))
-            return
+        self._follow("gap", value, self._apply_gap)
+
+    def _apply_gap(self, value: int) -> None:
         self._gap = normalize_gap(value)
         self.mark_needs_layout()
 

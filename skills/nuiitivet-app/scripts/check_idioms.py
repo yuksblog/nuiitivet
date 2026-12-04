@@ -209,18 +209,20 @@ RULES: list[tuple[re.Pattern[str], str, str]] = [
     # Bare-statement subscribe on a debounce/throttle/filter chain. In Rx the stream
     # is owned by the source, so dropping the subscription handle is normal; here the
     # chain is owned by whoever holds it, so this silently never fires. Excludes
-    # lines that assign the result, or pass it to "bind(" (held by the widget).
+    # lines that assign the result, pass it to "bind(", or subscribe a method of
+    # self (the widget or the ViewModel holds the chain).
     # The exclusion tests for an assignment *target* rather than for any "=" at
     # all: `filter` always carries `initial=`, so a bare "=" test would exempt
     # every filter chain — the one operator whose seed makes "=" unavoidable.
     # Both guards are anchored at "^" and swallow the indentation themselves: a
     # leading "^\s*" outside them would backtrack to a shorter run of spaces and
     # slip past a guard that had already matched.
-    (re.compile(r"^(?![ \t]*[\w.\[\]'\"]+\s*=[^=])(?!.*\bbind\s*\().*"
+    (re.compile(r"^(?![ \t]*[\w.\[\]'\"]+\s*=[^=])(?!.*\bbind\s*\()(?!.*\.subscribe\s*\(\s*self\.\w+\s*\)).*"
                 r"\.(?:debounce|throttle|filter)\s*\([^()]*\)\s*\.\s*subscribe\s*\("), "Rx habit",
      "Hold what you derive: debounce/throttle/filter returns a new State that is "
      "collected unless something holds it, so this never fires. Name it (self.results = ...), "
-     "or keep the Disposable: self.bind(source.debounce(0.3).subscribe(cb))."),
+     "subscribe a method (.subscribe(self._on_query): the widget or ViewModel holds the chain), "
+     "or keep a lambda's Disposable: self.bind(source.debounce(0.3).subscribe(cb))."),
     # Matched on the read-modify-write of the *same* State inside the callback:
     # a legitimate subscriber writes a value, never the previous value of the one
     # it writes.
@@ -251,8 +253,8 @@ RULES: list[tuple[re.Pattern[str], str, str]] = [
      "self.while_active(start) in the ViewModel holds what it must release."),
     (re.compile(r"\bPublishSubject\b|\bEventEmitter\b|\bpyqtSignal\b"), "Rx/JS/Qt",
      "Events go through nv.Topic: saved = nv.Topic[str](), publish(value) to send, "
-     "subscribe(cb) to receive. A method subscriber is held weakly, so a ViewModel "
-     "disposes nothing; a widget writes self.bind(topic.subscribe(cb))."),
+     "subscribe(self._on_saved) to receive. A method subscriber is held weakly and called "
+     "while its widget is mounted, so a widget or a ViewModel disposes nothing."),
     # LINQ / Rx operator aliases. Neither exists: aliases for the same operation
     # were rejected outright, and `where` in particular now has a real counterpart
     # whose required seed is the whole point.
@@ -278,12 +280,15 @@ RULES: list[tuple[re.Pattern[str], str, str]] = [
 _SETUP_DEF = re.compile(r"^([ \t]*)def\s+(?:__init__|on_mount)\s*\(")
 _LOCAL_WRAPPER = re.compile(r"^[ \t]+([A-Za-z_]\w*)\s*=\s*[^=].*\.(?:debounce|throttle|filter)\s*\(")
 _DISCARDED_SUBSCRIBE = r"^[ \t]*{name}\s*\.\s*subscribe\s*\("
+# A method of self: the widget or the ViewModel holds the subscription, and the chain with it.
+_METHOD_SUBSCRIBE = re.compile(r"\.subscribe\s*\(\s*self\.\w+\s*\)")
 
 _DEAD_CHAIN_FIX = (
     "Hold what you derive: this local debounce/throttle/filter State is collected when the "
     "setup method returns, and the discarded Disposable does not hold it either, so it "
-    "never fires. Store one of them: self._sub = source.debounce(0.5).subscribe(cb), or "
-    "self.bind(...) in a widget."
+    "never fires. Subscribe a method (debounced.subscribe(self._on_value): the widget or "
+    "ViewModel holds the chain), or store one of them: self._sub = "
+    "source.debounce(0.5).subscribe(cb)."
 )
 
 
@@ -347,7 +352,8 @@ def find_dead_chains(text: str) -> list[tuple[int, str]]:
             follow = lines[follow_index]
             if follow.strip() and _indent_of(follow) <= body_indent:
                 break  # left the setup method without ever holding it
-            if subscribe.match(follow) and "=" not in follow and "bind(" not in follow:
+            held = _METHOD_SUBSCRIBE.search(follow) is not None
+            if subscribe.match(follow) and "=" not in follow and "bind(" not in follow and not held:
                 findings.append((follow_index + 1, text.splitlines()[follow_index].strip()))
                 break
     return findings
@@ -370,6 +376,40 @@ _MISSING_SUPER_FIX = (
     "on it at mount time; under python -O it stays silent. "
     "Place it before your setup, or after it if build() reads what the setup produces."
 )
+
+
+# `self.bind(...subscribe(self.method))` in `__init__`. The widget holds a
+# subscription of its own method; bind() ends it at the first unmount, and
+# __init__ never runs again to make it. In on_mount the same line is harmless:
+# the next mount makes it again.
+_INIT_DEF = re.compile(r"^([ \t]*)def\s+__init__\s*\(")
+_BOUND_METHOD_SUBSCRIBE = re.compile(r"\bself\.bind\s*\(.*\.subscribe\s*\(\s*self\.\w+\s*\)")
+
+_BOUND_METHOD_FIX = (
+    "A method of the widget needs no bind(): the widget holds it and calls it while mounted. "
+    "Drop the bind(): self.items.subscribe(self._on_items). A bind() in __init__ ends it at "
+    "the first unmount, and a re-mounted widget stops following."
+)
+
+
+def find_bound_methods_in_init(text: str) -> list[tuple[int, str]]:
+    """``(lineno, source)`` for ``self.bind(...subscribe(self.method))`` inside ``__init__``."""
+    lines = [strip_comment(raw) for raw in text.splitlines()]
+    findings = []
+    body_indent: int | None = None
+    for index, line in enumerate(lines):
+        init = _INIT_DEF.match(line)
+        if init:
+            body_indent = len(init.group(1))
+            continue
+        if body_indent is None or not line.strip():
+            continue
+        if _indent_of(line) <= body_indent:
+            body_indent = None
+            continue
+        if _BOUND_METHOD_SUBSCRIBE.search(line):
+            findings.append((index + 1, text.splitlines()[index].strip()))
+    return findings
 
 
 def find_missing_super_on_mount(text: str) -> list[tuple[int, str]]:
@@ -467,6 +507,11 @@ def main(argv: list[str]) -> int:
             findings += 1
             print(f"{path}:{lineno}: [Rx habit] {source}")
             print(f"    -> {_DEAD_CHAIN_FIX}")
+
+        for lineno, source in find_bound_methods_in_init(text):
+            findings += 1
+            print(f"{path}:{lineno}: [bind of a held method] {source}")
+            print(f"    -> {_BOUND_METHOD_FIX}")
 
         for lineno, source in find_missing_super_on_mount(text):
             findings += 1

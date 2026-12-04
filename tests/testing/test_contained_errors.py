@@ -127,7 +127,7 @@ class _RaisingInvalidate(Widget):
 
     def on_mount(self) -> None:
         super().on_mount()
-        self.bind_to(self._source, lambda _value: None)
+        self._observe(self._source, lambda _value: None, dependency="text")
 
     def invalidate(self, immediate: bool = False) -> None:
         raise ValueError("invalidate blew up")

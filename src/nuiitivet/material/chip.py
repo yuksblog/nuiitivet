@@ -369,7 +369,7 @@ class FilterChip(MaterialChipBase):
     def on_mount(self) -> None:
         super().on_mount()
         if self._selected_external is not None:
-            self.observe(self._selected_external, lambda _value: self._sync_selected_from_external())
+            self._observe(self._selected_external, lambda _value: self._sync_selected_from_external())
 
     def _sync_selected_from_external(self) -> None:
         if self._selected_external is None:

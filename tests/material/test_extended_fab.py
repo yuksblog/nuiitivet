@@ -75,7 +75,7 @@ def test_state_expanded_drives_morph():
     """An external State drives collapse/expand after mount."""
     expanded = State(True)
     fab = ExtendedFab("Compose", icon="edit", expanded=expanded)
-    fab.on_mount()
+    fab.mount(None)
     try:
         assert fab._morph_anim.target == pytest.approx(1.0)
         expanded.value = False
@@ -90,7 +90,7 @@ def test_collapse_then_expand_roundtrips_width():
     """Toggling the State collapses, then expands the width back."""
     expanded = State(True)
     fab = ExtendedFab("Compose", icon="edit", expanded=expanded, style=FabStyle.primary("s"))
-    fab.on_mount()
+    fab.mount(None)
     try:
         expanded_width = fab.preferred_size()[0]
         assert expanded_width > 56

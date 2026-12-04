@@ -19,6 +19,7 @@ from nuiitivet.runtime.pointer import PointerCaptureManager
 from nuiitivet.testing import mount
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
 from nuiitivet.widgeting.widget_builder import ScopeHandle, flush_scope_recompositions
+from nuiitivet.widgets.box import Box
 from nuiitivet.widgets.interaction import FocusNode, FocusSource, PointerInputNode
 
 
@@ -72,6 +73,32 @@ def test_a_dropped_interactive_widget_is_freed_at_once(collector_off):
     holder.layout(200, 100)  # the frame that follows drops the laid-out list's hold
     del box
     assert ref() is None, "the nodes' callbacks bound to the widget left no cycle behind"
+
+
+def test_a_widget_following_a_state_is_freed_though_it_was_never_mounted(collector_off):
+    color = State((255, 0, 0, 255))
+    box = Box(background_color=color)
+    ref = weakref.ref(box)
+
+    del box
+    assert ref() is None, "the State holds nothing of a widget that is not mounted"
+
+
+def test_a_remounted_widget_following_a_state_is_freed_at_once(collector_off):
+    color = State((255, 0, 0, 255))
+    box = Checkbox()
+    box.bgcolor = color
+    holder = Column([box])
+    holder.mount(_App())
+    holder.remove_child(box)
+    holder.add_child(box)
+    holder.layout(200, 100)
+    ref = weakref.ref(box)
+
+    holder.remove_child(box)
+    holder.layout(200, 100)
+    del box
+    assert ref() is None, "the records the widget holds keep no cycle through it"
 
 
 def test_a_node_callback_still_runs_while_its_widget_lives(collector_off):
