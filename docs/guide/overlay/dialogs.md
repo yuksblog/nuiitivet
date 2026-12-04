@@ -274,6 +274,9 @@ class IntentDemo(nv.ComposableWidget):
 
 ![Decoupled Intent](../../assets/dialogs_view_model_intent.png)
 
+[Testing a ViewModel](../testing/view_models.md) tests such a ViewModel with a
+fake overlay that answers the dialog.
+
 ## Custom Intents
 
 The same principle applies to custom UI. You can define your own Intent classes and register them to render specific Widgets, keeping your ViewModels free of UI dependencies.

@@ -78,10 +78,7 @@ class Shell(nv.ComposableWidget):
 covers why it is not `.of(self)`, and what a call does once the widget has left
 the tree.
 
-A test builds the ViewModel with hand-written fakes — no widget tree
-needed. `WindowProtocol` carries the operation methods above plus `is_open`,
-`is_visible`, and the awaitable `closed`. `AppProtocol` carries `exit`,
-`set_theme`, `register_themes`, and `badge`.
+[Testing a ViewModel](../testing/view_models.md) tests such a ViewModel with hand-written fakes.
 
 ## Example Usage
 

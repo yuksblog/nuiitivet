@@ -101,7 +101,7 @@ heading of a sequence names one action, and its section carries that action
 and nothing else: not the step before it, not a key the reader presses only
 in another case. An action is one thing the reader sets out to do, not one
 line of code: declaring a `Topic` and calling `publish()` are one step,
-"Publish when a file is done".
+"Publish the event".
 
 **A step's ways sit under it while they stay small.** A step with several
 ways holds them one level below as a set while each is a few lines and the
@@ -122,8 +122,14 @@ takes no number.
 **Each heading names what the reader wants to do there.** A reader scans the
 table of contents for their problem; a clever heading hides it.
 
+**A heading names the task in the words of the page's subject, not of the
+example.** The scene lives in the opening, the prose and the code. A reader
+scanning the headings has not read the scene yet: "Test what Delete does"
+reads as a page about deleting, on a page about testing a ViewModel.
+
 | Instead of | Write |
 | --- | --- |
+| Test what Delete does *(the example's scene)* | Test a method of the ViewModel |
 | Two spellings, two meanings | Choosing how invalid text behaves |
 | Wrapping operators compose into the chain | Waiting for the typing to settle |
 | Two things that are not this | Restricting and reshaping the text itself |
@@ -215,6 +221,12 @@ fit; the import publishes to a `Topic`; a subscribed method shows the
 snackbar. One sentence says why the known tool does not fit. What goes wrong
 when it is forced into the scene (a value shown once, values skipped) stays
 out of the opening: it follows from the hole and buries it.
+
+**A page whose title is the reader's problem opens by saying what it
+shows.** "Testing a ViewModel" poses the problem already: "This page shows
+how to test a ViewModel", how in one more sentence, then the first step. No
+hole, no restated problem. The scene of the example opens the round, under
+its heading.
 
 **The opening is prose.** No code block comes before the first heading. The
 reader does not yet know why they would read it.
@@ -514,10 +526,10 @@ reviewed.
 - [ ] Each surprise differs from what the OS or the browser does; a behaviour that matches them is deleted
 - [ ] The scene was named first, as the problem the reader is stuck on without the tool, in a scene every reader has met; the steps together solve it, each showing the tool's lines and not what the sample builds around them; nothing the section treats as optional is assumed
 - [ ] Each surprise sits where the reader meets it, as what they see: in the step, under "Keep in mind", in the way, in the last lists, or under an "If …" heading; a "Keep in mind" heading is the fact, the rule or the request, with no workaround for a correct behaviour; at most two callouts on the page, each in the step whose line it warns about, naming what to do or avoid there; what the reader needs to know without acting on it at that line is under "Keep in mind"
-- [ ] The outline was written in the reply before the edit, each level marked sequence or set; every heading in the diff is one of its nodes and names a task; `grep -n '^#' docs/guide/<page>.md`, read top to bottom: a sequence with no missing step, a set with no overlapping choice, on the whole page
+- [ ] The outline was written in the reply before the edit, each level marked sequence or set; every heading in the diff is one of its nodes and names a task, in the words of the page's subject and not of the example's scene; `grep -n '^#' docs/guide/<page>.md`, read top to bottom: a sequence with no missing step, a set with no overlapping choice, on the whole page
 - [ ] Each step one action, one thing the reader sets out to do; its ways sit one level below while each is a few lines; ways that outgrew the step moved to a reference of ways after the round, its cases one level below, and the step shows one and names that section
 - [ ] Sequence headings are numbered, set headings are not
-- [ ] Opens with what the thing is, or with the hole in the tool the reader knows, its symptoms left out; prose only above the first heading; no summary of the page
+- [ ] Opens with what the thing is, or with the hole in the tool the reader knows, its symptoms left out; a page whose title is the reader's problem says what it shows and restates no problem; prose only above the first heading; no summary of the page
 - [ ] Every table or list that enumerates a vocabulary sits after the round and any reference of ways, as the page's last section; a table that carries the reader's model (a chooser, a matrix, what each widget yields) opens the part it belongs to
 - [ ] A feature the framework runs on its own: what the reader gets with no code comes first, as a table of what each widget yields; every section that changes a default opens with what is seen or heard without the fix, then the fix
 - [ ] No full listing of the sample, its path named once; a sentence or two before every code block; no snippet written the wrong way or invented to exhibit an API; comments only on what the page teaches

@@ -91,6 +91,14 @@ def test_window_vocabulary_is_public(module: object, name: str) -> None:
     assert hasattr(module, name), f"{module.__name__}.{name} is not exported"  # type: ignore[attr-defined]
 
 
+@pytest.mark.parametrize("module", [core, md], ids=["nuiitivet", "nuiitivet.material"])
+@pytest.mark.parametrize("name", ["OverlayHandle", "OverlayResult", "OverlayDismissReason", "OverlayPosition"])
+def test_overlay_vocabulary_is_public(module: object, name: str) -> None:
+    """An overlay call returns and takes these types, so users must be able to name them."""
+
+    assert hasattr(module, name), f"{module.__name__}.{name} is not exported"  # type: ignore[attr-defined]
+
+
 def test_material_root_reexports_the_core_tooltip() -> None:
     """A modifier belongs to no design system, so the Material root does not rebind `tooltip`."""
     from nuiitivet.modifiers.tooltip import tooltip
