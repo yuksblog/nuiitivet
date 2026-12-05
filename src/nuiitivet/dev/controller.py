@@ -26,7 +26,7 @@ import sys
 import threading
 import traceback
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Iterable, Optional, cast
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Optional, Union, cast
 
 from nuiitivet.widgeting.widget import Widget
 
@@ -37,7 +37,7 @@ from .journal import ReloadJournal
 from .navigation_snapshot import restore_navigation, snapshot_navigation
 from .overlay_snapshot import end_overlay_carry, restore_overlay, snapshot_overlay
 from .comments import Comments
-from .patcher import count_instances
+from .patcher import DeferredEdits, LivingObjects, count_instances
 from .reloader import Reloader, ReloadResult
 from .slow_calls import SlowCallReporter
 from .snapshot import forward_old_states, restore_states, restoring_at_mount, snapshot_states
@@ -65,6 +65,7 @@ class HotReloadController:
         comments: Optional[Comments] = None,
         edits: Optional[EditLog] = None,
         slow_calls: Optional[SlowCallReporter] = None,
+        entry: Optional[Callable[[], object]] = None,
     ) -> None:
         self._app = app
         self._project_root = project_root.resolve()
@@ -84,6 +85,8 @@ class HotReloadController:
         self._edits = edits
         # Forgets its reports once a save is applied: a function still slow after the edit is reported again.
         self._slow_calls = slow_calls
+        # Ran once at the start; an edit to it waits for the next start.
+        self._entry = entry
         self._reloader = Reloader(self._project_root)
         # Coalesces bursts of saves into a single reload; set on the watcher
         # thread, consumed on the UI thread.
@@ -135,7 +138,11 @@ class HotReloadController:
         nav_snapshot = snapshot_navigation(app)
 
         try:
-            result = self._reloader.reload(old_factory=self._factory)
+            before: list[LivingObjects] = []
+            result = self._reloader.reload(
+                old_factory=self._factory, before_apply=lambda classes: before.extend(_living_objects(classes))
+            )
+            deferred = _deferred_edits(result, before, self._entry)
             if self._slow_calls is not None:
                 self._slow_calls.reset()
             # The next worker call runs the reloaded source, not a child's copy of the old one.
@@ -180,12 +187,15 @@ class HotReloadController:
         # The snapshots hold what the old tree held; counted, they would read as left behind.
         del snapshot, nav_snapshot, overlay_snapshot
         stale = self._stale_instances(result, result.reloaded)
+        # After the count's collection: what nothing holds is gone by then.
+        not_yet = _report(deferred)
         if self._journal is not None:
             self._journal.record_success(
                 result.reloaded,
                 patched=result.patched,
                 changed=result.changed,
                 stale=stale,
+                deferred=not_yet,
                 inert_windows=self._inert_window_ids(),
             )
         print(
@@ -200,6 +210,8 @@ class HotReloadController:
                 file=sys.stderr,
                 flush=True,
             )
+        if not_yet:
+            print(f"[nuiitivet.dev] {_deferred_message(not_yet)}", file=sys.stderr, flush=True)
 
     def _reload_failed(self, app: "Window", traceback_text: str) -> None:
         """Report a reload that raised, with the old instances that may be its cause."""
@@ -355,3 +367,52 @@ def _stale_message(modules: Iterable[str], stale: dict[str, int]) -> str:
         f"This save re-executed {', '.join(modules)}. "
         f"Objects made before it still use the old classes: {listed}."
     )
+
+
+def _deferred_message(deferred: dict[str, Union[str, int]]) -> str:
+    running = [name for name, value in sorted(deferred.items()) if value == "running"]
+    started = [name for name, value in sorted(deferred.items()) if value == "ran at start"]
+    made = [f"{name} x{value}" for name, value in sorted(deferred.items()) if isinstance(value, int)]
+    parts = []
+    if started:
+        parts.append(f"Ran once at the start: {', '.join(started)}.")
+    if running:
+        parts.append(f"Running the old code until their next call: {', '.join(running)}.")
+    if made:
+        parts.append(f"Ran with the old code for objects still alive: {', '.join(made)}.")
+    return " ".join(parts) + " Restart the app to run the edit there."
+
+
+def _living_objects(classes: list[type]) -> list[LivingObjects]:
+    # Only a diagnostic: a failure here must not fail a save that applies.
+    try:
+        return [LivingObjects(classes, ignore=lambda cls: issubclass(cls, Widget))]
+    except Exception:
+        logger.debug("hot reload: could not take the living objects", exc_info=True)
+        return []
+
+
+def _deferred_edits(
+    result: ReloadResult, before: list[LivingObjects], entry: Optional[Callable[[], object]]
+) -> Optional[DeferredEdits]:
+    try:
+        return DeferredEdits(
+            result.rewritten,
+            before=before[0] if before else None,
+            started=() if entry is None else (entry,),
+        )
+    except Exception:
+        logger.debug("hot reload: could not take the edits that do not run yet", exc_info=True)
+        return None
+    finally:
+        result.rewritten.clear()
+
+
+def _report(deferred: Optional[DeferredEdits]) -> dict[str, Union[str, int]]:
+    if deferred is None:
+        return {}
+    try:
+        return deferred.report()
+    except Exception:
+        logger.debug("hot reload: could not report the edits that do not run yet", exc_info=True)
+        return {}

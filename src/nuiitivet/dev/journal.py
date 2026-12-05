@@ -29,7 +29,7 @@ import time
 from collections import deque
 from dataclasses import dataclass
 from itertools import count
-from typing import Any, Deque, Iterable, Optional
+from typing import Any, Deque, Iterable, Optional, Union
 
 # Default number of reload events retained. Small: an agent only needs the
 # recent tail to notice "the code changed under me since my last turn".
@@ -80,6 +80,11 @@ class ReloadEvent:
             non-widget instances still alive. They run the old class, and only a
             restart updates them. On an error they are the likely cause unless
             the traceback points at the code just changed.
+        deferred: Per function the save gave new code that does not run yet,
+            by qualified name (success only): ``"running"`` while its old code
+            runs, such as a loop; ``"ran at start"`` for the entry the runner
+            called once, such as ``main()``; for an ``__init__``, the number of
+            objects made before the save that are still alive.
         inert_windows: Ids of open windows whose root is a widget instance, so
             no reload -- this one included -- can change their tree (success
             only). A window listed here needs its ``Window(content=...)``
@@ -95,11 +100,12 @@ class ReloadEvent:
     inert_windows: tuple[int, ...] = ()
     patched: tuple[str, ...] = ()
     stale: tuple[tuple[str, int], ...] = ()
+    deferred: tuple[tuple[str, Union[str, int]], ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize to a JSON-friendly dict.
 
-        ``modules``, ``patched``, ``stale`` and ``error`` are omitted when empty
+        ``modules``, ``patched``, ``stale``, ``deferred`` and ``error`` are omitted when empty
         (their absence is itself the signal). ``changed`` is *always* present -- an empty ``changed`` is a
         positive signal (a no-op save), so it must be distinguishable from "not
         recorded".
@@ -115,6 +121,8 @@ class ReloadEvent:
             payload["patched"] = list(self.patched)
         if self.stale:
             payload["stale"] = dict(self.stale)
+        if self.deferred:
+            payload["deferred"] = dict(self.deferred)
         payload["changed"] = list(self.changed)
         if self.error is not None:
             payload["error"] = self.error
@@ -153,6 +161,7 @@ class ReloadJournal:
         patched: Iterable[str] = (),
         changed: Iterable[str] = (),
         stale: Optional[dict[str, int]] = None,
+        deferred: Optional[dict[str, Union[str, int]]] = None,
         inert_windows: Iterable[int] = (),
     ) -> ReloadEvent:
         """Record a successful reload and return the event.
@@ -163,6 +172,8 @@ class ReloadJournal:
             changed: The modules whose source actually changed (empty for a no-op
                 save).
             stale: Old classes with instances still alive, and how many.
+            deferred: Functions whose new code does not run yet, as
+                :attr:`ReloadEvent.deferred` lists them.
             inert_windows: Ids of windows whose instance root kept this reload
                 from changing their tree.
         """
@@ -174,6 +185,7 @@ class ReloadJournal:
             inert_windows=tuple(inert_windows),
             patched=tuple(patched),
             stale=tuple(sorted((stale or {}).items())),
+            deferred=tuple(sorted((deferred or {}).items())),
         )
 
     def record_error(
@@ -208,6 +220,7 @@ class ReloadJournal:
         inert_windows: tuple[int, ...] = (),
         patched: tuple[str, ...] = (),
         stale: tuple[tuple[str, int], ...] = (),
+        deferred: tuple[tuple[str, Union[str, int]], ...] = (),
     ) -> ReloadEvent:
         with self._lock:
             event = ReloadEvent(
@@ -220,6 +233,7 @@ class ReloadJournal:
                 inert_windows=inert_windows,
                 patched=patched,
                 stale=stale,
+                deferred=deferred,
             )
             self._events.append(event)
             return event

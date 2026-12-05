@@ -173,7 +173,11 @@ Don't trust a green return or a single number; confirm against the live app.
   `changed`. An `error` outcome means the save didn't compile and the live UI is
   stale — fix and re-save before reading anything else. A `stale` field means
   objects made before the save still run the old classes it names: stop the
-  runner and launch the app again before reading anything else.
+  runner and launch the app again before reading anything else. A `deferred`
+  field names functions whose edit does not run yet: `"running"` for a
+  loop that still runs the old code, `"ran at start"` for `main()`, a count
+  for an `__init__` that already ran for living objects. Relaunch the same
+  way before judging an edit to one of them.
   `inert_windows` on a `success` means no edit can reach those windows: their
   root is a widget instance, which is rule 6 of the **nuiitivet-app** skill.
 - **No new error appeared — check `runtime_log`, not `error_count`.**

@@ -14,7 +14,7 @@ import linecache
 import typing
 import weakref
 from dataclasses import dataclass
-from types import FunctionType, MemberDescriptorType, ModuleType
+from types import CodeType, FunctionType, MemberDescriptorType, ModuleType
 from typing import Any, Iterator, Optional, cast
 
 from nuiitivet.widgeting.view_model import ViewModel
@@ -34,7 +34,13 @@ _HOOK = "__nuiitivet_fold__"
 _MISSING: Any = object()
 
 
-def reexecute(module: ModuleType, old_source: str, source: str, replaced: list["weakref.ref[type]"]) -> set[str]:
+def reexecute(
+    module: ModuleType,
+    old_source: str,
+    source: str,
+    replaced: list["weakref.ref[type]"],
+    rewritten: list[tuple[FunctionType, CodeType]],
+) -> set[str]:
     """Execute ``source`` in ``module``'s namespace; each class and function keeps its living object when it can.
 
     A class keeps its object when its metaclass and class decorators are ones
@@ -53,6 +59,8 @@ def reexecute(module: ModuleType, old_source: str, source: str, replaced: list["
         replaced: Each old class a new class replaced is appended as it
             happens, so the list is filled as far as the execution got when
             it raised.
+        rewritten: Each kept function is appended with the code it ran
+            before, as it happens.
 
     Returns:
         The names whose object changed: a replaced class, any other value but
@@ -62,7 +70,7 @@ def reexecute(module: ModuleType, old_source: str, source: str, replaced: list["
         Exception: Whatever the module raised.
     """
     filename = str(module.__file__)
-    folder = _Folder(module, old_source, source, replaced)
+    folder = _Folder(module, old_source, source, replaced, rewritten)
     code = compile(_instrument(ast.parse(source, filename)), filename, "exec", dont_inherit=True)
     namespace = vars(module)
     namespace[_HOOK] = folder.fold
@@ -93,15 +101,23 @@ class _Member:
 class _Folder:
     """One re-execution: the namespace before it, the members each source wrote, the classes replaced."""
 
-    def __init__(self, module: ModuleType, old_source: str, source: str, replaced: list["weakref.ref[type]"]) -> None:
+    def __init__(
+        self,
+        module: ModuleType,
+        old_source: str,
+        source: str,
+        replaced: list["weakref.ref[type]"],
+        rewritten: list[tuple[FunctionType, CodeType]],
+    ) -> None:
         self._module_name = module.__name__
         self._filename = str(module.__file__)
         self._namespace = vars(module)
         self._before = dict(self._namespace)
         old_top, self._old_members = _members_of(old_source)
         new_top, self._new_members = _members_of(source)
-        self._rewritten = {name for name, member in new_top.items() if old_top.get(name, member).dump != member.dump}
+        self._restated = {name for name, member in new_top.items() if old_top.get(name, member).dump != member.dump}
         self._replaced = replaced
+        self._rewritten = rewritten
 
     def fold(self, name: str, plain_decorators: bool) -> None:
         """Point ``name`` back at its old object when that object can stand for the new one.
@@ -115,7 +131,12 @@ class _Folder:
         if isinstance(old, type) and isinstance(new, type):
             if self._keep_class(old, new, plain_decorators):
                 self._namespace[name] = old
-        elif plain_decorators and self._own_function(old) and self._own_function(new) and _transplant(old, new):
+        elif (
+            plain_decorators
+            and self._own_function(old)
+            and self._own_function(new)
+            and _transplant(old, new, self._rewritten)
+        ):
             self._namespace[name] = old
 
     def lost(self) -> set[str]:
@@ -180,7 +201,7 @@ class _Folder:
                 return
         elif not member.plain_decorators:
             pass  # the new object is the one the decorator registered
-        elif current is not _MISSING and _transplant_member(current, value):
+        elif current is not _MISSING and _transplant_member(current, value, self._rewritten):
             return
         elif unchanged and current is not _MISSING and not isinstance(value, _SIMPLE):
             return
@@ -197,7 +218,7 @@ class _Folder:
             for key, value in self._namespace.items()
             if key in self._before and self._before[key] is not value and not _equal_literal(self._before[key], value)
         }
-        return rebound | self._rewritten
+        return rebound | self._restated
 
 
 def _same_layer(old: type, new: type) -> bool:
@@ -268,17 +289,19 @@ def _equal_literal(old: object, new: object) -> bool:
     return type(old) is type(new) and isinstance(old, _SIMPLE) and old == new and repr(old) == repr(new)
 
 
-def _transplant(old: object, new: object) -> bool:
+def _transplant(old: object, new: object, rewritten: list[tuple[FunctionType, CodeType]]) -> bool:
     """Give the function ``old`` the code, defaults and annotations of ``new``.
 
     Every holder of ``old`` then runs the new code. Refused when either is not
     a plain function, when they are two functions under one name (``b = a``),
     or when ``new`` closes over anything but its class: ``old``'s cells cannot
-    be swapped.
+    be swapped. A function that takes the code is appended to ``rewritten``
+    with the code it ran before.
     """
     if not _can_transplant(old, new):
         return False
     assert isinstance(old, FunctionType) and isinstance(new, FunctionType)
+    rewritten.append((old, old.__code__))
     old.__code__ = new.__code__
     old.__defaults__ = new.__defaults__
     old.__kwdefaults__ = new.__kwdefaults__
@@ -299,18 +322,18 @@ def _can_transplant(old: object, new: object) -> bool:
     )
 
 
-def _transplant_member(current: object, value: object) -> bool:
+def _transplant_member(current: object, value: object, rewritten: list[tuple[FunctionType, CodeType]]) -> bool:
     """Transplant a method into the living one.
 
     A plain function takes the new code itself. A ``staticmethod``, ``classmethod`` or ``property`` keeps its object,
     and the functions it wraps take the new code.
     """
     if isinstance(current, FunctionType):
-        return _transplant(current, value)
+        return _transplant(current, value, rewritten)
     if type(current) is not type(value):
         return False
     if isinstance(current, (staticmethod, classmethod)):
-        return _transplant(current.__func__, cast(Any, value).__func__)
+        return _transplant(current.__func__, cast(Any, value).__func__, rewritten)
     if isinstance(current, property):
         other = cast(property, value)
         pairs = [(current.fget, other.fget), (current.fset, other.fset), (current.fdel, other.fdel)]
@@ -318,7 +341,7 @@ def _transplant_member(current: object, value: object) -> bool:
             return False
         for a, b in pairs:
             if a is not None:
-                _transplant(a, b)
+                _transplant(a, b, rewritten)
         return True
     return False
 

@@ -24,7 +24,7 @@ flowchart LR
     comments[dev/comments.py]
     edits[dev/source_edit.py]
 
-    runner -- "the app and the root factory" --> controller
+    runner -- "the main window, the root factory and the entry" --> controller
     controller -- "reload · count the old instances" --> reloader
     controller -- "snapshot · restore" --> snapshots
     controller -- "rebuild · commit" --> tree
@@ -72,6 +72,7 @@ flowchart LR
     app -- "attach(app, root_factory)" --> session
     window -. "_root_factory · _hot_reload_inert" .-> app
     session -- "the app and the factory" --> controller
+    main -- "the entry" --> controller
 ```
 
 | Module | Role |
@@ -82,7 +83,7 @@ flowchart LR
 | the user module | the app's own code, with its `main()` |
 | `runtime/app.py` | `App.run()` hands the app to the session when one is installed |
 | `runtime/window.py` | holds the root factory, or marks the window inert (The Controller) |
-| `dev/controller.py` | receives the app and the factory (The Controller) |
+| `dev/controller.py` | receives the app, the factory and the entry (The Controller) |
 
 ### Sequence
 
@@ -136,8 +137,8 @@ flowchart LR
 
     watcher -- "_watched_paths() on each poll · _pending.set()" --> ctrl
     ctrl -- "paused() · reset()" --> slow
-    ctrl -- "track() · reload(old_factory) · last" --> reloader
-    ctrl -- "count_instances(the old classes)" --> patcher
+    ctrl -- "track() · reload(old_factory, before_apply) · last" --> reloader
+    ctrl -- "count_instances(the old classes) · LivingObjects(classes) · DeferredEdits(the functions rewritten) · report()" --> patcher
     ctrl -- "retire_pool()" --> pool
     ctrl -- "_rebuild_content_root · _commit_content_root" --> window
     ctrl -- "snapshot_states · restoring_at_mount · restore_states · forward_old_states" --> snap
@@ -153,7 +154,7 @@ flowchart LR
 | --- | --- |
 | `dev/watcher.py` | polls the user files' mtimes on a background thread; acknowledges a file the runner wrote |
 | `dev/controller.py` | holds the pending event, runs the reload on the UI tick in order |
-| `dev/reloader.py`, `dev/patcher.py` | apply the save to the user's modules and count the old instances (The Reloader) |
+| `dev/reloader.py`, `dev/patcher.py` | apply the save to the user's modules, count the old instances and find the edits that do not run yet (The Reloader) |
 | `remote/worker.py` | the worker pool the reload retires |
 | `runtime/window.py` | rebuilds the content root from the factory and commits it in place of the old one |
 | `dev/error_overlay.py` | the banner over the still-running UI |
@@ -185,8 +186,11 @@ sequenceDiagram
     F->>C: _pending.set()
     C->>S: paused(), until the reload ends
     C->>Snap: snapshot States, snapshot navigation
-    C->>R: reload(old_factory)
-    R-->>C: the modules patched, the modules re-executed, the old classes replaced, the re-fetched factory
+    C->>R: reload(old_factory, before_apply)
+    R->>C: before_apply(the classes whose __init__ the save changes), before any change
+    C->>T: LivingObjects(those classes)
+    R-->>C: the modules patched, the modules re-executed, the old classes replaced, the functions rewritten, the re-fetched factory
+    C->>T: DeferredEdits(the functions rewritten, the living objects)
     C->>S: reset()
     C->>P: retire_pool()
     C->>W: _rebuild_content_root(new_factory)
@@ -216,7 +220,8 @@ sequenceDiagram
             C->>L: after_reload(roots)
             C->>C: drop the snapshots
             C->>T: count_instances(the old classes of the re-executed modules)
-            C->>J: record success, with the count
+            C->>T: report() of the edits that do not run yet
+            C->>J: record success, with the count and the edits that do not run yet
         end
     end
 ```
@@ -234,6 +239,10 @@ sequenceDiagram
   window's tree and restores its overlay and its navigation.
 - The count of old instances covers the old classes a re-execution
   replaced. A widget is not counted.
+- The report of an edit that does not run yet counts only the objects made
+  before the save that are alive after the commit. A widget's `__init__`
+  is not reported. The entry the runner called is reported as ran at
+  start.
 - A successful reload's count holds no object that only the old tree or a
   snapshot kept.
 - A failed reload's count covers only the re-executed modules whose own
@@ -256,9 +265,10 @@ flowchart LR
     pacer[runtime/gc_pacing.py]
     collector[gc]
 
-    ctrl -- "track() · reload(old_factory) · last" --> reloader
-    ctrl -- "count_instances(the old classes)" --> patcher
-    reloader -- "patch_bodies()<br>runs_source()" --> patcher
+    ctrl -- "track()<br>reload()<br>last" --> reloader
+    reloader -- "before_apply()" --> ctrl
+    ctrl -- "count_instances()<br>LivingObjects()<br>DeferredEdits()<br>report()" --> patcher
+    reloader -- "patch_bodies()<br>runs_source()<br>changed_constructors()" --> patcher
     reloader -- "reexecute()" --> fold
     fold -- "exec()" --> usermod
     usermod -- "__nuiitivet_fold__()" --> fold
@@ -274,9 +284,9 @@ flowchart LR
 | --- | --- |
 | `dev/controller.py` | asks for the reload and for the count (The Controller) |
 | `dev/reloader.py` | decides which modules are the user's, keeps the source each one ran with, has the saved ones patched or re-executed, picks the importers to re-execute, re-fetches the factory |
-| `dev/patcher.py` | gives living functions the code of an edited source; counts the living instances of classes |
+| `dev/patcher.py` | gives living functions the code of an edited source; counts the living instances of classes; finds the functions whose new code does not run yet |
 | `dev/fold.py` | re-executes a module in its namespace; folds each new class and function into the living object that can stand for it |
-| the user's module | the code re-executed, which calls the fold after each class and def statement |
+| the user's module | the code re-executed, which calls the fold after each class and def statement outside a class or function body |
 | `runtime/gc_pacing.py` | `GcPacer` freezes the heap after the first frame; `heap_frozen()` says whether it has ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
 | `gc` | the collector's heap |
 
@@ -293,7 +303,7 @@ sequenceDiagram
     participant P as gc_pacing
     participant G as gc
 
-    C->>R: reload(old_factory)
+    C->>R: reload(old_factory, before_apply)
     R->>R: read each user module's file
     R->>T: runs_source(module, its file), for a module with no source on record
     loop each changed module that differs only inside def bodies
@@ -306,11 +316,11 @@ sequenceDiagram
             T-->>R: Unpatchable, no function changed
         end
     end
-    loop the other changed modules, the refused ones, then each importer that may hold a changed object, each after the modules it imports
+    loop the other changed modules and the refused ones, with each importer that may hold a changed object, each after the modules it imports
         R->>F: reexecute(module, the source it ran with, the saved source, replaced)
-        F-->>R: the names whose object changed, the old classes replaced
+        F-->>R: the names whose object changed, the old classes replaced, the functions rewritten
     end
-    R-->>C: patched, re-executed, the old classes replaced, the factory
+    R-->>C: patched, re-executed, the old classes replaced, the functions rewritten, the factory
 ```
 
 ### Promises
@@ -332,6 +342,8 @@ sequenceDiagram
   for every importer and for every living instance.
 - A function the fold keeps is one object for every holder, and runs the
   new code.
+- The functions rewritten are every living function that took new code,
+  patched or kept by the fold, each with the code it ran before.
 - The old classes replaced are the ones a new class took the place of. A
   class the fold kept is never among them.
 - A module whose functions do not run the source on record is never patched.

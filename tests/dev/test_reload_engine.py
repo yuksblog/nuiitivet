@@ -15,6 +15,7 @@ from typing import Any, Iterator
 
 import pytest
 
+from nuiitivet.dev.patcher import DeferredEdits, LivingObjects
 from nuiitivet.dev.reloader import Reloader
 
 MODEL = '''\
@@ -583,3 +584,46 @@ def test_a_name_a_class_body_binds_in_a_loop_takes_the_new_value(project: Projec
     project.reloader.reload()
 
     assert loop.K._n == "b"
+
+
+def _reload_reporting(project: Project) -> tuple[Any, dict[str, Any]]:
+    """Reload, taking the living objects as the controller does, and report the edits that do not run yet."""
+    before: list[LivingObjects] = []
+    result = project.reloader.reload(before_apply=lambda classes: before.append(LivingObjects(classes)))
+    return result, DeferredEdits(result.rewritten, before=before[0] if before else None).report()
+
+
+def test_a_kept_init_whose_objects_are_alive_is_reported(project: Project) -> None:
+    view = project.load("view")
+    project.load("model")
+    service, _factory = view.make()
+
+    project.edit("model.py", *ADD_A_METHOD)
+    project.edit("model.py", "{Axis.X: 0}", "{Axis.X: 1}")
+    result, report = _reload_reporting(project)
+
+    assert result.reloaded == ["hr_app.model"]
+    assert report == {"hr_app.model.AxisService.__init__": 1}
+    del service
+
+
+def test_an_object_the_reexecution_made_again_does_not_count_for_its_init(project: Project) -> None:
+    project.edit("model.py", "[axis]\n", "[axis]\n\n\nDEFAULT = AxisService()\n")
+    project.load("model")
+
+    project.edit("model.py", *ADD_A_METHOD)
+    project.edit("model.py", "{Axis.X: 0}", "{Axis.X: 1}")
+    _result, report = _reload_reporting(project)
+
+    assert report == {}
+
+
+def test_a_factory_defined_in_a_class_is_refetched_as_itself(project: Project) -> None:
+    project.write("screens.py", "class Screens:\n    @staticmethod\n    def home() -> int:\n        return 1\n")
+    screens = project.load("screens")
+
+    project.edit("screens.py", "        return 1\n", "        return 2\n\n    LIMIT = 3\n")
+    result = project.reloader.reload(old_factory=screens.Screens.home)
+
+    assert result.new_factory is not None
+    assert result.new_factory() == 2

@@ -1,13 +1,16 @@
-"""Give living functions the code of an edited source, and count living instances of classes."""
+"""Give living functions the code of an edited source, count living instances of classes, and find edits
+that do not run yet."""
 
 from __future__ import annotations
 
+import ast
 import gc
 import linecache
+import sys
 import weakref
 from contextlib import contextmanager
-from types import CodeType, FrameType, FunctionType, ModuleType
-from typing import Any, Iterable, Iterator
+from types import AsyncGeneratorType, CodeType, CoroutineType, FrameType, FunctionType, GeneratorType, ModuleType
+from typing import Any, Callable, Iterable, Iterator, Optional, Union
 
 from nuiitivet.runtime.gc_pacing import heap_frozen
 
@@ -16,7 +19,7 @@ class Unpatchable(Exception):
     """The edited source cannot replace the code of the living functions."""
 
 
-def patch_bodies(module: ModuleType, old_source: str, new_source: str) -> int:
+def patch_bodies(module: ModuleType, old_source: str, new_source: str) -> list[tuple[FunctionType, CodeType]]:
     """Give every living function defined in ``module``'s file the code ``new_source`` compiles to.
 
     A function is matched to its new code by its place in ``old_source``: the
@@ -31,7 +34,7 @@ def patch_bodies(module: ModuleType, old_source: str, new_source: str) -> int:
             inside def bodies.
 
     Returns:
-        The number of function objects that took new code.
+        Each function object that took new code, with the code it ran before.
 
     Raises:
         Unpatchable: ``old_source`` is not what the module's functions run, or
@@ -62,10 +65,11 @@ def patch_bodies(module: ModuleType, old_source: str, new_source: str) -> int:
         if new.co_freevars != code.co_freevars:
             raise Unpatchable(f"{code.co_qualname} closes over {new.co_freevars}, not {code.co_freevars}")
         targets.append((obj, new))
+    rewritten = [(function, function.__code__) for function, _new in targets]
     for function, new in targets:
         function.__code__ = new
     linecache.checkcache(filename)
-    return len(targets)
+    return rewritten
 
 
 def runs_source(module: ModuleType, source: str) -> bool:
@@ -189,3 +193,200 @@ def _thawed() -> Iterator[None]:
     finally:
         if refreeze:
             gc.freeze()
+
+
+def changed_constructors(module: ModuleType, old_source: str, new_source: str) -> list[type]:
+    """The classes of ``module`` whose own ``__init__`` differs between the two sources, line numbers aside.
+
+    Args:
+        module: The module both sources are of, as it runs before the save.
+        old_source: The source the module last ran with.
+        new_source: The saved source.
+    """
+    old, new = _constructor_dumps(old_source), _constructor_dumps(new_source)
+    found: list[type] = []
+    for qualname, dump in new.items():
+        if old.get(qualname) == dump:
+            continue
+        owner: Any = module
+        for part in qualname.split("."):
+            owner = getattr(owner, part, None)
+        if isinstance(owner, type):
+            found.append(owner)
+    return found
+
+
+def _constructor_dumps(source: str) -> dict[str, str]:
+    """Per class outside a function, by qualified name, the dump of the ``__init__`` its body defines."""
+    found: dict[str, str] = {}
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return found
+    pending: list[tuple[str, ast.AST]] = [("", tree)]
+    while pending:
+        prefix, node = pending.pop()
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, ast.ClassDef):
+                pending.append((f"{prefix}{child.name}.", child))
+            elif isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if child.name == "__init__" and prefix:
+                    found[prefix[:-1]] = ast.dump(child)
+            elif not isinstance(child, ast.Lambda):
+                pending.append((prefix, child))
+    return found
+
+
+class LivingObjects:
+    """The objects of some classes alive before a save.
+
+    Each one ran its class's ``__init__`` with the code from before the save.
+    An object of a subclass counts for its base too. An object is held weakly:
+    one released afterwards, such as a ViewModel of the old tree, no longer
+    counts. An object that cannot be weakly referenced is not counted.
+    """
+
+    def __init__(self, classes: Iterable[type], *, ignore: Callable[[type], bool] = lambda cls: False) -> None:
+        """Take the objects alive now.
+
+        Args:
+            classes: The classes to look at, such as the ones whose ``__init__`` the save changes.
+            ignore: Classes whose objects the rebuild makes again, such as
+                widgets; none of their objects is taken.
+        """
+        wanted = {cls for cls in classes if not ignore(cls)}
+        self._refs: dict[type, list["weakref.ref[object]"]] = {cls: [] for cls in wanted}
+        if not wanted:
+            return
+        searched = set(wanted)
+        pending = list(wanted)
+        while pending:
+            for sub in pending.pop().__subclasses__():
+                if sub not in searched:
+                    searched.add(sub)
+                    pending.append(sub)
+        with _thawed():
+            holders = gc.get_referrers(*searched)
+        for obj in holders:
+            # ``type(obj)``, not ``isinstance``: a dead weak proxy raises on any attribute read.
+            for base in type(obj).__mro__:
+                if base in wanted:
+                    self._take(base, obj)
+
+    def alive(self, cls: type) -> int:
+        """How many of the objects taken for ``cls`` are still alive."""
+        return sum(1 for ref in self._refs.get(cls, ()) if ref() is not None)
+
+    def _take(self, cls: type, obj: object) -> None:
+        try:
+            self._refs[cls].append(weakref.ref(obj))
+        except TypeError:
+            pass
+
+
+class DeferredEdits:
+    """The functions a save gave new code that will not run it yet.
+
+    A function is listed when its old code is still running: on a thread's
+    stack, or in a suspended generator, coroutine or async generator. A
+    function the app ran once at its start, such as ``main()``, is listed. An
+    ``__init__`` is listed when objects made before the save are still alive;
+    it ran for them with the old code. A change of line numbers alone, or of
+    a function defined inside it, lists nothing.
+    """
+
+    def __init__(
+        self,
+        rewritten: Iterable[tuple[FunctionType, CodeType]],
+        *,
+        before: Optional[LivingObjects] = None,
+        started: Iterable[object] = (),
+    ) -> None:
+        """Take the functions whose behaviour changed.
+
+        Args:
+            rewritten: Each function that took new code, with the code it ran before.
+            before: The objects alive before the save. Without it no ``__init__`` is listed.
+            started: The functions the app ran once at its start and does
+                not call again, such as the runner's entry.
+        """
+        self._before = before
+        self._changed: list[tuple[str, CodeType, Optional[type]]] = []
+        self._started: set[str] = set()
+        once = {id(function) for function in started}
+        for function, old in rewritten:
+            if _same_behaviour(old, function.__code__):
+                continue
+            name = f"{function.__module__}.{function.__qualname__}"
+            owner = _owner(function) if function.__name__ == "__init__" else None
+            self._changed.append((name, old, owner))
+            if id(function) in once:
+                self._started.add(name)
+
+    def report(self) -> dict[str, Union[str, int]]:
+        """Per function, by qualified name: ``"running"``, ``"ran at start"``, or the objects its ``__init__`` made.
+
+        Read it after a collection: until then an unreachable generator of the
+        old code still counts as running, and an unreachable object as alive.
+
+        Returns:
+            Only the functions whose new code does not run yet.
+        """
+        if not self._changed:
+            return {}
+        running = _running({old for _name, old, _owner in self._changed})
+        found: dict[str, Union[str, int]] = {}
+        for name, old, owner in self._changed:
+            alive = self._before.alive(owner) if owner is not None and self._before is not None else 0
+            if old in running:
+                found[name] = "running"
+            elif name in self._started:
+                found[name] = "ran at start"
+            elif alive:
+                found[name] = alive
+        return found
+
+
+def _same_behaviour(old: CodeType, new: CodeType) -> bool:
+    """Whether two code objects differ at most in line numbers and in the functions defined inside them.
+
+    A function defined inside takes its new code by itself.
+    """
+    return old is new or _own_part(old) == _own_part(new)
+
+
+def _own_part(code: CodeType) -> CodeType:
+    consts = tuple(("<code>", c.co_name) if isinstance(c, CodeType) else c for c in code.co_consts)
+    return code.replace(co_firstlineno=1, co_linetable=b"", co_consts=consts)
+
+
+def _owner(function: FunctionType) -> Optional[type]:
+    """The class a method is defined in, found by its qualified name; None for a local one."""
+    path = function.__qualname__.split(".")[:-1]
+    if not path or "<locals>" in path:
+        return None
+    owner: Any = sys.modules.get(function.__module__)
+    for part in path:
+        owner = getattr(owner, part, None)
+    return owner if isinstance(owner, type) else None
+
+
+def _running(codes: set[CodeType]) -> set[CodeType]:
+    """Those of ``codes`` a frame runs: on a thread's stack, or in a suspended generator or coroutine."""
+    found: set[CodeType] = set()
+    for top in sys._current_frames().values():
+        frame: Optional[FrameType] = top
+        while frame is not None:
+            if frame.f_code in codes:
+                found.add(frame.f_code)
+            frame = frame.f_back
+    with _thawed():
+        holders = gc.get_referrers(*codes)
+    for obj in holders:
+        if isinstance(obj, GeneratorType) and obj.gi_frame is not None:
+            found.add(obj.gi_code)
+        elif isinstance(obj, CoroutineType) and obj.cr_frame is not None:
+            found.add(obj.cr_code)
+        elif isinstance(obj, AsyncGeneratorType) and obj.ag_frame is not None:
+            found.add(obj.ag_code)
+    return found & codes

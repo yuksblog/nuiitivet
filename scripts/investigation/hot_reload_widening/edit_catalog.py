@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from nuiitivet.dev.patcher import count_instances
+from nuiitivet.dev.patcher import DeferredEdits, count_instances
 from nuiitivet.dev.reloader import Reloader
 from nuiitivet.widgeting.widget import Widget
 
@@ -294,7 +294,7 @@ def run_case(case: Case, index: int, reloader_cls: type = Reloader) -> dict[str,
             stale = {f"{c.__module__.split('.')[-1]}.{c.__qualname__}": n for c, n in count_instances(classes).items()}
             modules = {short: sys.modules[f"{pkg}.{short}"] for short in ("model", "service", "app", "view")}
             shows = case.shows(live, modules)
-            notes = list(getattr(result, "notes", []))
+            notes = list(getattr(result, "notes", [])) or [f"{k}: {v}" for k, v in DeferredEdits(result.rewritten).report().items()]
             if stale:
                 outcome = "false-alarm" if shows else "restart"
             elif not shows:
