@@ -127,7 +127,16 @@ GitHub, diffs as text, and a tool that never renders it can still read it.
 
 - `flowchart` for Structure, as a communication diagram: boxes of one
   granularity, subgraphs for a layer or a group, the edge label naming the
-  call or what is passed
+  call or what is passed. A box's label breaks after its folder
+  (`widget["widgeting/<br>widget.py"]`). An edge label puts one call or one
+  attribute per line, joined by `<br>`: `invalidate()`, `_app`, with no
+  argument, no purpose or condition, no assignment. A receiver other than
+  the widget itself stays (`built.mount()`). A narrow diagram stays legible
+  when the viewer scales it down. An endpoint whose home is another page is drawn
+  at that page's granularity (`observable/`); the table row names the file
+  an edge lands on. The subject's own boxes keep the theme's fill; every
+  other box, an actor included, takes `classDef endpoint fill:none`. A white
+  fill hides the label in the dark theme
 - `sequenceDiagram` for a Sequence case, its participants the boxes of the
   subject's Structure, an `alt` for the branch the promise names
 - a `text` fence for a small spatial nesting (boxes inside boxes) when the
