@@ -2,13 +2,22 @@
 
 ## Introduction
 
-nuiitivet offers a robust dialog system built on top of the Overlay architecture. While `BasicDialog` is the most common use case, the system is flexible enough to display any widget as a modal dialog and supports advanced architectural patterns like MVVM.
+nuiitivet offers a robust dialog system built on top of the Overlay
+architecture. While `BasicDialog` is the most common use case, the system is
+flexible enough to display any widget as a modal dialog and supports
+advanced architectural patterns like MVVM.
 
 ## Basic Usage
 
-The most straightforward way to show a dialog is to create an `BasicDialog` widget and pass it to `Overlay.of(self).dialog()`.
+The most straightforward way to show a dialog is to create an `BasicDialog`
+widget and pass it to `Overlay.of(self).dialog()`.
 
-The `dialog()` method is **awaitable**, meaning you can wait for the user to close the dialog and receive a result.
+`dialog()` returns a handle. The dialog's buttons close it with
+`handle.close(value)`. `await handle` returns the result.
+
+Declare `handle` with its type before the line that assigns it. The lambdas
+name `handle` before `dialog()` returns it. Without the declaration, mypy
+reports `Cannot determine type`.
 
 ```python
 import nuiitivet.material as nv
@@ -21,26 +30,21 @@ class BasicDialogDemo(nv.ComposableWidget):
         # No Overlay is nested above this screen, so this resolves to the window's.
         overlay = nv.Overlay.of(self)
 
-        # Create the dialog widget
-        dialog = nv.BasicDialog(
-            title="CONFIRMATION",
-            message="Do you want to proceed with this action?",
-            actions=[
-                nv.Button(
-                    "CANCEL",
-                    on_click=lambda: overlay.close("Canceled"),
-                 style=nv.ButtonStyle.text()),
-                nv.Button(
-                    "OK",
-                    on_click=lambda: overlay.close("Confirmed"),
-                 style=nv.ButtonStyle.text()),
-            ],
+        handle: nv.OverlayHandle[str]
+        handle = overlay.dialog(
+            nv.BasicDialog(
+                title="CONFIRMATION",
+                message="Do you want to proceed with this action?",
+                actions=[
+                    nv.Button("CANCEL", on_click=lambda: handle.close("Canceled"), style=nv.ButtonStyle.text()),
+                    nv.Button("OK", on_click=lambda: handle.close("Confirmed"), style=nv.ButtonStyle.text()),
+                ],
+            )
         )
 
-        # Show the dialog and await the result
-        # The result is an OverlayResult[T] object
-        result = await overlay.dialog(dialog)
-        
+        # The result is an OverlayResult[T]
+        result = await handle
+
         if result.value:
             self.result_text.value = f"Last Action: {result.value}"
 
@@ -52,10 +56,7 @@ class BasicDialogDemo(nv.ComposableWidget):
                 gap=20,
                 children=[
                     nv.Text(self.result_text),
-                    nv.Button(
-                        "Show Alert Dialog",
-                        on_click=self._show_dialog,
-                     style=nv.ButtonStyle.filled()),
+                    nv.Button("Show Basic Dialog", on_click=self._show_dialog, style=nv.ButtonStyle.filled()),
                 ],
             )
         )
@@ -65,28 +66,42 @@ class BasicDialogDemo(nv.ComposableWidget):
 
 ### Key Points
 
-- `Overlay.of(self)`: Resolves the overlay to show in — the nearest nested one, otherwise the window's.
-- `overlay.dialog(widget)`: Displays the widget as a modal dialog with a scrim.
-- `overlay.close(value, target)`: Closes the dialog associated with `target`. The `value` is wrapped in an `OverlayResult` and returned to the caller of `await overlay.dialog()`.
+- `Overlay.of(self)`: Resolves the overlay to show in — the nearest nested
+  one, otherwise the window's.
+- `overlay.dialog(widget)`: Displays the widget as a modal dialog with a
+  scrim.
+- `handle.close(value)`: Closes this dialog. The `value` is wrapped in an
+  `OverlayResult` and returned by `await handle`.
+
+Close the dialog through its handle, not with `overlay.close(value)`. When a
+tooltip is open on a dialog button, or a snackbar shows over the dialog,
+`overlay.close(value)` closes that instead, and the dialog stays open.
 
 ## Custom Dialogs
 
-You are not limited to `BasicDialog`. Any Widget can be shown in the overlay. This is useful for custom forms, interactive tools, or specialized prompts.
+You are not limited to `BasicDialog`. Any Widget can be shown in the
+overlay. This is useful for custom forms, interactive tools, or specialized
+prompts.
+
+A dialog written as its own class has no handle to close. Inherit
+`OverlayAware[T]`, and close the dialog with `self.overlay_handle.close(value)`.
 
 ```python
 import nuiitivet.material as nv
 # samples/overlay/dialogs/custom_dialog.py (Excerpt)
 
-class CustomDialogContent(nv.ComposableWidget):
-    """A completely custom widget to be used as a dialog."""
-    
-    def __init__(self, overlay: nv.Overlay):
+class CounterDialog(nv.ComposableWidget, nv.OverlayAware[int]):
+    """A custom dialog that returns its count when closed."""
+
+    def __init__(self) -> None:
         super().__init__()
-        self.overlay = overlay
         self.counter = nv.State(0)
 
-    def _increment(self):
+    def _increment(self) -> None:
         self.counter.value += 1
+
+    def _close(self) -> None:
+        self.overlay_handle.close(self.counter.value)
 
     def build(self) -> nv.Widget:
         return nv.Card(
@@ -101,60 +116,6 @@ class CustomDialogContent(nv.ComposableWidget):
                             children=[nv.Text("Count:"), nv.Text(self.counter.map(str))],
                         ),
                         nv.Button("Increment", on_click=self._increment, style=nv.ButtonStyle.filled()),
-                        nv.Button(
-                            "Close & Return Count", 
-                            on_click=lambda: self.overlay.close(self.counter.value)
-                        , style=nv.ButtonStyle.outlined()),
-                    ],
-                ),
-            ),
-            width=300,
-        )
-
-# Usage in parent widget:
-# await overlay.dialog(CustomDialogContent(overlay))
-```
-
-![Custom Dialog](../../assets/dialogs_custom_dialog.png)
-
-### Self-Closing Dialogs with `OverlayAware`
-
-The example above requires the caller to pass an `Overlay` reference into
-`CustomDialogContent` so the dialog can close itself. For fully self-contained
-dialogs, inherit from `OverlayAware[T]`. The framework automatically injects
-the created `OverlayHandle` into the widget before it is mounted, so the
-dialog can close itself via `self.overlay_handle.close(value)` without any
-external wiring.
-
-The type parameter `T` describes the result type returned from
-`handle.close(value)` / `await handle`.
-
-```python
-# samples/overlay/dialogs/custom_dialog_overlay_aware.py (Excerpt)
-
-import nuiitivet.material as nv
-
-
-class CounterDialog(nv.ComposableWidget, nv.OverlayAware[int]):
-    """A self-contained dialog that closes itself via OverlayAware."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.counter = nv.State(0)
-
-    def _close(self) -> None:
-        # No Overlay reference needed — the framework injected the handle.
-        self.overlay_handle.close(self.counter.value)
-
-    def build(self) -> nv.Widget:
-        return nv.Card(
-            child=nv.Container(
-                padding=24,
-                child=nv.Column(
-                    gap=16,
-                    children=[
-                        nv.Text("Self-Closing Dialog"),
-                        nv.Button("Increment", on_click=self._increment, style=nv.ButtonStyle.filled()),
                         nv.Button("Close & Return Count", on_click=self._close, style=nv.ButtonStyle.outlined()),
                     ],
                 ),
@@ -162,33 +123,39 @@ class CounterDialog(nv.ComposableWidget, nv.OverlayAware[int]):
             width=300,
         )
 
-
-# Caller code no longer needs to pass the overlay:
-# result = await overlay.dialog(CounterDialog())
+# Usage in parent widget:
+# result = await nv.Overlay.of(self).dialog(CounterDialog())
 ```
 
-#### Notes
+![Custom Dialog](../../assets/dialogs_custom_dialog.png)
 
-- `overlay_handle` is available from the moment the dialog is mounted. Accessing
-  it before the widget has been shown raises `RuntimeError`.
-- `OverlayAware` works with **all** overlay show APIs, including
-  `show`, `dialog`, `side_sheet`, `bottom_sheet`, and `loading`, regardless of
-  which axes were passed.
+### Notes
+
+- `overlay_handle` is available from the moment the dialog is mounted.
+  Accessing it before the widget has been shown raises `RuntimeError`.
+- `OverlayAware` works with **all** overlay show APIs, including `show`,
+  `dialog`, `side_sheet`, `bottom_sheet`, and `loading`, regardless of which
+  axes were passed.
 - Attempting to display the same `OverlayAware` widget instance while its
   previous handle is still active raises `RuntimeError`. Re-displaying after
   the previous handle has completed is allowed.
 
 ## Architecting Dialogs in MVVM
 
-When building larger applications with patterns like MVVM (Model-View-ViewModel), handling dialogs requires care regarding boundaries and testing. To illustrate the differences, we will use the same "Operation Complete" dialog in both coupled and decoupled patterns.
+When building larger applications with patterns like MVVM
+(Model-View-ViewModel), handling dialogs requires care regarding boundaries
+and testing. To illustrate the differences, we will use the same "Operation
+Complete" dialog in both coupled and decoupled patterns.
 
-In both, the widget makes `nv.Overlay.proxy(self)` in its `__init__` and passes it to the ViewModel's constructor.
-[Giving a ViewModel the overlay](../state-management/view_model.md#give-it-the-navigator-the-overlay-the-window-or-the-app)
-covers why it is not `nv.Overlay.of(self)`, and what a call does once the widget has left the tree.
+In both, the widget makes `nv.Overlay.proxy(self)` in its `__init__` and
+passes it to the ViewModel's constructor. [Giving a ViewModel the overlay](../state-management/view_model.md#give-it-the-navigator-the-overlay-the-window-or-the-app)
+covers why it is not `nv.Overlay.of(self)`, and what a call does once the
+widget has left the tree.
 
 ### Coupled ViewModels
 
-One approach is to have the ViewModel create Widgets directly. While simple to implement, this couples your business logic to the UI framework.
+One approach is to have the ViewModel create Widgets directly. While simple
+to implement, this couples your business logic to the UI framework.
 
 **Direct Widget Creation Example:**
 
@@ -210,14 +177,17 @@ class CoupledViewModel(nv.ViewModel):
         self.status.value = "Processing..."
         
         # Logic creates UI components directly
-        dialog = nv.BasicDialog(
-            title="Operation Complete",
-            message="Process finished successfully.",
-            icon="check_circle",
-            actions=[nv.Button("OK", on_click=lambda: self._overlay.close(True), style=nv.ButtonStyle.text())]
+        handle: nv.OverlayHandle[bool]
+        handle = self._overlay.dialog(
+            nv.BasicDialog(
+                title="Operation Complete",
+                message="Process finished successfully.",
+                icon="check_circle",
+                actions=[nv.Button("OK", on_click=lambda: handle.close(True), style=nv.ButtonStyle.text())],
+            )
         )
-        
-        await self._overlay.dialog(dialog)
+
+        await handle
         self.status.value = "Finished"
 
 class DirectViewModelDemo(nv.ComposableWidget):
@@ -233,7 +203,10 @@ class DirectViewModelDemo(nv.ComposableWidget):
 
 ### Decoupling with Intents
 
-For those who prefer a stricter separation of concerns, nuiitivet supports **Intents**. An Intent is a plain data class that describes *what* needs to happen, not *how* it looks. The ViewModel emits an Intent, and the View (or Overlay system) decides how to render it.
+For those who prefer a stricter separation of concerns, nuiitivet supports
+**Intents**. An Intent is a plain data class that describes *what* needs to
+happen, not *how* it looks. The ViewModel emits an Intent, and the View (or
+Overlay system) decides how to render it.
 
 By using `BasicDialogIntent`, the ViewModel remains pure logic.
 
@@ -274,12 +247,14 @@ class IntentDemo(nv.ComposableWidget):
 
 ![Decoupled Intent](../../assets/dialogs_view_model_intent.png)
 
-[Testing a ViewModel](../testing/view_models.md) tests such a ViewModel with a
-fake overlay that answers the dialog.
+[Testing a ViewModel](../testing/view_models.md) tests such a ViewModel with a fake overlay that answers
+the dialog.
 
 ## Custom Intents
 
-The same principle applies to custom UI. You can define your own Intent classes and register them to render specific Widgets, keeping your ViewModels free of UI dependencies.
+The same principle applies to custom UI. You can define your own Intent
+classes and register them to render specific Widgets, keeping your
+ViewModels free of UI dependencies.
 
 Below, we show how to implement the same "Counter Card" logic using Intents.
 
@@ -293,14 +268,13 @@ Below, we show how to implement the same "Counter Card" logic using Intents.
        initial_value: int = 0
    ```
 
-2. **Map Intent to Dialog**: Register the connection between the Intent data and its Widget on the window's overlay.
+2. **Map Intent to Dialog**: Register the connection between the Intent data
+   and its Widget on the window's overlay.
 
    ```python
    def create_counter_dialog(intent: CounterIntent) -> nv.Widget:
-       # This function knows about Widgets, but ViewModel doesn't. It has no
-       # context to resolve an overlay from -- and needs none: the widget it
-       # returns is mounted inside the overlay showing it, so the dialog itself
-       # calls nv.Overlay.of(self) when it wants to close.
+       # This function knows about Widgets, but ViewModel doesn't. The dialog
+       # is OverlayAware, so it closes itself through its own handle.
        return CustomDialogContent(initial=intent.initial_value)
 
    def build_overlay() -> nv.Overlay:

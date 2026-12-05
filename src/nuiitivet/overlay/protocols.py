@@ -24,7 +24,8 @@ class OverlayProtocol(Protocol):
 
         Args:
             value: Result delivered to the awaiting caller.
-            target: A widget inside the entry to close. Defaults to the
-                topmost entry.
+            target: A widget inside the entry to close. Without it, the
+                topmost entry closes, whatever its kind: a tooltip or a
+                snackbar over a dialog closes instead of the dialog.
         """
         ...

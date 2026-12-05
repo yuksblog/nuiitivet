@@ -51,17 +51,19 @@ the whole screen from inside a nested navigator, use
 
 `Overlay.of(self).dialog(...)` shows a modal and returns a handle you can `await`
 for an `OverlayResult` (read `result.value`). Close it with
-`overlay.close(value)` — **not** `Navigator.pop`.
+`handle.close(value)` — **not** `Navigator.pop`, and not `overlay.close(value)`:
+that closes the topmost entry, which is a tooltip or a snackbar when one is open
+over the dialog.
 
 ```python
-overlay = nv.Overlay.of(self)
-handle = overlay.dialog(
+handle: nv.OverlayHandle[bool]   # the lambdas read handle before the assignment; mypy needs the type
+handle = nv.Overlay.of(self).dialog(
     nv.BasicDialog(
-        title=nv.Text("Confirm"),
-        content=nv.Text("Are you sure?"),
+        title="Confirm",
+        message="Are you sure?",
         actions=[
-            nv.Button("Yes", on_click=lambda: overlay.close(True),  style=nv.ButtonStyle.text()),
-            nv.Button("No",  on_click=lambda: overlay.close(False), style=nv.ButtonStyle.text()),
+            nv.Button("Yes", on_click=lambda: handle.close(True),  style=nv.ButtonStyle.text()),
+            nv.Button("No",  on_click=lambda: handle.close(False), style=nv.ButtonStyle.text()),
         ],
     )
 )
@@ -70,8 +72,9 @@ if result.value:
     do_something()
 ```
 
-Resolving the overlay once into a local also gives the action lambdas something to
-close without repeating the lookup.
+A dialog written as its own class (or built for an intent) has no `handle`
+variable. It inherits `nv.OverlayAware[T]` and closes with
+`self.overlay_handle.close(value)`.
 
 Do **not** reach for Flutter's `showDialog(context:, builder:)`. A dialog can also
 be presented from an **Intent** (`nv.Overlay.of(self).dialog(MyDialogIntent(...))`)

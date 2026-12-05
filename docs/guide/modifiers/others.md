@@ -66,17 +66,19 @@ class EditScreen(nv.ComposableWidget):
         if not self._is_dirty():
             return True
 
-        result = await nv.Overlay.of(self).dialog(
+        handle: nv.OverlayHandle[bool]
+        handle = nv.Overlay.of(self).dialog(
             nv.BasicDialog(
                 title="Discard changes?",
                 message="You have unsaved changes.",
                 actions=[
-                    nv.Button("Cancel", on_click=lambda: nv.Overlay.of(self).close(False), style=nv.ButtonStyle.text()),
-                    nv.Button("Discard", on_click=lambda: nv.Overlay.of(self).close(True), style=nv.ButtonStyle.filled()),
+                    nv.Button("Cancel", on_click=lambda: handle.close(False), style=nv.ButtonStyle.text()),
+                    nv.Button("Discard", on_click=lambda: handle.close(True), style=nv.ButtonStyle.filled()),
                 ],
             ),
             dismiss_on_outside_tap=False,
         )
+        result = await handle
         return bool(result.value)
 
     def build(self):

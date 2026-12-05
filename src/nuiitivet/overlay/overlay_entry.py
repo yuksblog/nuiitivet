@@ -22,14 +22,7 @@ class OverlayEntry:
 
     Example:
         def build_dialog():
-            return BasicDialog(
-                title="Confirm",
-                content="Are you sure?",
-                actions=[
-                    Button("Cancel", on_click=lambda: overlay.close(False), style=ButtonStyle.text()),
-                    Button("OK", on_click=lambda: overlay.close(True), style=ButtonStyle.text()),
-                ]
-            )
+            return BasicDialog(title="Confirm", message="Are you sure?")
 
         entry = OverlayEntry(builder=build_dialog)
     """

@@ -1,22 +1,25 @@
 """
 Custom Dialog Usage
 
-Shows how to display any generic Widget as a modal dialog using Overlay.
+Shows how to display any Widget as a modal dialog, and how the dialog closes
+itself through the handle OverlayAware gives it.
 """
 
 import nuiitivet.material as nv
 
 
-class CustomDialogContent(nv.ComposableWidget):
-    """A completely custom widget to be used as a dialog."""
+class CounterDialog(nv.ComposableWidget, nv.OverlayAware[int]):
+    """A custom dialog that returns its count when closed."""
 
-    def __init__(self, overlay: nv.Overlay):
+    def __init__(self) -> None:
         super().__init__()
-        self.overlay = overlay
         self.counter = nv.State(0)
 
-    def _increment(self):
+    def _increment(self) -> None:
         self.counter.value += 1
+
+    def _close(self) -> None:
+        self.overlay_handle.close(self.counter.value)
 
     def build(self) -> nv.Widget:
         return nv.Card(
@@ -36,8 +39,7 @@ class CustomDialogContent(nv.ComposableWidget):
                         ),
                         nv.Button("Increment", on_click=self._increment, style=nv.ButtonStyle.filled()),
                         nv.Spacer(height=8),
-                        nv.Button("Close & Return Count", on_click=lambda: self.overlay.close(
-                            self.counter.value), style=nv.ButtonStyle.outlined()),
+                        nv.Button("Close & Return Count", on_click=self._close, style=nv.ButtonStyle.outlined()),
                     ],
                 ),
             ),
@@ -48,14 +50,8 @@ class CustomDialogContent(nv.ComposableWidget):
 class CustomDialogDemo(nv.ComposableWidget):
     last_count: nv.State[str] = nv.State("No count yet")
 
-    async def _show_custom_dialog(self):
-        overlay = nv.Overlay.of(self)
-
-        # Pass the overlay instance to the content so it can close itself
-        content = CustomDialogContent(overlay)
-
-        # Show any widget. It will be centered with a scrim by default.
-        result = await overlay.dialog(content)
+    async def _show_custom_dialog(self) -> None:
+        result = await nv.Overlay.of(self).dialog(CounterDialog())
 
         if result.value is not None:
             self.last_count.value = f"Final Count: {result.value}"
@@ -78,10 +74,8 @@ class CustomDialogDemo(nv.ComposableWidget):
 
 def main(png_path: str = "") -> None:
     if png_path:
-        from typing import cast
-
-        # Mock overlay for screenshot
-        content = CustomDialogContent(overlay=cast(nv.Overlay, None))
+        # Screenshot: the dialog rendered as plain content, with no overlay to close it.
+        content = CounterDialog()
         content.counter.value = 5
         app = nv.App(nv.Window(content=nv.Container(alignment="center", child=content), width=400, height=300))
         app.render_to_png(png_path)

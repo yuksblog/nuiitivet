@@ -108,22 +108,7 @@ class MaterialOverlay(Overlay):
 
         if intent_resolver is None:
             defaults: dict[type[Any], Callable[[Any], Widget]] = {
-                BasicDialogIntent: lambda i: BasicDialog(
-                    title=i.title,
-                    message=i.message,
-                    icon=i.icon,
-                    actions=[
-                        Button(
-                            "OK",
-                            # This resolver belongs to the overlay hosting the
-                            # dialog, so close it directly rather than looking
-                            # one up.
-                            on_click=lambda: self.close(None),
-                            width=80,
-                            style=ButtonStyle.text(),
-                        )
-                    ],
-                ),
+                BasicDialogIntent: self._basic_dialog,
                 LoadingIntent: lambda _: LoadingIndicator(),
             }
             if intents:
@@ -131,6 +116,21 @@ class MaterialOverlay(Overlay):
             intent_resolver = MappingIntentResolver(defaults)
 
         self._intent_resolver = intent_resolver
+
+    def _basic_dialog(self, intent: BasicDialogIntent) -> Widget:
+        dialog: BasicDialog
+
+        def close() -> None:
+            # A bare close() would close a tooltip or a snackbar above the dialog instead.
+            self.close(None, target=dialog)
+
+        dialog = BasicDialog(
+            title=intent.title,
+            message=intent.message,
+            icon=intent.icon,
+            actions=[Button("OK", on_click=close, width=80, style=ButtonStyle.text())],
+        )
+        return dialog
 
     @classmethod
     def proxy(cls, context: Widget, root: bool = False) -> MaterialOverlayProtocol:
