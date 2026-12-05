@@ -177,7 +177,7 @@ def _running_codes() -> set[types.CodeType]:
 
 
 class MergingReloader(Reloader):
-    def _apply(self, old_factory: Optional[Any]) -> ReloadResult:
+    def _apply(self, old_factory: Optional[Any], before_apply: Optional[Any] = None) -> ReloadResult:
         self.last = result = ReloadResult()
         result.notes = []  # type: ignore[attr-defined]
         files = self._files()

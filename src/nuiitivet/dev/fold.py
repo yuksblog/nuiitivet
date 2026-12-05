@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import abc
 import ast
+import dataclasses
 import enum
 import linecache
 import typing
@@ -30,6 +31,23 @@ _PLAIN_HOOK_MODULES = frozenset({"builtins", "abc", "enum", "typing", "collectio
 _SIMPLE = (int, float, complex, str, bytes, bool, type(None), tuple, frozenset)
 # Computed by the metaclass from the members, so the new class's copy is the right one.
 _RECOMPUTED = ("__protocol_attrs__", "__non_callable_proto_members__")
+# What ``@dataclass`` writes into the class from its fields.
+_DATACLASS_GENERATED = (
+    "__init__",
+    "__repr__",
+    "__eq__",
+    "__hash__",
+    "__lt__",
+    "__le__",
+    "__gt__",
+    "__ge__",
+    "__setattr__",
+    "__delattr__",
+    "__replace__",
+    "__match_args__",
+    "__dataclass_fields__",
+    "__dataclass_params__",
+)
 _HOOK = "__nuiitivet_fold__"
 _MISSING: Any = object()
 
@@ -45,8 +63,11 @@ def reexecute(
 
     A class keeps its object when its metaclass and class decorators are ones
     the fold knows, no base registers it on creation, and its generated layer
-    is unchanged: bases, ``__slots__``, Enum members, dataclass fields,
-    NamedTuple fields. The object then takes the new methods and attributes.
+    is unchanged: bases, ``__slots__``, Enum members, dataclass parameters
+    and fields, NamedTuple fields. The object then takes the new methods and
+    attributes. Two dataclass field changes are folded: a changed default,
+    and an added field with a plain default, which an object made before
+    the save reads from the class.
     A function without a decorator keeps its object and takes the new code. A
     member whose statement did not change, and reads no module name whose
     statement changed, keeps its object. A name the new source no longer binds
@@ -118,6 +139,8 @@ class _Folder:
         self._restated = {name for name, member in new_top.items() if old_top.get(name, member).dump != member.dump}
         self._replaced = replaced
         self._rewritten = rewritten
+        # A dataclass whose fields changed: a subclass elsewhere made its own fields from the old ones.
+        self._reshaped: set[str] = set()
 
     def fold(self, name: str, plain_decorators: bool) -> None:
         """Point ``name`` back at its old object when that object can stand for the new one.
@@ -129,8 +152,11 @@ class _Folder:
         if old is _MISSING or old is new:
             return
         if isinstance(old, type) and isinstance(new, type):
+            reshaped = _dataclass_fields(old) != _dataclass_fields(new)
             if self._keep_class(old, new, plain_decorators):
                 self._namespace[name] = old
+                if reshaped:
+                    self._reshaped.add(name)
         elif (
             plain_decorators
             and self._own_function(old)
@@ -143,8 +169,11 @@ class _Folder:
         """The names whose object changed; an equal literal is put back first.
 
         A dunder such as ``__annotate__`` is the interpreter's, and is left out.
+        A kept dataclass whose fields changed counts as changed: what
+        inherits its fields has to be made again.
         """
         lost = {key for key in set(self._before) - set(self._namespace) if not _is_dunder(key)}
+        lost |= self._reshaped
         for key, value in self._namespace.items():
             old = self._before.get(key, _MISSING)
             if old is _MISSING or old is value or _is_dunder(key):
@@ -185,6 +214,7 @@ class _Folder:
             if key in old.__dict__ and not _generated(old, key):
                 delattr(old, key)
         _fold_implicit_hash(old, new, old_written, new_written)
+        _fold_dataclass_methods(old, new, new_written)
         old.__doc__ = new.__doc__
         _copy_annotations(old, new)
         for key in _RECOMPUTED:
@@ -229,6 +259,7 @@ def _same_layer(old: type, new: type) -> bool:
         and old.__bases__ == new.__bases__
         and not _registered_on_creation(new)
         and _generated_layer(old) == _generated_layer(new)
+        and _dataclass_fields_fold(old, new)
     )
 
 
@@ -249,11 +280,72 @@ def _generated_layer(cls: type) -> tuple[Any, ...]:
         members = tuple((name, repr(member._value_)) for name, member in enum_members.items())
     return (
         repr(own.get("__slots__")),
-        None if fields is None else (repr(own.get("__dataclass_params__")), tuple(repr(f) for f in fields.values())),
+        None if fields is None else repr(own.get("__dataclass_params__")),
         members,
         own.get("_fields"),
         repr(own.get("_field_defaults")),
     )
+
+
+def _dataclass_fields_fold(old: type, new: type) -> bool:
+    """Whether the fields of ``new`` can replace those of ``old`` on the objects ``old`` made.
+
+    Each old field stays, in its order, with its type and its flags; only its
+    default may change. A field added has a plain default, which an old object
+    reads from the class.
+    """
+    old_fields: Any = old.__dict__.get("__dataclass_fields__")
+    new_fields: Any = new.__dict__.get("__dataclass_fields__")
+    if old_fields is None or new_fields is None:
+        return old_fields is None and new_fields is None
+    if [name for name in new_fields if name in old_fields] != list(old_fields):
+        return False
+    for name, field in new_fields.items():
+        before = old_fields.get(name)
+        if before is None:
+            if field.default is dataclasses.MISSING or field.default_factory is not dataclasses.MISSING:
+                return False
+        elif _field_shape(before) != _field_shape(field):
+            return False
+    return True
+
+
+def _dataclass_fields(cls: type) -> Optional[tuple[str, ...]]:
+    fields: Any = cls.__dict__.get("__dataclass_fields__")
+    return None if fields is None else tuple(repr(field) for field in fields.values())
+
+
+def _field_shape(field: Any) -> tuple[Any, ...]:
+    """A dataclass field without its default."""
+    return (
+        repr(field.type),
+        field.init,
+        field.repr,
+        field.hash,
+        field.compare,
+        repr(field.metadata),
+        field.kw_only,
+        repr(getattr(field, "_field_type", None)),
+    )
+
+
+def _fold_dataclass_methods(old: type, new: type, new_written: dict[str, _Member]) -> None:
+    """Give ``old`` what ``@dataclass`` generated for ``new``; a method the body wrote is the member fold's."""
+    if "__dataclass_fields__" not in new.__dict__:
+        return
+    for key in _DATACLASS_GENERATED:
+        if key in new_written:
+            continue
+        if key in new.__dict__:
+            value = new.__dict__[key]
+            # A frozen dataclass's ``__setattr__`` closes over its class as ``cls``.
+            for function in _functions_in(value):
+                for cell in function.__closure__ or ():
+                    if cell.cell_contents is new:
+                        cell.cell_contents = old
+            setattr(old, key, value)
+        elif key in old.__dict__:
+            delattr(old, key)
 
 
 def _generated(cls: type, key: str) -> bool:
