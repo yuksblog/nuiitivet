@@ -63,7 +63,7 @@ class PlainDialog(ComposableWidget):
     def _ok_button(self) -> Widget:
         label = Box(padding=8, child=Text("OK", style=TextStyle(color=PlainColorRole.ON_SURFACE)))
         region = ensure_interaction_region(label)
-        region.enable_click(on_click=lambda: Overlay.of(self).close())
+        region.enable_click(on_click=lambda: Overlay.of(self).close(target=self))
         return region
 
 

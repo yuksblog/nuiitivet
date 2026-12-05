@@ -14,19 +14,20 @@ class BasicDialogDemo(nv.ComposableWidget):
         # No Overlay is nested above this screen, so this resolves to the App's.
         overlay = nv.Overlay.of(self)
 
-        # Create the dialog widget
-        dialog = nv.BasicDialog(
-            title="CONFIRMATION",
-            message="Do you want to proceed with this action?",
-            actions=[
-                nv.Button("CANCEL", on_click=lambda: overlay.close("Canceled"), style=nv.ButtonStyle.text()),
-                nv.Button("OK", on_click=lambda: overlay.close("Confirmed"), style=nv.ButtonStyle.text()),
-            ],
+        handle: nv.OverlayHandle[str]
+        handle = overlay.dialog(
+            nv.BasicDialog(
+                title="CONFIRMATION",
+                message="Do you want to proceed with this action?",
+                actions=[
+                    nv.Button("CANCEL", on_click=lambda: handle.close("Canceled"), style=nv.ButtonStyle.text()),
+                    nv.Button("OK", on_click=lambda: handle.close("Confirmed"), style=nv.ButtonStyle.text()),
+                ],
+            )
         )
 
-        # Show the dialog and await the result
         # The result is an OverlayResult[T]
-        result = await overlay.dialog(dialog)
+        result = await handle
 
         if result.value:
             self.result_text.value = f"Last Action: {result.value}"

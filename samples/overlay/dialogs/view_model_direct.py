@@ -19,16 +19,19 @@ class CoupledViewModel(nv.ViewModel):
         self.status.value = "Processing..."
 
         # ViewModel creates and configures the View (BasicDialog)
-        dialog = nv.BasicDialog(
-            title="Operation Complete",
-            message="Process finished successfully.",
-            icon="check_circle",
-            actions=[
-                nv.Button("OK", on_click=lambda: self._overlay.close(True), style=nv.ButtonStyle.text()),
-            ],
+        handle: nv.OverlayHandle[bool]
+        handle = self._overlay.dialog(
+            nv.BasicDialog(
+                title="Operation Complete",
+                message="Process finished successfully.",
+                icon="check_circle",
+                actions=[
+                    nv.Button("OK", on_click=lambda: handle.close(True), style=nv.ButtonStyle.text()),
+                ],
+            )
         )
 
-        await self._overlay.dialog(dialog)
+        await handle
         self.status.value = "Finished"
 
 

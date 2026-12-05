@@ -93,19 +93,19 @@ class InboxViewModel(nv.ViewModel):
         self._mailbox.mark_all_read()
 
 
-class ConfirmDeleteDialog(nv.ComposableWidget):
+class ConfirmDeleteDialog(nv.ComposableWidget, nv.OverlayAware[bool]):
     def __init__(self, subject: str) -> None:
         super().__init__()
         self._subject = subject
 
     def build(self) -> nv.Widget:
-        overlay = nv.Overlay.of(self)
+        handle = self.overlay_handle
         return nv.BasicDialog(
             title="Delete this message?",
             message=self._subject,
             actions=[
-                nv.Button("Cancel", on_click=lambda: overlay.close(False), style=nv.ButtonStyle.text(), key="cancel"),
-                nv.Button("Delete", on_click=lambda: overlay.close(True), style=nv.ButtonStyle.text(), key="confirm"),
+                nv.Button("Cancel", on_click=lambda: handle.close(False), style=nv.ButtonStyle.text(), key="cancel"),
+                nv.Button("Delete", on_click=lambda: handle.close(True), style=nv.ButtonStyle.text(), key="confirm"),
             ],
         )
 

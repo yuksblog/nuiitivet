@@ -1,11 +1,15 @@
 """Tests for the two-axis ``Overlay.show`` API."""
 
+from typing import TypeVar
+
 from nuiitivet.layout.stack import Stack
 from nuiitivet.input.codes import BUTTON_MIDDLE, BUTTON_RIGHT
 from nuiitivet.input.pointer import PointerEventType
 from nuiitivet.material.dialogs import BasicDialog
 from nuiitivet.widgeting.hit_participation import HitParticipationBox
 from nuiitivet.overlay import Overlay
+from nuiitivet.overlay.intents import PlainDialogIntent
+from nuiitivet.overlay.dialogs import PlainDialog
 from nuiitivet.overlay.result import OverlayDismissReason
 from nuiitivet.layout.container import Container
 from nuiitivet.modifiers.clickable import clickable
@@ -13,9 +17,13 @@ from nuiitivet.material.buttons import Button
 from nuiitivet.rendering.sizing import Sizing
 from nuiitivet.widgeting.widget import Widget
 from nuiitivet.widgets.interaction import InteractionRegion
+from nuiitivet.widgets.text import TextBase as Text
 from nuiitivet.material import ButtonStyle
 
+from nuiitivet.testing import AppHarness
 from tests.helpers.pointer import send_pointer_event_for_test_via_app_routing
+
+W = TypeVar("W", bound=Widget)
 
 
 def _find_descendant_box(widget: Widget) -> HitParticipationBox | None:
@@ -24,6 +32,17 @@ def _find_descendant_box(widget: Widget) -> HitParticipationBox | None:
     for child in widget.children:
         if isinstance(child, Widget):
             found = _find_descendant_box(child)
+            if found is not None:
+                return found
+    return None
+
+
+def _find_descendant(widget: Widget, kind: type[W]) -> W | None:
+    if isinstance(widget, kind):
+        return widget
+    for child in (*widget.children, getattr(widget, "built_child", None)):
+        if isinstance(child, Widget):
+            found = _find_descendant(child, kind)
             if found is not None:
                 return found
     return None
@@ -347,3 +366,34 @@ def test_overlay_show_widget_is_unmounted_on_close_topmost() -> None:
 
     assert overlay_widget.has_entries() is False
     assert widget_input.unmount_count == 1
+
+
+async def test_plain_dialog_ok_closes_its_own_entry_under_a_passthrough_entry() -> None:
+    root = Container(width=Sizing.weight(100), height=Sizing.weight(100))
+    with AppHarness(root, size=(800, 600)) as app:
+        overlay = Overlay.of(root, root=True)
+        dialog = PlainDialog(PlainDialogIntent(title="Title", message="Body"))
+        handle = overlay.show(dialog, backdrop=True)
+        toast = overlay.show(Text("Saved"), passthrough=True)
+        await app.idle()
+
+        ok = _find_descendant(dialog, InteractionRegion)
+        assert ok is not None and ok.global_layout_rect is not None
+        x, y, w, h = ok.global_layout_rect
+        app.click(x=x + w / 2, y=y + h / 2)
+        await app.idle()
+
+        assert handle.done()
+        assert not toast.done()
+
+
+def test_overlay_close_without_target_closes_the_topmost_passthrough_entry() -> None:
+    overlay = Overlay()
+    dialog = overlay.show(BasicDialog(title="Title"), backdrop=True)
+    toast = overlay.show(Text("Saved"), passthrough=True)
+    _overlay_root(overlay)
+
+    overlay.close(True)
+
+    assert toast.done()
+    assert not dialog.done()

@@ -22,12 +22,11 @@ def initial_events(today: datetime.date) -> dict[int, list[str]]:
     }
 
 
-class AddEventDialog(nv.ComposableWidget):
+class AddEventDialog(nv.ComposableWidget, nv.OverlayAware[str]):
     """Ask for an event title; closes with the typed title, or None on cancel."""
 
-    def __init__(self, overlay: nv.Overlay, date: datetime.date) -> None:
+    def __init__(self, date: datetime.date) -> None:
         super().__init__()
-        self.overlay = overlay
         self.date = date
         self.title = nv.State("")
 
@@ -53,7 +52,9 @@ class AddEventDialog(nv.ComposableWidget):
                         main_alignment="end",
                         children=[
                             nv.Button(
-                                "Cancel", on_click=lambda: self.overlay.close(None), style=nv.ButtonStyle.outlined()
+                                "Cancel",
+                                on_click=lambda: self.overlay_handle.close(None),
+                                style=nv.ButtonStyle.outlined(),
                             ),
                             nv.Button("Add", on_click=self._add),
                         ],
@@ -63,7 +64,7 @@ class AddEventDialog(nv.ComposableWidget):
         )
 
     def _add(self) -> None:
-        self.overlay.close(self.title.value.strip() or None)
+        self.overlay_handle.close(self.title.value.strip() or None)
 
 
 class CalendarApp(nv.ComposableWidget):
@@ -224,9 +225,8 @@ class CalendarApp(nv.ComposableWidget):
         ).modifier(nv.clickable(lambda: self._open_add_dialog(day)))
 
     async def _open_add_dialog(self, day: int) -> None:
-        overlay = nv.Overlay.of(self)
         date = datetime.date(self.today.year, self.today.month, day)
-        result = await overlay.dialog(AddEventDialog(overlay, date))
+        result = await nv.Overlay.of(self).dialog(AddEventDialog(date))
         if result.value:
             self._add_event(day, result.value)
 

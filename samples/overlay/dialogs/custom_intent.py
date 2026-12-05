@@ -10,20 +10,18 @@ from dataclasses import dataclass
 import nuiitivet.material as nv
 
 
-class CustomDialogContent(nv.ComposableWidget):
+class CustomDialogContent(nv.ComposableWidget, nv.OverlayAware[int]):
     """A completely custom widget to be used as a dialog."""
 
-    def __init__(self, initial: int = 0):
+    def __init__(self, initial: int = 0) -> None:
         super().__init__()
         self.counter = nv.State(initial)
 
-    def _increment(self):
+    def _increment(self) -> None:
         self.counter.value += 1
 
-    def _close(self):
-        # The dialog is mounted inside the overlay showing it, so the
-        # nearest ancestor Overlay is exactly the one to close.
-        nv.Overlay.of(self).close(self.counter.value)
+    def _close(self) -> None:
+        self.overlay_handle.close(self.counter.value)
 
     def build(self) -> nv.Widget:
         return nv.Card(

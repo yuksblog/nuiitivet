@@ -196,17 +196,17 @@ static `nv.Navigator.push(...)` calls, and there is no `.root()` accessor. In
 | `Navigator.of(context).push(MaterialPageRoute(builder: ...))` | `nv.Navigator.of(self).push(CartScreen())`, or Intent-based routing |
 | `Navigator.pop(context)` | `nv.Navigator.of(self).pop()` |
 | `showDialog(context:, builder:)` returning a Future | `await nv.Overlay.of(self).dialog(nv.BasicDialog(...))` |
-| close a dialog with a result | `overlay.close(value)` (not `Navigator.pop(value)`) |
+| close a dialog with a result | `handle.close(value)` on the handle `dialog()` returned, or `self.overlay_handle.close(value)` in an `nv.OverlayAware` dialog (not `Navigator.pop(value)`) |
 | `ScaffoldMessenger.of(context).showSnackBar(...)` | `nv.Overlay.of(self).snackbar("Saved")` |
 | `showSearch(context:, delegate: SearchDelegate())` (Flutter) — a full-screen search route | There is **no full-screen search widget**. Put `nv.SearchBar(...)` in a screen you lay out yourself, and push that screen like any other; or use `nv.DockedSearchBar(..., content=...)` for a dropdown. The bar animates its own 24dp → 12dp inset either way |
 | routing tables of string paths only | Intent-based `nv.Navigator.intents(initial=..., routes={Intent: lambda i: Screen()})` |
 
 ```python
 # Correct
-overlay = nv.Overlay.of(self)
-handle = overlay.dialog(
-    nv.BasicDialog(title=nv.Text("Confirm"), content=nv.Text("Sure?"),
-                   actions=[nv.Button("Yes", on_click=lambda: overlay.close(True))]))
+handle: nv.OverlayHandle[bool]
+handle = nv.Overlay.of(self).dialog(
+    nv.BasicDialog(title="Confirm", message="Sure?",
+                   actions=[nv.Button("Yes", on_click=lambda: handle.close(True))]))
 result = await handle          # OverlayResult; read result.value
 nv.Navigator.of(self).push(CartScreen())
 ```

@@ -7,12 +7,16 @@ from dataclasses import dataclass
 
 import pytest
 
+from nuiitivet.layout.container import Container
 from nuiitivet.material.dialogs import BasicDialog
+from nuiitivet.material.intents import BasicDialogIntent
 from nuiitivet.material.loading_indicator import LoadingIndicator
 from nuiitivet.material.overlay import MaterialOverlay
 from nuiitivet.material.transition_spec import MaterialTransitions
 from nuiitivet.overlay.intents import LoadingDialogIntent
 from nuiitivet.overlay.dialogs import PlainLoadingDialog
+from nuiitivet.rendering.sizing import Sizing
+from nuiitivet.testing import AppHarness
 from nuiitivet.transition.spec import EmptyTransitionSpec
 
 
@@ -104,3 +108,34 @@ def test_overlay_while_loading_async_context_closes_on_exception() -> None:
         assert overlay.has_entries() is False
 
     asyncio.run(run())
+
+
+async def test_basic_dialog_intent_ok_closes_its_own_entry_under_a_snackbar() -> None:
+    root = Container(width=Sizing.weight(100), height=Sizing.weight(100))
+    with AppHarness(root, size=(800, 600)) as app:
+        overlay = MaterialOverlay.of(root, root=True)
+        dialog = overlay.dialog(BasicDialogIntent(title="Saved", message="All changes are saved."))
+        snackbar = overlay.snackbar("Synced")
+        await app.idle()
+
+        app.click(label="OK")
+        await app.idle()
+
+        assert dialog.done()
+        assert not snackbar.done()
+
+
+async def test_a_second_ok_click_on_an_exiting_intent_dialog_logs_nothing(caplog: pytest.LogCaptureFixture) -> None:
+    root = Container(width=Sizing.weight(100), height=Sizing.weight(100))
+    with AppHarness(root, size=(800, 600)) as app:
+        overlay = MaterialOverlay.of(root, root=True)
+        overlay.dialog(BasicDialogIntent(title="Saved"))
+        await app.idle()
+        ok = app.get(label="OK").widget
+
+        app.click(label="OK")
+        assert overlay._layer_stack.layers
+        with caplog.at_level("WARNING"):
+            overlay.close(None, target=ok)
+
+        assert not [r for r in caplog.records if "no active overlay entry" in r.getMessage()]

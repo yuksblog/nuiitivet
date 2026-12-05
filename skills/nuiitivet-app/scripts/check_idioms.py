@@ -100,7 +100,7 @@ RULES: list[tuple[re.Pattern[str], str, str]] = [
     (re.compile(r"\bMaterialPageRoute\b"), "Flutter",
      "nv.Navigator.of(self).push(Screen()) or Intent-based routing; no MaterialPageRoute."),
     (re.compile(r"\bshowDialog\s*\("), "Flutter",
-     "await nv.Overlay.of(self).dialog(nv.BasicDialog(...)); close with overlay.close(v)."),
+     "handle = nv.Overlay.of(self).dialog(nv.BasicDialog(...)); close with handle.close(v); result = await handle."),
     (re.compile(r"\bScaffoldMessenger\b"), "Flutter",
      "nv.Overlay.of(self).snackbar(\"...\")."),
     (re.compile(r"\b(?:from|import)\s+(?:plyer|win10toast|win11toast|notify2|desktop_notifier|pync)\b"),

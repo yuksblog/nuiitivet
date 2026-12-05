@@ -46,6 +46,7 @@ flowchart LR
 
 - `overlay` imports nothing from `navigation`. Both import `transition`.
 - One overlay per window.
+- A dialog the framework builds for an intent closes the entry that holds it.
 
 ## The Overlay
 
@@ -343,7 +344,7 @@ flowchart LR
     transitions[material/transitions.py]
     theme[theme/theme.py]
 
-    moverlay -- "is a · show(content, backdrop, dismiss_on_outside_tap, position, transition) · _record_for_restore(handle, intent, replay)" --> overlay
+    moverlay -- "is a · show(content, backdrop, dismiss_on_outside_tap, position, transition) · close(value, target) · _record_for_restore(handle, intent, replay)" --> overlay
     moverlay -- "is a: OverlayProxy" --> proxy
     moverlay -- "disposed_handle()" --> handle
     moverlay -- "layer_composer=MaterialOverlayLayerComposer()" --> mcomposer

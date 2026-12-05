@@ -807,6 +807,7 @@ class Overlay(ComposableWidget):
             layer_widget_to_entry = {
                 layer._widget: entry for entry, layer in self._entry_to_layer.items() if layer._widget is not None
             }
+            exiting = {layer._widget for layer in self._layer_stack.layers} - layer_widget_to_entry.keys()
 
             current: Widget | None = target  # type: ignore
             visited = set()
@@ -820,6 +821,9 @@ class Overlay(ComposableWidget):
                     entry = layer_widget_to_entry[current]
                     self._settle_entry(entry, OverlayResult(value=value, reason=OverlayDismissReason.CLOSED))
                     self.remove_entry(entry)
+                    return
+                if current in exiting:
+                    # A second click on a dialog's button while the dialog fades out.
                     return
 
                 current = getattr(current, "parent", None)

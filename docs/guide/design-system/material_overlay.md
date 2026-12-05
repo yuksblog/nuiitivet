@@ -67,13 +67,14 @@ Displays a modal dialog with a scrim. This is the most common use case; refer to
 ```python
 import nuiitivet.material as nv
 
-overlay.dialog(
+handle: nv.OverlayHandle[bool]
+handle = overlay.dialog(
     nv.BasicDialog(
         title="Delete item?",
         message="This action cannot be undone.",
         actions=[
-            nv.Button("Cancel", on_click=lambda: nv.Overlay.of(self).close(None), style=nv.ButtonStyle.text()),
-            nv.Button("Delete", on_click=lambda: nv.Overlay.of(self).close(True), style=nv.ButtonStyle.text()),
+            nv.Button("Cancel", on_click=lambda: handle.close(None), style=nv.ButtonStyle.text()),
+            nv.Button("Delete", on_click=lambda: handle.close(True), style=nv.ButtonStyle.text()),
         ],
     )
 )
@@ -232,19 +233,25 @@ class ConfirmIntent:
     message: str
 
 
+class ConfirmDialog(nv.ComposableWidget, nv.OverlayAware[bool]):
+    def __init__(self, message: str) -> None:
+        super().__init__()
+        self.message = message
+
+    def build(self) -> nv.Widget:
+        handle = self.overlay_handle
+        return nv.BasicDialog(
+            title="Confirm",
+            message=self.message,
+            actions=[
+                nv.Button("Cancel", on_click=lambda: handle.close(False), style=nv.ButtonStyle.text()),
+                nv.Button("OK", on_click=lambda: handle.close(True), style=nv.ButtonStyle.text()),
+            ],
+        )
+
+
 def build_overlay() -> nv.Overlay:
-    return nv.Overlay(
-        intents={
-            ConfirmIntent: lambda intent: nv.BasicDialog(
-                title="Confirm",
-                message=intent.message,
-                actions=[
-                    nv.Button("Cancel", on_click=lambda: nv.Overlay.of(self).close(False), style=nv.ButtonStyle.text()),
-                    nv.Button("OK", on_click=lambda: nv.Overlay.of(self).close(True), style=nv.ButtonStyle.text()),
-                ],
-            ),
-        },
-    )
+    return nv.Overlay(intents={ConfirmIntent: lambda intent: ConfirmDialog(intent.message)})
 
 
 nv.App(nv.Window(content=HomeScreen, overlay=build_overlay)).run()
