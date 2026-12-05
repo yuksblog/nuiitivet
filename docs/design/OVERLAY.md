@@ -28,7 +28,7 @@ flowchart LR
     overlay -- "StackRuntime · TransitionEngine · TransitionSpec" --> kernel
     material -- "is a · show(...) with the MD3 transition" --> overlay
     material -- "MaterialOverlayLayerComposer" --> layer
-    snapshot -- "snapshot_stack() · restore_stack(records)" --> overlay
+    snapshot -- "snapshot_stack() · restore_stack(records) · end_carry(records, on_screen)" --> overlay
 ```
 
 | Module | Role |
@@ -245,7 +245,7 @@ flowchart LR
     overlay -- "_set_overlay_handle(handle)" --> aware
     overlay -- "handle_back_event()" --> willpop
     overlay -- "schedule_once(on_timeout, timeout)" --> clock
-    snapshot -- "snapshot_stack() · restore_stack(records)" --> overlay
+    snapshot -- "snapshot_stack() · restore_stack(records) · end_carry(records, on_screen)" --> overlay
     app -- "handle.close(value) · await handle · handle.done()" --> handle
 ```
 
@@ -309,18 +309,28 @@ sequenceDiagram
         New->>New: the new entry takes the old handle's outcome
         New->>New: the old handle now points at the new entry
     end
+    S->>Old: end_carry(records, on_screen), whether the reload succeeded or failed
+    loop each record no new entry took over
+        alt the old overlay is still on screen and its entry is not dismissed
+            Old->>Old: unmark the entry
+        else the entry is gone or off screen
+            Old->>Old: settle(OverlayResult(None, DISPOSED))
+        end
+    end
 ```
 
 ### Promises
 
-- An await never hangs. An entry removed without a close completes with
-  `DISPOSED`, unless a snapshot carried it to the rebuilt overlay.
+- An await never hangs. An entry removed with no reason of its own
+  completes with `DISPOSED`, unless a rebuilt overlay took its handle over.
+- A carried entry not yet dismissed from the overlay on screen when its
+  carry ends completes on its own close or removal.
 - A result is settled once. The handles of the entry share it.
 - An overlay drops an entry's outcome when it dismisses the entry. Once the
   entry's exit transition finishes, the overlay holds nothing of it.
 - `OverlayAware` content holds its handle before its first build.
-- An entry shown from an intent survives a reload with its handle. One shown
-  from a widget does not.
+- An entry recorded for a reload survives the reload with its handle. One
+  not recorded closes, and its handle completes with `DISPOSED`.
 - A refusal from `will_pop` keeps the entry open.
 - Unmounting the overlay removes every entry at once, without exit
   transitions.
@@ -376,5 +386,8 @@ flowchart LR
 - A preset called through a proxy whose widget is unmounted shows nothing.
   It returns a handle already completed with `DISPOSED`.
 - `while_loading` through such a proxy runs its body with no indicator.
+- A dialog, a side sheet or a bottom sheet shown from an intent is recorded
+  for a reload. One shown from a widget is not.
+- A loading indicator is not recorded, even one shown from an intent.
 - No design-system colour appears in `overlay/`. The default composer's
   backdrop is a private constant.

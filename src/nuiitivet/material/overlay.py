@@ -227,6 +227,8 @@ class MaterialOverlay(Overlay):
 
         Returns:
             An :class:`OverlayHandle` that can be closed via ``handle.close(None)``.
+            The indicator closes at a hot reload, and the handle completes
+            with ``DISPOSED``.
         """
         return self.show(
             self._resolve(LoadingIntent() if indicator is None else indicator),

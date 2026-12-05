@@ -22,6 +22,8 @@ from nuiitivet.dev.journal import ReloadJournal
 from nuiitivet.dev.reloader import ReloadResult
 from nuiitivet.dev.slow_calls import SlowCallReporter
 from nuiitivet.layout.column import Column
+from nuiitivet.overlay.overlay import Overlay
+from nuiitivet.overlay.result import OverlayDismissReason
 from nuiitivet.testing import mount
 from nuiitivet.widgets.text import TextBase as Text
 
@@ -242,7 +244,7 @@ def test_successful_reload_replays_navigation_snapshot() -> None:
 
 
 def test_successful_reload_replays_overlay_snapshot() -> None:
-    """The overlay entries captured before the commit are shown again after it."""
+    """The overlay entries captured before the commit are shown again after it, then the carry ends."""
     controller = _make_controller(None)
     sentinel = [object()]
 
@@ -250,10 +252,12 @@ def test_successful_reload_replays_overlay_snapshot() -> None:
         stack.enter_context(_patched_reload(reload=ReloadResult(reloaded=["pkg.a"], new_factory=_fake_factory)))
         stack.enter_context(mock.patch.object(controller_mod, "snapshot_overlay", return_value=sentinel))
         restore = stack.enter_context(mock.patch.object(controller_mod, "restore_overlay", return_value=1))
+        end = stack.enter_context(mock.patch.object(controller_mod, "end_overlay_carry"))
 
         controller._do_reload()
 
     restore.assert_called_once_with(controller._app, sentinel)
+    end.assert_called_once_with(controller._app, sentinel)
 
 
 def test_failed_rebuild_takes_no_overlay_snapshot() -> None:
@@ -514,3 +518,85 @@ def test_a_window_without_a_root_leaves_the_other_windows_comment_marks_restored
         controller._restore_comments()
 
         assert comments.members() == [new.children[0]]
+
+
+def _app_with_a_carried_dialog() -> tuple[_FakeApp, Any, Any]:
+    """A fake App whose overlay is a real one, holding one dialog shown from an intent."""
+    app = _FakeApp()
+    overlay = Overlay()
+    handle = overlay.show(Column([]))
+    overlay._record_for_restore(handle, "intent", lambda target, intent: target.show(Column([])))
+    app._overlay = overlay  # type: ignore[assignment]
+    return app, overlay, handle
+
+
+def test_a_reload_failing_before_the_commit_leaves_the_dialog_to_its_own_disposal() -> None:
+    app, overlay, handle = _app_with_a_carried_dialog()
+    controller = _make_controller(None, app)
+
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(_patched_reload(reload=ReloadResult(reloaded=["pkg.a"], new_factory=_fake_factory)))
+        stack.enter_context(mock.patch.object(app, "_commit_content_root", side_effect=RuntimeError("commit")))
+        controller._do_reload()
+
+    assert overlay.open_entries and not handle.done()
+    overlay.unmount()
+    result = handle.result()
+    assert result is not None and result.reason is OverlayDismissReason.DISPOSED
+
+
+def test_a_reload_failing_after_the_old_overlay_left_completes_the_carried_handle() -> None:
+    app, overlay, handle = _app_with_a_carried_dialog()
+    controller = _make_controller(None, app)
+
+    def commit(_content: Any) -> None:
+        overlay.unmount()
+        raise RuntimeError("commit")
+
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(_patched_reload(reload=ReloadResult(reloaded=["pkg.a"], new_factory=_fake_factory)))
+        stack.enter_context(mock.patch.object(app, "_commit_content_root", side_effect=commit))
+        controller._do_reload()
+
+    result = handle.result()
+    assert result is not None and result.reason is OverlayDismissReason.DISPOSED
+
+
+def test_a_reload_failing_after_the_old_overlay_was_replaced_completes_the_carried_handle() -> None:
+    """The old overlay still lists the entry when its tree's unmount raised, yet it is off screen."""
+    app, _overlay, handle = _app_with_a_carried_dialog()
+    controller = _make_controller(None, app)
+
+    def commit(_content: Any) -> None:
+        app._overlay = Overlay()  # type: ignore[assignment]
+        raise RuntimeError("commit")
+
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(_patched_reload(reload=ReloadResult(reloaded=["pkg.a"], new_factory=_fake_factory)))
+        stack.enter_context(mock.patch.object(app, "_commit_content_root", side_effect=commit))
+        controller._do_reload()
+
+    result = handle.result()
+    assert result is not None and result.reason is OverlayDismissReason.DISPOSED
+
+
+def test_a_failed_reload_is_reported_after_the_carried_handle_completed() -> None:
+    app, overlay, handle = _app_with_a_carried_dialog()
+    controller = _make_controller(None, app)
+    done_when_reported: list[bool] = []
+
+    def commit(_content: Any) -> None:
+        overlay.unmount()
+        raise RuntimeError("commit")
+
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(_patched_reload(reload=ReloadResult(reloaded=["pkg.a"], new_factory=_fake_factory)))
+        stack.enter_context(mock.patch.object(app, "_commit_content_root", side_effect=commit))
+        stack.enter_context(
+            mock.patch.object(
+                controller, "_reload_failed", side_effect=lambda *_: done_when_reported.append(handle.done())
+            )
+        )
+        controller._do_reload()
+
+    assert done_when_reported == [True]

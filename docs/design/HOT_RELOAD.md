@@ -142,7 +142,7 @@ flowchart LR
     ctrl -- "_rebuild_content_root · _commit_content_root" --> window
     ctrl -- "snapshot_states · restoring_at_mount · restore_states" --> snap
     ctrl -- "snapshot_navigation · restore_navigation" --> navsnap
-    ctrl -- "snapshot_overlay · restore_overlay" --> ovsnap
+    ctrl -- "snapshot_overlay · restore_overlay · end_overlay_carry" --> ovsnap
     ctrl -- "restore(each window's rebuilt root)" --> comments
     ctrl -- "after_reload · reload_failed" --> edits
     ctrl -- "show_reload_error(traceback, hint) · clear_reload_error" --> error
@@ -202,6 +202,7 @@ sequenceDiagram
         C->>W: _commit_content_root: unmount the old tree, stop its ViewModels, clear interaction state, mount the new
         C->>Snap: restore overlay, restore navigation
         C->>Snap: restore States
+        C->>Snap: end the overlay carry, whether or not a step above raised
         alt the commit or a restore raised
             C->>R: last
             C->>T: count_instances(the old classes of the edited modules)
@@ -354,14 +355,14 @@ flowchart LR
     snap -- "MutableStateBase.value, read and written" --> obs
     snap -- "getattr(holder, name), for each State its class body declares" --> value
     navsnap -- "snapshot_stack() · restore_stack(log)" --> navigator
-    ovsnap -- "snapshot_stack() · restore_stack(records)" --> overlay
+    ovsnap -- "snapshot_stack() · restore_stack(records) · end_carry(records, on_screen)" --> overlay
 ```
 
 | Module | Role |
 | --- | --- |
 | `dev/snapshot.py` | walks the tree by structural path, copies the value of every mutable `State` a widget or a ViewModel of that widget holds, writes it back at the same path |
 | `dev/navigation_snapshot.py` | reads the route log before the swap, replays it after the commit |
-| `dev/overlay_snapshot.py` | reads the entry records before the commit, shows them again after it |
+| `dev/overlay_snapshot.py` | reads the entry records before the commit, shows them again after it, ends the carry when the reload ends |
 | the widget tree | what the walk reads: `children`, `built_child`, `key`, and `_parent` for a widget that is mounting (`widgeting/`) |
 | `widgeting/widget_lifecycle.py` | calls the mount listener with each widget as its mount begins ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | `widgeting/view_model.py` | lists the ViewModels a widget owns ([VIEW_MODEL.md](VIEW_MODEL.md)) |
@@ -426,6 +427,15 @@ sequenceDiagram
             New->>H: DISPOSED
         end
     end
+    C->>OS: end_overlay_carry(records), whether the reload succeeded or failed
+    OS->>Old: end_carry(records, the App's overlay)
+    loop each record no new entry took over
+        alt the old overlay is still the App's and its entry is not dismissed
+            Old->>Old: unmark the entry
+        else the entry is gone or off screen
+            Old->>H: DISPOSED
+        end
+    end
 ```
 
 ### Promises
@@ -455,7 +465,13 @@ sequenceDiagram
 - An intent is resolved by its qualified name.
 - An awaited handle completes once: by its own entry, by the entry that took
   it over, or with `DISPOSED`.
-- An entry shown from a widget is not recorded. It closes with the old tree.
+- A carried handle completes by the end of the reload, whether the reload
+  succeeded or failed. Only one whose entry is not yet dismissed from the
+  App's overlay waits for that entry.
+- Only a dialog, a side sheet or a bottom sheet shown from an intent is
+  recorded. A loading indicator is not, even one shown from an intent.
+- An entry not recorded is removed with the old tree. Its handle completes
+  with `DISPOSED`.
 - The record lives in the core `Overlay`.
 - An entry whose intent no longer resolves does not stop the entries above
   it from being restored.

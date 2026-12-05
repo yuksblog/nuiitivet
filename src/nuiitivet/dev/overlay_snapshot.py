@@ -11,6 +11,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Sequence
 
+from nuiitivet.overlay.overlay import end_carry
+
 if TYPE_CHECKING:
     from nuiitivet.overlay.overlay import _ShowRecord
     from nuiitivet.runtime.window import Window
@@ -55,3 +57,19 @@ def restore_overlay(app: "Window", records: Sequence["_ShowRecord"]) -> int:
     except Exception:
         logger.debug("overlay restore failed", exc_info=True)
         return 0
+
+
+def end_overlay_carry(app: "Window", records: Sequence["_ShowRecord"]) -> None:
+    """Complete every captured handle the restore did not take over.
+
+    Called once the reload ends, whether it succeeded or failed. A handle
+    whose entry is still open on the App's overlay is left to that entry.
+
+    Args:
+        app: The App being reloaded.
+        records: The list from :func:`snapshot_overlay`.
+    """
+    try:
+        end_carry(records, on_screen=app._overlay)
+    except Exception:
+        logger.debug("overlay carry end failed", exc_info=True)

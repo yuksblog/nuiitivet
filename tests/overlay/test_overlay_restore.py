@@ -10,7 +10,8 @@ from typing import Any, Callable
 
 import pytest
 
-from nuiitivet.dev.overlay_snapshot import restore_overlay, snapshot_overlay
+from nuiitivet.dev import overlay_snapshot
+from nuiitivet.dev.overlay_snapshot import end_overlay_carry, restore_overlay, snapshot_overlay
 from nuiitivet.layout.container import Container
 from nuiitivet.material.overlay import MaterialOverlay
 from nuiitivet.material.window import MaterialWindow
@@ -230,3 +231,115 @@ class _OverlaylessApp:
 def test_snapshot_and_restore_without_an_overlay_are_no_ops() -> None:
     assert snapshot_overlay(_OverlaylessApp()) == []  # type: ignore[arg-type]
     assert restore_overlay(_OverlaylessApp(), [object()]) == 0  # type: ignore[arg-type, list-item]
+
+
+def _reload_ending_the_carry(window: Window, overlay: Callable[[], MaterialOverlay]) -> int:
+    """Replay the controller's order with its ``finally``: the carry ends however the restore went."""
+    window._overlay_factory = overlay
+    content = window._rebuild_content_root()
+    records = snapshot_overlay(window)
+    try:
+        window._commit_content_root(content)
+        return restore_overlay(window, records)
+    finally:
+        end_overlay_carry(window, records)
+
+
+def test_a_restore_raising_part_way_completes_the_handles_it_did_not_reach(monkeypatch: pytest.MonkeyPatch) -> None:
+    ask, tell = _intent_class("Ask"), _intent_class("Tell")
+    window = _window(_overlay_factory(1, ask, tell))
+    reached = window.overlay.dialog(ask("a"))  # type: ignore[attr-defined]
+    missed = window.overlay.dialog(tell("b"))  # type: ignore[attr-defined]
+    restore_stack = Overlay.restore_stack
+
+    def raise_after_the_first(self: Overlay, records: Any) -> int:
+        restore_stack(self, records[:1])
+        raise RuntimeError("restore")
+
+    monkeypatch.setattr(Overlay, "restore_stack", raise_after_the_first)
+    _reload_ending_the_carry(window, _overlay_factory(2, _intent_class("Ask"), _intent_class("Tell")))
+
+    assert _cards(window) == [(2, "a")]
+    assert not reached.done()
+    result = missed.result()
+    assert result is not None and result.reason is OverlayDismissReason.DISPOSED
+
+
+def test_a_committed_root_without_an_overlay_completes_every_carried_handle() -> None:
+    ask = _intent_class("Ask")
+    window = _window(_overlay_factory(1, ask))
+    handle = window.overlay.dialog(ask("hello"))  # type: ignore[attr-defined]
+    content = window._rebuild_content_root()
+    records = snapshot_overlay(window)
+    window._commit_content_root(content)
+    window._overlay = None
+
+    assert restore_overlay(window, records) == 0
+    end_overlay_carry(window, records)
+
+    result = handle.result()
+    assert result is not None and result.reason is OverlayDismissReason.DISPOSED
+
+
+def test_a_record_skipped_by_the_restore_completes_its_handle() -> None:
+    ask = _intent_class("Ask")
+    window = _window(_overlay_factory(1, ask))
+    handle = window.overlay.dialog(ask("hello"))  # type: ignore[attr-defined]
+    records = snapshot_overlay(window)
+    handle._overlay = object()  # type: ignore[assignment]
+
+    assert Overlay().restore_stack(records) == 0
+
+    result = handle.result()
+    assert result is not None and result.reason is OverlayDismissReason.DISPOSED
+
+
+def test_an_overlay_left_without_a_restore_completes_the_carried_handle() -> None:
+    ask = _intent_class("Ask")
+    window = _window(_overlay_factory(1, ask))
+    overlay = window.overlay
+    handle = overlay.dialog(ask("hello"))  # type: ignore[attr-defined]
+    records = overlay.snapshot_stack()
+
+    overlay.unmount()
+    end_overlay_carry(window, records)
+
+    result = handle.result()
+    assert result is not None and result.reason is OverlayDismissReason.DISPOSED
+
+
+def test_a_carry_ended_before_the_commit_leaves_the_old_dialog_to_its_disposal() -> None:
+    ask = _intent_class("Ask")
+    window = _window(_overlay_factory(1, ask))
+    overlay = window.overlay
+    handle = overlay.dialog(ask("hello"))  # type: ignore[attr-defined]
+    records = snapshot_overlay(window)
+
+    end_overlay_carry(window, records)
+
+    assert overlay.open_entries and not handle.done()
+    overlay.unmount()
+    result = handle.result()
+    assert result is not None and result.reason is OverlayDismissReason.DISPOSED
+
+
+def test_ending_the_carry_leaves_a_taken_over_handle_pending() -> None:
+    ask = _intent_class("Ask")
+    window = _window(_overlay_factory(1, ask))
+    handle = window.overlay.dialog(ask("hello"))  # type: ignore[attr-defined]
+
+    assert _reload_ending_the_carry(window, _overlay_factory(2, _intent_class("Ask"))) == 1
+
+    assert not handle.done()
+    window.overlay.close("yes")
+    result = handle.result()
+    assert result is not None and result.value == "yes"
+
+
+def test_a_failing_carry_end_does_not_escape_the_reload(monkeypatch: pytest.MonkeyPatch) -> None:
+    def raise_(*_args: Any, **_kwargs: Any) -> None:
+        raise RuntimeError("end")
+
+    monkeypatch.setattr(overlay_snapshot, "end_carry", raise_)
+
+    end_overlay_carry(_OverlaylessApp(), [])  # type: ignore[arg-type]

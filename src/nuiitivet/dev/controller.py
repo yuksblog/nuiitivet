@@ -35,7 +35,7 @@ from nuiitivet.remote.worker import retire_pool
 from .error_overlay import clear_reload_error, show_reload_error
 from .journal import ReloadJournal
 from .navigation_snapshot import restore_navigation, snapshot_navigation
-from .overlay_snapshot import restore_overlay, snapshot_overlay
+from .overlay_snapshot import end_overlay_carry, restore_overlay, snapshot_overlay
 from .comments import Comments
 from .patcher import count_instances
 from .reloader import Reloader, ReloadResult
@@ -152,16 +152,19 @@ class HotReloadController:
         # Taken only once the rebuild succeeded: from here the old overlay hands its entries over.
         overlay_snapshot = snapshot_overlay(app)
         try:
-            # The new tree, each dialog shown again and each route pushed again is built from the values
-            # the old tree held.
-            with restoring_at_mount(new_content.widget, snapshot) as written:
-                app._commit_content_root(new_content)
-                restored_entries = restore_overlay(app, overlay_snapshot)
-                restored_routes = restore_navigation(app, nav_snapshot)
-            # For the widgets the mount could not place.
-            restored = restore_states(app.root, snapshot, written)
+            try:
+                # The new tree, each dialog shown again and each route pushed again is built from the values
+                # the old tree held.
+                with restoring_at_mount(new_content.widget, snapshot) as written:
+                    app._commit_content_root(new_content)
+                    restored_entries = restore_overlay(app, overlay_snapshot)
+                    restored_routes = restore_navigation(app, nav_snapshot)
+                # For the widgets the mount could not place.
+                restored = restore_states(app.root, snapshot, written)
+            finally:
+                end_overlay_carry(app, overlay_snapshot)
         except Exception:
-            # The new root is already committed; report but stay alive.
+            # The new root may already be committed; report but stay alive.
             self._reload_failed(app, traceback.format_exc())
             return
 
