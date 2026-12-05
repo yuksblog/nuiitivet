@@ -101,6 +101,7 @@ SAMPLES = [
     ("samples/modifiers/popup/popup_menu.py", "modifier_popup_menu.png"),
     ("samples/modifiers/popup/tooltip_basic.py", "modifier_popup_tooltip.png"),
     ("samples/modifiers/popup/rich_tooltip_actions.py", "modifier_popup_rich_tooltip.png"),
+    ("samples/modifiers/popup/context_menu_image.py", "modifier_popup_context_menu.png"),
     # Navigation
     ("samples/navigation/basic.py", "navigation_basic.png"),
     ("samples/navigation/transition.py", "navigation_transition.png"),

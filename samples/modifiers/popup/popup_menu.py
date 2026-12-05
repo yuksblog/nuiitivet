@@ -3,70 +3,44 @@ import nuiitivet.material as nv
 is_open: nv.State[bool] = nv.State(False)
 
 
-def toggle() -> None:
-    is_open.value = not is_open.value
+def show() -> None:
+    is_open.value = True
 
 
 def close() -> None:
     is_open.value = False
 
 
-menu = nv.Menu(
-    items=[
-        nv.MenuItem("New", on_click=lambda: print("New")),
-        nv.MenuItem("Open...", on_click=lambda: print("Open")),
-        nv.MenuDivider(),
-        nv.MenuItem("Save", leading_icon="save", on_click=lambda: print("Save")),
-        nv.MenuItem("Close", on_click=close),
-    ],
-    on_dismiss=close,
-)
-
-anchor = (
-    nv.Container(
-        width=160,
-        height=40,
-        child=nv.Text("Open menu"),
-        alignment="center",
+def _menu() -> nv.Widget:
+    return nv.Menu(
+        items=[
+            nv.MenuItem("New", on_click=close),
+            nv.MenuItem("Open...", on_click=close),
+            nv.MenuDivider(),
+            nv.MenuItem("Save", leading_icon="save", on_click=close),
+        ],
     )
-    .modifier(nv.background("#4CAF50") | nv.corner_radius(8) | nv.clickable(on_click=toggle))
-    .modifier(
-        nv.popup(
-            menu,
-            is_open=is_open,
-            target_anchor="bottom-left",
-            content_anchor="top-left",
-            offset=(0.0, 4.0),
-        )
-    )
-)
 
 
 def build_root() -> nv.Widget:
-    return nv.Column(children=[anchor], gap=8, padding=16)
+    button = nv.Button("File", on_click=show).modifier(nv.popup(_menu(), is_open=is_open))
+    return nv.Column(children=[button], padding=16, cross_alignment="start")
 
 
 def main(png: str = "") -> None:
     if png:
         # For screenshot: place menu directly in layout (overlay not captured by render_to_png)
-        _anchor = nv.Container(
-            width=160, height=40, child=nv.Text("Open menu"), alignment="center"
-        ).modifier(nv.background("#4CAF50") | nv.corner_radius(8))
-        _menu = nv.Menu(
-            items=[
-                nv.MenuItem("New", on_click=lambda: print("New")),
-                nv.MenuItem("Open...", on_click=lambda: print("Open")),
-                nv.MenuDivider(),
-                nv.MenuItem("Save", leading_icon="save", on_click=lambda: print("Save")),
-                nv.MenuItem("Close", on_click=lambda: None),
-            ],
-        )
         app = nv.App(
             nv.Window(
-                content=nv.Column(children=[_anchor, _menu], gap=4, padding=16),
+                content=nv.Column(
+                    children=[nv.Button("File"), _menu()],
+                    gap=4,
+                    padding=16,
+                    cross_alignment="start",
+                ),
                 title="popup Modifier (menu)",
                 width=400,
-                height=400,
+                height=300,
             )
         )
         app.render_to_png(png)
@@ -77,7 +51,7 @@ def main(png: str = "") -> None:
             content=build_root,
             title="popup Modifier (menu)",
             width=400,
-            height=400,
+            height=300,
         )
     )
     app.run()

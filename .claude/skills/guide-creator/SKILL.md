@@ -13,6 +13,14 @@ Creating and updating guides in `docs/guide/`.
 do I do this* and *what will surprise me*. Design rationale belongs in
 `docs/design/`: why the API is shaped so, what the internal cells are.
 
+**What the reader arrives with decides the page's kind.** A reader with a
+problem ("tell the screen a worker finished") reads a *task page*. A reader
+with a name ("how is `popup` used") reads a *name page*. The section's index
+tells which: an index that lists names, such as layout containers or
+modifiers, leads to name pages. Task-page rules forced on a name page hide
+the name the reader searches for behind a task. Where a rule below holds for
+one kind only, it says so.
+
 ### What belongs on the page
 
 **One sentence test decides where a fact lives.** It is a rule the
@@ -31,6 +39,9 @@ and not in the design doc unless a module relation rests on it. Tab skipping
 a hidden panel, a modal that traps Tab and hands focus back, are such
 behaviours.
 
+**A name page carries, per name, when to use it, one round of use with its
+screenshot, and the surprises.**
+
 Cut on sight:
 
 - a behaviour the OS or the browser already has ("Tab skips a closed panel")
@@ -39,6 +50,8 @@ Cut on sight:
 - internal mechanics ("two cells would need an echo guard so they do not chase each other")
 - principles stated as doctrine rather than instruction ("a widget's value type follows its primary input mechanism")
 - justifications for why a parameter exists at all
+- a table of a function's parameters, or a section that walks its signature;
+  the API reference lists them one click away
 - instructions to the coding agent; the skills (`skills/`) carry those, a guide
   addresses the human
 
@@ -56,6 +69,11 @@ finishes a file and no handler of the screen is running; the app has a file
 to show, and each OS opens it with its own API. The reader pictures the
 scene before the call and knows why the feature exists. A scene is a problem;
 a setup that poses none is not one.
+
+**On a name page the scene is one sentence: when to use it.** The reader has
+picked the tool already and needs no problem told. The sentence names a
+situation the reader pictures ("a menu button that opens its menu"), not a
+category ("transient content").
 
 **The example needs the tool.** A Save button whose handler could show the
 snackbar on its next line needs neither a `State` nor a `Topic`, and the
@@ -119,8 +137,15 @@ mode`, `## 2. Mark the place`: the number says the reader does every sibling
 in order, and its absence says they pick one. A level with a single step
 takes no number.
 
-**Each heading names what the reader wants to do there.** A reader scans the
-table of contents for their problem; a clever heading hides it.
+**On a task page, each heading names what the reader wants to do there.** A
+reader scans the table of contents for their problem; a clever heading hides
+it.
+
+**On a name page, the headings the reader looks up are the names, as written
+in code.** `## popup`, not "Open a panel from a widget": the reader scans for
+the name they came with. Below a name, each heading names one aspect of it,
+as a noun ("Placement") or as a task ("Let input through"). A heading such as
+"More options" makes the reader open the section to learn which aspect it is.
 
 **A heading names the task in the words of the page's subject, not of the
 example.** The scene lives in the opening, the prose and the code. A reader
@@ -319,7 +344,8 @@ nothing. Counting the URL breaks a short sentence in two around its link.
 
 ## Widget Showcase Pages
 
-`docs/guide/design-system/material_widgets.md` is a showcase, not a reference.
+`docs/guide/design-system/material_widgets.md` is a showcase, not a
+reference: a name page held to its minimum.
 Per widget: one sentence of what it is, the one thing a reader must know not
 to misuse it, a screenshot, the API Reference link. About 15 lines;
 `StandardSideSheet` is the upper bound.
@@ -522,11 +548,13 @@ reviewed.
 
 ## Checklist
 
+- [ ] The page's kind decided by what the reader arrives with: a name page when the section index lists names, a task page otherwise
+- [ ] No parameter table, no section walking a signature
 - [ ] No design rationale, no doctrine headings — the reader is a user; the surprise or the limit a user meets is here even when a design rule produced it
 - [ ] Each surprise differs from what the OS or the browser does; a behaviour that matches them is deleted
-- [ ] The scene was named first, as the problem the reader is stuck on without the tool, in a scene every reader has met; the steps together solve it, each showing the tool's lines and not what the sample builds around them; nothing the section treats as optional is assumed
+- [ ] The scene was named first, as the problem the reader is stuck on without the tool, in a scene every reader has met; the steps together solve it, each showing the tool's lines and not what the sample builds around them; nothing the section treats as optional is assumed; on a name page, one sentence of when to use it, naming a situation
 - [ ] Each surprise sits where the reader meets it, as what they see: in the step, under "Keep in mind", in the way, in the last lists, or under an "If …" heading; a "Keep in mind" heading is the fact, the rule or the request, with no workaround for a correct behaviour; at most two callouts on the page, each in the step whose line it warns about, naming what to do or avoid there; what the reader needs to know without acting on it at that line is under "Keep in mind"
-- [ ] The outline was written in the reply before the edit, each level marked sequence or set; every heading in the diff is one of its nodes and names a task, in the words of the page's subject and not of the example's scene; `grep -n '^#' docs/guide/<page>.md`, read top to bottom: a sequence with no missing step, a set with no overlapping choice, on the whole page
+- [ ] The outline was written in the reply before the edit, each level marked sequence or set; every heading in the diff is one of its nodes and names a task, in the words of the page's subject and not of the example's scene; `grep -n '^#' docs/guide/<page>.md`, read top to bottom: a sequence with no missing step, a set with no overlapping choice, on the whole page; on a name page, the looked-up level is the names as written in code, and each heading below names one aspect
 - [ ] Each step one action, one thing the reader sets out to do; its ways sit one level below while each is a few lines; ways that outgrew the step moved to a reference of ways after the round, its cases one level below, and the step shows one and names that section
 - [ ] Sequence headings are numbered, set headings are not
 - [ ] Opens with what the thing is, or with the hole in the tool the reader knows, its symptoms left out; a page whose title is the reader's problem says what it shows and restates no problem; prose only above the first heading; no summary of the page

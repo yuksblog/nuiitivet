@@ -49,12 +49,21 @@ def build_root() -> nv.Widget:
 
 
 def main(png: str = "") -> None:
-
-    app = nv.App(nv.Window(content=build_root, title="context_menu Modifier", width=440, height=320))
     if png:
+        # For screenshot: place the menu at a click point on the Photo tile (overlay not captured by render_to_png)
+        _menu_at_click = nv.Container(child=_menu(), padding=(110, 100, 0, 0))
+        app = nv.App(
+            nv.Window(
+                content=nv.Stack(children=[build_root(), _menu_at_click]),
+                title="context_menu Modifier",
+                width=440,
+                height=320,
+            )
+        )
         app.render_to_png(png)
         print(f"Rendered {png}")
         return
+    app = nv.App(nv.Window(content=build_root, title="context_menu Modifier", width=440, height=320))
     app.run()
 
 
