@@ -76,7 +76,7 @@ class ReloadEvent:
             re-reading. A non-empty list pinpoints exactly which file(s) the
             human edited, so a re-read can target them.
         error: The failure traceback (error only; ``None`` on success), capped.
-        stale: Per class a re-executed module defined before, the number of its
+        stale: Per old class a re-execution replaced, the number of its
             non-widget instances still alive. They run the old class, and only a
             restart updates them. On an error they are the likely cause unless
             the traceback points at the code just changed.

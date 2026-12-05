@@ -2,16 +2,14 @@
 
 A saved module whose source differs from the one it ran with only inside def
 bodies is patched in place. Any other saved module is re-executed, and so is
-every user module that imports it.
+every user module that imports a name whose object the re-execution changed.
 """
 
 from __future__ import annotations
 
 import ast
-import importlib
 import importlib.util
 import logging
-import os
 import site
 import sys
 import sysconfig
@@ -23,6 +21,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Callable, Optional
 
+from .fold import reexecute
 from .patcher import Unpatchable, patch_bodies, runs_source
 
 logger = logging.getLogger(__name__)
@@ -87,9 +86,11 @@ class ReloadResult:
         changed: The modules whose source differs from the one they ran with.
         patched: The modules whose living functions took new code.
         reloaded: The modules re-executed, in the order applied.
-        edited: The re-executed modules whose own source changed. The others
-            were re-executed for importing one of them.
-        replaced: Per re-executed module, the classes it defined before, as weak references.
+        edited: The modules to re-execute for their own source. The others
+            were re-executed for importing a name whose object changed.
+        replaced: Per re-executed module, the old classes a new class
+            replaced, as weak references. A class the re-execution kept is
+            not listed.
         new_factory: The root factory re-fetched from its module, or ``None``
             for a lambda or a local function, which the caller keeps.
     """
@@ -215,6 +216,36 @@ def _imports(name: str, filename: str, source: str, user_names: set[str]) -> set
     return {dep for dep in found if dep in user_names and dep != name}
 
 
+def _binds_any(name: str, filename: str, source: str, lost: dict[str, set[str]]) -> bool:
+    """Whether ``name`` may hold an object ``m``'s re-execution changed.
+
+    ``from m import NAME`` holds it when NAME is among them; a star import, when
+    a public name is. ``import m`` holds it when any is: a statement such as
+    ``class Card(m.Base)`` read it as the module ran.
+    """
+    package = name if Path(filename).name == "__init__.py" else name.rpartition(".")[0]
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            if any(lost.get(alias.name) for alias in node.names):
+                return True
+            continue
+        if not isinstance(node, ast.ImportFrom):
+            continue
+        base = node.module or ""
+        if node.level:
+            try:
+                base = importlib.util.resolve_name("." * node.level + base, package)
+            except ImportError:
+                continue
+        changed = lost.get(base)
+        if not changed:
+            continue
+        for alias in node.names:
+            if alias.name in changed or (alias.name == "*" and any(not n.startswith("_") for n in changed)):
+                return True
+    return False
+
+
 class Reloader:
     """Applies saves to the user modules under one project root.
 
@@ -286,7 +317,7 @@ class Reloader:
             compile(source, files[name], "exec", dont_inherit=True)
 
         edited = {name for name, source in sources.items() if not self._only_bodies_differ(name, source)}
-        for name in sorted(set(sources) - set(self._with_importers(edited, files))):
+        for name in sorted(set(sources) - edited):
             try:
                 patch_bodies(sys.modules[name], self._ran[name] or "", sources[name])
             except (Unpatchable, ValueError) as exc:
@@ -297,10 +328,8 @@ class Reloader:
                 result.patched.append(name)
 
         result.edited = sorted(edited)
-        stale = self._with_importers(edited, files)
-        # A module patched before a later one was refused may import the refused one.
-        result.patched = [name for name in result.patched if name not in stale]
-        self._reexecute(stale, files, result)
+        self._reexecute(edited, files, result)
+        result.patched = [name for name in result.patched if name not in result.reloaded]
         if old_factory is not None:
             result.new_factory = _refetch_factory(old_factory)
         logger.debug("hot reload: patched %s, re-executed %s", result.patched, result.reloaded)
@@ -350,26 +379,23 @@ class Reloader:
             visit(name, frozenset())
         return ordered
 
-    def _reexecute(self, names: list[str], files: dict[str, str], result: ReloadResult) -> None:
-        if not names:
-            return
-        # A module that is not reached, or raises, no longer matches any source on record.
-        for name in names:
-            self._ran[name] = None
-        importlib.invalidate_caches()
-        for name in names:
-            module = sys.modules[name]
-            # The cached bytecode is dated to the second: a save within the same second would be missed.
-            try:
-                os.remove(importlib.util.cache_from_source(files[name]))
-            except (OSError, ValueError, NotImplementedError):
-                pass
+    def _reexecute(self, edited: set[str], files: dict[str, str], result: ReloadResult) -> None:
+        """Re-execute ``edited``, then each importer that binds a name whose object changed, each after its imports."""
+        order = self._with_importers(edited, files)
+        lost: dict[str, set[str]] = {}
+        for index, name in enumerate(order):
             source = _read_source(files[name])
-            result.replaced[name] = [
-                weakref.ref(value)
-                for value in vars(module).values()
-                if isinstance(value, type) and value.__module__ == name
-            ]
-            importlib.reload(module)
+            if source is None:
+                continue
+            if name not in edited and not _binds_any(name, files[name], source, lost):
+                continue
+            old_source = self._ran.get(name) or ""
+            try:
+                lost[name] = reexecute(sys.modules[name], old_source, source, result.replaced.setdefault(name, []))
+            except BaseException:
+                # The importers not reached may bind a name the raised module changed: the next save re-executes them.
+                for later in order[index:]:
+                    self._ran[later] = None
+                raise
             result.reloaded.append(name)
             self._ran[name] = source

@@ -217,7 +217,7 @@ class HotReloadController:
         self._edit_failed(traceback_text)
 
     def _stale_instances(self, result: ReloadResult, modules: Iterable[str]) -> dict[str, int]:
-        """Living non-widget instances of the classes ``modules`` defined before they were re-executed.
+        """Living non-widget instances of the old classes the re-execution of ``modules`` replaced.
 
         A tree owns its widgets, so an old widget is the old tree's and not what the save left behind.
         """

@@ -186,7 +186,7 @@ sequenceDiagram
     C->>S: paused(), until the reload ends
     C->>Snap: snapshot States, snapshot navigation
     C->>R: reload(old_factory)
-    R-->>C: the modules patched, the modules re-executed with their old classes, the re-fetched factory
+    R-->>C: the modules patched, the modules re-executed, the old classes replaced, the re-fetched factory
     C->>S: reset()
     C->>P: retire_pool()
     C->>W: _rebuild_content_root(new_factory)
@@ -232,8 +232,8 @@ sequenceDiagram
   ([VIEW_MODEL.md](VIEW_MODEL.md)).
 - The snapshot's mount listener is set only while a reload commits a
   window's tree and restores its overlay and its navigation.
-- The count of old instances covers the classes a re-executed module
-  defined before its re-execution. A widget is not counted.
+- The count of old instances covers the old classes a re-execution
+  replaced. A widget is not counted.
 - A successful reload's count holds no object that only the old tree or a
   snapshot kept.
 - A failed reload's count covers only the re-executed modules whose own
@@ -251,25 +251,32 @@ flowchart LR
     ctrl[dev/controller.py]
     reloader[dev/reloader.py]
     patcher[dev/patcher.py]
-    importlib[importlib]
+    fold[dev/fold.py]
+    usermod[the user's module]
     pacer[runtime/gc_pacing.py]
     collector[gc]
 
     ctrl -- "track() · reload(old_factory) · last" --> reloader
     ctrl -- "count_instances(the old classes)" --> patcher
-    reloader -- "patch_bodies(module, old source, new source) · runs_source(module, source)" --> patcher
-    reloader -- "reload(module)" --> importlib
+    reloader -- "patch_bodies()<br>runs_source()" --> patcher
+    reloader -- "reexecute()" --> fold
+    fold -- "exec()" --> usermod
+    usermod -- "__nuiitivet_fold__()" --> fold
     patcher -- "heap_frozen()" --> pacer
     pacer -- "freeze() · unfreeze()" --> collector
     patcher -- "unfreeze() · collect() · get_objects() · freeze()" --> collector
+
+    classDef endpoint fill:none
+    class ctrl,usermod,pacer,collector endpoint
 ```
 
 | Module | Role |
 | --- | --- |
 | `dev/controller.py` | asks for the reload and for the count (The Controller) |
-| `dev/reloader.py` | decides which modules are the user's, keeps the source each one ran with, patches or re-executes the saved ones, re-fetches the factory |
+| `dev/reloader.py` | decides which modules are the user's, keeps the source each one ran with, has the saved ones patched or re-executed, picks the importers to re-execute, re-fetches the factory |
 | `dev/patcher.py` | gives living functions the code of an edited source; counts the living instances of classes |
-| `importlib` | executes a module again in its namespace |
+| `dev/fold.py` | re-executes a module in its namespace; folds each new class and function into the living object that can stand for it |
+| the user's module | the code re-executed, which calls the fold after each class and def statement |
 | `runtime/gc_pacing.py` | `GcPacer` freezes the heap after the first frame; `heap_frozen()` says whether it has ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
 | `gc` | the collector's heap |
 
@@ -282,14 +289,14 @@ sequenceDiagram
     participant C as controller
     participant R as reloader
     participant T as patcher
+    participant F as fold
     participant P as gc_pacing
     participant G as gc
-    participant I as importlib
 
     C->>R: reload(old_factory)
     R->>R: read each user module's file
     R->>T: runs_source(module, its file), for a module with no source on record
-    loop each changed module that differs only inside def bodies and imports no module to re-execute
+    loop each changed module that differs only inside def bodies
         R->>T: patch_bodies(module, the source it ran with, the saved source)
         T->>P: heap_frozen()
         T->>G: unfreeze(), get_objects(), then freeze() when the GC pacer had frozen the heap
@@ -299,10 +306,11 @@ sequenceDiagram
             T-->>R: Unpatchable, no function changed
         end
     end
-    loop the other changed modules, the refused ones, their importers, each after the modules it imports
-        R->>I: reload(module)
+    loop the other changed modules, the refused ones, then each importer that may hold a changed object, each after the modules it imports
+        R->>F: reexecute(module, the source it ran with, the saved source, replaced)
+        F-->>R: the names whose object changed, the old classes replaced
     end
-    R-->>C: patched, re-executed, the classes each re-executed module defined before, the factory
+    R-->>C: patched, re-executed, the old classes replaced, the factory
 ```
 
 ### Promises
@@ -312,12 +320,20 @@ sequenceDiagram
 - A save is compared against the source each user module last ran with.
 - A module imported after startup is on record by the watcher's next poll.
 - A saved module that differs from the source on record only inside def
-  bodies, and imports no re-executed module, is patched. Every living
-  function whose def is still in the file takes the new code.
-- Any other saved module is re-executed. Every user module that imports a
-  re-executed module is re-executed after it. No other module is re-executed.
-- A module the patcher refuses is re-executed, with its living functions
-  unchanged.
+  bodies is patched. Every living function whose def is still in the file
+  takes the new code.
+- Any other saved module is re-executed. A module the patcher refuses is
+  re-executed.
+- A user module that may hold an object a re-execution of `m` changed is
+  re-executed after `m`: one that binds such an object with
+  `from m import NAME`, or one that imports `m` whole. No other module is
+  re-executed.
+- A class the fold keeps is one object for the statements after its own,
+  for every importer and for every living instance.
+- A function the fold keeps is one object for every holder, and runs the
+  new code.
+- The old classes replaced are the ones a new class took the place of. A
+  class the fold kept is never among them.
 - A module whose functions do not run the source on record is never patched.
 - The patcher's walk lists every frozen object, whoever froze it.
 - A heap the GC pacer froze is frozen when the patcher returns. No other
