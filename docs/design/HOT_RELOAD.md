@@ -333,7 +333,10 @@ matched by an identity that survives the rebuild. A `State`'s value is
 written once: as its holder's widget mounts, or after the new tree is whole
 for a `State` the mount did not reach. Work the old tree started, such as an
 awaited dialog, still holds the old `State`s. Each old `State` then forwards
-to the `State` at its path in the new tree. The replay of the route stack is in
+to the `State` at its path in the new tree. The path alone decides the
+forward. An old `State` that something outside the old tree also holds
+forwards too, and that holder then reads and writes the new tree's `State`.
+The replay of the route stack is in
 [NAVIGATION.md](NAVIGATION.md).
 
 ### Structure
@@ -447,9 +450,6 @@ sequenceDiagram
 - A `State`'s value is copied. The object holding it is not.
 - An old `State` forwards to the `State` at its path in the new tree: its
   reads, its writes and its subscriptions.
-- An old `State` that something outside the old tree also holds forwards
-  too. Every holder outside the new tree then reads and writes the `State` at
-  its path in the new tree.
 - A `State` reads and writes its value and takes a subscriber only through
   `value`, `_apply`, `_latest_value` and `_attach`.
 - A widget's `key` is its identity for the restore. A keyless widget is
