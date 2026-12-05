@@ -201,8 +201,9 @@ def build_server() -> "FastMCP":
         a `comments` ``sent`` you have not seen, and when they say "this is wrong"
         without naming a widget. ``sent`` is the ``since`` for the next wait.
 
-        ``nodes`` and ``regions`` share one numbering: ``index`` is the badge on the
-        human's screen. ``awaiting`` marks the comments they sent and you have not
+        ``index`` is the number on the badge on the human's screen, one numbering
+        across ``nodes`` and ``regions``. A comment keeps its number through every
+        reload and edit, and no other comment ever takes it. ``awaiting`` marks the comments they sent and you have not
         answered: act on those, and leave the rest, which they are still writing.
         ``thread`` is the comment's lines in order, each ``by`` the human or the
         agent: theirs is a change to make, or a problem they saw, in their words;
@@ -214,7 +215,9 @@ def build_server() -> "FastMCP":
         A region is an area, not a widget. ``container`` is the widget enclosing the
         box and ``contents`` is what the box crosses: "the gap between these things" is
         ``container``, "these things" is ``contents``. Empty ``contents`` means nothing
-        is painted there.
+        is painted there. A region with ``was`` is a mark on a widget that is gone: a
+        dialog closed, or a reload did not bring it back. ``was`` names the widget the
+        comment is about, and ``rect`` is where it last was.
         """
         return _client().see_comments()
 

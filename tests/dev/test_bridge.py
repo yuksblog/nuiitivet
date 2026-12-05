@@ -1018,7 +1018,6 @@ def test_bridge_serves_the_human_s_designation(tmp_path: Path, dev_run: None) ->
             payload = client.see_comments()
 
             assert payload["regions"] == []
-            assert payload["lost_marks"] == 0
             (node,) = payload["nodes"]
             assert node["index"] == 1
             assert node["key"] == "submit"

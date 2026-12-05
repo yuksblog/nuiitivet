@@ -365,13 +365,12 @@ def _answer_comments(app: Any, comments: Optional[Comments], answers: Any) -> di
         raise ValueError("comments are not enabled on this bridge")
     if not isinstance(answers, list) or not answers:
         raise ValueError("answers must be a non-empty list of {index, outcome, text}")
-    live = {index for index, _kind, _mark in comments.marks()}
     parsed: list[tuple[int, str, str]] = []
     for answer in answers:
         if not isinstance(answer, dict):
             raise ValueError("each answer must be {index, outcome, text}")
         index, outcome, text = answer.get("index"), answer.get("outcome"), answer.get("text", "")
-        if not isinstance(index, int) or index not in live:
+        if not isinstance(index, int) or not comments.has(index):
             raise ValueError(f"no comment is numbered {index!r}")
         if outcome not in OUTCOMES:
             raise ValueError(f"outcome must be one of {', '.join(OUTCOMES)}, not {outcome!r}")

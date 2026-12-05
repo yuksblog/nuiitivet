@@ -180,9 +180,9 @@ flowchart LR
     mode -- "visible_rect(node)" --> picker
     gesture -- "pick_at(root, x, y)" --> picker
     mode -- "enter · leave · add · write · undo · send" --> buffer
-    bridge -- "see_comments(root, comments) · wait(since, timeout) · answer(index, outcome, text)" --> buffer
+    bridge -- "see_comments(root, comments) · wait(since, timeout) · answer(number, outcome, text)" --> buffer
     agent -- "see_comments · wait_for_comments · answer_comments" --> bridge
-    controller -- "restore(each window's rebuilt root)" --> buffer
+    controller -- "note_widgets() · restore(each window's rebuilt root)" --> buffer
     mode -- "InlineField.open(text)" --> field
     field -- "the committed text" --> mode
     mode -- "drag · pick · chord handling" --> gesture
@@ -230,7 +230,7 @@ sequenceDiagram
         A->>B: see_comments
         B->>Buf: see_comments(root, comments), on the UI thread
         A->>B: answer_comments
-        B->>Buf: answer(index, outcome, text), on the UI thread
+        B->>Buf: answer(number, outcome, text), on the UI thread
     else the timeout passes, or the app closes the buffer
         Buf-->>B: woken, False
         B-->>A: timed out
@@ -245,15 +245,23 @@ sequenceDiagram
 - A node mark's rect is its node's visible rect, computed at each read: the
   node's rect intersected with every ancestor clip. The brackets on the
   glass and the rect handed to the agent are the same rect.
-- A region stores only its rect.
+- A region stores its rect and the window it was drawn in, nothing it covers.
 - One `Comments` per app is shared by the mode on the UI thread, the reload
   controller after a rebuild and the bridge. The bridge waits on its worker
   threads and reads and answers on the UI thread. Nodes and regions share
   one ordered list.
+- A mark's number is given when the mark is made. It never changes, and no
+  other mark takes it. The badge, the payload's `index` and an answer all
+  name the mark by that number.
 - Members are keyed on object identity. After a rebuild every member is
   matched back by the key-preferring structural path of [HOT_RELOAD.md](HOT_RELOAD.md). The
   path is looked up in the rebuilt tree of the window the member was marked
-  in. A member with no match is dropped.
+  in.
+- A member whose widget was collected, or not matched after a rebuild,
+  stays in the list with its number and thread. It stays at the widget's
+  last visible rect, in the window the widget was in. A member whose widget
+  was never on screen has no rect and is left out. The glass paints the
+  member as a region. The bridge serves it as a region.
 - Every change the human makes to the marks is an undo step. The undo
   history ends at the last send. An answer is outside it.
 - Only a send, the timeout or the app going down ends a wait. Leaving the
@@ -377,8 +385,8 @@ sequenceDiagram
 - A widget declares in `editable_parameters()` which class each preset
   keyword is picked from. The choices are that class's classmethods whose
   parameters are all optional `Literal`s, or its uppercase attributes when
-  it has no classmethod. `default()` names the default. `nuiitivet.dev`
-  imports no design system.
+  it has no classmethod. `default()` names the default. `dev/presets.py`
+  names no design-system class.
 - What is written is spelled as the destination's module spells it, a preset
   as a call of its companion class, a `GridItem` by the name the module
   imports. No import is added.

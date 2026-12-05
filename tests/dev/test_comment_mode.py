@@ -798,7 +798,7 @@ def test_a_walked_designation_still_survives_a_reload() -> None:
 
     A mark refined with the ancestor walk looks identical to one made by
     clicking, so a missing path here is invisible until a reload silently drops
-    the member -- exactly the quiet truncation `lost` exists to prevent.
+    the member -- its mark then stays only where the widget was.
     """
     leaf = Text("AAA")
     column = Column(children=[leaf])
@@ -817,7 +817,6 @@ def test_a_walked_designation_still_survives_a_reload() -> None:
         host.layout(300, 200)
 
         assert comments.restore({app: host.root}) == 1
-        assert comments.lost == 0
         assert comments.members() == [rebuilt]
 
 
@@ -838,6 +837,23 @@ def test_a_drag_designates_the_area_it_swept() -> None:
 
         assert mode.comments.regions() == [(10.0, 10.0, 50.0, 30.0)]
         assert mode.comments.members() == []
+
+
+def test_a_straight_line_drag_opens_no_other_mark_and_esc_then_keeps_it() -> None:
+    """A flat drag marks nothing; the newest mark's field must not open as if new, where `Esc` removes it."""
+    with mount(Column(children=[Text("AAA")])) as host:
+        host.layout(300, 200)
+        app = _App(host.root)
+        mode = CommentMode(Comments())
+        mode.on_key_press(app, "c", _ENTER)
+        mode.comments.add_region((100.0, 100.0, 40.0, 40.0))
+
+        mode.on_mouse_press(app, 10, 10)
+        mode.on_mouse_release(app, 60, 10)
+        mode.on_key_press(app, "escape", 0)
+
+        assert mode.writing is None
+        assert mode.comments.regions() == [(100.0, 100.0, 40.0, 40.0)]
 
 
 def test_a_drag_normalizes_whichever_way_it_went() -> None:

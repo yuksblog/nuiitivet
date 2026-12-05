@@ -9,12 +9,15 @@ paths -- is recorded into the injected :class:`ReloadJournal`.
 from __future__ import annotations
 
 import contextlib
+import gc
 import types
 import weakref
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterator, Optional
 from unittest import mock
 
+from nuiitivet._interaction.perception import visible_rect
 from nuiitivet.dev import controller as controller_mod
 from nuiitivet.dev.comments import Comments
 from nuiitivet.dev.controller import HotReloadController
@@ -23,8 +26,11 @@ from nuiitivet.dev.reloader import ReloadResult
 from nuiitivet.dev.slow_calls import SlowCallReporter
 from nuiitivet.dev.snapshot import StateSnapshot
 from nuiitivet.layout.column import Column
+from nuiitivet.material.overlay import MaterialOverlay
+from nuiitivet.material.window import MaterialWindow
 from nuiitivet.overlay.overlay import Overlay
 from nuiitivet.overlay.result import OverlayDismissReason
+from nuiitivet.runtime.app import App
 from nuiitivet.testing import mount
 from nuiitivet.widgets.text import TextBase as Text
 
@@ -501,7 +507,6 @@ def test_a_reload_matches_each_comment_mark_in_the_rebuilt_tree_of_its_own_windo
             controller._do_reload()
 
         assert comments.members() == [second_new.children[0], main_new.children[0]]
-        assert comments.lost == 0
 
 
 def test_a_window_without_a_root_leaves_the_other_windows_comment_marks_restored() -> None:
@@ -519,6 +524,79 @@ def test_a_window_without_a_root_leaves_the_other_windows_comment_marks_restored
         controller._restore_comments()
 
         assert comments.members() == [new.children[0]]
+
+
+@dataclass(frozen=True)
+class _Ask:
+    text: str
+
+
+def _dialog_window() -> tuple[Any, Comments, HotReloadController]:
+    """A real window whose overlay shows ``_Ask`` as a dialog, under a controller whose reload loads nothing."""
+
+    def content() -> Column:
+        return Column(children=[Text("main")])
+
+    def overlay() -> MaterialOverlay:
+        return MaterialOverlay(intents={_Ask: lambda ask: Column(children=[Text("title"), Text(ask.text, key="body")])})
+
+    window = App(MaterialWindow(content=content, overlay=overlay, width=300, height=200)).main_window
+    window.root.mount(window)
+    comments = Comments()
+    return (window, comments, HotReloadController(window, Path("."), content, comments=comments))
+
+
+def _texts(root: Any) -> list[Any]:
+    found: list[Any] = []
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, Text):
+            found.append(node)
+        stack.extend(reversed(list(getattr(node, "children", ()) or ())))
+        built = getattr(node, "built_child", None)
+        if built is not None and built is not node:
+            stack.append(built)
+    return found
+
+
+def test_a_mark_in_a_dialog_shown_from_an_intent_is_found_again_after_a_reload() -> None:
+    window, comments, controller = _dialog_window()
+    try:
+        window.overlay.dialog(_Ask("hello"))
+        window.root.layout(300, 200)
+        _main, title, body = _texts(window.root)
+        comments.add(title, root=window.root, window=window)
+        comments.add(body, root=window.root, window=window)
+
+        with mock.patch.object(controller._reloader, "reload", return_value=ReloadResult()):
+            controller._reload()
+
+        assert comments.members() == _texts(window.root)[1:]
+    finally:
+        window.root.unmount()
+
+
+def test_a_mark_in_a_dialog_the_reload_closes_stays_answerable_where_it_was() -> None:
+    """A dialog shown from a widget closes on a reload; the comment on it must still reach the human."""
+    window, comments, controller = _dialog_window()
+    try:
+        window.overlay.dialog(Column(children=[Text("shown from a widget")]))
+        window.root.layout(300, 200)
+        _main, inside = _texts(window.root)
+        comments.add(inside, root=window.root, window=window)
+        rect = visible_rect(inside)
+        del inside
+
+        with mock.patch.object(controller._reloader, "reload", return_value=ReloadResult()):
+            controller._reload()
+        gc.collect()
+
+        assert rect is not None
+        assert comments.marks() == [(1, "region", rect)]
+        assert comments.answer(1, "done", "fixed") is True
+    finally:
+        window.root.unmount()
 
 
 def _app_with_a_carried_dialog() -> tuple[_FakeApp, Any, Any]:
