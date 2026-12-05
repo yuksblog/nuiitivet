@@ -17,6 +17,7 @@ user-invocable: true
    nuiitivet-debug skill's loop at **See**, and answer when the loop ends.
 3. Answer every awaiting comment through `answer_comments` in the same turn, one entry
    per comment: `{"index": 2, "outcome": "done", "text": "widened to 240"}`.
+   The `index` is the one step 1 read, even after your edits reloaded the app.
    `done` with what you did, `refused` with the reason, `question` with the
    question itself; `text` is one short line. No tool of that name is
    registered → `python -m nuiitivet.dev answer-comments 2 done "widened to 240"`,

@@ -1,13 +1,15 @@
 """The human's comments: the marked widgets and areas, each with its thread, for the agent to pull and answer.
 
-A mark is a widget or a region, numbered in one sequence, and carries a
-thread: the human's lines and the agent's answers in order; a bare number is
-a whole comment. The human sends the marks to the agent; a send ends the undo
-session and wakes whoever waits on the buffer. Widgets are held weakly,
-matched on object identity, and re-resolved by structural path in their own
-window's rebuilt tree after a hot reload, with misses counted in ``lost``. A
-region stores only its rect; what it covers is derived on every read. Written
-on the UI thread and read on HTTP worker threads, so the buffer takes a lock.
+A mark is a widget or a region and carries a thread: the human's lines and
+the agent's answers in order; a bare number is a whole comment. A mark's
+number is given when it is made and never changes or passes to another mark.
+The human sends the marks to the agent; a send ends the undo session and
+wakes whoever waits on the buffer. Widgets are held weakly, matched on object
+identity, and re-resolved in their own window's rebuilt tree after a hot
+reload. A member whose widget is gone stays, at the widget's last visible
+rect. A region stores its rect and its window; what it covers is derived on
+every read. Written on the UI thread and read on HTTP worker threads, so the
+buffer takes a lock.
 """
 
 from __future__ import annotations
@@ -31,7 +33,7 @@ from nuiitivet._interaction.perception import (
 
 from .interaction import own_identity, resolve_target
 from .source import payload as source_payload
-from .snapshot import Path, path_of, widgets_by_path
+from .snapshot import Path, widgets_by_path
 
 logger = logging.getLogger(__name__)
 
@@ -75,18 +77,28 @@ class Line:
 Thread = tuple[Line, ...]
 
 
+def _gone() -> None:
+    """The reference a member holds once its widget did not come back from a reload."""
+    return None
+
+
 @dataclass
 class _Member:
     """One marked widget."""
 
-    #: Weak, so a mark never keeps a detached subtree alive.
+    number: int
+    #: Weak, so a mark never keeps a detached subtree alive. ``None`` once the widget is gone.
     ref: Callable[[], Any]
-    #: ``resolve_target()``-shaped. Never the set key: two keyless siblings share one.
-    identity: dict[str, Any]
     #: Structural path, for finding the member again after a reload.
     path: Optional[Path]
+    #: The end of ``path`` from a keyed segment on, which no other widget's path ended in; ``None`` without one.
+    tail: Optional[Path] = None
     #: Weak reference to the window ``path`` was taken in; ``None`` for a tree no window owns.
     window: Optional[Callable[[], Any]] = None
+    #: The widget's own identity and type path, to name it once it is gone.
+    was: dict[str, Any] = field(default_factory=dict)
+    #: The widget's last visible rect, where the mark stays once the widget is gone.
+    rect: Optional[Rect] = None
     #: Empty when the number is the whole comment.
     thread: Thread = ()
     #: Sent, and no answer yet.
@@ -95,12 +107,22 @@ class _Member:
     def widget(self) -> Optional[Any]:
         return self.ref()
 
+    def note(self, widget: Any) -> None:
+        """Record where ``widget`` is on screen, unless it is nowhere."""
+        rect = visible_rect(widget)
+        if rect is not None:
+            self.rect = rect
+
 
 @dataclass
 class _Region:
     """One marked area: the rect the human drew."""
 
+    number: int
+    #: In the coordinates of ``window``.
     rect: Rect
+    #: Weak reference to the window the area was drawn in; ``None`` when none was named.
+    window: Optional[Callable[[], Any]] = None
     thread: Thread = ()
     awaiting: bool = False
 
@@ -112,12 +134,11 @@ def _outcome(mark: Any) -> Optional[str]:
     return None
 
 
-def _same(a: Any, b: Any) -> bool:
-    """Whether two mark records, possibly from different snapshots, are the same mark."""
-    if isinstance(a, _Member) and isinstance(b, _Member):
-        widget = a.widget()
-        return widget is not None and widget is b.widget()
-    return isinstance(a, _Region) and isinstance(b, _Region) and a.rect == b.rect
+def _was(widget: Any) -> dict[str, Any]:
+    """``widget``'s own identity and its type path, as a gone member's payload names it."""
+    info = own_identity(widget)
+    info["path"] = _type_path(widget)
+    return info
 
 
 @dataclass
@@ -130,6 +151,8 @@ class Comments:
     """
 
     _marks: list[Any] = field(default_factory=list)
+    #: The number the next mark takes. An undo or a clear keeps it, so an old answer finds no new mark.
+    _next: int = 1
     #: Snapshots behind and ahead of the marks, for undo and redo. Cleared by a send.
     _history: list[list[Any]] = field(default_factory=list)
     _future: list[list[Any]] = field(default_factory=list)
@@ -138,7 +161,6 @@ class Comments:
     _changed_seq: int = 0
     _sent_seq: int = 0
     _active: bool = False
-    _lost: int = 0
     #: ``True`` once the app is going down, so a wait returns instead of holding its thread.
     _closed: bool = False
     _lock: threading.RLock = field(default_factory=threading.RLock)
@@ -246,17 +268,17 @@ class Comments:
     # --- marking ----------------------------------------------------------
 
     def add(self, node: Any, *, root: Any = None, window: Any = None) -> bool:
-        """Mark ``node``. Returns ``True`` if it was added; ``False`` when it was marked already.
+        """Mark ``node`` with the next number. Returns ``True`` if it was added; ``False`` when it was marked already.
 
         Matched on object identity. ``root`` is the root of ``window``'s tree;
         a reload matches the member against that window's rebuilt root only.
-        Without ``root`` the member has no structural path and is ``lost`` at
-        the next reload.
+        Without ``root`` the member has no structural path, and its widget is
+        gone after the next reload.
         """
         if node is None:
             return False
         with self._lock:
-            if any(isinstance(mark, _Member) and mark.widget() is node for mark in self._marks):
+            if self.number_of(node) is not None:
                 return False
             added = self._make_member(node, root, window)
             if added is None:
@@ -266,107 +288,120 @@ class Comments:
             self._bump()
             return True
 
-    def remove(self, index: int) -> bool:
-        """Drop the mark numbered ``index``. Returns ``True`` if there was one."""
+    def remove(self, number: int) -> bool:
+        """Drop the mark numbered ``number``. Returns ``True`` if there was one."""
         with self._lock:
-            for position, mark in self._positions():
-                if position == index:
-                    self._checkpoint()
-                    self._marks.remove(mark)
-                    self._bump()
-                    return True
-            return False
+            mark = self._find(number)
+            if mark is None:
+                return False
+            self._checkpoint()
+            self._marks.remove(mark)
+            self._bump()
+            return True
 
-    def index_of(self, node: Any) -> Optional[int]:
+    def number_of(self, node: Any) -> Optional[int]:
         """The number of the mark on ``node``, or ``None`` when it carries none."""
         with self._lock:
-            for position, mark in self._positions():
+            for mark in self._marks:
                 if isinstance(mark, _Member) and mark.widget() is node:
-                    return position
+                    return int(mark.number)
             return None
 
-    def add_region(self, rect: Rect) -> None:
-        """Mark an area of the screen. A zero-area rect is ignored."""
+    def add_region(self, rect: Rect, *, window: Any = None) -> bool:
+        """Mark an area of ``window`` with the next number. ``False``, and nothing marked, for a zero-area rect.
+
+        Without ``window`` the region shows in every window.
+        """
         x, y, width, height = (float(value) for value in rect)
         if width <= 0 or height <= 0:
-            return
+            return False
+        owner = _weak_ref(window) if window is not None else None
         with self._lock:
             self._checkpoint()
-            self._marks.append(_Region(rect=(x, y, width, height)))
+            self._marks.append(_Region(number=self._take_number(), rect=(x, y, width, height), window=owner))
             self._bump()
+            return True
 
     def clear(self) -> None:
-        """Drop every mark and reset the lost count."""
+        """Drop every mark."""
         with self._lock:
-            if not self._marks and not self._lost:
+            if not self._marks:
                 return
             self._checkpoint()
             self._marks = []
-            self._lost = 0
             self._bump()
 
-    def write(self, index: int, text: str) -> bool:
-        """Write ``text`` as the human's newest line on the mark numbered ``index``.
+    def write(self, number: int, text: str) -> bool:
+        """Write ``text`` as the human's newest line on the mark numbered ``number``.
 
         A human line ending the thread is replaced, and blank text removes it;
         after an agent's answer the text is a new line, and blank text changes
-        nothing. Returns ``False`` when no live mark has that number.
+        nothing. Returns ``False`` when no mark has that number.
         """
         line = text.strip()
         with self._lock:
-            for position, mark in self._positions():
-                if position != index:
-                    continue
-                thread = mark.thread[:-1] if self.editable_line(index) is not None else mark.thread
-                if line:
-                    thread = thread + (Line("human", line),)
-                if thread != mark.thread:
-                    self._checkpoint()
-                    self._marks[self._marks.index(mark)] = replace(mark, thread=thread, awaiting=False)
-                    self._bump()
-                return True
-            return False
+            mark = self._find(number)
+            if mark is None:
+                return False
+            thread = mark.thread[:-1] if self.editable_line(number) is not None else mark.thread
+            if line:
+                thread = thread + (Line("human", line),)
+            if thread != mark.thread:
+                self._checkpoint()
+                self._marks[self._marks.index(mark)] = replace(mark, thread=thread, awaiting=False)
+                self._bump()
+            return True
 
-    def editable_line(self, index: int) -> Optional[str]:
-        """The human's line ending the thread on mark ``index``, which the field opens with, or ``None``."""
+    def editable_line(self, number: int) -> Optional[str]:
+        """The human's line ending the thread on mark ``number``, which the field opens with, or ``None``."""
         with self._lock:
-            thread = self.thread(index)
+            thread = self.thread(number)
             if thread and thread[-1].by == "human":
                 return thread[-1].text
             return None
 
-    def thread(self, index: int) -> Thread:
-        """The lines on the mark numbered ``index``, oldest first; empty for a bare mark or no such mark."""
+    def thread(self, number: int) -> Thread:
+        """The lines on the mark numbered ``number``, oldest first; empty for a bare mark or no such mark."""
         with self._lock:
-            for position, mark in self._positions():
-                if position == index:
-                    return mark.thread
-            return ()
+            mark = self._find(number)
+            return () if mark is None else mark.thread
 
-    def awaiting(self, index: int) -> bool:
-        """Whether mark ``index`` was sent and has no answer yet; ``False`` too when no mark has that number."""
+    def awaiting(self, number: int) -> bool:
+        """Whether mark ``number`` was sent and has no answer yet; ``False`` too when no mark has that number."""
         with self._lock:
-            for position, mark in self._positions():
-                if position == index:
-                    return bool(mark.awaiting)
-            return False
+            mark = self._find(number)
+            return mark is not None and bool(mark.awaiting)
 
-    def outcome(self, index: int) -> Optional[str]:
-        """The outcome of the agent's answer that ends the thread on mark ``index``.
+    def outcome(self, number: int) -> Optional[str]:
+        """The outcome of the agent's answer that ends the thread on mark ``number``.
 
         ``"done"``, ``"refused"`` or ``"question"``; ``None`` while the human's
         turn stands, or when no mark has that number.
         """
         with self._lock:
-            for position, mark in self._positions():
-                if position == index:
-                    return _outcome(mark)
+            mark = self._find(number)
+            return None if mark is None else _outcome(mark)
+
+    def has(self, number: int) -> bool:
+        """Whether a mark is numbered ``number``, on screen or not."""
+        with self._lock:
+            return self._find(number) is not None
+
+    def was(self, number: int) -> Optional[dict[str, Any]]:
+        """The identity and type path of the widget mark ``number`` was on, once that widget is gone.
+
+        ``None`` for a mark on a live widget, a region, or no such mark.
+        """
+        with self._lock:
+            mark = self._find(number)
+            if isinstance(mark, _Member) and mark.widget() is None:
+                return dict(mark.was)
             return None
 
     # --- answering --------------------------------------------------------
 
-    def answer(self, index: int, outcome: str, text: str) -> bool:
-        """Append the agent's answer to the thread on mark ``index``. ``False`` when there is no such mark.
+    def answer(self, number: int, outcome: str, text: str) -> bool:
+        """Append the agent's answer to the thread on mark ``number``. ``False`` when there is no such mark.
 
         ``seq`` does not bump, since the agent wrote it, and the answer is not
         the human's to undo: the undo history carries it too.
@@ -375,23 +410,27 @@ class Comments:
             raise ValueError(f"outcome must be one of {', '.join(OUTCOMES)}, not {outcome!r}")
         line = Line("agent", text.strip(), outcome)
         with self._lock:
-            for position, mark in self._positions():
-                if position != index:
-                    continue
-                self._marks = _answered(self._marks, mark, line)
-                self._history = [_answered(marks, mark, line) for marks in self._history]
-                self._future = [_answered(marks, mark, line) for marks in self._future]
-                return True
-            return False
+            if self._find(number) is None:
+                return False
+            self._marks = _answered(self._marks, number, line)
+            self._history = [_answered(marks, number, line) for marks in self._history]
+            self._future = [_answered(marks, number, line) for marks in self._future]
+            return True
 
-    def _positions(self) -> list[tuple[int, Any]]:
-        """Every live mark with its on-screen number."""
-        out: list[tuple[int, Any]] = []
+    def _find(self, number: int) -> Optional[Any]:
+        """The mark numbered ``number``, its widget gone or not, or ``None``.
+
+        A member whose widget died before it was ever on screen has no place to show, and is not found.
+        """
         for mark in self._marks:
-            if isinstance(mark, _Member) and mark.widget() is None:
-                continue
-            out.append((len(out) + 1, mark))
-        return out
+            if mark.number == number and _shown(mark):
+                return mark
+        return None
+
+    def _take_number(self) -> int:
+        number = self._next
+        self._next += 1
+        return number
 
     def _checkpoint(self) -> None:
         """Snapshot the marks ahead of a change, for undo."""
@@ -408,62 +447,104 @@ class Comments:
             logger.debug("comments: %s cannot be weakly referenced", type(node).__name__)
             return None
         path: Optional[Path] = None
+        tail: Optional[Path] = None
         if root is not None:
             try:
-                path = path_of(root, node)
+                by_path = widgets_by_path(root)
+                path = next((candidate for candidate, widget in by_path.items() if widget is node), None)
+                tail = _unique_tail(path, by_path)
             except Exception:
                 logger.debug("comments: capturing a structural path failed", exc_info=True)
         owner = _weak_ref(window) if window is not None else None
-        return _Member(ref=ref, identity=resolve_target(node), path=path, window=owner)
+        member = _Member(number=self._take_number(), ref=ref, path=path, tail=tail, window=owner, was=_was(node))
+        member.note(node)
+        return member
 
     # --- reading ----------------------------------------------------------
 
-    def marks(self) -> list[tuple[int, str, Any]]:
-        """Return ``(index, kind, mark)`` for every live mark, in order.
+    def marks(self, window: Any = None) -> list[tuple[int, str, Any]]:
+        """Return ``(number, kind, mark)`` for every mark on screen, in order, and note each widget's visible rect.
 
         ``kind`` is ``"node"`` (``mark`` is the widget) or ``"region"`` (its rect);
-        ``index`` is the 1-based number on the badge. A member whose widget has been
-        collected is dropped and the rest renumber.
+        ``number`` is the number on the badge. A member whose widget is gone is
+        a ``"region"`` at the widget's last visible rect, and is left out when
+        the widget was never on screen. Call on the UI thread.
+
+        Args:
+            window: When given, the marks made in another window are left
+                out. A mark that named no window is always in.
         """
         with self._lock:
-            return [
-                (index, "node", mark.widget()) if isinstance(mark, _Member) else (index, "region", mark.rect)
-                for index, mark in self._positions()
-            ]
+            out: list[tuple[int, str, Any]] = []
+            for mark in self._marks:
+                if not _shown(mark) or (window is not None and _owner(mark) not in (None, window)):
+                    continue
+                widget = mark.widget() if isinstance(mark, _Member) else None
+                if widget is not None:
+                    mark.note(widget)
+                    out.append((mark.number, "node", widget))
+                else:
+                    out.append((mark.number, "region", mark.rect))
+            return out
+
+    def window_of(self, number: int) -> Optional[Any]:
+        """The window mark ``number`` was made in; ``None`` when it named none, or for no such mark."""
+        with self._lock:
+            mark = self._find(number)
+            return None if mark is None else _owner(mark)
 
     def members(self) -> list[Any]:
         """Return the marked widgets still alive, in order."""
-        return [mark for _index, kind, mark in self.marks() if kind == "node"]
+        return [mark for _number, kind, mark in self.marks() if kind == "node"]
 
     def regions(self) -> list[Rect]:
-        """Return the marked areas, in order."""
-        return [mark for _index, kind, mark in self.marks() if kind == "region"]
+        """Return the marked areas, in order, a gone member's last rect included."""
+        return [mark for _number, kind, mark in self.marks() if kind == "region"]
 
     def summary(self) -> dict[str, Any]:
         """Return the roll-up ``status`` carries.
 
         ``seq``, ``sent``, the ``seq`` the human last sent, and separate counts
-        of nodes, regions and marks with text.
+        of nodes, regions and marks with text. A member whose widget is gone
+        counts as a region.
         """
         with self._lock:
-            nodes = sum(1 for mark in self._marks if isinstance(mark, _Member))
+            shown = [mark for mark in self._marks if _shown(mark)]
+            nodes = sum(1 for mark in shown if isinstance(mark, _Member) and mark.widget() is not None)
             return {
                 "seq": self._seq,
                 "sent": self._sent_seq,
                 "nodes": nodes,
-                "regions": len(self._marks) - nodes,
-                "instructions": sum(1 for mark in self._marks if any(line.by == "human" for line in mark.thread)),
+                "regions": len(shown) - nodes,
+                "instructions": sum(1 for mark in shown if any(line.by == "human" for line in mark.thread)),
             }
 
     # --- hot reload -------------------------------------------------------
+
+    def note_widgets(self) -> None:
+        """Record each live member's visible rect and identity, for the mark to stay at if a rebuild drops the widget.
+
+        Call on the UI thread, before the rebuild.
+        """
+        with self._lock:
+            for mark in self._marks:
+                widget = mark.widget() if isinstance(mark, _Member) else None
+                if widget is not None:
+                    mark.note(widget)
+                    mark.was = _was(widget)
 
     def restore(self, roots: Mapping[Any, Any]) -> int:
         """Re-resolve every marked widget in the rebuilt tree of its own window; return how many were found.
 
         ``roots`` maps each window to its rebuilt root; the key ``None`` stands
-        for a tree no window owns. Members that cannot be found are dropped and
-        counted in ``lost``. Members of a window missing from ``roots``, or
-        whose tree cannot be walked, are untouched, and so are regions.
+        for a tree no window owns. A member is found at its structural path,
+        else at the one path ending as its own did from a keyed segment on,
+        when no other widget's path ended so at marking. A keyless member
+        matches only a widget of its type and label, and follows its parent's
+        one such child when a sibling moved it. A member not found keeps its
+        number and thread without a widget.
+        Members of a window missing from ``roots``, or whose tree cannot be
+        walked, are untouched, and so are regions.
         """
         with self._lock:
             if not any(isinstance(mark, _Member) for mark in self._marks):
@@ -475,41 +556,102 @@ class Comments:
                 except Exception:
                     logger.debug("comments: walking the rebuilt tree failed", exc_info=True)
 
-            kept, restored, lost = _remap(self._marks, by_window)
+            kept, restored = _remap(self._marks, by_window)
             self._marks = kept
             # The snapshots hold the old objects too; unmapped, an undo after a
             # reload would bring back members that are gone.
             self._history = [_remap(marks, by_window)[0] for marks in self._history]
             self._future = [_remap(marks, by_window)[0] for marks in self._future]
-            self._lost = lost
             self._seq += 1
             return restored
 
-    @property
-    def lost(self) -> int:
-        """How many members the last reload failed to re-resolve."""
-        with self._lock:
-            return self._lost
 
-
-def _remap(marks: list[Any], by_window: dict[Any, dict[Path, Any]]) -> tuple[list[Any], int, int]:
-    """Re-resolve the members in ``marks``; return the survivors, how many were found, and how many were lost."""
+def _remap(marks: list[Any], by_window: dict[Any, dict[Path, Any]]) -> tuple[list[Any], int]:
+    """Re-resolve the members in ``marks``; return the marks and how many members were found."""
     kept: list[Any] = []
     restored = 0
-    lost = 0
     for mark in marks:
         by_path = _tree_of(mark, by_window) if isinstance(mark, _Member) else None
         if by_path is None:
             kept.append(mark)
             continue
-        widget = by_path.get(mark.path) if mark.path is not None else None
-        ref = _weak_ref(widget) if widget is not None else None
-        if ref is None:
-            lost += 1
+        found = _resolve(mark, by_path)
+        ref = _weak_ref(found[1]) if found is not None else None
+        if found is None or ref is None:
+            kept.append(replace(mark, ref=_gone))
             continue
-        kept.append(replace(mark, ref=ref, identity=resolve_target(widget)))
+        kept.append(replace(mark, ref=ref, path=found[0], tail=_unique_tail(found[0], by_path)))
         restored += 1
-    return (kept, restored, lost)
+    return (kept, restored)
+
+
+def _resolve(member: _Member, by_path: dict[Path, Any]) -> Optional[tuple[Path, Any]]:
+    """The path and widget ``member`` is in a rebuilt tree, or ``None``.
+
+    The structural path first. A keyless member not there tries its parent's
+    one child of its type and label. Last, the one widget whose path ends in
+    the member's ``tail``.
+    """
+    if member.path is None:
+        return None
+    widget = by_path.get(member.path)
+    if widget is not None and _same_widget(member, widget):
+        return (member.path, widget)
+    if member.path and not member.path[-1].startswith("@"):
+        parent = member.path[:-1]
+        siblings = [
+            (path, node)
+            for path, node in by_path.items()
+            if path and path[:-1] == parent and _same_widget(member, node)
+        ]
+        if len(siblings) == 1:
+            return siblings[0]
+    if member.tail is None:
+        return None
+    found = _ending_in(member.tail, by_path)
+    if len(found) != 1 or not _same_widget(member, found[0][1]):
+        return None
+    return found[0]
+
+
+def _same_widget(member: _Member, widget: Any) -> bool:
+    """Whether ``widget`` can be the widget ``member`` was on.
+
+    A keyed one is, by its key. A keyless one must keep its type and label:
+    its path names a position, and a removed sibling moves the next one into it.
+    """
+    if member.path and member.path[-1].startswith("@"):
+        return True
+    own = own_identity(widget)
+    return (own.get("type"), own.get("label")) == (member.was.get("type"), member.was.get("label"))
+
+
+def _unique_tail(path: Optional[Path], by_path: dict[Path, Any]) -> Optional[Path]:
+    """The shortest end of ``path`` from a keyed segment on that only ``path`` ends in, or ``None``.
+
+    A key is unique among siblings only; a tail two widgets share would match
+    the wrong one once the marked widget is gone.
+    """
+    if path is None:
+        return None
+    for start in reversed(range(len(path))):
+        if path[start].startswith("@") and len(_ending_in(path[start:], by_path)) == 1:
+            return path[start:]
+    return None
+
+
+def _ending_in(tail: Path, by_path: dict[Path, Any]) -> list[tuple[Path, Any]]:
+    return [(path, widget) for path, widget in by_path.items() if path[-len(tail) :] == tail]
+
+
+def _shown(mark: Any) -> bool:
+    """Whether ``mark`` has a place on screen: a live widget, or a rect."""
+    return not isinstance(mark, _Member) or mark.widget() is not None or mark.rect is not None
+
+
+def _owner(mark: Any) -> Optional[Any]:
+    """The window ``mark`` was made in, or ``None`` when it named none."""
+    return None if mark.window is None else mark.window()
 
 
 def _tree_of(member: _Member, by_window: dict[Any, dict[Path, Any]]) -> Optional[dict[Path, Any]]:
@@ -520,10 +662,10 @@ def _tree_of(member: _Member, by_window: dict[Any, dict[Path, Any]]) -> Optional
     return None if window is None else by_window.get(window)
 
 
-def _answered(marks: list[Any], mark: Any, line: Line) -> list[Any]:
-    """``marks`` with ``line`` appended to the thread of the record that is ``mark``, which awaits no more."""
+def _answered(marks: list[Any], number: int, line: Line) -> list[Any]:
+    """``marks`` with ``line`` appended to the thread of mark ``number``, which awaits no more."""
     return [
-        replace(entry, thread=entry.thread + (line,), awaiting=False) if _same(entry, mark) else entry
+        replace(entry, thread=entry.thread + (line,), awaiting=False) if entry.number == number else entry
         for entry in marks
     ]
 
@@ -593,14 +735,19 @@ def _contents_payload(entry: tuple[Any, Optional[str], list[Any]]) -> dict[str, 
     return info
 
 
-def _region_payload(index: int, root: Any, rect: Rect, thread: Thread, awaiting: bool) -> dict[str, Any]:
+def _region_payload(
+    index: int, root: Any, rect: Rect, thread: Thread, awaiting: bool, was: Optional[dict[str, Any]]
+) -> dict[str, Any]:
     """Describe an area from the tree as it is now.
 
-    ``container`` is the innermost node enclosing the region, with its immediate
-    children; ``contents`` is the pruned subtree the box crosses, each node tagged
+    ``was`` names the gone widget a member's mark was on. ``container`` is the
+    innermost node enclosing the region, with its immediate children;
+    ``contents`` is the pruned subtree the box crosses, each node tagged
     ``contained`` or ``clipped``.
     """
     info: dict[str, Any] = {"index": index, "awaiting": awaiting, "thread": [line.payload() for line in thread]}
+    if was is not None:
+        info["was"] = was
     info["rect"] = [round(value, 2) for value in rect]
     container = enclosing_container(root, rect)
     if container is None:
@@ -621,16 +768,19 @@ def _region_payload(index: int, root: Any, rect: Rect, thread: Thread, awaiting:
 def see_comments(root: Any, comments: Optional[Comments]) -> dict[str, Any]:
     """Return the payload the ``see_comments`` tool serves.
 
-    ``nodes`` and ``regions`` are independent lists sharing one ``index``
-    sequence, the number on the badge. Each carries its ``thread``, the human's
-    lines and the agent's answers in order, empty for a bare mark, and
-    ``awaiting``, whether it was sent and has no answer yet. Each node carries
-    ``describe_tree`` / ``describe_state`` scoped to it; each region is derived
-    from the current tree. ``sent`` is what a wait for the next send starts
-    from. Call on the UI thread.
+    ``nodes`` and ``regions`` are independent lists. Each mark's ``index`` is
+    the number on its badge, kept for the mark's life and never given to
+    another. Each carries its ``thread``, the human's lines and the agent's
+    answers in order, empty for a bare mark, and ``awaiting``, whether it was
+    sent and has no answer yet. Each node carries ``describe_tree`` /
+    ``describe_state`` scoped to it. Each region is derived from the current
+    tree of the window it was made in, else of ``root``. A mark whose widget
+    is gone is a region at the widget's last rect, with ``was`` naming the
+    widget. ``sent`` is what a wait for the next send starts from. Call on
+    the UI thread.
     """
     if comments is None:
-        return {"seq": 0, "sent": 0, "nodes": [], "regions": [], "lost_marks": 0}
+        return {"seq": 0, "sent": 0, "nodes": [], "regions": []}
 
     summary = comments.summary()
     nodes: list[dict[str, Any]] = []
@@ -639,7 +789,14 @@ def see_comments(root: Any, comments: Optional[Comments]) -> dict[str, Any]:
         thread = comments.thread(index)
         awaiting = comments.awaiting(index)
         if kind == "region":
-            regions.append(_region_payload(index, root, mark, thread, awaiting))
+            # A region's rect is in the coordinates of the window it was made in.
+            owner = comments.window_of(index)
+            tree = getattr(owner, "root", None) or root
+            region = _region_payload(index, tree, mark, thread, awaiting, comments.was(index))
+            owner_id = getattr(owner, "id", None)
+            if owner_id is not None:
+                region["window"] = owner_id
+            regions.append(region)
         else:
             nodes.append(_node_payload(index, mark, thread, awaiting))
 
@@ -648,7 +805,6 @@ def see_comments(root: Any, comments: Optional[Comments]) -> dict[str, Any]:
         "sent": summary["sent"],
         "nodes": nodes,
         "regions": regions,
-        "lost_marks": comments.lost,
     }
 
 

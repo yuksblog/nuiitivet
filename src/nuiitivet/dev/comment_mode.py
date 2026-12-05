@@ -320,13 +320,15 @@ class CommentMode:
 
     def _open_newest(self, app: Any) -> None:
         """Open the field on the mark just made."""
-        self._open_field(app, len(self._comments.marks()), new=True)
+        marks = self._comments.marks()
+        if marks:
+            self._open_field(app, marks[-1][0], new=True)
 
     def _mark_under_pointer(self) -> Optional[int]:
         """The number of the mark the pointer rests on, by its badge or by its widget, or ``None``."""
         if self._hovered_badge is not None:
             return self._hovered_badge
-        return self._comments.index_of(self.hovered)
+        return self._comments.number_of(self.hovered)
 
     def _remove_under_pointer(self, app: Any) -> None:
         index = self._mark_under_pointer()
@@ -370,12 +372,12 @@ class CommentMode:
             return
         self._changed(app)
 
-    def _badge_at(self, x: float, y: float) -> Optional[int]:
+    def _badge_at(self, app: Any, x: float, y: float) -> Optional[int]:
         """The number of the mark whose badge is under ``(x, y)``, or ``None``.
 
         A sent or answered mark's badge is the disc plus the glyph's extent to its right.
         """
-        for index, kind, mark in reversed(self._comments.marks()):
+        for index, kind, mark in reversed(self._comments.marks(app)):
             rect = mark if kind == "region" else visible_rect(mark)
             if rect is None:
                 continue
@@ -489,14 +491,17 @@ class CommentMode:
         if press is None:
             return True
         if travelled(press, x, y):
-            self._comments.add_region(_normalized(press, (float(x), float(y))))
-            self._changed(app)
-            self._open_newest(app)
+            if self._comments.add_region(_normalized(press, (float(x), float(y))), window=app):
+                self._changed(app)
+                self._open_newest(app)
+            else:
+                # A straight-line drag marks nothing; the band still has to go.
+                invalidate(app)
             return True
         if self._send_at(press[0], press[1], app):
             self._send(app)
             return True
-        badge = self._badge_at(press[0], press[1])
+        badge = self._badge_at(app, press[0], press[1])
         if badge is not None:
             self._open_field(app, badge)
             return True
@@ -513,7 +518,7 @@ class CommentMode:
         if root is None or node is None:
             return
         self._walked = None
-        index = self._comments.index_of(node)
+        index = self._comments.number_of(node)
         if index is not None:
             self._open_field(app, index)
             return
@@ -541,7 +546,7 @@ class CommentMode:
                 self._band = band
                 invalidate(app)
             return True
-        badge = self._badge_at(x, y)
+        badge = self._badge_at(app, x, y)
         if badge != self._hovered_badge:
             self._hovered_badge = badge
             invalidate(app)
@@ -594,7 +599,7 @@ class CommentMode:
     def _changed(self, app: Any, *, note: bool = True) -> None:
         """Repaint, re-read the badge under the pointer, and leave a journal marker."""
         if self._pointer is not None:
-            self._hovered_badge = self._badge_at(*self._pointer)
+            self._hovered_badge = self._badge_at(app, *self._pointer)
         invalidate(app)
         if note and self._journal is not None:
             try:

@@ -128,6 +128,7 @@ class HotReloadController:
 
     def _reload(self) -> None:
         app = self._app
+        self._note_comment_widgets()
         snapshot = snapshot_states(app.root)
         # Capture the declarative navigation stack before the rebuild replaces
         # the App's navigator with a fresh one at its initial route.
@@ -245,6 +246,15 @@ class HotReloadController:
         an instance root, and only the latter is inert.
         """
         return [w.id for w in self._windows() if getattr(w, "_hot_reload_inert", False)]
+
+    def _note_comment_widgets(self) -> None:
+        """Record where each marked widget is, for its mark to stay there if the rebuild drops it."""
+        if self._comments is None:
+            return
+        try:
+            self._comments.note_widgets()
+        except Exception:
+            logger.debug("hot reload: noting the marked widgets failed", exc_info=True)
 
     def _restore_comments(self) -> None:
         """Match every comment mark back in the rebuilt tree of the window it was made in."""

@@ -8,11 +8,13 @@ essentially every real use.
 
 from __future__ import annotations
 
+import gc
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from nuiitivet._interaction.perception import visible_rect
 from nuiitivet.dev.comments import Comments, see_comments
 from nuiitivet.layout.column import Column
 from nuiitivet.testing import mount
@@ -26,15 +28,15 @@ def test_add_marks_a_node_once_and_remove_takes_it_by_number() -> None:
     assert comments.add(node) is True
     assert comments.add(node) is False, "already marked"
     assert comments.members() == [node]
-    assert comments.index_of(node) == 1
+    assert comments.number_of(node) == 1
 
     assert comments.remove(1) is True
     assert comments.members() == []
-    assert comments.index_of(node) is None
+    assert comments.number_of(node) is None
     assert comments.remove(1) is False
 
 
-def test_remove_renumbers_the_marks_after_it_and_is_one_undo_step() -> None:
+def test_remove_leaves_the_other_numbers_and_is_one_undo_step() -> None:
     first, second, third = Text("A"), Text("B"), Text("C")
     comments = Comments()
     comments.add(first)
@@ -46,9 +48,26 @@ def test_remove_renumbers_the_marks_after_it_and_is_one_undo_step() -> None:
     assert comments.remove(2) is True
 
     assert comments.members() == [first, third]
-    assert comments.editable_line(2) == "last", "the third mark is now the second"
+    assert comments.number_of(third) == 3
+    assert comments.editable_line(3) == "last"
+    assert comments.has(2) is False
     assert comments.undo() is True
     assert comments.members() == [first, second, third]
+
+
+def test_a_number_is_never_given_twice() -> None:
+    """An agent answering a number it read earlier must not reach a mark made since."""
+    first, second, third = Text("A"), Text("B"), Text("C")
+    comments = Comments()
+    comments.enter()
+    comments.add(first)
+    comments.add(second)
+    comments.undo()
+    comments.clear()
+
+    comments.add(third)
+
+    assert comments.number_of(third) == 3
 
 
 def test_two_anonymous_siblings_are_marked_independently() -> None:
@@ -162,8 +181,9 @@ def test_mode_latches_once() -> None:
 
 
 def test_summary_counts_nodes_and_regions_separately() -> None:
+    node = Text("A")  # held: a mark does not keep its widget alive
     comments = Comments()
-    comments.add(Text("A"))
+    comments.add(node)
 
     summary = comments.summary()
 
@@ -178,11 +198,30 @@ def test_a_dead_member_disappears_from_the_members_list() -> None:
     comments.add(node)
     del node
 
-    import gc
-
     gc.collect()
 
     assert comments.members() == []
+
+
+def test_a_member_whose_widget_dies_stays_at_its_last_rect_and_can_be_answered() -> None:
+    """A dialog the human closes takes the marked widget with it; the comment on it stays."""
+    comments = Comments()
+    tree: Any = _tree("BODY")
+    with mount(tree) as host:
+        host.layout(300, 200)
+        comments.add(tree.children[1], root=host.root)
+        rect = visible_rect(tree.children[1])
+    del tree, host
+    gc.collect()
+
+    assert rect is not None
+    assert comments.marks() == [(1, "region", rect)]
+    was = comments.was(1)
+    assert was is not None
+    assert (was["type"], was["key"], was["label"]) == ("TextBase", "body", "BODY")
+    assert was["path"][-2:] == ["Column", "TextBase"]
+    assert comments.answer(1, "done", "fixed") is True
+    assert comments.outcome(1) == "done"
 
 
 # --- hot reload -------------------------------------------------------------
@@ -212,28 +251,185 @@ def test_restore_re_resolves_members_by_structural_path() -> None:
 
         assert comments.restore({None: host.root}) == 1
         assert comments.members() == [new.children[1]]
-        assert comments.lost == 0
 
 
-def test_restore_counts_members_it_could_not_find() -> None:
-    """A quietly truncated set is the worst outcome, so misses are reported."""
+def test_a_member_the_rebuilt_tree_lacks_keeps_its_number_at_its_last_rect() -> None:
+    """The reported case: an answer for a mark whose widget the edit removed must still land."""
     old = _tree("BEFORE")
     with mount(old) as host:
         host.layout(300, 200)
         comments = Comments()
         comments.add(old.children[0], root=host.root)
         comments.add(old.children[1], root=host.root)
+        comments.add_region((5.0, 5.0, 50.0, 50.0))
+        rect = visible_rect(old.children[1])
+        comments.note_widgets()
 
     shrunk = Column(children=[_keyed("HEADER", "header")])
     with mount(shrunk) as host:
         host.layout(300, 200)
 
         assert comments.restore({None: host.root}) == 1
-        assert comments.lost == 1
+        kinds = [(number, kind) for number, kind, _mark in comments.marks()]
+        assert kinds == [(1, "node"), (2, "region"), (3, "region")]
+        assert comments.regions()[0] == rect
+        assert comments.answer(3, "done", "region answered") is True
+        assert comments.answer(2, "done", "widget answered") is True
+        assert comments.thread(2)[-1].text == "widget answered"
+        assert comments.thread(3)[-1].text == "region answered"
+
+
+def test_a_keyless_member_never_moves_onto_the_sibling_that_took_its_place() -> None:
+    """Removing text A moves text B up into A's position; A's mark stays where A was, B's follows B."""
+    first, second = Text("A"), Text("B")
+    old = Column(children=[first, second])
+    with mount(old) as host:
+        host.layout(300, 200)
+        comments = Comments()
+        comments.add(first, root=host.root)
+        comments.add(second, root=host.root)
+        comments.note_widgets()
+
+    survivor = Text("B")
+    with mount(Column(children=[survivor])) as host:
+        host.layout(300, 200)
+
+        assert comments.restore({None: host.root}) == 1
+        assert comments.members() == [survivor]
+        assert comments.number_of(survivor) == 2
+        was = comments.was(1)
+        assert was is not None and was["label"] == "A"
+
+
+def test_two_keyless_siblings_alike_take_no_moved_mark() -> None:
+    """Which of two same-label siblings the moved widget became cannot be told; the mark stays where it was."""
+    old = Column(children=[Text("x"), Text("Delete")])
+    with mount(old) as host:
+        host.layout(300, 200)
+        comments = Comments()
+        comments.add(old.children[1], root=host.root)
+        comments.note_widgets()
+
+    with mount(Column(children=[Text("Delete"), Text("y"), Text("Delete")])) as host:
+        assert comments.restore({None: host.root}) == 0
+        assert comments.was(1) is not None
+
+
+def test_a_keyless_member_whose_text_the_edit_changed_stays_where_it_was() -> None:
+    """Its position is all that names it, so a new label reads as another widget."""
+    old = Column(children=[Text("Save")])
+    with mount(old) as host:
+        host.layout(300, 200)
+        comments = Comments()
+        comments.add(old.children[0], root=host.root)
+        comments.note_widgets()
+
+    with mount(Column(children=[Text("Save changes")])) as host:
+        assert comments.restore({None: host.root}) == 0
+        assert comments.was(1) is not None
+
+
+def test_a_keyed_member_is_found_after_its_path_changed() -> None:
+    """A wrapper added above the marked widget changes its path, not its key."""
+    old = Column(children=[_keyed("BODY", "body")])
+    with mount(old) as host:
+        comments = Comments()
+        comments.add(old.children[0], root=host.root)
+
+    new = Column(children=[Column(children=[_keyed("BODY", "body")])])
+    with mount(new) as host:
+        assert comments.restore({None: host.root}) == 1
+        assert comments.members() == [new.children[0].children[0]]
+
+
+def test_a_keyless_member_is_found_below_its_keyed_ancestor() -> None:
+    old = Column(children=[Column(children=[Text("A"), Text("B")], key="card")])
+    with mount(old) as host:
+        comments = Comments()
+        comments.add(old.children[0].children[1], root=host.root)
+
+    card = Column(children=[Text("A"), Text("B")], key="card")
+    new = Column(children=[Text("title"), Column(children=[card])])
+    with mount(new) as host:
+        assert comments.restore({None: host.root}) == 1
+        assert comments.members() == [card.children[1]]
+
+
+def test_a_key_repeated_in_the_tree_is_told_apart_by_the_key_above_it() -> None:
+    """Each row carries a ``title``; the row's own key names the one that was marked."""
+
+    def rows() -> list[Any]:
+        return [Column(children=[_keyed(name, "title")], key=name) for name in ("first", "second")]
+
+    old = Column(children=rows())
+    with mount(old) as host:
+        comments = Comments()
+        comments.add(old.children[1].children[0], root=host.root)
+
+    moved = rows()
+    new = Column(children=[Column(children=moved)])
+    with mount(new) as host:
+        assert comments.restore({None: host.root}) == 1
+        assert comments.members() == [moved[1].children[0]]
+
+
+def test_a_key_another_widget_shared_at_marking_never_moves_the_mark_onto_it() -> None:
+    """Keys are unique among siblings only: list B's row 42 is not list A's row 42."""
+
+    def row(label: str) -> Column:
+        return Column(children=[Text(label)], key="42")
+
+    old = Column(children=[Column(children=[row("A")]), Column(children=[row("B")])])
+    with mount(old) as host:
+        host.layout(300, 200)
+        comments = Comments()
+        comments.add(old.children[0].children[0].children[0], root=host.root)
+        comments.note_widgets()
+
+    new = Column(children=[Column(children=[]), Column(children=[row("B")])])
+    with mount(new) as host:
+        assert comments.restore({None: host.root}) == 0
+        assert comments.members() == []
+        assert comments.was(1) is not None
+
+
+def test_a_key_the_rebuilt_tree_repeats_with_nothing_keyed_above_matches_nothing() -> None:
+    old = Column(children=[_keyed("A", "title"), Text("x")])
+    with mount(old) as host:
+        comments = Comments()
+        comments.add(old.children[0], root=host.root)
+
+    new = Column(children=[Column(children=[_keyed("A", "title")]), Column(children=[_keyed("B", "title")])])
+    with mount(new) as host:
+        assert comments.restore({None: host.root}) == 0
+        assert comments.members() == []
 
 
 class _Window:
     """Stands in for a window: what a member keys on, and what outlives a reload."""
+
+    root: Any = None
+
+
+def test_a_drawn_region_shows_only_in_its_window_and_is_described_from_its_tree() -> None:
+    """Over another window its rect would cover that window's unrelated widgets."""
+    main, second = _Window(), _Window()
+    with mount(Column(children=[Text("MAIN")])) as main_host, mount(Column(children=[Text("SECOND")])) as second_host:
+        main_host.layout(300, 200)
+        second_host.layout(300, 200)
+        second.root = second_host.root
+        comments = Comments()
+        comments.add_region((0.0, 0.0, 200.0, 100.0), window=second)
+        comments.add_region((5.0, 5.0, 10.0, 10.0))
+
+        assert [number for number, _kind, _mark in comments.marks(main)] == [2]
+        assert [number for number, _kind, _mark in comments.marks(second)] == [1, 2]
+        assert comments.window_of(1) is second
+
+        drawn = see_comments(main_host.root, comments)["regions"][0]
+
+    labels = [child["label"] for child in drawn["container"]["children"]]
+    assert labels == ["SECOND"]
 
 
 def test_restore_matches_each_member_in_the_tree_of_its_own_window() -> None:
@@ -249,7 +445,39 @@ def test_restore_matches_each_member_in_the_tree_of_its_own_window() -> None:
     with mount(main_new) as main_host, mount(second_new) as second_host:
         assert comments.restore({main: main_host.root, second: second_host.root}) == 2
         assert comments.members() == [second_new.children[1], main_new.children[1]]
-        assert comments.lost == 0
+
+
+def test_a_gone_members_mark_stays_in_its_own_window() -> None:
+    """Its rect is in that window's coordinates; over another window it would cover unrelated widgets."""
+    main, second = _Window(), _Window()
+    old = _tree("SECOND")
+    comments = Comments()
+    with mount(old) as host:
+        host.layout(300, 200)
+        comments.add(old.children[1], root=host.root, window=second)
+        comments.note_widgets()
+        comments.add_region((5.0, 5.0, 50.0, 50.0))
+
+    with mount(Column(children=[_keyed("HEADER", "header")])) as host:
+        comments.restore({second: host.root})
+
+    assert [(number, kind) for number, kind, _mark in comments.marks(second)] == [(1, "region"), (2, "region")]
+    assert [(number, kind) for number, kind, _mark in comments.marks(main)] == [(2, "region")]
+    assert comments.window_of(1) is second
+
+
+def test_a_member_that_died_before_it_was_ever_on_screen_is_not_answerable() -> None:
+    """With no rect it has no place to show, so an answer to it would reach nobody."""
+    comments = Comments()
+    node: Any = Text("A")
+    comments.add(node)
+    del node
+    gc.collect()
+
+    assert comments.marks() == []
+    assert comments.has(1) is False
+    assert comments.answer(1, "done", "fixed") is False
+    assert comments.summary()["regions"] == 0
 
 
 def test_restore_leaves_the_members_of_a_window_it_was_not_given() -> None:
@@ -261,7 +489,6 @@ def test_restore_leaves_the_members_of_a_window_it_was_not_given() -> None:
 
         assert comments.restore({main: main_host.root}) == 0
         assert comments.members() == [second_leaf]
-        assert comments.lost == 0
 
 
 # --- payload ----------------------------------------------------------------
@@ -277,7 +504,6 @@ def test_see_comments_reports_identity_rect_path_and_scoped_views() -> None:
         payload = see_comments(host.root, comments)
 
     assert payload["regions"] == []
-    assert payload["lost_marks"] == 0
     (node,) = payload["nodes"]
     assert node["index"] == 1
     assert node["key"] == "body"
@@ -326,7 +552,28 @@ def test_see_comments_without_a_buffer_is_an_empty_payload() -> None:
     """The bridge runs without one in tests; that reads as nothing marked."""
     payload = see_comments(None, None)
 
-    assert payload == {"seq": 0, "sent": 0, "nodes": [], "regions": [], "lost_marks": 0}
+    assert payload == {"seq": 0, "sent": 0, "nodes": [], "regions": []}
+
+
+def test_a_mark_whose_widget_is_gone_is_served_as_a_region_naming_the_widget() -> None:
+    old = _tree("BEFORE")
+    with mount(old) as host:
+        host.layout(300, 200)
+        comments = Comments()
+        comments.add(old.children[1], root=host.root)
+        comments.write(1, "make it bold")
+
+    with mount(Column(children=[_keyed("HEADER", "header")])) as host:
+        host.layout(300, 200)
+        comments.restore({None: host.root})
+
+        payload = see_comments(host.root, comments)
+
+    assert payload["nodes"] == []
+    (region,) = payload["regions"]
+    assert region["index"] == 1
+    assert region["thread"] == [{"by": "human", "text": "make it bold"}]
+    assert (region["was"]["type"], region["was"]["key"]) == ("TextBase", "body")
 
 
 # --- regions ---------------------------------------------------------
@@ -372,8 +619,9 @@ def test_undo_takes_back_whichever_kind_came_last() -> None:
 
 
 def test_summary_counts_the_two_kinds_apart() -> None:
+    node = Text("A")  # held: a mark does not keep its widget alive
     comments = Comments()
-    comments.add(Text("A"))
+    comments.add(node)
     comments.add_region((0.0, 0.0, 10.0, 10.0))
 
     assert comments.summary()["nodes"] == 1
@@ -395,7 +643,6 @@ def test_a_region_survives_a_reload_untouched() -> None:
         comments.restore({None: host.root})
 
     assert comments.regions() == [(5.0, 5.0, 50.0, 50.0)]
-    assert comments.lost == 0
 
 
 def test_a_region_payload_is_derived_from_the_tree_as_it_is_now() -> None:

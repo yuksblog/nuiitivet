@@ -124,8 +124,10 @@ def paint_comments(app: Any, canvas: Any, width: int, height: int) -> None:
     try:
         comments = mode.comments if mode is not None else None
         active = bool(mode.active) if mode is not None else False
+        # Read even when off: it notes where each marked widget is now, where its mark stays if the widget goes.
+        shown = comments.marks(app) if comments is not None else []
         # Off, the marks wait unseen in the buffer: the human left to use the app.
-        marks = comments.marks() if comments is not None and active else []
+        marks = shown if active else []
         jump_target = jump.hovered if jump is not None else None
         jump_notice = jump.notice if jump is not None else None
         jump_menu = jump.menu if jump is not None else None
@@ -223,7 +225,7 @@ def _paint_marks(
     for index, kind, mark in marks:
         if kind != "region":
             # The buffer spans windows: a node's mark paints only in the window
-            # that owns it. Regions carry no owner and paint in every window.
+            # that owns it, though the buffer named no window.
             owner = find_window(mark)
             if owner is not None and owner is not app:
                 continue

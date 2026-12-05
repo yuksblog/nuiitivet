@@ -80,6 +80,10 @@ to read the thread under it: your lines and the agent's, each led by an icon
 for who wrote it. A thread taller than the window shows its newest lines and
 counts the rest.
 
+A mark whose widget goes away stays where the widget was, as a shaded area.
+A dialog you closed takes its widgets away, and so can the agent's edit. The
+answer still lands on the mark.
+
 ## 7. Act on the answer
 
 A `question`, or a `refused` you disagree with, gets a reply. A `done`, or a
@@ -94,7 +98,8 @@ before. The agent reads the whole thread.
 
 `Delete` or `Backspace` removes the mark under the cursor, on its widget or on
 its badge. `Ctrl+Backspace` removes every mark, sent ones included. `Ctrl+Z`
-brings them back.
+brings them back. The other marks keep their numbers. A new mark never
+takes a removed mark's number.
 
 ## 8. Leave
 

@@ -7,18 +7,20 @@ the agent would read its own human's annotations back as app content.
 
 from __future__ import annotations
 
+import gc
 from pathlib import Path
 from typing import Any, Iterator
 
 import pytest
 
-from nuiitivet._interaction.perception import describe_tree
+from nuiitivet._interaction.perception import describe_tree, visible_rect
 from nuiitivet.dev import comment_overlay as so
 from nuiitivet.dev.hud import SEPARATOR
 from nuiitivet.dev.comment_mode import CommentMode
 from nuiitivet.dev.comments import Comments
 from nuiitivet.input.codes import MOD_CTRL, MOD_SHIFT
 from nuiitivet.layout.column import Column
+from nuiitivet.layout.container import Container
 from nuiitivet.testing import mount
 from nuiitivet.widgets.text import TextBase as Text
 
@@ -109,6 +111,30 @@ def test_paints_nothing_when_idle_with_nothing_marked() -> None:
         so.paint_comments(_App(host.root, CommentMode(Comments())), canvas, 300, 200)
 
         assert canvas.calls == []
+
+
+def test_a_frame_painted_with_the_mode_off_notes_where_a_marked_widget_moved() -> None:
+    """The human scrolls with the mode off, then the widget goes: its mark stays where it was last, not before."""
+    comments = Comments()
+    leaf: Any = Text("AAA")
+    tree: Any = Container(child=leaf, alignment="center")
+    with mount(tree) as host:
+        host.layout(300, 200)
+        app = _App(host.root, CommentMode(comments))
+        comments.add(leaf, root=host.root, window=app)
+        comments.leave()
+        host.layout(600, 400)
+        moved = visible_rect(leaf)
+        canvas = _Canvas()
+
+        so.paint_comments(app, canvas, 600, 400)
+
+        assert canvas.calls == []
+    del leaf, tree, host, app
+    gc.collect()
+
+    assert moved is not None
+    assert comments.marks() == [(1, "region", moved)]
 
 
 def test_the_env_kill_switch_disables_it(
