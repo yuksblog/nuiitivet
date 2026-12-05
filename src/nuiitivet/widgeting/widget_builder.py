@@ -658,6 +658,20 @@ class BuilderHostMixin:
         return (int(w) + l + r, int(h) + t + b)
 
     def preferred_size(self, max_width: Optional[int] = None, max_height: Optional[int] = None) -> Tuple[int, int]:
+        """The size the host wants: its built subtree's, plus its padding.
+
+        A host that holds a subtree measures it. A host mounted with an app
+        never calls ``build()`` here. An unmounted host that holds none calls
+        ``build()`` at each call and does not keep the result. The host keeps
+        only that build's scopes.
+
+        Args:
+            max_width: The widest the parent allocates, or ``None`` for no bound.
+            max_height: The tallest the parent allocates, or ``None`` for no bound.
+
+        Returns:
+            The preferred ``(width, height)``.
+        """
         if self._built:
             return self._measure_built(self._built, max_width, max_height)
 
@@ -685,6 +699,13 @@ class BuilderHostMixin:
         return super().preferred_size(max_width=max_width, max_height=max_height)  # type: ignore
 
     def rebuild(self) -> None:
+        """Call ``build()`` again and hold the result in place of the old subtree.
+
+        The old subtree is unmounted and discarded with its scopes. On a
+        mounted host the new subtree mounts at once. An unmounted host holds
+        it, and it is the subtree that mounts with the host. A host whose
+        ``build()`` returns the host holds none.
+        """
         app = getattr(self, "_app", None)
         try:
             self._unmount_built()
