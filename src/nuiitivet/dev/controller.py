@@ -40,7 +40,7 @@ from .comments import Comments
 from .patcher import count_instances
 from .reloader import Reloader, ReloadResult
 from .slow_calls import SlowCallReporter
-from .snapshot import restore_states, restoring_at_mount, snapshot_states
+from .snapshot import forward_old_states, restore_states, restoring_at_mount, snapshot_states
 from .source_edit import EditLog
 from .watcher import FileWatcher
 
@@ -161,6 +161,7 @@ class HotReloadController:
                     restored_routes = restore_navigation(app, nav_snapshot)
                 # For the widgets the mount could not place.
                 restored = restore_states(app.root, snapshot, written)
+                forward_old_states(app.root, snapshot)
             finally:
                 end_overlay_carry(app, overlay_snapshot)
         except Exception:
@@ -306,6 +307,7 @@ class HotReloadController:
                 with restoring_at_mount(content.widget, snapshot) as written:
                     window._commit_content_root(content)
                 restore_states(window.root, snapshot, written)
+                forward_old_states(window.root, snapshot)
             except Exception:
                 tb = traceback.format_exc()
                 if self._journal is not None:
