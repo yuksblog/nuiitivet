@@ -1,28 +1,25 @@
 import nuiitivet.material as nv
 
-target = nv.Container(
-    width=160,
-    height=40,
-    child=nv.Text("Hover me"),
-    alignment="center",
-).modifier(nv.tooltip(nv.Tooltip("This is a tooltip"), delay=0.0))
+
+def delete() -> None:
+    print("Deleted")  # stand-in for deleting the selection
 
 
 def build_root() -> nv.Widget:
-    return nv.Column(children=[nv.Container(height=20), target], gap=16, padding=24)
+    button = nv.IconButton("delete", on_click=delete).modifier(nv.tooltip(nv.Tooltip("Delete")))
+    return nv.Column(children=[nv.Container(height=20), button], padding=24)
 
 
 def main(png: str = "") -> None:
     if png:
         # For screenshot: place Tooltip widget directly above anchor (overlay not captured by render_to_png)
-        _anchor = nv.Container(width=160, height=40, child=nv.Text("Hover me"), alignment="center")
         app = nv.App(
             nv.Window(
                 content=nv.Column(
-                    children=[nv.Tooltip("This is a tooltip"), _anchor],
+                    children=[nv.Tooltip("Delete"), nv.IconButton("delete")],
                     gap=4,
                     padding=24,
-                    cross_alignment="start",
+                    cross_alignment="center",
                 ),
                 title="tooltip Modifier",
                 width=400,

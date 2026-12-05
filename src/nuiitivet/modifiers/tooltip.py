@@ -25,15 +25,17 @@ if TYPE_CHECKING:
 
 
 class TooltipBox(PopupBox):
-    """PopupBox variant that manages tooltip open/close from interaction events."""
+    """PopupBox variant that opens and hides a tooltip from pointer, touch and focus events."""
 
     def __init__(
         self,
         child: Widget,
         content: Widget,
         *,
-        delay: float = 0.5,
-        dismiss_delay: float = 1.5,
+        show_delay: float = 0.5,
+        hide_delay: float = 0.0,
+        touch_show_delay: float = 0.5,
+        touch_hide_delay: float = 1.5,
         target_anchor: AlignmentLike = "top-center",
         content_anchor: AlignmentLike = "bottom-center",
         offset: Tuple[float, float] = (0.0, -4.0),
@@ -46,8 +48,13 @@ class TooltipBox(PopupBox):
         Args:
             child: Anchor widget that owns tooltip interactions.
             content: Tooltip content widget.
-            delay: Delay in seconds before opening.
-            dismiss_delay: Delay in seconds before closing.
+            show_delay: Seconds the pointer rests on the anchor, or keyboard
+                focus stays on it, before the tooltip opens.
+            hide_delay: Seconds after the pointer or keyboard focus leaves
+                before the tooltip hides.
+            touch_show_delay: Seconds a touch is held on the anchor before the
+                tooltip opens.
+            touch_hide_delay: Seconds the tooltip stays after the touch lifts.
             target_anchor: Reference point on the anchor widget.
             content_anchor: Reference point on the tooltip content.
             offset: Additional ``(dx, dy)`` offset in pixels.
@@ -69,11 +76,14 @@ class TooltipBox(PopupBox):
             width=width,
             height=height,
         )
-        self.delay = max(0.0, float(delay))
-        self.dismiss_delay = max(0.0, float(dismiss_delay))
+        self.show_delay = max(0.0, float(show_delay))
+        self.hide_delay = max(0.0, float(hide_delay))
+        self.touch_show_delay = max(0.0, float(touch_show_delay))
+        self.touch_hide_delay = max(0.0, float(touch_hide_delay))
         self._open_callback: Optional[Callable[[float], None]] = None
         self._close_callback: Optional[Callable[[float], None]] = None
         self._is_hovered = False
+        # Keyboard focus only: focus from a pointer press does not hold a tooltip.
         self._is_focused = False
         self._active_touch_pointer_id: Optional[int] = None
         self._focus_node: Optional[FocusNode] = None
@@ -84,9 +94,13 @@ class TooltipBox(PopupBox):
         self._install_interactions()
 
     def on_unmount(self) -> None:
-        self._cancel_open()
-        self._cancel_close()
+        self._hide()
         self._cancel_dismiss_reset()
+        # A remount starts closed: no event will clear what the old mount saw.
+        self._is_hovered = False
+        self._is_focused = False
+        self._active_touch_pointer_id = None
+        self._user_dismissed = False
         self._restore_focus_callback()
         self._uninstall_interactions()
         super().on_unmount()
@@ -149,62 +163,87 @@ class TooltipBox(PopupBox):
         self._is_hovered = bool(hovered)
         if self._is_hovered:
             if not self._user_dismissed:
-                self._schedule_open(self.delay)
+                self._schedule_open(self.show_delay)
             return
-        self._schedule_close(self.dismiss_delay)
+        self._schedule_close(self.hide_delay)
         if self._user_dismissed:
             self._schedule_dismiss_reset()
 
     def _on_focus_change(self, focused: bool, source: FocusSource) -> None:
-        if source == FocusSource.POINTER:
-            return  # pointer-click focus must not keep the tooltip open
-        self._is_focused = bool(focused)
+        self._is_focused = bool(focused) and source != FocusSource.POINTER
         if self._is_focused:
-            self._schedule_open(self.delay)
+            self._schedule_open(self.show_delay)
             return
-        self._schedule_close(self.dismiss_delay)
+        if not focused:
+            self._schedule_close(self.hide_delay)
 
     def _on_press(self, event: PointerEvent) -> None:
-        if event.pointer_type != PointerType.TOUCH:
+        self._hide()
+        if event.pointer_type == PointerType.TOUCH:
+            self._active_touch_pointer_id = event.id
+            self._schedule_open(self.touch_show_delay)
             return
-        self._active_touch_pointer_id = event.id
-        self._schedule_open(self.delay)
+        if self._is_hovered:
+            self._user_dismissed = True
 
     def _on_release(self, event: PointerEvent) -> None:
         if self._active_touch_pointer_id != event.id:
             return
         self._active_touch_pointer_id = None
-        self._schedule_close(self.dismiss_delay)
+        self._schedule_close(self.touch_hide_delay)
+
+    def _is_held(self) -> bool:
+        return self._is_hovered or self._is_focused or self._active_touch_pointer_id is not None
 
     def _schedule_open(self, delay: float) -> None:
         self._cancel_close()
-        self._cancel_open()
+        if self._is_open.value or self._open_callback is not None:
+            return
         if delay <= 0.0:
             self._set_open(True)
             return
 
         def _open(_dt: float) -> None:
             self._open_callback = None
-            self._set_open(True)
+            if self._is_held():
+                self._set_open(True)
 
         self._open_callback = _open
         runtime.clock.schedule_once(_open, delay)
 
     def _schedule_close(self, delay: float) -> None:
-        if self._is_open.value and (self._is_hovered or self._is_focused):
-            return
+        """Hide after ``delay`` unless the pointer, keyboard focus or a touch holds the tooltip again.
+
+        The first check waits one frame even at zero delay: crossing between
+        the anchor's children sends a leave and an enter in one dispatch. That
+        check drops a pending open, so a pointer that comes back rests for the
+        whole ``show_delay`` again.
+        """
+        self._cancel_close()
+
+        def _hide_if_released(_dt: float) -> None:
+            self._close_callback = None
+            if not self._is_held():
+                self._hide()
+
+        def _check(_dt: float) -> None:
+            self._close_callback = None
+            if self._is_held():
+                return
+            self._cancel_open()
+            if delay <= 0.0:
+                self._hide()
+                return
+            self._close_callback = _hide_if_released
+            runtime.clock.schedule_once(_hide_if_released, delay)
+
+        self._close_callback = _check
+        runtime.clock.schedule_once(_check, 0.0)
+
+    def _hide(self) -> None:
         self._cancel_open()
         self._cancel_close()
-        if delay <= 0.0:
-            self._set_open(False)
-            return
-
-        def _close(_dt: float) -> None:
-            self._close_callback = None
-            self._set_open(False)
-
-        self._close_callback = _close
-        runtime.clock.schedule_once(_close, delay)
+        self._set_open(False)
 
     def _cancel_open(self) -> None:
         callback = self._open_callback
@@ -250,8 +289,10 @@ class TooltipModifier(ModifierElement):
     """Modifier that attaches transient tooltip behavior to an anchor widget."""
 
     content: Widget
-    delay: float = 0.5
-    dismiss_delay: float = 1.5
+    show_delay: float = 0.5
+    hide_delay: float = 0.0
+    touch_show_delay: float = 0.5
+    touch_hide_delay: float = 1.5
     target_anchor: AlignmentLike = "top-center"
     content_anchor: AlignmentLike = "bottom-center"
     offset: Tuple[float, float] = (0.0, -4.0)
@@ -267,8 +308,10 @@ class TooltipModifier(ModifierElement):
         return TooltipBox(
             anchor_widget,
             self.content,
-            delay=self.delay,
-            dismiss_delay=self.dismiss_delay,
+            show_delay=self.show_delay,
+            hide_delay=self.hide_delay,
+            touch_show_delay=self.touch_show_delay,
+            touch_hide_delay=self.touch_hide_delay,
             target_anchor=self.target_anchor,
             content_anchor=self.content_anchor,
             offset=self.offset,
@@ -281,25 +324,34 @@ class TooltipModifier(ModifierElement):
 def tooltip(
     content: Widget,
     *,
-    delay: float = 0.5,
-    dismiss_delay: float = 1.5,
+    show_delay: float = 0.5,
+    hide_delay: float = 0.0,
+    touch_show_delay: float = 0.5,
+    touch_hide_delay: float = 1.5,
     target_anchor: AlignmentLike = "top-center",
     content_anchor: AlignmentLike = "bottom-center",
     offset: tuple[float, float] = (0.0, -4.0),
     transition: Optional["TransitionSpec"] = None,
 ) -> TooltipModifier:
-    """Attach a transient tooltip behavior to any widget.
+    """Attach a transient tooltip to any widget.
 
-    Behavior:
-    - Opens automatically (desktop: hover/focus, touch: long-press).
-    - Closes automatically on leave/blur with dismiss delay.
-    - No external open state API.
+    The tooltip opens when the pointer rests on the widget, when keyboard focus
+    arrives, or when a touch is held on it. It hides when the pointer or focus
+    leaves, and after the touch lifts. A press on the widget hides it. After a
+    mouse or pen press it stays hidden until the pointer leaves and comes back.
+    The tooltip is display-only: the pointer leaving the widget for it hides
+    it. Show a ``RichTooltip`` with action buttons through ``popup()`` instead.
 
     Args:
         content: Tooltip content widget, such as a ``Tooltip`` or ``RichTooltip``
             from the design system.
-        delay: Delay in seconds before opening.
-        dismiss_delay: Delay in seconds before closing.
+        show_delay: Seconds the pointer rests on the widget, or keyboard focus
+            stays on it, before the tooltip opens.
+        hide_delay: Seconds after the pointer or keyboard focus leaves before
+            the tooltip hides.
+        touch_show_delay: Seconds a touch is held on the widget before the
+            tooltip opens.
+        touch_hide_delay: Seconds the tooltip stays after the touch lifts.
         target_anchor: Reference point on the anchor widget.
         content_anchor: Reference point on the tooltip content.
         offset: Additional ``(dx, dy)`` offset in pixels.
@@ -315,8 +367,10 @@ def tooltip(
         raise TypeError(f"tooltip() content must be a Widget, not {type(content).__name__}")
     return TooltipModifier(
         content=content,
-        delay=delay,
-        dismiss_delay=dismiss_delay,
+        show_delay=show_delay,
+        hide_delay=hide_delay,
+        touch_show_delay=touch_show_delay,
+        touch_hide_delay=touch_hide_delay,
         target_anchor=target_anchor,
         content_anchor=content_anchor,
         offset=offset,

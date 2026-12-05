@@ -200,10 +200,9 @@ def context_menu(
         The menu is kept inside the viewport, so a click near the right or
         bottom edge pulls it back into view rather than clipping it.
 
-        While the menu is open, its light-dismiss hit layer covers the widget and
-        only the *primary* button dismisses it. A secondary click elsewhere is
-        therefore swallowed rather than re-targeting the menu: close it with a
-        left click first.
+        While the menu is open, a click of any button outside it closes it. A
+        second secondary click elsewhere closes the menu and does not reopen
+        it at the new point.
     """
     return ContextMenuModifier(
         content=content,
