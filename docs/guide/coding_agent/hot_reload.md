@@ -42,42 +42,56 @@ def main() -> None:
 ```
 
 Keep the object's class in a file of its own that imports nothing from
-`app.py`. Then only a save to that file can ask for a restart. The sample's
-`Catalog` is in `catalog.py`.
+`app.py`. Then no save to `app.py` asks for a restart because of it. The
+sample's `Catalog` is in `catalog.py`.
 
 Change the screen in `app.py`, a label or a class attribute, and save. The
-screen changes, and the "loaded at" time on it stays. Change the body of
-`Catalog.search` in `catalog.py` and save. The next search runs the new code
-on the same catalog.
+screen changes, and the "loaded at" time on it stays. Change `Catalog` in
+`catalog.py` and save: the body of `search`, a new method, a changed
+signature. The next search runs the new code on the same catalog.
 
-An edit to `main()` outside the `lambda` applies at the next start. An edit
-to the `lambda` itself applies until a save to `app.py` changes anything
-outside a function body. After that, it needs a restart too. No warning is
-logged.
+An edit to `main()` outside the `lambda` applies at the next start. So does
+an edit to `Catalog.__init__`: the catalog on screen was made before the
+save. An edit to the `lambda` itself applies until a save to `app.py`
+changes anything outside a function body. After that, it needs a restart
+too. No warning is logged.
 
 ### If a save asks for a restart
 
-A save to `catalog.py` that changes anything outside a function body prints
-this line on the console. A new method, a new class attribute, a changed
-signature and a new import are such saves.
+A save that changes the shape of a class whose objects are alive prints this
+line on the console:
 
 ```text
 [nuiitivet.dev] This save re-executed catalog, app. Objects made before it still use the old classes: catalog.Catalog x1. Restart the app to update them.
 ```
 
-The line names `app` too. A file that imports the saved one is run again
-with it. The catalog on screen is the one made before the save, and it lacks
-what the save added. Restart the app.
+Adding, removing or changing an Enum member, a dataclass field or a
+NamedTuple field is such a save. So is changing `__slots__` or a base class.
+Some classes are replaced on any save that changes something outside a
+function body in their file:
 
-When the screen calls something the old catalog lacks, the "Hot reload
-failed" banner shows the same line above the error.
+- a class with a class decorator other than `dataclass`
+- a class with a metaclass of your own or from a library, such as a pydantic
+  model
+- a class whose base class, from your app or a library, defines
+  `__init_subclass__`
+
+The line names `app` too: `app.py` imports `Catalog`, so the save
+re-executes it as well. `main()` does not run again. The catalog on screen
+is the one made before the save. It lacks what the save changed. Restart the
+app.
+
+When the rebuild after the save calls something the old catalog lacks, the
+save fails. The "Hot reload failed" banner names the old catalog above the
+error, and asks for a restart unless the error is in the code you just
+changed.
 
 ## If state resets or a screen closes after a save
 
 | Pattern | After the save | What to do |
 | --- | --- | --- |
 | A keyless widget holding a `State`, when widgets before it are added, removed or reordered | The `State` resets to its initial value | Give the widget a `key` |
-| A `State` at module top level | The value resets on a save that changes anything outside a function body, in its file or in a file it imports | Create it inside the root factory |
+| A `State` at module top level | The value resets on a save that changes anything outside a function body in its file, or a save to another file that replaces a name this file imports from it | Create it inside the root factory |
 | A ViewModel created in the root factory, in `build()` or in an event handler | Its `State`s reset to their initial values | Create it in the `__init__` of the widget that shows it |
 | A part of a widget set only by a function subscribed to a `State` in `on_mount` | The part shows the initial value, and the `State` holds the kept one | [Subscribe a method in `__init__`](../state-management/basic_api.md#subscribing-and-unsubscribing) |
 | A widget pushed with `Navigator.push(widget)` | It closes, with every widget pushed above it | Push an intent: `Navigator.push(intent)` |

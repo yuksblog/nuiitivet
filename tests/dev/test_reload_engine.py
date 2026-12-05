@@ -52,6 +52,9 @@ def make():
     return service, (lambda: AxisViewModel(service))
 '''
 
+# An edit outside a body: it re-executes the model.
+ADD_A_METHOD = ("    def position(self", "    def total(self) -> int:\n        return 0\n\n    def position(self")
+
 
 class Project:
     """A package on disk and on ``sys.path``, with the reloader watching it."""
@@ -124,7 +127,7 @@ def test_a_body_edit_in_the_model_reaches_the_living_service(project: Project) -
     assert factory().text == "red 100"
 
 
-def test_an_edit_outside_a_body_reexecutes_the_module_and_its_importers_only(project: Project) -> None:
+def test_an_edit_outside_a_body_reexecutes_the_module_and_the_importers_binding_the_change(project: Project) -> None:
     view = project.load("view")
     model = project.load("model")
     service, factory = view.make()
@@ -140,10 +143,11 @@ def test_an_edit_outside_a_body_reexecutes_the_module_and_its_importers_only(pro
     assert model.AxisService is service_class
 
 
-def test_an_added_enum_member_reexecutes_the_model_and_hands_over_its_old_classes(project: Project) -> None:
+def test_an_added_enum_member_replaces_the_enum_and_keeps_the_service_class(project: Project) -> None:
     view = project.load("view")
     model = project.load("model")
     service, _factory = view.make()
+    old_axis = model.Axis
     old_service_class = model.AxisService
 
     project.edit("model.py", '    X = "x"\n', '    X = "x"\n    Y = "y"\n')
@@ -152,19 +156,24 @@ def test_an_added_enum_member_reexecutes_the_model_and_hands_over_its_old_classe
     assert result.reloaded == ["hr_app.model", "hr_app.view"]
     assert result.edited == ["hr_app.model"]
     assert [member.name for member in model.Axis] == ["X", "Y"]
-    assert old_service_class in [ref() for ref in result.replaced["hr_app.model"]]
-    assert type(service) is old_service_class
+    assert [ref() for ref in result.replaced["hr_app.model"]] == [old_axis]
+    assert model.AxisService is old_service_class
+    assert type(service) is model.AxisService
 
 
-def test_a_changed_signature_reexecutes_the_module(project: Project) -> None:
-    project.load("view")
+def test_a_changed_signature_reaches_a_stored_bound_method(project: Project) -> None:
+    view = project.load("view")
     model = project.load("model")
+    service, _factory = view.make()
+    position = service.position  # a callback taken before the save
 
-    project.edit("model.py", "(self, axis: Axis) -> int:", "(self, axis: Axis, scale: int = 2) -> int:")
+    project.edit("model.py", "(self, axis: Axis) -> int:", "(self, axis: Axis, offset: int = 100) -> int:")
+    project.edit("model.py", "return self.positions[axis]", "return self.positions[axis] + offset")
     result = project.reloader.reload()
 
-    assert "hr_app.model" in result.reloaded
-    assert model.AxisService().position(model.Axis.X) == 0
+    assert result.reloaded == ["hr_app.model"]
+    assert result.replaced["hr_app.model"] == []
+    assert position(model.Axis.X) == 100
 
 
 def test_a_save_that_does_not_compile_applies_nothing(project: Project) -> None:
@@ -264,9 +273,7 @@ def test_an_edit_that_changes_what_a_body_closes_over_reexecutes_the_module(proj
     assert closure.outer()() == 3
 
 
-def test_a_patched_module_that_imports_a_refused_one_is_reexecuted_and_not_listed_as_patched(
-    project: Project,
-) -> None:
+def test_a_patched_module_that_imports_a_kept_function_stays_patched(project: Project) -> None:
     project.write(
         "closure.py",
         "def outer():\n    kept = 1\n    other = 2\n\n    def inner():\n        return kept\n\n    return inner\n",
@@ -281,9 +288,25 @@ def test_a_patched_module_that_imports_a_refused_one_is_reexecuted_and_not_liste
     result = project.reloader.reload()
 
     assert inner() == 1
-    assert result.patched == []
-    assert result.reloaded == ["hr_app.closure", "hr_app.user"]
+    assert result.patched == ["hr_app.user"]
+    assert result.reloaded == ["hr_app.closure"]
     assert user.use() == 13
+
+
+def test_a_patched_module_that_imports_a_replaced_class_is_reexecuted_and_not_listed_as_patched(
+    project: Project,
+) -> None:
+    project.write("user.py", "from hr_app.model import Axis\n\n\ndef use():\n    return len(list(Axis)) + 0\n")
+    project.load("view")
+    user = project.load("user")
+
+    project.edit("model.py", '    X = "x"\n', '    X = "x"\n    Y = "y"\n')
+    project.edit("user.py", "+ 0", "+ 10")
+    result = project.reloader.reload()
+
+    assert result.patched == []
+    assert result.reloaded == ["hr_app.model", "hr_app.user", "hr_app.view"]
+    assert user.use() == 12
 
 
 def test_a_named_factory_is_refetched_and_a_lambda_is_kept(project: Project) -> None:
@@ -295,3 +318,268 @@ def test_a_named_factory_is_refetched_and_a_lambda_is_kept(project: Project) -> 
     assert project.reloader.reload(old_factory=view.make).new_factory is sys.modules["hr_app.view"].make
     project.edit("styles.py", '"blue"', '"green"')
     assert project.reloader.reload(old_factory=factory).new_factory is None
+
+
+def test_an_added_method_reaches_the_living_service_and_leaves_the_importers_alone(project: Project) -> None:
+    view = project.load("view")
+    model = project.load("model")
+    service, factory = view.make()
+    service_class = model.AxisService
+
+    project.edit(
+        "model.py",
+        "    def position(self",
+        "    def total(self) -> int:\n        return sum(self.positions.values()) + 1\n\n    def position(self",
+    )
+    result = project.reloader.reload()
+
+    assert result.reloaded == ["hr_app.model"]
+    assert result.replaced["hr_app.model"] == []
+    assert model.AxisService is service_class
+    assert service.total() == 1
+    assert factory().text == "red 0"
+
+
+def test_a_new_method_calling_super_reaches_the_kept_class(project: Project) -> None:
+    project.write(
+        "shapes.py",
+        "class Base:\n    def name(self) -> str:\n        return 'base'\n\n\nclass Leaf(Base):\n    pass\n",
+    )
+    shapes = project.load("shapes")
+    leaf = shapes.Leaf()
+
+    project.edit("shapes.py", "    pass\n", "    def name(self) -> str:\n        return 'leaf of ' + super().name()\n")
+    project.reloader.reload()
+
+    assert leaf.name() == "leaf of base"
+
+
+def test_a_module_level_dict_keyed_by_an_enum_member_holds_the_living_member(project: Project) -> None:
+    project.edit("model.py", "class AxisService:", "LABELS = {Axis.X: 'x'}\n\n\nclass AxisService:")
+    model = project.load("model")
+    axis_x = model.Axis.X
+
+    project.edit("model.py", "LABELS = {Axis.X: 'x'}", "LABELS = {Axis.X: 'x-axis'}")
+    project.reloader.reload()
+
+    assert model.Axis.X is axis_x
+    assert model.LABELS[axis_x] == "x-axis"
+
+
+def test_a_module_level_instance_is_an_instance_of_the_kept_class(project: Project) -> None:
+    project.edit("model.py", "[axis]\n", "[axis]\n\n\nDEFAULT = AxisService()\n")
+    model = project.load("model")
+
+    project.edit("model.py", *ADD_A_METHOD)
+    project.reloader.reload()
+
+    assert isinstance(model.DEFAULT, model.AxisService)
+
+
+def test_a_class_attribute_whose_statement_is_unchanged_keeps_its_object(project: Project) -> None:
+    project.edit("model.py", "class AxisService:\n", "class AxisService:\n    seen: list = []\n\n")
+    model = project.load("model")
+    model.AxisService.seen.append("kept")
+
+    project.edit("model.py", *ADD_A_METHOD)
+    project.reloader.reload()
+
+    assert model.AxisService.seen == ["kept"]
+
+
+def test_a_class_attribute_that_reads_a_changed_name_takes_the_new_value(project: Project) -> None:
+    project.edit(
+        "model.py", "class AxisService:\n", "LIMITS = [5]\n\n\nclass AxisService:\n    limits = list(LIMITS)\n\n"
+    )
+    model = project.load("model")
+
+    project.edit("model.py", "LIMITS = [5]", "LIMITS = [10]")
+    project.reloader.reload()
+
+    assert model.AxisService.limits == [10]
+
+
+def test_a_class_level_state_keeps_each_instance_value_when_its_statement_changes(project: Project) -> None:
+    project.write(
+        "counter.py",
+        "from nuiitivet.observable.value import State\n\n\nclass Counter:\n    count = State(0)\n",
+    )
+    counter = project.load("counter")
+    living = counter.Counter()
+    living.count.value = 3
+
+    project.edit("counter.py", "State(0)", "State(1)")
+    project.reloader.reload()
+
+    assert living.count.value == 3
+    assert counter.Counter().count.value == 1
+
+
+def test_an_added_top_level_function_reexecutes_no_importer(project: Project) -> None:
+    project.load("view")
+
+    project.edit("model.py", "class Axis(", "def helper() -> int:\n    return 1\n\n\nclass Axis(")
+    result = project.reloader.reload()
+
+    assert result.reloaded == ["hr_app.model"]
+
+
+def test_a_star_import_is_reexecuted_when_a_public_name_changed(project: Project) -> None:
+    project.write("star.py", "from hr_app.styles import *  # noqa: F401,F403\n")
+    project.load("view")
+    star = project.load("star")
+
+    project.edit("styles.py", '"red"', '"blue"')
+    result = project.reloader.reload()
+
+    assert "hr_app.star" in result.reloaded
+    assert star.ACCENT == "blue"
+
+
+def test_a_dataclass_gaining_a_method_is_kept_and_one_gaining_a_field_is_replaced(project: Project) -> None:
+    project.write("items.py", "from dataclasses import dataclass\n\n\n@dataclass\nclass Item:\n    name: str\n")
+    items = project.load("items")
+    item_class = items.Item
+    item = items.Item("a")
+
+    add_label = "name: str\n\n    def label(self) -> str:\n        return self.name.title()\n"
+    project.edit("items.py", "name: str\n", add_label)
+    kept = project.reloader.reload()
+    project.edit("items.py", "    name: str\n", "    name: str\n    price: int = 0\n")
+    replaced = project.reloader.reload()
+
+    assert kept.replaced["hr_app.items"] == []
+    assert item.label() == "A"
+    assert [ref() for ref in replaced.replaced["hr_app.items"]] == [item_class]
+    assert items.Item("b", price=5).price == 5
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        "class Meta(type):\n    pass\n\n\nclass Thing(metaclass=Meta):\n",
+        "import functools\n\n\n@functools.total_ordering\nclass Thing:\n"
+        "    def __lt__(self, other: object) -> bool:\n        return False\n\n",
+    ],
+    ids=["third-party metaclass", "class decorator"],
+)
+def test_a_class_the_fold_cannot_vouch_for_is_replaced(project: Project, header: str) -> None:
+    project.write("thing.py", header + "    def a(self) -> int:\n        return 1\n")
+    thing = project.load("thing")
+    old_class = thing.Thing
+
+    project.edit("thing.py", "    def a(self)", "    def b(self) -> int:\n        return 2\n\n    def a(self)")
+    result = project.reloader.reload()
+
+    assert [ref() for ref in result.replaced["hr_app.thing"]] == [old_class]
+    assert thing.Thing is not old_class
+    assert thing.Thing().b() == 2
+
+
+def test_a_module_that_imports_the_module_whole_is_reexecuted_when_a_name_changed(project: Project) -> None:
+    project.write("card.py", "import hr_app.styles\n\nCOLOR = hr_app.styles.ACCENT\n")
+    card = project.load("card")
+
+    project.edit("styles.py", '"red"', '"blue"')
+    result = project.reloader.reload()
+
+    assert "hr_app.card" in result.reloaded
+    assert card.COLOR == "blue"
+
+
+def test_a_def_that_takes_over_an_alias_leaves_the_aliased_function_alone(project: Project) -> None:
+    project.write("alias.py", "def a():\n    return 1\n\n\nb = a\n")
+    alias = project.load("alias")
+
+    project.edit("alias.py", "b = a\n", "def b():\n    return 2\n")
+    project.reloader.reload()
+
+    assert (alias.a(), alias.b()) == (1, 2)
+
+
+def test_a_class_attribute_left_without_a_value_is_removed(project: Project) -> None:
+    project.write("cfg.py", "class Cfg:\n    retries: int = 3\n")
+    cfg = project.load("cfg")
+
+    project.edit("cfg.py", "retries: int = 3", "retries: int")
+    project.reloader.reload()
+
+    assert not hasattr(cfg.Cfg, "retries")
+
+
+def test_a_class_attribute_that_calls_an_edited_function_takes_the_new_value(project: Project) -> None:
+    project.write(
+        "made.py", "def make_items() -> list:\n    return [1, 2]\n\n\nclass Model:\n    items = make_items()\n"
+    )
+    made = project.load("made")
+
+    project.edit("made.py", "return [1, 2]", "return [1, 2, 3]")
+    project.edit("made.py", "    items = make_items()\n", "    items = make_items()\n    size = 3\n")
+    project.reloader.reload()
+
+    assert made.Model.items == [1, 2, 3]
+
+
+def test_a_decorated_function_is_the_object_its_decorator_registered(project: Project) -> None:
+    project.write("registry.py", "HANDLERS = {}\n\n\ndef register(f):\n    HANDLERS[f.__name__] = f\n    return f\n")
+    project.write(
+        "handlers.py",
+        "from hr_app.registry import register\n\n\n@register\ndef handler() -> int:\n    return 1\n",
+    )
+    registry = project.load("registry")
+    handlers = project.load("handlers")
+
+    project.edit("handlers.py", "    return 1\n", "    return 2\n\n\nLIMIT = 3\n")
+    project.reloader.reload()
+
+    assert handlers.handler is registry.HANDLERS["handler"]
+    assert handlers.handler() == 2
+
+
+def test_a_class_a_base_registers_on_creation_is_replaced(project: Project) -> None:
+    project.write(
+        "plugins.py",
+        "class Base:\n    registry: dict = {}\n\n    def __init_subclass__(cls) -> None:\n"
+        "        Base.registry[cls.__name__] = cls\n\n\n"
+        "class Impl(Base):\n    def __init__(self) -> None:\n        super().__init__()\n",
+    )
+    plugins = project.load("plugins")
+    old_impl = plugins.Impl
+
+    add_run = "super().__init__()\n\n    def run(self) -> int:\n        return 1\n"
+    project.edit("plugins.py", "super().__init__()\n", add_run)
+    result = project.reloader.reload()
+
+    assert [ref() for ref in result.replaced["hr_app.plugins"]] == [old_impl]
+    assert plugins.Base.registry["Impl"] is plugins.Impl
+    assert plugins.Base.registry["Impl"]().run() == 1
+
+
+def test_an_added_eq_makes_the_kept_class_unhashable(project: Project) -> None:
+    project.write("plain.py", "class Plain:\n    pass\n")
+    plain = project.load("plain")
+
+    project.edit("plain.py", "    pass\n", "    def __eq__(self, other: object) -> bool:\n        return True\n")
+    project.reloader.reload()
+
+    assert plain.Plain.__hash__ is None
+
+
+def test_a_tuple_whose_elements_changed_type_is_not_put_back(project: Project) -> None:
+    project.write("size.py", "SIZE = (1, 2)\n")
+    size = project.load("size")
+
+    project.edit("size.py", "(1, 2)", "(1.0, 2.0)")
+    project.reloader.reload()
+
+    assert [type(n) for n in size.SIZE] == [float, float]
+
+
+def test_a_name_a_class_body_binds_in_a_loop_takes_the_new_value(project: Project) -> None:
+    project.write("loop.py", "class K:\n    for _n in ('a',):\n        pass\n")
+    loop = project.load("loop")
+
+    project.edit("loop.py", "('a',)", "('b',)")
+    project.reloader.reload()
+
+    assert loop.K._n == "b"
