@@ -371,7 +371,7 @@ class Overlay(ComposableWidget):
         self._layer_composer: OverlayLayerComposer = layer_composer or _DefaultOverlayLayerComposer()
         self._entry_to_record: Dict[OverlayEntry, _ShowRecord] = {}
         # Entries handed to a rebuilt overlay; disposing them here must not settle their outcomes.
-        # Weak: a reload that never restores must not keep them.
+        # Weak: a snapshot whose carry is never ended must not keep them.
         self._carried_entries: weakref.WeakSet[OverlayEntry] = weakref.WeakSet()
 
     def _cancel_timeout_if_any(self, entry: OverlayEntry) -> None:
@@ -727,9 +727,9 @@ class Overlay(ComposableWidget):
     def snapshot_stack(self) -> list[_ShowRecord]:
         """Return the open entries shown from an intent, bottom to top, for :meth:`restore_stack`.
 
-        Entries shown from a widget are left out. From this call on, disposing
-        a returned entry leaves its handle pending, so the rebuilt overlay can
-        finish it.
+        Entries shown from a widget are left out. From this call until
+        :func:`end_carry`, disposing a returned entry leaves its handle
+        pending, so the rebuilt overlay can finish it.
         """
         records = [
             self._entry_to_record[entry]
@@ -745,7 +745,7 @@ class Overlay(ComposableWidget):
         Each entry takes over the handle the old one returned: an ``await``
         started before the reload receives the value chosen after it. An entry
         whose intent no longer resolves is dropped, and its handle completes
-        with ``DISPOSED``.
+        with ``DISPOSED``. So does a record whose handle has no ``Overlay``.
 
         Args:
             records: What :meth:`snapshot_stack` returned before the reload.
@@ -758,6 +758,7 @@ class Overlay(ComposableWidget):
             old_handle = record.handle
             old_overlay, old_entry = old_handle._overlay, old_handle._entry
             if not isinstance(old_overlay, Overlay):
+                old_handle._outcome.settle(OverlayResult(value=None, reason=OverlayDismissReason.DISPOSED))
                 continue
             try:
                 new_handle = record.replay(self, record.intent)
@@ -902,3 +903,26 @@ class Overlay(ComposableWidget):
             RuntimeError: If called before ``super().__init__()``.
         """
         return OverlayProxy(f"{cls.__name__}.proxy", context, lambda widget: cls.of(widget, root=root))
+
+
+def end_carry(records: Sequence[_ShowRecord], *, on_screen: Overlay | None) -> None:
+    """End the carry :meth:`Overlay.snapshot_stack` started, whether the reload succeeded or not.
+
+    A handle a rebuilt overlay took over is left alone. A handle whose entry is
+    still open on ``on_screen`` is unmarked, so its close or its disposal
+    completes it. Every other handle completes with ``DISPOSED``.
+
+    Args:
+        records: What :meth:`Overlay.snapshot_stack` returned before the reload.
+        on_screen: The window's overlay once the reload has ended, or ``None``.
+    """
+    for record in records:
+        handle = record.handle
+        overlay, entry = handle._overlay, handle._entry
+        if isinstance(overlay, Overlay):
+            if entry not in overlay._carried_entries:
+                continue
+            overlay._carried_entries.discard(entry)
+            if overlay is on_screen and entry in overlay._entry_to_layer:
+                continue
+        handle._outcome.settle(OverlayResult(value=None, reason=OverlayDismissReason.DISPOSED))
