@@ -521,6 +521,7 @@ def _run(args: argparse.Namespace) -> int:
             comments=comments,
             edits=edits,
             slow_calls=slow_calls,
+            entry=entry,
         )
         # The complementary surface: the recorder captures the human's
         # coarse UI actions from the real input path, and the bridge serves them

@@ -18,11 +18,11 @@ import weakref
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from types import ModuleType
+from types import CodeType, FunctionType, ModuleType
 from typing import Callable, Optional
 
 from .fold import reexecute
-from .patcher import Unpatchable, patch_bodies, runs_source
+from .patcher import Unpatchable, changed_constructors, patch_bodies, runs_source
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +91,8 @@ class ReloadResult:
         replaced: Per re-executed module, the old classes a new class
             replaced, as weak references. A class the re-execution kept is
             not listed.
+        rewritten: Each living function that took new code, patched or
+            kept by a re-execution, with the code it ran before.
         new_factory: The root factory re-fetched from its module, or ``None``
             for a lambda or a local function, which the caller keeps.
     """
@@ -100,6 +102,7 @@ class ReloadResult:
     reloaded: list[str] = field(default_factory=list)
     edited: list[str] = field(default_factory=list)
     replaced: dict[str, list["weakref.ref[type]"]] = field(default_factory=dict)
+    rewritten: list[tuple[FunctionType, CodeType]] = field(default_factory=list)
     new_factory: Optional[Callable[[], object]] = None
 
 
@@ -154,12 +157,13 @@ def identify_user_modules(project_root: Path) -> dict[str, ModuleType]:
 def _refetch_factory(
     old_factory: Callable[[], object],
 ) -> Optional[Callable[[], object]]:
-    """Re-fetch the root factory from its reloaded module by name (§9.1).
+    """Re-fetch the root factory from its reloaded module by its qualified name.
 
-    A module-level named function or class can be re-resolved after reload so that
-    changes to the *factory definition itself* (not just the widgets it builds)
-    are picked up. Anonymous (``lambda``) or locally-defined factories cannot be
-    re-fetched; ``None`` is returned and the caller keeps the existing factory.
+    A named function or class, at the module's top level or in one of its
+    classes, is re-resolved after reload so that changes to the *factory
+    definition itself* (not just the widgets it builds) are picked up.
+    Anonymous (``lambda``) or locally-defined factories cannot be re-fetched;
+    ``None`` is returned and the caller keeps the existing factory.
     """
     mod_name = getattr(old_factory, "__module__", None)
     qualname = getattr(old_factory, "__qualname__", getattr(old_factory, "__name__", ""))
@@ -167,10 +171,9 @@ def _refetch_factory(
         return None
     if "<locals>" in qualname or "<lambda>" in qualname:
         return None
-    module = sys.modules.get(mod_name)
-    if module is None:
-        return None
-    obj = getattr(module, qualname.split(".", 1)[0], None)
+    obj: object = sys.modules.get(mod_name)
+    for part in qualname.split("."):
+        obj = getattr(obj, part, None)
     return obj if callable(obj) else None
 
 
@@ -283,11 +286,18 @@ class Reloader:
                     self._ran[name] = _read_source(filename)
         return [Path(filename) for filename in files.values()]
 
-    def reload(self, old_factory: Optional[Callable[[], object]] = None) -> ReloadResult:
+    def reload(
+        self,
+        old_factory: Optional[Callable[[], object]] = None,
+        before_apply: Optional[Callable[[list[type]], None]] = None,
+    ) -> ReloadResult:
         """Apply every saved file and re-fetch the root factory.
 
         Args:
             old_factory: The current root factory.
+            before_apply: Called with the classes whose own ``__init__``
+                the save changes, once every saved file compiled and before
+                any is applied. Not called when there is none.
 
         Returns:
             What was patched and what was re-executed.
@@ -298,9 +308,13 @@ class Reloader:
                 re-executed before it stay applied.
         """
         with self._lock:
-            return self._apply(old_factory)
+            return self._apply(old_factory, before_apply)
 
-    def _apply(self, old_factory: Optional[Callable[[], object]]) -> ReloadResult:
+    def _apply(
+        self,
+        old_factory: Optional[Callable[[], object]],
+        before_apply: Optional[Callable[[list[type]], None]],
+    ) -> ReloadResult:
         self.last = result = ReloadResult()
         files = self._files()
         sources: dict[str, str] = {}
@@ -315,11 +329,19 @@ class Reloader:
         result.changed = sorted(sources)
         for name, source in sources.items():
             compile(source, files[name], "exec", dont_inherit=True)
+        if before_apply is not None:
+            classes = [
+                cls
+                for name in sorted(sources)
+                for cls in changed_constructors(sys.modules[name], self._ran.get(name) or "", sources[name])
+            ]
+            if classes:
+                before_apply(classes)
 
         edited = {name for name, source in sources.items() if not self._only_bodies_differ(name, source)}
         for name in sorted(set(sources) - edited):
             try:
-                patch_bodies(sys.modules[name], self._ran[name] or "", sources[name])
+                result.rewritten += patch_bodies(sys.modules[name], self._ran[name] or "", sources[name])
             except (Unpatchable, ValueError) as exc:
                 logger.debug("hot reload: %s is re-executed: %s", name, exc)
                 edited.add(name)
@@ -391,7 +413,8 @@ class Reloader:
                 continue
             old_source = self._ran.get(name) or ""
             try:
-                lost[name] = reexecute(sys.modules[name], old_source, source, result.replaced.setdefault(name, []))
+                replaced = result.replaced.setdefault(name, [])
+                lost[name] = reexecute(sys.modules[name], old_source, source, replaced, result.rewritten)
             except BaseException:
                 # The importers not reached may bind a name the raised module changed: the next save re-executes them.
                 for later in order[index:]:

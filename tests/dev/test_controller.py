@@ -14,8 +14,11 @@ import types
 import weakref
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterator, Optional
+from types import FunctionType
+from typing import Any, Iterator, Optional, cast
 from unittest import mock
+
+import pytest
 
 from nuiitivet._interaction.perception import visible_rect
 from nuiitivet.dev import controller as controller_mod
@@ -350,6 +353,50 @@ def test_a_successful_reload_reports_the_instances_of_replaced_classes(capsys: A
     assert journal.recent()[-1].to_dict()["stale"] == {name: 1}
     assert f"{name} x1" in capsys.readouterr().err
     del service
+
+
+class _Built:
+    """Stands in for a class whose ``__init__`` a save edited."""
+
+    def __init__(self) -> None:
+        self.ready = True
+
+
+def test_a_successful_reload_reports_an_init_that_ran_for_living_objects(capsys: Any) -> None:
+    journal = ReloadJournal()
+    controller = _make_controller(journal)
+    built = _Built()
+
+    with _patched_reload(reload_side_effect=_saved_init_edit):
+        controller._do_reload()
+
+    name = f"{_Built.__module__}.{_Built.__qualname__}.__init__"
+    assert journal.recent()[-1].to_dict()["deferred"] == {name: 1}
+    assert f"{name} x1" in capsys.readouterr().err
+    del built
+
+
+def _saved_init_edit(old_factory: Any = None, before_apply: Any = None) -> ReloadResult:
+    """Stands in for a reload whose save edited ``_Built.__init__``."""
+    before_apply([_Built])
+    before_the_save = (lambda self: None).__code__
+    return ReloadResult(patched=["model"], rewritten=[(cast(FunctionType, _Built.__init__), before_the_save)])
+
+
+@pytest.mark.parametrize("failing", ["LivingObjects", "DeferredEdits"])
+def test_a_failing_report_of_edits_that_do_not_run_yet_leaves_the_reload_a_success(failing: str) -> None:
+    journal = ReloadJournal()
+    controller = _make_controller(journal)
+    built = _Built()
+
+    with _patched_reload(reload_side_effect=_saved_init_edit):
+        with mock.patch.object(controller_mod, failing, side_effect=ReferenceError("dead proxy")):
+            controller._do_reload()
+
+    event = journal.recent()[-1]
+    assert event.outcome == "success"
+    assert event.deferred == ()
+    del built
 
 
 def test_a_failed_reload_names_the_instances_of_the_edited_modules() -> None:

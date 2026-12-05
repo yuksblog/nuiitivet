@@ -261,6 +261,10 @@ def build_server() -> "FastMCP":
         - ``stale``: classes the save replaced with new ones while instances made
           before it are still alive, with the counts. Those objects run the old
           class until the app is restarted.
+        - ``deferred``: functions whose new code does not run yet: ``"running"``
+          for one still running its old code (a loop), ``"ran at start"`` for
+          the entry (``main()``), a count for an ``__init__`` that already ran
+          for that many living objects. A restart runs the new code.
         - ``inert_windows``: window ids whose root is a widget instance, not a factory.
           No edit reaches them until ``Window(content=...)`` takes a factory.
 
