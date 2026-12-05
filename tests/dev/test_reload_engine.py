@@ -7,6 +7,7 @@ constants, and a view module that imports both and is rebuilt after every save.
 
 from __future__ import annotations
 
+import dataclasses
 import importlib
 import sys
 from pathlib import Path
@@ -437,22 +438,158 @@ def test_a_star_import_is_reexecuted_when_a_public_name_changed(project: Project
     assert star.ACCENT == "blue"
 
 
-def test_a_dataclass_gaining_a_method_is_kept_and_one_gaining_a_field_is_replaced(project: Project) -> None:
-    project.write("items.py", "from dataclasses import dataclass\n\n\n@dataclass\nclass Item:\n    name: str\n")
+ITEMS = "from dataclasses import dataclass, field\n\n\n@dataclass\nclass Item:\n    name: str\n    count: int = 0\n"
+
+
+def test_a_dataclass_gaining_a_method_is_kept(project: Project) -> None:
+    project.write("items.py", ITEMS)
+    items = project.load("items")
+    item = items.Item("a")
+
+    add_label = "count: int = 0\n\n    def label(self) -> str:\n        return self.name.title()\n"
+    project.edit("items.py", "count: int = 0\n", add_label)
+    result = project.reloader.reload()
+
+    assert result.replaced["hr_app.items"] == []
+    assert item.label() == "A"
+
+
+def test_a_changed_default_reaches_new_objects_and_leaves_old_ones(project: Project) -> None:
+    project.write("items.py", ITEMS)
     items = project.load("items")
     item_class = items.Item
     item = items.Item("a")
 
-    add_label = "name: str\n\n    def label(self) -> str:\n        return self.name.title()\n"
-    project.edit("items.py", "name: str\n", add_label)
-    kept = project.reloader.reload()
-    project.edit("items.py", "    name: str\n", "    name: str\n    price: int = 0\n")
-    replaced = project.reloader.reload()
+    project.edit("items.py", "count: int = 0", "count: int = 1")
+    result = project.reloader.reload()
 
-    assert kept.replaced["hr_app.items"] == []
-    assert item.label() == "A"
-    assert [ref() for ref in replaced.replaced["hr_app.items"]] == [item_class]
-    assert items.Item("b", price=5).price == 5
+    assert result.replaced["hr_app.items"] == []
+    assert items.Item is item_class
+    assert (item.count, items.Item("b").count) == (0, 1)
+
+
+def test_an_added_field_with_a_plain_default_is_read_from_the_class_by_old_objects(project: Project) -> None:
+    project.write("items.py", ITEMS)
+    items = project.load("items")
+    item = items.Item("a")
+
+    project.edit("items.py", "count: int = 0\n", "count: int = 0\n    price: int = 5\n")
+    result = project.reloader.reload()
+
+    assert result.replaced["hr_app.items"] == []
+    assert item.price == 5
+    assert item == items.Item("a")
+    assert repr(item) == "Item(name='a', count=0, price=5)"
+    assert dataclasses.asdict(item) == {"name": "a", "count": 0, "price": 5}
+    assert dataclasses.replace(item, price=7).price == 7
+    assert items.Item("b", 1, 9).price == 9
+
+
+def test_an_added_field_on_a_frozen_dataclass_keeps_old_objects_hashable_and_frozen(project: Project) -> None:
+    project.write("items.py", ITEMS.replace("@dataclass\n", "@dataclass(frozen=True)\n"))
+    items = project.load("items")
+    item = items.Item("a")
+
+    project.edit("items.py", "count: int = 0\n", "count: int = 0\n    price: int = 5\n")
+    result = project.reloader.reload()
+
+    assert result.replaced["hr_app.items"] == []
+    assert item in {items.Item("a")}
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        item.price = 1
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        item.other = 1  # not a field: the generated ``__setattr__`` checks the class it closes over
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        del item.other
+
+
+def test_a_dataclass_subclass_in_an_importer_takes_the_base_s_new_field(project: Project) -> None:
+    project.write("items.py", ITEMS)
+    project.write(
+        "special.py",
+        "from dataclasses import dataclass\n\nfrom hr_app.items import Item\n\n\n"
+        "@dataclass\nclass Special(Item):\n    tag: str = ''\n",
+    )
+    project.load("items")
+    special = project.load("special")
+    living = special.Special("a")
+
+    project.edit("items.py", "count: int = 0\n", "count: int = 0\n    price: int = 5\n")
+    result = project.reloader.reload()
+
+    assert result.reloaded == ["hr_app.items", "hr_app.special"]
+    assert special.Special("b", price=3).price == 3
+    assert isinstance(living, special.Special)
+    assert living.price == 5
+
+
+def test_an_eq_the_dataclass_body_wrote_survives_the_fold(project: Project) -> None:
+    project.write(
+        "items.py",
+        ITEMS + "\n    def __eq__(self, other: object) -> bool:\n        return True\n",
+    )
+    items = project.load("items")
+    item = items.Item("a")
+
+    project.edit("items.py", "count: int = 0", "count: int = 1")
+    project.reloader.reload()
+
+    assert item == items.Item("other")
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("count: int = 0\n", "count: int = 0\n    tags: list = field(default_factory=list)\n"),
+        ("    name: str\n", "    name: str\n    price: int\n"),
+        ("    count: int = 0\n", ""),
+        ("    name: str\n    count: int = 0\n", "    count: int = 0\n    name: str = ''\n"),
+        ("count: int = 0", "count: float = 0"),
+        ("@dataclass\n", "@dataclass(order=True)\n"),
+        ("@dataclass\n", ""),
+    ],
+    ids=[
+        "field with a factory",
+        "field with no default",
+        "removed field",
+        "reordered",
+        "changed type",
+        "parameters",
+        "decorator removed",
+    ],
+)
+def test_a_dataclass_change_old_objects_cannot_take_is_replaced(project: Project, old: str, new: str) -> None:
+    project.write("items.py", ITEMS)
+    items = project.load("items")
+    item_class = items.Item
+
+    project.edit("items.py", old, new)
+    result = project.reloader.reload()
+
+    assert [ref() for ref in result.replaced["hr_app.items"]] == [item_class]
+
+
+def test_a_field_added_to_a_slots_dataclass_is_replaced(project: Project) -> None:
+    project.write("items.py", ITEMS.replace("@dataclass\n", "@dataclass(slots=True)\n"))
+    items = project.load("items")
+    item_class = items.Item
+
+    project.edit("items.py", "count: int = 0\n", "count: int = 0\n    price: int = 5\n")
+    result = project.reloader.reload()
+
+    assert [ref() for ref in result.replaced["hr_app.items"]] == [item_class]
+
+
+def test_a_changed_default_factory_reaches_new_objects(project: Project) -> None:
+    with_tags = "count: int = 0\n    tags: list = field(default_factory=list)\n"
+    project.write("items.py", ITEMS.replace("count: int = 0\n", with_tags))
+    items = project.load("items")
+
+    project.edit("items.py", "default_factory=list", "default_factory=lambda: ['new']")
+    result = project.reloader.reload()
+
+    assert result.replaced["hr_app.items"] == []
+    assert items.Item("b").tags == ["new"]
 
 
 @pytest.mark.parametrize(

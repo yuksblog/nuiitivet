@@ -73,8 +73,17 @@ line on the console:
 [nuiitivet.dev] This save re-executed catalog, app. Objects made before it still use the old classes: catalog.Catalog x1. Restart the app to update them.
 ```
 
-Adding, removing or changing an Enum member, a dataclass field or a
-NamedTuple field is such a save. So is changing `__slots__` or a base class.
+Adding, removing, reordering or changing an Enum member or a NamedTuple field
+is such a save. So is adding or removing `@dataclass`, or changing its
+arguments. So is changing `__slots__` or the classes a class inherits from.
+So is removing, reordering or changing a dataclass field, except for its
+default or its `default_factory`.
+
+Adding a dataclass field asks for a restart unless it has a plain default:
+`price: int = 0` goes through, `tags: list = field(default_factory=list)`
+does not. In a `@dataclass(slots=True)`, adding any field asks for a
+restart.
+
 Some classes are replaced on any save that changes something outside a
 function body in their file:
 

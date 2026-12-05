@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from nuiitivet.dev.patcher import DeferredEdits, count_instances
+from nuiitivet.dev.patcher import DeferredEdits, LivingObjects, count_instances
 from nuiitivet.dev.reloader import Reloader
 from nuiitivet.widgeting.widget import Widget
 
@@ -281,7 +281,8 @@ def run_case(case: Case, index: int, reloader_cls: type = Reloader) -> dict[str,
             assert case.old in source, (case.key, case.old)
             path.write_text(source.replace(case.old, case.new, 1), encoding="utf-8")
             try:
-                result = reloader.reload()
+                before: list[Any] = []
+                result = reloader.reload(before_apply=lambda classes: before.append(LivingObjects(classes)))
             except Exception as exc:  # noqa: BLE001
                 out.update(outcome=f"ERROR {type(exc).__name__}: {exc}", patched=[], reloaded=[], stale={}, notes=[])
                 return
@@ -294,7 +295,8 @@ def run_case(case: Case, index: int, reloader_cls: type = Reloader) -> dict[str,
             stale = {f"{c.__module__.split('.')[-1]}.{c.__qualname__}": n for c, n in count_instances(classes).items()}
             modules = {short: sys.modules[f"{pkg}.{short}"] for short in ("model", "service", "app", "view")}
             shows = case.shows(live, modules)
-            notes = list(getattr(result, "notes", [])) or [f"{k}: {v}" for k, v in DeferredEdits(result.rewritten).report().items()]
+            deferred = DeferredEdits(result.rewritten, before=before[0] if before else None).report()
+            notes = list(getattr(result, "notes", [])) or [f"{k}: {v}" for k, v in deferred.items()]
             if stale:
                 outcome = "false-alarm" if shows else "restart"
             elif not shows:
