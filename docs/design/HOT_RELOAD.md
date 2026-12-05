@@ -336,8 +336,7 @@ awaited dialog, still holds the old `State`s. Each old `State` then forwards
 to the `State` at its path in the new tree. The path alone decides the
 forward. An old `State` that something outside the old tree also holds
 forwards too, and that holder then reads and writes the new tree's `State`.
-The replay of the route stack is in
-[NAVIGATION.md](NAVIGATION.md).
+The replay of the route stack is in [NAVIGATION.md](NAVIGATION.md).
 
 ### Structure
 
