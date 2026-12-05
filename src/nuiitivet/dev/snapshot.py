@@ -14,16 +14,21 @@ tree's initial value.
 
 Two holders are handled: a widget in the tree, and a ViewModel such a widget
 owns. A State held anywhere else is left alone.
+
+Work the old tree started, such as an awaited dialog, keeps running past the
+reload and writes to the old States. Once the new tree is whole, each old State
+forwards its reads and writes to the State at its path in the new tree.
 """
 
 from __future__ import annotations
 
 import logging
+import weakref
 from contextlib import contextmanager
-from typing import Any, Iterator, Optional
+from typing import Any, Callable, Iterator, Optional
 
-from nuiitivet.observable.protocols import MutableStateBase
-from nuiitivet.observable.value import State
+from nuiitivet.observable.protocols import Disposable, MutableStateBase
+from nuiitivet.observable.value import State, _StateValue
 from nuiitivet.widgeting.view_model import view_models_of
 from nuiitivet.widgeting.widget_lifecycle import set_mount_listener
 
@@ -124,19 +129,23 @@ def _states(holder: Any) -> list[tuple[str, MutableStateBase]]:
     return [(attr, value) for attr, value in list(attributes.items()) if isinstance(value, MutableStateBase)]
 
 
-def _read(holder: Any, path: Path, snapshot: dict[Path, Any]) -> None:
+def _read(holder: Any, path: Path, snapshot: StateSnapshot) -> None:
     for attr, state in _states(holder):
         try:
             snapshot[path + (attr,)] = state.value
         except Exception:
             # A misbehaving getter must not abort the whole snapshot.
             logger.debug("snapshot: reading %s.%s failed", type(holder).__name__, attr)
+            continue
+        snapshot.states[path + (attr,)] = state
 
 
 def _write(holder: Any, path: Path, snapshot: dict[Path, Any], written: Optional["MountWrites"] = None) -> int:
     """Write ``holder``'s States from ``snapshot``, but for the ones in ``written``; return how many."""
     count = 0
     for attr, state in _states(holder):
+        if isinstance(state, _ForwardingState):
+            _stop_forwarding(state)
         key = path + (attr,)
         if key not in snapshot or (written is not None and state in written):
             continue
@@ -148,13 +157,21 @@ def _write(holder: Any, path: Path, snapshot: dict[Path, Any], written: Optional
     return count
 
 
-def snapshot_states(root: Any) -> dict[Path, Any]:
+class StateSnapshot(dict[Path, Any]):
+    """The value of each State by its path, and the State the value was read from."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.states: dict[Path, MutableStateBase] = {}
+
+
+def snapshot_states(root: Any) -> StateSnapshot:
     """Capture the value of every mutable State in ``root``'s tree.
 
     Covers the States each widget keeps as an attribute, and the States each
     ViewModel a widget owns keeps as an attribute.
     """
-    snapshot: dict[Path, Any] = {}
+    snapshot = StateSnapshot()
     for path, widget in _walk(root):
         for view_model_path, view_model in _view_models(path, widget):
             _read(view_model, view_model_path, snapshot)
@@ -314,3 +331,115 @@ def restoring_at_mount(root: Any, snapshot: dict[Path, Any]) -> Iterator[MountWr
         yield written
     finally:
         set_mount_listener(previous)
+
+
+class _ForwardingState(_StateValue[Any]):
+    """An old tree's State that reads and writes the State at its path in the new tree.
+
+    Never constructed: an old State's class is swapped for a subclass of this one.
+    """
+
+    _forward_to: _StateValue[Any]
+    # The class the State had before it forwarded.
+    _unforwarded: type
+    # Hands the new State's values to the subscribers the old one had before it forwarded.
+    _relay: Optional[Disposable]
+
+    @property
+    def value(self) -> Any:
+        return self._forward_to.value
+
+    @value.setter
+    def value(self, v: Any) -> None:
+        self._forward_to.value = v
+
+    def _apply(self, v: Any) -> None:
+        # A write queued for the UI thread before the reload is flushed here.
+        self._forward_to.value = v
+
+    def _latest_value(self) -> Any:
+        return self._forward_to._latest_value()
+
+    def _attach(self, cb: Callable[[Any], None]) -> Disposable:
+        return self._forward_to._attach(cb)
+
+
+# Per class of an old State: its forwarding subclass.
+_forwarding: dict[type, type] = {}
+
+
+def _relay_to_old_subscribers(old: _StateValue[Any], new: _StateValue[Any]) -> Optional[Disposable]:
+    if not old._subs:
+        return None
+    # Weak: the relay must not keep the old tree's State, and what its subscribers hold, alive.
+    old_ref = weakref.ref(old)
+
+    def relay(value: Any) -> None:
+        held = old_ref()
+        if held is not None:
+            held._value = value
+            held._notify_subs()
+
+    subscription = new._attach(relay)
+    weakref.finalize(old, subscription.dispose)
+    return subscription
+
+
+def _forward(old: _StateValue[Any], new: _StateValue[Any]) -> None:
+    if isinstance(old, _ForwardingState):
+        _stop_forwarding(old)
+    cls = type(old)
+    forwarding = _forwarding.get(cls)
+    if forwarding is None:
+        forwarding = type(cls.__name__, (_ForwardingState, cls), {"__module__": cls.__module__, "_unforwarded": cls})
+        _forwarding[cls] = forwarding
+    # Set ahead of the swap: a worker thread may read the State between the two.
+    old.__dict__["_forward_to"] = new
+    old.__dict__["_relay"] = _relay_to_old_subscribers(old, new)
+    # The object keeps its identity, so whatever holds it, such as a running coroutine, reaches the new State.
+    old.__class__ = forwarding
+
+
+def _stop_forwarding(state: _ForwardingState) -> None:
+    """Give ``state`` its own value back, as a tree holds it again."""
+    relay = state._relay
+    state.__class__ = state._unforwarded
+    if relay is not None:
+        relay.dispose()
+    state.__dict__.pop("_forward_to", None)
+    state.__dict__.pop("_relay", None)
+
+
+def forward_old_states(root: Any, snapshot: StateSnapshot) -> int:
+    """Make each State ``snapshot`` was read from forward to the State at its path in ``root``'s tree.
+
+    After the call, a read of an old State returns the new State's value, and a
+    write or a subscription lands on the new State. A subscriber the old State
+    had before the call hears the new State's values while the old State lives.
+    An old State the new tree still holds, or one whose path has no match, is
+    left as it is.
+
+    Args:
+        root: The freshly built root, restored by :func:`restore_states`.
+        snapshot: The mapping from :func:`snapshot_states`.
+
+    Returns:
+        The number of old States that forward.
+    """
+    old_states = snapshot.states
+    if not old_states:
+        return 0
+    new_states: dict[Path, MutableStateBase] = {}
+    for path, widget in _walk(root):
+        for holder_path, holder in [*_view_models(path, widget), (path, widget)]:
+            for attr, state in _states(holder):
+                new_states.setdefault(holder_path + (attr,), state)
+    still_held = {id(state) for state in new_states.values()}
+    count = 0
+    for path, old in old_states.items():
+        new = new_states.get(path)
+        if not isinstance(old, _StateValue) or not isinstance(new, _StateValue) or id(old) in still_held:
+            continue
+        _forward(old, new)
+        count += 1
+    return count

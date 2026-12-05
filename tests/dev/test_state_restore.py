@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterator, List, Optional
@@ -13,7 +15,9 @@ from nuiitivet.dev.controller import HotReloadController
 from nuiitivet.dev.reloader import ReloadResult
 from nuiitivet.dev.snapshot import restore_states, restoring_at_mount, snapshot_states
 from nuiitivet.layout.column import Column
+from nuiitivet.material.overlay import MaterialOverlay
 from nuiitivet.material.text import Text
+from nuiitivet.material.window import MaterialWindow
 from nuiitivet.navigation.navigator import Navigator
 from nuiitivet.observable.value import State
 from nuiitivet.runtime.app import App
@@ -28,7 +32,7 @@ _MODEL: Dict[str, float] = {"a": 30.0, "b": 0.0}
 class _Screens:
     """A window whose root factory lists each root it builds."""
 
-    def __init__(self, make: Callable[[], Widget]) -> None:
+    def __init__(self, make: Callable[[], Widget], overlay: Optional[Callable[[], MaterialOverlay]] = None) -> None:
         self.made: List[Any] = []
 
         def factory() -> Widget:
@@ -36,7 +40,12 @@ class _Screens:
             self.made.append(root)
             return root
 
-        self.window = App(Window(content=factory, width=200, height=100)).main_window
+        window = (
+            Window(content=factory, width=200, height=100)
+            if overlay is None
+            else MaterialWindow(content=factory, width=200, height=100, overlay=overlay)
+        )
+        self.window = App(window).main_window
         self.window.root.mount(self.window)
         self._controller = HotReloadController(self.window, Path("."), factory)
 
@@ -59,8 +68,8 @@ class _Screens:
 def open_screen() -> Iterator[Callable[[Callable[[], Widget]], _Screens]]:
     opened: List[_Screens] = []
 
-    def open_(make: Callable[[], Widget]) -> _Screens:
-        screens = _Screens(make)
+    def open_(make: Callable[[], Widget], overlay: Optional[Callable[[], MaterialOverlay]] = None) -> _Screens:
+        screens = _Screens(make, overlay)
         opened.append(screens)
         return screens
 
@@ -633,3 +642,310 @@ def test_an_empty_snapshot_installs_no_listener() -> None:
 
     with restoring_at_mount(root, {}):
         assert widget_lifecycle._mount_listener is None
+
+
+# -- work that spans the reload writes to the new tree ----------------------------
+
+
+class _Waits(ViewModel):
+    def __init__(self) -> None:
+        self.message = State("none")
+        self.count = State(0)
+        self.busy = State(False)
+
+    async def fetch(self, reply: "asyncio.Future[str]") -> None:
+        self.message.value = await reply
+
+    async def add_one_after(self, gate: "asyncio.Future[None]") -> None:
+        await gate
+        self.count.value += 1
+
+    async def hold_busy(self, gate: "asyncio.Future[None]") -> None:
+        async with self.busy.while_value(True):
+            await gate
+
+
+class _WaitingScreen(ComposableWidget):
+    def __init__(self) -> None:
+        super().__init__()
+        self.vm = _Waits()
+        self.label = State("idle")
+
+    async def on_tap(self, reply: "asyncio.Future[str]") -> None:
+        self.label.value = await reply
+
+    def build(self) -> Widget:
+        return Column([Text(self.vm.message), Text(self.label)])
+
+
+async def test_a_view_model_write_after_an_await_across_a_reload_shows_on_the_new_screen(open_screen: Any) -> None:
+    screens = open_screen(_WaitingScreen)
+    reply: "asyncio.Future[str]" = asyncio.get_running_loop().create_future()
+    task = asyncio.ensure_future(screens.root.vm.fetch(reply))
+    await asyncio.sleep(0)
+
+    screens.reload()
+    reply.set_result("fetched")
+    await task
+
+    assert screens.root.vm.message.value == "fetched"
+
+
+async def test_a_widget_handler_write_after_an_await_across_a_reload_lands_on_the_new_widget(
+    open_screen: Any,
+) -> None:
+    screens = open_screen(_WaitingScreen)
+    reply: "asyncio.Future[str]" = asyncio.get_running_loop().create_future()
+    task = asyncio.ensure_future(screens.root.on_tap(reply))
+    await asyncio.sleep(0)
+
+    screens.reload()
+    reply.set_result("tapped")
+    await task
+
+    assert screens.root.label.value == "tapped"
+
+
+async def test_an_old_state_reads_the_value_written_to_the_new_one(open_screen: Any) -> None:
+    screens = open_screen(_WaitingScreen)
+    screens.root.vm.count.value = 2
+    gate: "asyncio.Future[None]" = asyncio.get_running_loop().create_future()
+    task = asyncio.ensure_future(screens.root.vm.add_one_after(gate))
+    await asyncio.sleep(0)
+
+    screens.reload()
+    screens.root.vm.count.value = 7
+    gate.set_result(None)
+    await task
+
+    assert screens.root.vm.count.value == 8
+
+
+async def test_a_flag_held_while_work_runs_is_released_on_the_new_screen(open_screen: Any) -> None:
+    screens = open_screen(_WaitingScreen)
+    gate: "asyncio.Future[None]" = asyncio.get_running_loop().create_future()
+    task = asyncio.ensure_future(screens.root.vm.hold_busy(gate))
+    await asyncio.sleep(0)
+
+    screens.reload()
+    assert screens.root.vm.busy.value is True
+    gate.set_result(None)
+    await task
+
+    assert screens.root.vm.busy.value is False
+
+
+async def test_writes_after_two_reloads_reach_the_newest_state(open_screen: Any) -> None:
+    screens = open_screen(_WaitingScreen)
+    reply: "asyncio.Future[str]" = asyncio.get_running_loop().create_future()
+    task = asyncio.ensure_future(screens.root.vm.fetch(reply))
+    await asyncio.sleep(0)
+
+    screens.reload()
+    screens.reload()
+    reply.set_result("twice")
+    await task
+
+    assert screens.root.vm.message.value == "twice"
+
+
+def test_a_write_queued_off_the_ui_thread_before_a_reload_lands_on_the_new_state(open_screen: Any) -> None:
+    screens = open_screen(_WaitingScreen)
+    old = screens.root.vm
+    queued: List[Callable[[float], None]] = []
+    with mock.patch("nuiitivet.observable.runtime.clock") as clock:
+        clock.schedule_once = lambda func, _dt: queued.append(func)
+        writer = threading.Thread(target=lambda: old.message.set("from a worker"))
+        writer.start()
+        writer.join()
+
+    screens.reload()
+    for flush in queued:
+        flush(0.0)
+
+    assert screens.root.vm.message.value == "from a worker"
+
+
+def test_a_subscription_made_on_an_old_state_hears_the_new_one(open_screen: Any) -> None:
+    screens = open_screen(_WaitingScreen)
+    old = screens.root.vm
+    screens.reload()
+    heard: List[str] = []
+
+    old.message.subscribe(heard.append)
+    screens.root.vm.message.value = "new"
+
+    assert heard == ["new"]
+
+
+_SHARED = State(0)
+
+
+class _HoldsTheShared(ComposableWidget):
+    def __init__(self) -> None:
+        super().__init__()
+        self.shared = _SHARED
+
+    def build(self) -> Widget:
+        return Text(self.shared.map(str))
+
+
+def test_a_state_the_new_tree_still_holds_does_not_forward(open_screen: Any) -> None:
+    screens = open_screen(_HoldsTheShared)
+    screens.reload()
+
+    _SHARED.value = 3
+
+    assert type(_SHARED) is State
+    assert screens.root.shared.value == 3
+
+
+_STORE_A = State("a")
+_STORE_B = State("b")
+_BORROWED: List[State[str]] = [_STORE_A]
+
+
+class _Borrows(ComposableWidget):
+    def __init__(self) -> None:
+        super().__init__()
+        self.selected = _BORROWED[0]
+
+    def build(self) -> Widget:
+        return Text(self.selected)
+
+
+def test_a_state_the_tree_holds_again_has_its_own_value(open_screen: Any) -> None:
+    screens = open_screen(_Borrows)
+    _BORROWED[0] = _STORE_B
+    screens.reload()
+    _BORROWED[0] = _STORE_A
+    screens.reload()
+
+    assert type(_STORE_A) is State
+    _STORE_A.value = "again"
+    assert screens.root.selected.value == "again"
+
+
+class _Counts(ViewModel):
+    def __init__(self) -> None:
+        self.count = State(0)
+        self.label = self.count.map(str)
+
+    async def count_after(self, gate: "asyncio.Future[int]") -> str:
+        self.count.value = await gate
+        return self.label.value
+
+
+class _CountsScreen(ComposableWidget):
+    def __init__(self) -> None:
+        super().__init__()
+        self.vm = _Counts()
+
+    def build(self) -> Widget:
+        return Text(self.vm.label)
+
+
+async def test_a_state_derived_before_the_reload_follows_the_forwarded_writes(open_screen: Any) -> None:
+    screens = open_screen(_CountsScreen)
+    gate: "asyncio.Future[int]" = asyncio.get_running_loop().create_future()
+    task = asyncio.ensure_future(screens.root.vm.count_after(gate))
+    await asyncio.sleep(0)
+
+    screens.reload()
+    gate.set_result(4)
+
+    assert await task == "4"
+
+
+class _SeesItsTarget(State[int]):
+    """Records whether its forward target was set when its class was swapped."""
+
+    target_set_at_swap: List[bool] = []
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        if name == "__class__":
+            _SeesItsTarget.target_set_at_swap.append("_forward_to" in self.__dict__)
+        super().__setattr__(name, value)
+
+
+class _HoldsAWatched(ComposableWidget):
+    def __init__(self) -> None:
+        super().__init__()
+        self.watched = _SeesItsTarget(0)
+
+    def build(self) -> Widget:
+        return Text(self.watched.map(str))
+
+
+def test_an_old_state_has_its_target_before_it_forwards(open_screen: Any) -> None:
+    screens = open_screen(_HoldsAWatched)
+    _SeesItsTarget.target_set_at_swap.clear()
+
+    screens.reload()
+
+    assert _SeesItsTarget.target_set_at_swap == [True]
+
+
+class _Unreadable(State[int]):
+    @property  # type: ignore[override]
+    def value(self) -> int:
+        raise RuntimeError("unreadable")
+
+    @value.setter
+    def value(self, v: int) -> None:
+        pass
+
+
+class _HoldsAnUnreadable(ComposableWidget):
+    def __init__(self) -> None:
+        super().__init__()
+        self.broken = _Unreadable(0)
+
+    def build(self) -> Widget:
+        return Text("x")
+
+
+def test_an_old_state_whose_value_was_not_read_does_not_forward(open_screen: Any) -> None:
+    screens = open_screen(_HoldsAnUnreadable)
+    old = screens.root.broken
+
+    screens.reload()
+
+    assert type(old) is _Unreadable
+
+
+@dataclass(frozen=True)
+class _AskCount:
+    initial: int
+
+
+class _AsksViewModel(ViewModel):
+    def __init__(self, overlay: Any) -> None:
+        self._overlay = overlay
+        self.message = State("No result yet")
+
+    async def ask(self) -> None:
+        result = await self._overlay.dialog(_AskCount(5))
+        if result.value is not None:
+            self.message.value = f"Final Count: {result.value}"
+
+
+class _AsksScreen(ComposableWidget):
+    def __init__(self) -> None:
+        super().__init__()
+        self.vm = _AsksViewModel(MaterialOverlay.proxy(self))
+
+    def build(self) -> Widget:
+        return Text(self.vm.message)
+
+
+async def test_a_dialog_result_awaited_across_a_reload_shows_on_the_new_screen(open_screen: Any) -> None:
+    screens = open_screen(_AsksScreen, lambda: MaterialOverlay(intents={_AskCount: lambda i: Text(str(i.initial))}))
+    task = asyncio.ensure_future(screens.root.vm.ask())
+    await asyncio.sleep(0)
+
+    screens.reload()
+    screens.window.overlay.close(5)
+    await task
+
+    assert screens.root.vm.message.value == "Final Count: 5"

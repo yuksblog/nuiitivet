@@ -21,6 +21,7 @@ from nuiitivet.dev.controller import HotReloadController
 from nuiitivet.dev.journal import ReloadJournal
 from nuiitivet.dev.reloader import ReloadResult
 from nuiitivet.dev.slow_calls import SlowCallReporter
+from nuiitivet.dev.snapshot import StateSnapshot
 from nuiitivet.layout.column import Column
 from nuiitivet.overlay.overlay import Overlay
 from nuiitivet.overlay.result import OverlayDismissReason
@@ -86,7 +87,7 @@ def _patched_reload(
     process-global ``Navigator`` root.
     """
     with contextlib.ExitStack() as stack:
-        stack.enter_context(mock.patch.object(controller_mod, "snapshot_states", return_value={}))
+        stack.enter_context(mock.patch.object(controller_mod, "snapshot_states", return_value=StateSnapshot()))
         stack.enter_context(mock.patch.object(controller_mod, "snapshot_navigation", return_value=[]))
         stack.enter_context(mock.patch.object(controller_mod, "restore_navigation", return_value=0))
         stack.enter_context(mock.patch.object(controller_mod, "clear_reload_error"))
@@ -229,7 +230,7 @@ def test_successful_reload_replays_navigation_snapshot() -> None:
     sentinel = [object(), object()]
 
     with contextlib.ExitStack() as stack:
-        stack.enter_context(mock.patch.object(controller_mod, "snapshot_states", return_value={}))
+        stack.enter_context(mock.patch.object(controller_mod, "snapshot_states", return_value=StateSnapshot()))
         stack.enter_context(mock.patch.object(controller_mod, "clear_reload_error"))
         stack.enter_context(mock.patch.object(controller_mod, "show_reload_error"))
         stack.enter_context(mock.patch.object(controller_mod.Reloader, "reload", return_value=result))
