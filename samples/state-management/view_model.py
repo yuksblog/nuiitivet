@@ -6,6 +6,7 @@ Demonstrates:
 - A State and a Topic of a model, followed by methods of the ViewModel
 - A ViewModel that receives the overlay in its constructor
 - Work that runs once, however often the widget comes back
+- Models made in main(), which a hot reload keeps
 """
 
 import asyncio
@@ -161,11 +162,7 @@ class HomeScreen(nv.ComposableWidget):
         )
 
 
-downloader = Downloader()
-library = Library()
-
-
-def _download_forever() -> None:
+def _download_forever(downloader: Downloader, library: Library) -> None:
     """Stand-in for the downloads: every fourth file fails."""
     count = 0
     while True:
@@ -177,13 +174,14 @@ def _download_forever() -> None:
             downloader.finish_one()
 
 
-def build_root() -> nv.Widget:
-    return HomeScreen(downloader, library)
-
-
 def main() -> None:
-    threading.Thread(target=_download_forever, daemon=True).start()
-    nv.App(nv.Window(content=build_root, width=480, height=480, title="ViewModel")).run()
+    # Made in main(), so a save keeps them and the downloads go on.
+    downloader = Downloader()
+    library = Library()
+    threading.Thread(target=_download_forever, args=(downloader, library), daemon=True).start()
+    nv.App(
+        nv.Window(content=lambda: HomeScreen(downloader, library), width=480, height=480, title="ViewModel")
+    ).run()
 
 
 if __name__ == "__main__":
