@@ -264,8 +264,10 @@ def build_server() -> "FastMCP":
           class until the app is restarted.
         - ``deferred``: functions whose new code does not run yet: ``"running"``
           for one still running its old code (a loop), ``"ran at start"`` for
-          the entry (``main()``), a count for an ``__init__`` that already ran
-          for that many living objects. A restart runs the new code.
+          ``main()`` and a function the start ran that no reload has run since (a
+          button that calls it runs the edit too), a count for an
+          ``__init__`` that already ran for that many living objects. A
+          restart runs the new code.
         - ``inert_windows``: window ids whose root is a widget instance, not a factory.
           No edit reaches them until ``Window(content=...)`` takes a factory.
 

@@ -63,6 +63,7 @@ from .comment_mode import CommentMode
 from .comments import Comments
 from .restart import HandlerWrites, Restarter, relaunch, report_lines, take_restore_request, wait_for_previous
 from .session import DevSession, set_dev_session
+from .startup_calls import StartupCalls
 from .slow_calls import SlowCallReporter
 from .source_edit import EditLog
 from .source_jump import SourceJump
@@ -502,15 +503,17 @@ def _run(args: argparse.Namespace) -> int:
             target=getattr(loaded.module, "__file__", None) or loaded.name,
         )
         pending = restarter.restoring() if restore else None
+        startup_calls = StartupCalls(loaded.project_root)
 
         # App.run() hands the app to the session instead of blocking.
-        if pending is None:
-            entry()
-        else:
-            with pending.mounting() as roots:
+        with startup_calls.at_start():
+            if pending is None:
                 entry()
-                if session.app is not None:
-                    pending.show(session.app)
+            else:
+                with pending.mounting() as roots:
+                    entry()
+                    if session.app is not None:
+                        pending.show(session.app)
 
         if not session.attached or session.app is None or session.root_factory is None:
             print(
@@ -540,6 +543,7 @@ def _run(args: argparse.Namespace) -> int:
             edits=edits,
             slow_calls=slow_calls,
             entry=entry,
+            startup_calls=startup_calls,
         )
         # The journals are shared; each window has its own recorder and modes, so hover state stays per window.
         interaction_journal = InteractionJournal()

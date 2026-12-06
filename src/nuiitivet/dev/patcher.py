@@ -10,7 +10,7 @@ import sys
 import weakref
 from contextlib import contextmanager
 from types import AsyncGeneratorType, CodeType, CoroutineType, FrameType, FunctionType, GeneratorType, ModuleType
-from typing import Any, Callable, Iterable, Iterator, Optional, Union
+from typing import Any, Callable, Collection, Iterable, Iterator, Optional, Union
 
 from nuiitivet.runtime.gc_pacing import heap_frozen
 
@@ -323,11 +323,16 @@ class DeferredEdits:
             if id(function) in once:
                 self._started.add(name)
 
-    def report(self) -> dict[str, Union[str, int]]:
+    def report(self, ran_at_start: Collection[str] = ()) -> dict[str, Union[str, int]]:
         """Per function, by qualified name: ``"running"``, ``"ran at start"``, or the objects its ``__init__`` made.
 
         Read it after a collection: until then an unreachable generator of the
         old code still counts as running, and an unreachable object as alive.
+
+        Args:
+            ran_at_start: Functions, by qualified name, that ran at the app's
+                start and not since; each one whose behaviour changed is
+                listed as ``"ran at start"``.
 
         Returns:
             Only the functions whose new code does not run yet.
@@ -344,6 +349,8 @@ class DeferredEdits:
                 found[name] = "ran at start"
             elif alive:
                 found[name] = alive
+            elif name in ran_at_start:
+                found[name] = "ran at start"
         return found
 
 

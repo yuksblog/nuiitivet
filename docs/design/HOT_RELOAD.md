@@ -26,7 +26,7 @@ flowchart LR
     comments[dev/comments.py]
     edits[dev/source_edit.py]
 
-    runner -- "the main window, the root factory and the entry" --> controller
+    runner -- "the main window<br>the root factory<br>the entry<br>the startup calls" --> controller
     runner -- "started()<br>restoring()<br>relaunch()" --> restart
     restart -- "snapshot_states()<br>restoring_roots_at_mount()<br>restore_states()" --> snapshots
     restart -- "_thawed()" --> reloader
@@ -72,6 +72,7 @@ flowchart LR
     window[runtime/window.py]
     controller[dev/controller.py]
     restart[dev/restart.py]
+    startup[dev/startup_calls.py]
 
     main -- "set_dev_session(DevSession())" --> session
     main -- "load_app_module · resolve_entry" --> loader -- "import under the real name" --> module
@@ -79,20 +80,22 @@ flowchart LR
     app -- "attach(app, root_factory)" --> session
     window -. "_root_factory · _hot_reload_inert" .-> app
     session -- "the app and the factory" --> controller
-    main -- "the entry" --> controller
+    main -- "the entry<br>the startup calls" --> controller
     main -- "Restarter<br>HandlerWrites<br>restoring()<br>relaunch()" --> restart
+    main -- "StartupCalls<br>at_start()" --> startup
 ```
 
 | Module | Role |
 | --- | --- |
-| `dev/__main__.py` | parses the command, sets the app's `sys.argv`, drives the loop; runs `main()` inside a restore when a restart asked for one, deletes the snapshot when the windows close, runs the runner again after a restart |
+| `dev/__main__.py` | parses the command, sets the app's `sys.argv`, drives the loop; runs `main()` inside a restore when a restart asked for one, settles the snapshot when the loop ends, runs the runner again after a restart |
 | `dev/loader.py` | turns the launch target into a real module name, puts the package root on `sys.path`, finds the entry |
 | `dev/session.py` | the process-global `DevSession` the app attaches to |
 | the user module | the app's own code, with its `main()` |
 | `runtime/app.py` | `App.run()` hands the app to the session when one is installed |
 | `runtime/window.py` | holds the root factory, or marks the window inert (The Controller) |
-| `dev/controller.py` | receives the app, the factory and the entry (The Controller) |
+| `dev/controller.py` | receives the app, the factory, the entry and the startup calls (The Controller) |
 | `dev/restart.py` | restores a snapshot around `main()`, runs the runner again after a restart (The Restart) |
+| `dev/startup_calls.py` | records the app's functions that run while `main()` runs, and while a restored start shows its routes and dialogs (The Controller) |
 
 ### Sequence
 
@@ -104,10 +107,12 @@ sequenceDiagram
     participant M as user module
     participant A as App.run()
     participant S as dev session
+    participant St as dev/startup_calls.py
 
     R->>S: install
     R->>R: sys.argv = the app's
     R->>M: import under its real name
+    R->>St: at_start(), around main()
     R->>M: main(), once
     M->>A: App(Window(content=factory)).run()
     A->>S: attach(app, factory), return without blocking
@@ -143,8 +148,10 @@ flowchart LR
     comments[dev/comments.py]
     edits[dev/source_edit.py]
     slow[dev/slow_calls.py]
+    startup[dev/startup_calls.py]
 
     watcher -- "_watched_paths() on each poll · _pending.set()" --> ctrl
+    ctrl -- "watch(the functions rewritten) · stop()" --> startup
     ctrl -- "paused() · reset()" --> slow
     ctrl -- "track() · reload(old_factory, before_apply) · last" --> reloader
     ctrl -- "count_instances(the old classes) · LivingObjects(classes) · DeferredEdits(the functions rewritten) · report()" --> patcher
@@ -172,6 +179,7 @@ flowchart LR
 | `dev/comments.py` | the comment marks matched back onto the new tree |
 | `dev/source_edit.py` | the pending layout edit checked after the reload |
 | `dev/slow_calls.py` | the slow-call reporter, paused for the reload, which then forgets what it reported ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| `dev/startup_calls.py` | the app's functions that ran at the start; watches those a save rewrote until the reload ends |
 
 ### Sequence
 
@@ -191,6 +199,7 @@ sequenceDiagram
     participant E as error overlay
     participant J as journal
     participant S as slow-call reporter
+    participant St as startup calls
 
     F->>C: _pending.set()
     C->>S: paused(), until the reload ends
@@ -199,6 +208,7 @@ sequenceDiagram
     R->>C: before_apply(the classes whose __init__ the save changes), before any change
     C->>T: LivingObjects(those classes)
     R-->>C: the modules patched, the modules re-executed, the old classes replaced, the functions rewritten, the re-fetched factory
+    C->>St: watch(the functions rewritten), until the report or the error
     C->>T: DeferredEdits(the functions rewritten, the living objects)
     C->>S: reset()
     C->>P: retire_pool()
@@ -229,7 +239,8 @@ sequenceDiagram
             C->>L: after_reload(roots)
             C->>C: drop the snapshots
             C->>T: count_instances(the old classes of the re-executed modules)
-            C->>T: report() of the edits that do not run yet
+            C->>St: stop(): the watched functions that did not run
+            C->>T: report(those) of the edits that do not run yet
             C->>J: record success, with the count and the edits that do not run yet
         end
     end
@@ -246,13 +257,15 @@ sequenceDiagram
   ([VIEW_MODEL.md](VIEW_MODEL.md)).
 - The snapshot's mount listener is set only while a reload commits a
   window's tree and restores its overlay and its navigation, or while a
-  restored start runs `main()`.
+  restored start runs `main()` and shows its routes and dialogs.
 - The count of old instances covers the old classes a re-execution
   replaced. A widget is not counted.
 - The report of an edit that does not run yet counts only the objects made
   before the save that are alive after the commit. A widget's `__init__`
-  is not reported. The entry the runner called is reported as ran at
-  start.
+  is not reported.
+- `main()` is reported as ran at start. So is a function that ran at the
+  start, when the save that rewrote it did not run it again before the
+  report. A widget's method is not.
 - A successful reload's count holds no object that only the old tree or a
   snapshot kept.
 - A failed reload's count covers only the re-executed modules whose own
@@ -528,7 +541,7 @@ sequenceDiagram
 
 An agent writes the screen to `.nuiitivet/` with `snapshot`, then calls
 `restart`. The bridge calls `App.exit()`. The runner then runs again in a new
-process, which writes the snapshot into the windows `main()` builds.
+process. That process writes the snapshot into the windows `main()` builds.
 
 ### Structure
 
@@ -639,7 +652,8 @@ sequenceDiagram
     M->>R: relaunch(the runner's arguments, the start directory)
     Note over M,R: macOS and Linux replace the process, Windows starts one that waits for the old to end
     Note over M,R: the new process, with the restore request in its environment unless fresh
-    M->>M: take the restore request out of the environment
+    M->>R: wait_for_previous()
+    M->>R: take_restore_request()
     M->>R: mounting()
     M->>M: main(), each window's values written as its widgets mount
     M->>R: show(app), the routes pushed and the dialogs shown, still inside
@@ -652,8 +666,8 @@ sequenceDiagram
 ### Promises
 
 - A restart restores unless it is fresh or no snapshot exists. The request
-  reaches the new process through the environment, which the new process
-  clears.
+  reaches the new process through the environment. The new process clears
+  it.
 - The old process leaves through `App.exit()`. The new process runs `main()`
   only after the old one has ended.
 - Only the windows open when `main()` returned are written to the snapshot.
