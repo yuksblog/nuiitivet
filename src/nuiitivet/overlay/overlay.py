@@ -724,6 +724,17 @@ class Overlay(ComposableWidget):
         """Mark the entry behind ``handle`` as restorable by calling ``replay(overlay, intent)``."""
         self._entry_to_record[handle._entry] = _ShowRecord(intent=intent, replay=replay, handle=handle)
 
+    def _intent_records(self) -> list[_ShowRecord]:
+        """Return the open entries shown from an intent, bottom to top.
+
+        Entries shown from a widget are left out.
+        """
+        return [
+            self._entry_to_record[entry]
+            for entry in self.open_entries
+            if entry in self._entry_to_record and entry in self._entry_to_layer
+        ]
+
     def snapshot_stack(self) -> list[_ShowRecord]:
         """Return the open entries shown from an intent, bottom to top, for :meth:`restore_stack`.
 
@@ -731,11 +742,7 @@ class Overlay(ComposableWidget):
         :func:`end_carry`, disposing a returned entry leaves its handle
         pending, so the rebuilt overlay can finish it.
         """
-        records = [
-            self._entry_to_record[entry]
-            for entry in self.open_entries
-            if entry in self._entry_to_record and entry in self._entry_to_layer
-        ]
+        records = self._intent_records()
         self._carried_entries = weakref.WeakSet(record.handle._entry for record in records)
         return records
 

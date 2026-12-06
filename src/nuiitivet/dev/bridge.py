@@ -31,6 +31,7 @@ import os
 import queue
 import threading
 import time
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Optional
@@ -43,6 +44,7 @@ from .action import (
     click,
     press_key,
     scroll,
+    settle,
     scroll_into_view,
     type_text,
 )
@@ -58,11 +60,30 @@ from .session import current_dev_session
 if TYPE_CHECKING:
     from nuiitivet.runtime.app import App
 
+    from .restart import Restarter
+
 logger = logging.getLogger(__name__)
 
 # Relative location of the discovery file under the project root.
 DISCOVERY_DIRNAME = ".nuiitivet"
 DISCOVERY_FILENAME = "dev-bridge.json"
+
+
+def dev_directory(project_root: Path) -> Path:
+    """Return the dev runner's directory under ``project_root``, created with a ``.gitignore`` that ignores it all.
+
+    The directory holds the snapshot, which carries typed text in plain text.
+    """
+    directory = project_root / DISCOVERY_DIRNAME
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        ignore = directory / ".gitignore"
+        if not ignore.exists():
+            ignore.write_text("*\n", encoding="utf-8")
+    except OSError:
+        logger.debug("dev bridge: failed to prepare %s", directory, exc_info=True)
+    return directory
+
 
 # How long an HTTP worker waits for the UI thread to service a request before
 # giving up (the UI thread may be busy laying out or blocked in a modal op).
@@ -520,6 +541,7 @@ def _make_handler(
     runtime_journal: Optional[RuntimeJournal],
     runtime_capture: Optional[RuntimeLogCapture],
     comments: Optional[Comments] = None,
+    restarter: Optional["Restarter"] = None,
 ) -> type[BaseHTTPRequestHandler]:
     """Build the request handler class bound to ``marshaller`` and the journals."""
 
@@ -647,6 +669,25 @@ def _make_handler(
                     result = marshaller.call_on_ui_thread(lambda app: _profile_start())
                 elif path == "/profile/stop":
                     result = marshaller.call_on_ui_thread(lambda app: _profile_stop())
+                elif path == "/snapshot":
+                    if restarter is None:
+                        self._fail(404, "snapshots are not enabled on this bridge")
+                        return
+                    result = marshaller.call_on_ui_thread(restarter.snapshot)
+                elif path == "/restart":
+                    if restarter is None:
+                        self._fail(404, "restart is not enabled on this bridge")
+                        return
+                    fresh = bool(body.get("fresh", False))
+                    self._send_json(200, marshaller.call_on_ui_thread(lambda app: restarter.request(fresh)))
+                    # After the answer is sent: closing the app shuts this server down.
+                    try:
+                        marshaller.call_on_ui_thread(lambda app: app.exit())
+                    except Exception:
+                        # An app that did not close must not restart at its next close.
+                        restarter.mode = None
+                        logger.warning("dev bridge: closing the app for a restart failed", exc_info=True)
+                    return
                 else:
                     self._fail(404, f"unknown endpoint: {path}")
                     return
@@ -680,6 +721,14 @@ def _make_handler(
                     self._send_json(
                         200, _build_status(marshaller, journal, runtime_journal, comments)
                     )
+                elif path == "/restore_report":
+                    # On the UI thread, after a layout: a restart's caller acts on the screen next.
+                    def _report(app: Any) -> dict[str, Any]:
+                        for window in app.windows:
+                            settle(window)
+                        return {"report": restarter.restore_report if restarter is not None else None}
+
+                    self._send_json(200, marshaller.call_on_ui_thread(_report))
                 elif path == "/describe_tree":
                     tree = marshaller.call_on_ui_thread(
                         lambda app: describe_tree(_resolve_window(app, window_spec).root)
@@ -784,9 +833,13 @@ class DevBridge:
         runtime_journal: Optional[RuntimeJournal] = None,
         runtime_capture: Optional[RuntimeLogCapture] = None,
         comments: Optional[Comments] = None,
+        restarter: Optional["Restarter"] = None,
     ) -> None:
         self._app = app
         self._project_root = project_root.resolve()
+        # Serves ``/snapshot`` and ``/restart``; a restart's new process tells itself apart by ``run``.
+        self._restarter = restarter
+        self._run = uuid.uuid4().hex
         self._host = host
         # Shared with the hot-reload controller, which records reload outcomes
         # into it; the bridge serves them at ``/reload_log``.
@@ -837,6 +890,7 @@ class DevBridge:
             self._runtime_journal,
             self._runtime_capture,
             self._comments,
+            self._restarter,
         )
         self._server = ThreadingHTTPServer((self._host, 0), handler)
         self._thread = threading.Thread(
@@ -853,13 +907,12 @@ class DevBridge:
         port = self.port
         if port is None:
             return
-        directory = self._project_root / DISCOVERY_DIRNAME
+        directory = dev_directory(self._project_root)
         try:
-            directory.mkdir(parents=True, exist_ok=True)
             path = directory / DISCOVERY_FILENAME
             # ``pid`` lets clients detect a stale file left by a crashed app
             # (abnormal exit skips :meth:`shutdown`, so the file survives).
-            payload = {"host": self._host, "port": port, "pid": os.getpid()}
+            payload = {"host": self._host, "port": port, "pid": os.getpid(), "run": self._run}
             path.write_text(json.dumps(payload), encoding="utf-8")
             self._discovery_path = path
         except OSError:

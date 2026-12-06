@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 from pathlib import Path
 from typing import Any, Optional, Sequence
 from urllib.error import URLError
@@ -40,6 +41,10 @@ from .bridge import (
     _WAIT_COMMENTS_DEFAULT_TIMEOUT,
     _WAIT_FOR_DEFAULT_TIMEOUT,
 )
+
+
+# How long a restart waits for the new process: it imports the app and runs main() again.
+_RESTART_TIMEOUT = 60.0
 
 
 class BridgeNotFoundError(RuntimeError):
@@ -190,11 +195,16 @@ class BridgeClient:
         *,
         timeout: float = 10.0,
         discovery_path: Optional[Path] = None,
+        run: Optional[str] = None,
+        pid: int = 0,
     ) -> None:
         self._base = f"http://{host}:{port}"
         self._timeout = timeout
         # Set when discovered from a file, so a dead bridge can be cleaned up.
         self._discovery_path = discovery_path
+        # The run the discovery file named, and its process; a restart waits for another run.
+        self._run = run
+        self._pid = pid
 
     @classmethod
     def discover(cls, start: Optional[Path] = None, *, timeout: float = 10.0) -> "BridgeClient":
@@ -214,6 +224,7 @@ class BridgeClient:
             host = str(info["host"])
             port = int(info["port"])
             pid = int(info.get("pid", 0))
+            run = info.get("run")
         except (OSError, ValueError, KeyError) as exc:
             raise BridgeNotFoundError(f"Bridge discovery file is invalid: {path} ({exc})") from exc
 
@@ -224,7 +235,9 @@ class BridgeClient:
                 "Start one with 'python -m nuiitivet.dev run <app.py>'."
             )
 
-        return cls(host, port, timeout=timeout, discovery_path=path)
+        return cls(
+            host, port, timeout=timeout, discovery_path=path, run=run if isinstance(run, str) else None, pid=pid
+        )
 
     def _get(self, endpoint: str) -> tuple[bytes, str]:
         """GET ``endpoint``; return ``(body, content_type)``.
@@ -635,3 +648,40 @@ class BridgeClient:
         server_deadline = timeout if timeout is not None else _WAIT_FOR_DEFAULT_TIMEOUT
         socket_timeout = self._timeout + max(0.0, server_deadline)
         return self._post("/wait_for", payload, timeout=socket_timeout)
+
+    def snapshot(self) -> dict[str, Any]:
+        """Write the running app's snapshot for :meth:`restart`; return what it holds and what it left out."""
+        return self._post("/snapshot", {})
+
+    def restart(self, *, fresh: bool = False, timeout: float = _RESTART_TIMEOUT) -> dict[str, Any]:
+        """Restart the app in a new process, restoring the last snapshot unless ``fresh``.
+
+        Returns once the new process answers, with its restore report under
+        ``report``, which is ``None`` for a clean start.
+
+        Raises:
+            BridgeNotFoundError: The new process ended, or did not answer within
+                ``timeout`` seconds. Its console holds the reason.
+        """
+        result = self._post("/restart", {"fresh": fresh})
+        path = self._discovery_path or find_discovery_file()
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            time.sleep(0.1)
+            if path is None or not path.is_file():
+                # Outside Windows the new runner keeps the pid, so a pid gone is a new process that ended.
+                if sys.platform != "win32" and self._pid and not _pid_alive(self._pid):
+                    raise BridgeNotFoundError(
+                        "The restarted app ended before it answered; its console holds the error. "
+                        "Fix it, start the app, and call restart again: the snapshot is kept."
+                    )
+                continue
+            try:
+                client = BridgeClient.discover(path.parent.parent, timeout=self._timeout)
+                if client._run == self._run:
+                    continue
+                body, _ = client._get("/restore_report")
+            except (BridgeNotFoundError, RuntimeError, OSError):
+                continue
+            return {**result, **json.loads(body.decode("utf-8"))}
+        raise BridgeNotFoundError(f"The restarted app did not answer within {timeout:g} s.")
