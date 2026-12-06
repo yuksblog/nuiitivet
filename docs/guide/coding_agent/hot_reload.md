@@ -110,6 +110,8 @@ changed.
 | A keyless widget holding a `State`, when widgets before it are added, removed or reordered | The `State` resets to its initial value | Give the widget a `key` |
 | A `State` at module top level | The value resets on a save that changes anything outside a function body in its file, or a save to another file that replaces a name this file imports from it | Create it inside the root factory |
 | A ViewModel created in the root factory, in `build()` or in an event handler | Its `State`s reset to their initial values | Create it in the `__init__` of the widget that shows it |
+| A connection opened in a ViewModel's `while_active` | It closes and opens again. What was set up on it, such as a mode sent to a device, is gone | Open it in [an object made in `main()`](#keep-an-object-alive-across-saves), and pass the object to the ViewModel |
+| A connection opened in an event handler and kept on a widget | The connection is gone. A `State` that says it is open still says so | Keep the connection and that `State` on an object made in `main()` |
 | A part of a widget set only by a function subscribed to a `State` in `on_mount` | The part shows the initial value, and the `State` holds the kept one | [Subscribe a method in `__init__`](../state-management/basic_api.md#subscribing-and-unsubscribing) |
 | A widget pushed with `Navigator.push(widget)` | It closes, with every widget pushed above it | Push an intent: `Navigator.push(intent)` |
 | A widget shown on the Overlay: `Overlay.dialog(widget)`, `Overlay.side_sheet(widget)`, `Overlay.bottom_sheet(widget)` | It closes | Show an intent: `Overlay.dialog(intent)`, `Overlay.side_sheet(intent)`, `Overlay.bottom_sheet(intent)` |

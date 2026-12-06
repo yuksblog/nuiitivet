@@ -47,7 +47,11 @@ skill front-loads the correct idioms and provides a linter to catch leaks.
    development); pass arguments through a closure
    (`Window(content=lambda: Home(cfg))`). Put per-tree state and side effects in
    the factory / widget `__init__`, not `main()` (which runs **once**, never on
-   reload). *How to run* under hot reload lives in the **nuiitivet-debug** skill.
+   reload). An object that must outlive a reload is the exception: a
+   connection, or an object slow to make. Make it in `main()` and hand it to
+   the screen with `content=lambda: Home(device)`; every reload builds the
+   screen again around the same object.
+   *How to run* under hot reload lives in the **nuiitivet-debug** skill.
 
 7. **The one-line mental model:** Logic → UI is declarative (`State`
    binding); UI → logic is imperative (event handlers).
@@ -242,17 +246,21 @@ which widget catches a click when layers overlap (default is `auto`; each takes 
    canonical construction names the callable you are about to call. Ask the
    installed package about that callable — `nv.Column(...)` is
    `nv.Column.__init__`, `nv.Column.builder(...)` is `nv.Column.builder`:
+
    ```
    python -c "import inspect, nuiitivet.material as nv; f = nv.Column.builder; print(inspect.signature(f)); print(inspect.getdoc(f))"
    ```
+
    To choose between the ways of constructing a widget, read the class itself:
    `inspect.getdoc(nv.Column)`.
 4. **Run the linter as the final step** and resolve every finding. The bundled
    `scripts/check_idioms.py` sits next to this `SKILL.md`; invoke it by its path
    in *your* install:
+
    ```
    python .claude/skills/nuiitivet-app/scripts/check_idioms.py <files-or-dirs>
    ```
+
    It reports foreign-framework patterns (warnings only — it does not edit code)
    and points at the correct Nuiitivet idiom. Fix each one by hand.
 

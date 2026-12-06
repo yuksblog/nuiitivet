@@ -517,9 +517,15 @@ class DownloadsDialog(nv.ComposableWidget):
   stopped. Never a `dispose()` method, `self.bind(self.vm)` or an
   `on_unmount()` override for it.
 - **`self.while_active(start)`** for what the framework cannot see: a callback
-  on a service, a socket, a timer. `start` returns the function that undoes
-  it, or an object with `dispose()`. An `async def start` runs as a task that
-  is cancelled at the stop.
+  on a service, a timer. `start` returns the function that undoes it, or an
+  object with `dispose()`. An `async def start` runs as a task that is
+  cancelled at the stop.
+- **A ViewModel never opens a connection.** Each hot reload stops it and
+  starts a new one. A connection its `start` opened closes and opens again.
+  A connection its handler opened is gone. Open it in a model made in
+  `main()`, with its `State`s (`connected`, the latest reading) on the model.
+  The ViewModel takes the model in its constructor, binds or listens to those
+  `State`s, and its methods call `model.connect()`.
 - **`start` runs at every start.** A widget that left and came back starts its
   ViewModel again. Run-once work keeps a flag on the ViewModel and sets it
   after the work.
