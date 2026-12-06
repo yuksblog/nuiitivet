@@ -13,10 +13,12 @@ import sys
 from pathlib import Path
 from types import ModuleType
 from typing import Any, Iterator
+from unittest import mock
 
 import pytest
 
 from nuiitivet.dev.patcher import DeferredEdits, LivingObjects
+from nuiitivet.dev import reloader as reloader_mod
 from nuiitivet.dev.reloader import Reloader
 
 MODEL = '''\
@@ -234,6 +236,67 @@ def test_a_module_imported_after_startup_is_on_record_from_the_next_poll(project
     assert result.reloaded == []
     assert isinstance(service, model.AxisService)
     assert factory().text == "red at 0"
+
+
+def test_a_save_between_the_import_and_the_next_poll_is_applied(project: Project) -> None:
+    """The poll after the save must not take the saved text as the source the module ran with."""
+    project.load("styles")
+    view = importlib.import_module("hr_app.view")
+    _service, factory = view.make()
+
+    project.edit("view.py", 'f"{ACCENT} {service', 'f"{ACCENT} at {service')
+    project.reloader.track()  # the watcher's poll, after the save
+    result = project.reloader.reload()
+
+    assert result.changed == ["hr_app.view"]
+    assert sys.modules["hr_app.view"].make()[1]().text == "red at 0"
+
+
+def test_a_constant_saved_between_the_import_and_the_next_poll_is_applied(project: Project) -> None:
+    """A module with no function has no code the poll could compare the file with."""
+    project.load("view")
+    project.write("consts.py", "LIMIT = 1\n")
+    consts = importlib.import_module("hr_app.consts")
+
+    project.edit("consts.py", "LIMIT = 1", "LIMIT = 2")
+    project.reloader.track()  # the watcher's poll, after the save
+    project.reloader.reload()
+
+    assert sys.modules["hr_app.consts"].LIMIT == 2
+    del consts
+
+
+def test_a_module_off_the_record_is_not_reported_as_a_changed_constructor(project: Project) -> None:
+    project.load("styles")
+    importlib.import_module("hr_app.view")
+    project.edit("view.py", 'f"{ACCENT} {service', 'f"{ACCENT} at {service')
+    project.reloader.track()
+    seen: list[type] = []
+
+    project.reloader.reload(before_apply=seen.extend)
+
+    assert seen == []
+
+
+def test_a_file_the_poll_cannot_compare_leaves_the_poll_running(project: Project) -> None:
+    project.load("view")
+    fresh = Reloader(project.root)
+
+    with mock.patch.object(reloader_mod, "runs_source", side_effect=ValueError("source has a null byte")):
+        fresh.track()
+
+    assert fresh._ran["hr_app.view"] is None
+
+
+def test_a_save_between_the_import_and_the_first_poll_is_left_off_the_record(project: Project) -> None:
+    importlib.import_module("hr_app.view")
+    project.edit("view.py", 'f"{ACCENT} {service', 'f"{ACCENT} at {service')
+    fresh = Reloader(project.root)
+
+    fresh.track()  # at startup: no earlier poll to compare the file's time with
+
+    assert fresh._ran["hr_app.view"] is None
+    assert fresh._ran["hr_app.styles"] is not None
 
 
 def test_a_module_saved_before_it_was_put_on_record_is_reexecuted(project: Project) -> None:
