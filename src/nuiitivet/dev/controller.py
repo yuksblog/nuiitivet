@@ -40,6 +40,7 @@ from .comments import Comments
 from .patcher import DeferredEdits, LivingObjects, count_instances
 from .reloader import Reloader, ReloadResult
 from .slow_calls import SlowCallReporter
+from .startup_calls import StartupCalls, Watch
 from .snapshot import forward_old_states, restore_states, restoring_at_mount, snapshot_states
 from .source_edit import EditLog
 from .watcher import FileWatcher
@@ -66,6 +67,7 @@ class HotReloadController:
         edits: Optional[EditLog] = None,
         slow_calls: Optional[SlowCallReporter] = None,
         entry: Optional[Callable[[], object]] = None,
+        startup_calls: Optional[StartupCalls] = None,
     ) -> None:
         self._app = app
         self._project_root = project_root.resolve()
@@ -87,6 +89,10 @@ class HotReloadController:
         self._slow_calls = slow_calls
         # Ran once at the start; an edit to it waits for the next start.
         self._entry = entry
+        # The app's functions that ran at the start, for an edit to one the rebuild does not call.
+        self._startup_calls = startup_calls
+        # Watches what ran only at the start and the save in progress rewrote.
+        self._watch: Optional[Watch] = None
         self._reloader = Reloader(self._project_root)
         # Coalesces bursts of saves into a single reload; set on the watcher
         # thread, consumed on the UI thread.
@@ -130,6 +136,14 @@ class HotReloadController:
             self._reload()
 
     def _reload(self) -> None:
+        try:
+            self._reload_tree()
+        finally:
+            watch, self._watch = self._watch, None
+            if watch is not None:
+                watch.stop()
+
+    def _reload_tree(self) -> None:
         app = self._app
         self._note_comment_widgets()
         snapshot = snapshot_states(app.root)
@@ -142,6 +156,7 @@ class HotReloadController:
             result = self._reloader.reload(
                 old_factory=self._factory, before_apply=lambda classes: before.extend(_living_objects(classes))
             )
+            self._watch = _watch(self._startup_calls, result.rewritten)
             deferred = _deferred_edits(result, before, self._entry)
             if self._slow_calls is not None:
                 self._slow_calls.reset()
@@ -188,7 +203,7 @@ class HotReloadController:
         del snapshot, nav_snapshot, overlay_snapshot
         stale = self._stale_instances(result, result.reloaded)
         # After the count's collection: what nothing holds is gone by then.
-        not_yet = _report(deferred)
+        not_yet = _report(deferred, self._watch.stop() if self._watch is not None else set())
         if self._journal is not None:
             self._journal.record_success(
                 result.reloaded,
@@ -408,11 +423,22 @@ def _deferred_edits(
         result.rewritten.clear()
 
 
-def _report(deferred: Optional[DeferredEdits]) -> dict[str, Union[str, int]]:
+def _watch(startup_calls: Optional[StartupCalls], rewritten: list[tuple[Any, Any]]) -> Optional[Watch]:
+    # Only a diagnostic: a failure here must not fail a save that applies.
+    if startup_calls is None:
+        return None
+    try:
+        return startup_calls.watch(rewritten)
+    except Exception:
+        logger.debug("hot reload: could not watch the functions that ran at the start", exc_info=True)
+        return None
+
+
+def _report(deferred: Optional[DeferredEdits], started: set[str]) -> dict[str, Union[str, int]]:
     if deferred is None:
         return {}
     try:
-        return deferred.report()
+        return deferred.report(started)
     except Exception:
         logger.debug("hot reload: could not report the edits that do not run yet", exc_info=True)
         return {}

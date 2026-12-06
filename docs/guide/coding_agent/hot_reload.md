@@ -51,14 +51,19 @@ screen changes, and the "loaded at" time on it stays. Change `Catalog` in
 signature. The next search runs the new code on the same catalog.
 
 An edit to `main()` outside the `lambda` applies at the next start. So does
-an edit to `Catalog.__init__`. The catalog the screen shows was made by the
-old `__init__`. After the save, the console names such an edit. The first
-line follows an edit to `main()`, the second an edit to `Catalog.__init__`:
+an edit to `Catalog.__init__`, and to a function only `main()` or
+`Catalog.__init__` calls. The catalog the screen shows was made by the old
+code. After the save, the console names such an edit. An edit to `main()`,
+or to a function only these call, prints the first line. An edit to
+`Catalog.__init__` prints the second, with the count of objects it made:
 
 ```text
 [nuiitivet.dev] Ran once at the start: app.main. Restart the app to run the edit there.
 [nuiitivet.dev] Ran with the old code for objects still alive: catalog.Catalog.__init__ x1. Restart the app to run the edit there.
 ```
+
+The first line also names such a function when a button calls it again.
+Press the button, and its edit runs with no restart.
 
 An edit to the `lambda` itself applies until a save to `app.py`
 changes anything outside a function body. After that, it needs a restart

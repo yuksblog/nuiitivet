@@ -181,10 +181,12 @@ Don't trust a green return or a single number; confirm against the live app.
   objects made before the save still run the old classes it names: call
   `restart` before reading anything else. A `deferred` field names functions
   whose edit does not run yet: `"running"` for a loop that still runs the old
-  code, `"ran at start"` for `main()`, a count for an `__init__` that already
-  ran for living objects. Call `restart` before judging an edit to one of
-  them. Read its `report`: a value it names in `skipped` or `not_on_screen`
-  starts at its initial value.
+  code, `"ran at start"` for `main()` and a function the start ran that no
+  reload has run since, a count for an `__init__` that already ran for living
+  objects. A function a button calls runs the edit at the next press. Call
+  `restart` before judging an edit to any other. Read the `report` it
+  returns: a value named in `skipped` or `not_on_screen` starts at its
+  initial value.
   `inert_windows` on a `success` means no edit can reach those windows: their
   root is a widget instance, which is rule 6 of the **nuiitivet-app** skill.
 - **No new error appeared — check `runtime_log`, not `error_count`.**
