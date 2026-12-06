@@ -10,10 +10,12 @@ from __future__ import annotations
 import ast
 import importlib.util
 import logging
+import os
 import site
 import sys
 import sysconfig
 import threading
+import time
 import weakref
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -267,24 +269,48 @@ class Reloader:
         self._ran: dict[str, Optional[str]] = {}
         # The watcher's thread tracks while the UI thread reloads.
         self._lock = threading.Lock()
+        # When the previous track() began; a file changed since may postdate its module's import.
+        self._last_track: Optional[float] = None
         self.last: ReloadResult = ReloadResult()
         """The result of the latest :meth:`reload`, filled as far as it got when it raised."""
 
     def track(self) -> list[Path]:
-        """Put each loaded user module not yet on record on record, with its file as the source it ran with.
+        """Put each loaded user module not yet on record on record, with the source it ran with.
 
         Called at startup and on every poll, so a module imported later is on
-        record before its first save.
+        record before its first save. A module whose file changed since the
+        previous call, or whose functions do not run its file, goes on record
+        with no source: the file may have been saved after the import, and the
+        next reload re-executes the module.
 
         Returns:
             The files of the loaded user modules.
         """
         files = self._files()
+        since, self._last_track = self._last_track, time.time()
         with self._lock:
-            for name, filename in files.items():
-                if name not in self._ran:
-                    self._ran[name] = _read_source(filename)
+            new = {name: filename for name, filename in files.items() if name not in self._ran}
+        # Compiled outside the lock: a reload on the UI thread waits for it.
+        found = {name: self._source_it_ran(name, filename, since) for name, filename in new.items()}
+        with self._lock:
+            for name, source in found.items():
+                self._ran.setdefault(name, source)
         return [Path(filename) for filename in files.values()]
+
+    @staticmethod
+    def _source_it_ran(name: str, filename: str, since: Optional[float]) -> Optional[str]:
+        source = _read_source(filename)
+        module = sys.modules.get(name)
+        if source is None or module is None:
+            return source
+        try:
+            if since is not None and os.path.getmtime(filename) >= since:
+                return None
+            return source if runs_source(module, source) else None
+        except Exception:
+            # Called on the watcher's thread, which must not die on a file half written.
+            logger.debug("hot reload: could not compare %s with its file", name, exc_info=True)
+            return None
 
     def reload(
         self,
@@ -333,7 +359,8 @@ class Reloader:
             classes = [
                 cls
                 for name in sorted(sources)
-                for cls in changed_constructors(sys.modules[name], self._ran.get(name) or "", sources[name])
+                if (ran := self._ran.get(name)) is not None
+                for cls in changed_constructors(sys.modules[name], ran, sources[name])
             ]
             if classes:
                 before_apply(classes)

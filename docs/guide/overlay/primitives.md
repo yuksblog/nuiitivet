@@ -29,7 +29,7 @@ result = await handle   # OverlayResult[Any]
 | `backdrop` | `bool` | `False` | Whether the design system paints a backdrop behind the content |
 | `timeout` | `float \| None` | `None` | Auto-dismiss after seconds |
 | `position` | `OverlayPosition \| None` | `None` (center) | Positioning strategy |
-| `transition_spec` | `TransitionSpec \| None` | `None` | Entry/exit transition |
+| `transition` | `TransitionSpec \| None` | `None` | Entry/exit transition |
 
 Three of these are about **input** and one is about **appearance**:
 

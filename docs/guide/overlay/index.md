@@ -6,13 +6,14 @@
 
 ## Role in the Widget Tree
 
-`App` creates and mounts an `Overlay` at the root of the widget tree. Content pushed into the overlay is rendered above all other widgets, regardless of their position in the tree.
+Each window puts an `Overlay` beside the navigator that holds your screens. Content pushed into the overlay is rendered above all other widgets, regardless of their position in the tree.
 
 ```text
-App
-└── Overlay                  ← always on top
-    ├── (overlay entries)    ← managed by Overlay.show()
-    └── child                ← your main widget tree
+Window
+└── Stack
+    ├── Navigator            ← your screens
+    └── Overlay              ← always on top
+        └── (overlay entries) ← managed by Overlay.show()
 ```
 
 ## Accessing Overlay

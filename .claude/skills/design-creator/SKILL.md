@@ -191,6 +191,7 @@ reviewed.
 - [ ] No reason, no alternative, no history: `grep -nwE 'because|since|so that' docs/design/<page>.md`, every hit read, every reason deleted
 - [ ] No link into `docs/guide/`, no issue number: `uv run pytest tests/test_design_docs_stand_alone.py`
 - [ ] Structure drawn as `mermaid`; `uv run pytest tests/test_docs_mermaid_diagrams.py` passes
+- [ ] Every box label breaks after its folder, `widget["widgeting/<br>widget.py"]`: `grep -nE '\[[A-Za-z_.]+/[A-Za-z_./]+\]' docs/design/<page>.md` prints nothing; every edge label is bare calls or attributes, one per line, joined by `<br>`: `grep -nE '"[^"]*( · |\([^)])' docs/design/<page>.md` prints nothing
 - [ ] One fact per sentence; no two that stand alone joined by "and" or a colon
 - [ ] Each pair of terms in one order on the whole page and in every text of the change: grep for each pair
 - [ ] Lines wrap by the rendered width, a link counted as its text: `uv run python scripts/docs/check_wrap.py docs/design/<page>.md` prints nothing
