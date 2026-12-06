@@ -25,7 +25,7 @@ from __future__ import annotations
 import logging
 import weakref
 from contextlib import contextmanager
-from typing import Any, Callable, Iterator, Optional
+from typing import Any, Callable, Iterator, Optional, Sequence
 
 from nuiitivet.observable.protocols import Disposable, MutableStateBase
 from nuiitivet.observable.value import State, _StateValue
@@ -37,6 +37,9 @@ logger = logging.getLogger(__name__)
 # A structural path: a tuple of segments from the root, plus a trailing attribute
 # name for the State itself.
 Path = tuple[str, ...]
+
+# Decides whether a snapshot value may be written into the State at its path.
+Admit = Callable[[Path, MutableStateBase, Any], bool]
 
 
 def _segment(node: Any, positional: str) -> str:
@@ -140,8 +143,17 @@ def _read(holder: Any, path: Path, snapshot: StateSnapshot) -> None:
         snapshot.states[path + (attr,)] = state
 
 
-def _write(holder: Any, path: Path, snapshot: dict[Path, Any], written: Optional["MountWrites"] = None) -> int:
-    """Write ``holder``'s States from ``snapshot``, but for the ones in ``written``; return how many."""
+def _write(
+    holder: Any,
+    path: Path,
+    snapshot: dict[Path, Any],
+    written: Optional["MountWrites"] = None,
+    admit: Optional[Admit] = None,
+) -> int:
+    """Write ``holder``'s States from ``snapshot``, but for the ones in ``written`` or refused by ``admit``.
+
+    Returns how many were written.
+    """
     count = 0
     for attr, state in _states(holder):
         if isinstance(state, _ForwardingState):
@@ -149,8 +161,11 @@ def _write(holder: Any, path: Path, snapshot: dict[Path, Any], written: Optional
         key = path + (attr,)
         if key not in snapshot or (written is not None and state in written):
             continue
+        value = snapshot[key]
+        if admit is not None and not admit(key, state, value):
+            continue
         try:
-            state.value = snapshot[key]
+            state.value = value
             count += 1
         except Exception:
             logger.debug("restore: writing %s.%s failed", type(holder).__name__, attr)
@@ -192,7 +207,12 @@ class MountWrites:
         return id(state) in self._states
 
 
-def restore_states(root: Any, snapshot: dict[Path, Any], written: Optional[MountWrites] = None) -> int:
+def restore_states(
+    root: Any,
+    snapshot: dict[Path, Any],
+    written: Optional[MountWrites] = None,
+    admit: Optional[Admit] = None,
+) -> int:
     """Write snapshot values back into matching States of ``root``'s tree.
 
     The ViewModels' States are written first, then the widgets'.
@@ -202,6 +222,8 @@ def restore_states(root: Any, snapshot: dict[Path, Any], written: Optional[Mount
         snapshot: The mapping from :func:`snapshot_states`.
         written: What :func:`restoring_at_mount` wrote while the tree mounted.
             A State in it is left as it is.
+        admit: Called with the path, the State and the value before each
+            write; a ``False`` leaves the State as it is.
 
     Returns:
         The number of States restored (matched paths), ``written``'s included.
@@ -211,9 +233,9 @@ def restore_states(root: Any, snapshot: dict[Path, Any], written: Optional[Mount
     restored = 0 if written is None else written.count
     for path, widget in _walk(root):
         for view_model_path, view_model in _view_models(path, widget):
-            restored += _write(view_model, view_model_path, snapshot, written)
+            restored += _write(view_model, view_model_path, snapshot, written, admit)
     for path, widget in _walk(root):
-        restored += _write(widget, path, snapshot, written)
+        restored += _write(widget, path, snapshot, written, admit)
     return restored
 
 
@@ -288,6 +310,31 @@ class _MountPaths:
         return known[1].get(id(widget))
 
 
+def _mount_writer(
+    root: Any, snapshot: dict[Path, Any], written: MountWrites, admit: Optional[Admit]
+) -> Callable[[Any], None]:
+    """Return what writes a widget of ``root``'s tree from ``snapshot`` as its mount begins."""
+    paths = _MountPaths(root)
+
+    def write(widget: Any) -> None:
+        if id(widget) in written._widgets:
+            return
+        path = paths.path(widget)
+        if path is None:
+            return
+        written._widgets[id(widget)] = widget
+        holders = [*_view_models(path, widget), (path, widget)]
+        for holder_path, holder in holders:
+            _create_declared_states(holder, holder_path, snapshot)
+            # But for a State an earlier holder shares: what ran since may have written it.
+            written.count += _write(holder, holder_path, snapshot, written, admit)
+            for attr, state in _states(holder):
+                if holder_path + (attr,) in snapshot:
+                    written._states[id(state)] = state
+
+    return write
+
+
 @contextmanager
 def restoring_at_mount(root: Any, snapshot: dict[Path, Any]) -> Iterator[MountWrites]:
     """For the length of the block, write a widget's snapshot values as its mount begins.
@@ -308,27 +355,61 @@ def restoring_at_mount(root: Any, snapshot: dict[Path, Any]) -> Iterator[MountWr
     if not snapshot:
         yield written
         return
-    paths = _MountPaths(root)
+    previous = set_mount_listener(_mount_writer(root, snapshot, written, None))
+    try:
+        yield written
+    finally:
+        set_mount_listener(previous)
+
+
+@contextmanager
+def restoring_roots_at_mount(
+    snapshots: Sequence[tuple[str, dict[Path, Any], Optional[Admit]]],
+) -> Iterator[list[tuple[Any, MountWrites]]]:
+    """For the length of the block, write the values of each root mounted in it as its widgets' mount begins.
+
+    The roots are not built yet when the block starts. A widget mounted with no
+    parent takes the next snapshot when its class has the name paired with
+    that snapshot, or when that name is empty. Any other widget with no parent
+    is left alone.
+
+    Args:
+        snapshots: Per root, in mount order: the root's class name, the
+            mapping from :func:`snapshot_states`, and what is called with the
+            path, the State and the value before each write. A ``False`` from
+            it leaves the State as it is.
+
+    Yields:
+        Each matched root with what was written in its tree, for
+        :func:`restore_states`. Filled as the roots mount.
+    """
+    roots: list[tuple[Any, MountWrites]] = []
+    writers: dict[int, Callable[[Any], None]] = {}
 
     def write(widget: Any) -> None:
-        if id(widget) in written._widgets:
-            return
-        path = paths.path(widget)
-        if path is None:
-            return
-        written._widgets[id(widget)] = widget
-        holders = [*_view_models(path, widget), (path, widget)]
-        for holder_path, holder in holders:
-            _create_declared_states(holder, holder_path, snapshot)
-            # But for a State an earlier holder shares: what ran since may have written it.
-            written.count += _write(holder, holder_path, snapshot, written)
-            for attr, state in _states(holder):
-                if holder_path + (attr,) in snapshot:
-                    written._states[id(state)] = state
+        top = widget
+        seen: set[int] = set()
+        while (parent := getattr(top, "_parent", None)) is not None and id(top) not in seen:
+            seen.add(id(top))
+            top = parent
+        writer = writers.get(id(top))
+        if writer is None:
+            index = len(roots)
+            if top is not widget or index >= len(snapshots):
+                return
+            # An empty name stands for a window that had closed: any root takes it, and nothing is written.
+            if snapshots[index][0] and type(widget).__name__ != snapshots[index][0]:
+                return
+            written = MountWrites()
+            _name, snapshot, admit = snapshots[index]
+            writer = _mount_writer(widget, snapshot, written, admit)
+            writers[id(widget)] = writer
+            roots.append((widget, written))
+        writer(widget)
 
     previous = set_mount_listener(write)
     try:
-        yield written
+        yield roots
     finally:
         set_mount_listener(previous)
 

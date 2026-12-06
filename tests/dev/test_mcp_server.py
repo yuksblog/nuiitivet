@@ -144,6 +144,8 @@ def test_build_server_registers_the_tools() -> None:
         "answer_comments",
         "wait_for_comments",
         "reload_log",
+        "snapshot",
+        "restart",
         "interaction_log",
         "runtime_log",
         "set_runtime_log_verbose",

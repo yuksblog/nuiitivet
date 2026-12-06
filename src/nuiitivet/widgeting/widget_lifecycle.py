@@ -19,7 +19,7 @@ _logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
 
-# ``None`` in a plain run. A reload sets it for the length of its commit.
+# ``None`` in a plain run. A reload sets it for the length of its commit, a restored start for its ``main()``.
 _mount_listener: Optional[Callable[["LifecycleHostMixin"], None]] = None
 
 

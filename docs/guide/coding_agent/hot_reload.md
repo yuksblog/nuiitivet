@@ -96,12 +96,52 @@ function body in their file:
 The line names `app` too: `app.py` imports `Catalog`, so the save
 re-executes it as well. `main()` does not run again. The catalog on screen
 is the one made before the save. It lacks what the save changed. Restart the
-app.
+app, [with the screen kept](#restart-with-the-screen-kept).
 
 When the rebuild after the save calls something the old catalog lacks, the
 save fails. The "Hot reload failed" banner names the old catalog above the
 error, and asks for a restart unless the error is in the code you just
 changed.
+
+## Restart with the screen kept
+
+A restart runs `main()` again, and the screen you were testing is gone. Write
+a snapshot while that screen is up, before the edit or after the save. Then
+restart from it:
+
+```bash
+python -m nuiitivet.dev snapshot
+python -m nuiitivet.dev restart
+```
+
+A coding agent makes the same two calls with the MCP tools `snapshot` and
+`restart`. The window closes and opens again on the snapshot's screen. It
+brings back the values a save keeps, the screens pushed as [intents](../navigation/intent.md), the
+dialogs shown from intents and the window size. Try it on
+`samples/coding_agent/restart_restore.py`.
+
+`restart` prints what did not come back, with the reason. A dialog whose
+result your code awaits does not come back. Neither does a `State` value
+whose class gained a field with no default. `main()` runs again, so the
+objects it makes are made again. A connection opened in `main()` opens
+again. A connection opened from a button stays closed until the button is
+pressed again.
+
+A handler still running at the snapshot does not run again after the
+restart. Each `State` it set returns to its value from before the press:
+press "load" in the sample, snapshot during the load, and the restarted screen
+says "idle".
+
+`restart` keeps the snapshot, so a second `restart` returns to the same
+screen. `restart --fresh` starts without the snapshot. So does a start of
+your own, from the terminal or the debugger. A `restart` under the VS Code
+debugger ends the debug session.
+
+The snapshot holds the text typed into the app, passwords included. It
+lives in `.nuiitivet/`, one file per app. Closing the window yourself deletes
+it.
+The runner puts a `.gitignore` in `.nuiitivet`, which keeps the folder out of
+git.
 
 ## If state resets or a screen closes after a save
 

@@ -74,11 +74,11 @@ flowchart LR
     journals[the journals]
     fs[the project root]
 
-    runner -- "DevBridge(app, discovery_root, journals, capture, comments) · install() · start() · shutdown()" --> bridge
+    runner -- "DevBridge(app, discovery_root, journals, capture, comments, restarter) · install() · start() · shutdown()" --> bridge
     runner -- "find_discovery_root(project_root)" --> loader
     bridge -- "current_dev_session()" --> session
     bridge -- "schedule_interval(_drain, 0.03) · unschedule(_drain)" --> clock
-    bridge -- ".nuiitivet/dev-bridge.json: host, port, pid" --> fs
+    bridge -- ".nuiitivet/dev-bridge.json: host, port, pid, run" --> fs
     client -- "GET /status · /describe_tree · /reload_log · POST /click · /type · /key · /scroll · /wait_for" --> bridge
     bridge -- "describe_tree · describe_state · click · type_text · press_key · scroll · settle, on the UI thread" --> verbs
     bridge -- "recent(limit) · set_verbose(enabled)" --> journals

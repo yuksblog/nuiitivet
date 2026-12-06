@@ -1,6 +1,6 @@
 ---
 name: nuiitivet-debug
-description: Run, hot-reload, inspect, drive, and debug a running Nuiitivet app. Covers launching under hot reload (`python -m nuiitivet.dev`) and the dev bridge / MCP server that lets a coding agent check and drive the live app (`status`, `describe_tree`, `describe_state`, `see_comments`, `answer_comments`, `wait_for_comments`, `reload_log`, `interaction_log`, `runtime_log`, `screenshot`, `click`, `scroll`, `scroll_into_view`, `type`, `key`, `wait_for`, `profile_start`, `profile_stop`). Use whenever there is a Nuiitivet app to run, verify, or debug — the see → act → verify half of the loop. To *write* the widget code, use the nuiitivet-app skill.
+description: Run, hot-reload, inspect, drive, and debug a running Nuiitivet app. Covers launching under hot reload (`python -m nuiitivet.dev`) and the dev bridge / MCP server that lets a coding agent check and drive the live app (`status`, `describe_tree`, `describe_state`, `see_comments`, `answer_comments`, `wait_for_comments`, `reload_log`, `interaction_log`, `runtime_log`, `screenshot`, `click`, `scroll`, `scroll_into_view`, `type`, `key`, `wait_for`, `profile_start`, `profile_stop`, `snapshot`, `restart`). Use whenever there is a Nuiitivet app to run, verify, or debug — the see → act → verify half of the loop. To *write* the widget code, use the nuiitivet-app skill.
 ---
 
 # Running & Debugging Nuiitivet Apps
@@ -58,8 +58,14 @@ when a widget on screen holds it, or an `nv.ViewModel` that such a widget
 created in its `__init__`. Each widget has those values back before its
 `build()` runs, its ViewModels' first. A `State` held anywhere else resets. A
 broken value survives too: before replaying a reported problem, drive the app
-back to where the human's steps began, or restart the runner. Confirm the
-reload landed in **Verify**.
+back to where the human's steps began, or call `restart(fresh=True)`. Confirm
+the reload landed in **Verify**.
+
+**Call `snapshot` before an edit that may need a restart**: an Enum member, a
+NamedTuple field, `__slots__`, `main()`, the `__init__` of a living object.
+Take it on the screen you want back, with no load running and no dialog
+waiting for an answer. When the reload then asks for a restart, `restart`
+shows that screen in a new process.
 
 ## See — check the running app
 
@@ -172,12 +178,13 @@ Don't trust a green return or a single number; confirm against the live app.
 - **The edit landed.** `reload_log` shows a `success` outcome with your file in
   `changed`. An `error` outcome means the save didn't compile and the live UI is
   stale — fix and re-save before reading anything else. A `stale` field means
-  objects made before the save still run the old classes it names: stop the
-  runner and launch the app again before reading anything else. A `deferred`
-  field names functions whose edit does not run yet: `"running"` for a
-  loop that still runs the old code, `"ran at start"` for `main()`, a count
-  for an `__init__` that already ran for living objects. Relaunch the same
-  way before judging an edit to one of them.
+  objects made before the save still run the old classes it names: call
+  `restart` before reading anything else. A `deferred` field names functions
+  whose edit does not run yet: `"running"` for a loop that still runs the old
+  code, `"ran at start"` for `main()`, a count for an `__init__` that already
+  ran for living objects. Call `restart` before judging an edit to one of
+  them. Read its `report`: a value it names in `skipped` or `not_on_screen`
+  starts at its initial value.
   `inert_windows` on a `success` means no edit can reach those windows: their
   root is a widget instance, which is rule 6 of the **nuiitivet-app** skill.
 - **No new error appeared — check `runtime_log`, not `error_count`.**

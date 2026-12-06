@@ -23,6 +23,9 @@ Subcommands::
     python -m nuiitivet.dev type "hello"            # type into the focused widget
     python -m nuiitivet.dev key enter --mod accel   # press a key (with modifiers)
     python -m nuiitivet.dev wait-for --label Done    # wait for a tree condition
+    python -m nuiitivet.dev snapshot                 # write the screen's state for a restart
+    python -m nuiitivet.dev restart                  # restart the app and restore the snapshot
+    python -m nuiitivet.dev restart --fresh          # restart the app clean
     python -m nuiitivet.dev describe-tree --window 2 # address a secondary window
     python -m nuiitivet.dev mcp                      # serve the bridge as MCP tools
 
@@ -44,9 +47,10 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import traceback
 from typing import Any, Optional, Sequence
 
-from .bridge import DevBridge
+from .bridge import DevBridge, dev_directory
 from .client import BridgeClient, BridgeNotFoundError
 from .controller import HotReloadController
 from .interaction import InteractionJournal, InteractionRecorder, window_identity
@@ -57,6 +61,7 @@ from .runtime_capture import RuntimeLogCapture
 from .runtime_journal import RuntimeJournal
 from .comment_mode import CommentMode
 from .comments import Comments
+from .restart import HandlerWrites, Restarter, relaunch, report_lines, take_restore_request, wait_for_previous
 from .session import DevSession, set_dev_session
 from .slow_calls import SlowCallReporter
 from .source_edit import EditLog
@@ -83,6 +88,8 @@ _SUBCOMMANDS = frozenset(
         "type",
         "key",
         "wait-for",
+        "snapshot",
+        "restart",
         "runtime-log",
         "profile",
         "mcp",
@@ -395,6 +402,16 @@ def _build_parser() -> argparse.ArgumentParser:
     _add_window_arg(wait)
 
     subparsers.add_parser(
+        "snapshot",
+        help="Write the running app's state for 'restart', and print what it left out as JSON.",
+    )
+    restart = subparsers.add_parser(
+        "restart",
+        help="Restart the running app in a new process and restore the last snapshot.",
+    )
+    restart.add_argument("--fresh", action="store_true", help="Start clean; the snapshot stays on disk.")
+
+    subparsers.add_parser(
         "mcp",
         help="Serve the dev bridge as MCP tools over stdio (needs the 'mcp' extra).",
     )
@@ -417,17 +434,18 @@ def _split_app_args(args: list[str]) -> tuple[list[str], list[str]]:
 
 def _parse_args(argv: Optional[Sequence[str]]) -> argparse.Namespace:
     args = list(sys.argv[1:] if argv is None else argv)
-    # Backward compat / ergonomics: if no explicit subcommand leads, assume 'run'.
     if not args or (args[0] not in _SUBCOMMANDS and not (args[0] == "-h" or args[0] == "--help")):
         args = ["run", *args]
     app_args: list[str] = []
-    # Only 'run' launches user code; every other subcommand leaves '--' to
-    # argparse's own end-of-options meaning.
+    # A restart runs the runner again with the same command line.
+    runner_args = list(args)
+    # Every other subcommand leaves '--' to argparse.
     if args[0] == "run":
         args, app_args = _split_app_args(args)
     parsed = _build_parser().parse_args(args)
     if parsed.command == "run":
         parsed.app_args = app_args
+        parsed.runner_args = runner_args
     return parsed
 
 
@@ -442,6 +460,9 @@ def _app_argv(args: argparse.Namespace) -> list[str]:
 
 
 def _run(args: argparse.Namespace) -> int:
+    wait_for_previous()
+    restore = take_restore_request()
+    started_in = os.getcwd()
     # Refused before anything process-wide is set, which this return would leave behind.
     if args.editor is not None:
         problem = editor.validate(args.editor)
@@ -452,39 +473,44 @@ def _run(args: argparse.Namespace) -> int:
     project_root = project_root_of(args.target, is_module=args.module)
     session = DevSession()
     set_dev_session(session)
-    # Before the user's module is even imported: a construction site is
-    # only knowable while the constructing frame is on the stack, so anything
-    # built at import time is lost if this lands any later.
+    # Before the import: a construction site is known only while its frame runs.
     source.install(project_root)
 
-    # The runtime log: capture taps route the app's log output and uncaught
-    # exceptions (UI, background threads, asyncio) into this journal, which the
-    # bridge serves at ``/runtime_log`` so an agent can see *why* an action it
-    # drove had no visible effect. Installed before the import for the same
-    # reason as ``source``: WARNINGs emitted while the user's module loads and
-    # its entry constructs the app (an instance-root ``Window``, say) must land
-    # in the journal, not just on the console.
+    # Before the import too, so the warnings of loading the module reach the runtime log.
     runtime_journal = RuntimeJournal()
     runtime_capture = RuntimeLogCapture(runtime_journal)
     runtime_capture.install()
     slow_calls = SlowCallReporter()
     slow_calls.install()
+    handler_writes = HandlerWrites()
+    handler_writes.install()
+    restarter: Optional[Restarter] = None
+    again = False
 
-    # The app must see its own argv, not this process's -- an entry that parses
-    # arguments otherwise dies on the runner's command line. Set before the
-    # import because a module may parse arguments at import time too, and not
-    # restored afterwards: hot reload re-imports user modules, so the runner's
-    # argv would break the next save. ``pdb`` and ``cProfile`` do the same.
+    # Never restored: a module may parse its arguments at import, and a reload imports it again.
     sys.argv = _app_argv(args)
     try:
         loaded = load_app_module(args.target, is_module=args.module)
         # A dotted target can only claim its real path once imported.
         sys.argv[0] = getattr(loaded.module, "__file__", None) or sys.argv[0]
         entry = resolve_entry(loaded.module, args.entry)
+        discovery_root = find_discovery_root(loaded.project_root)
+        restarter = Restarter(
+            dev_directory(discovery_root),
+            loaded.project_root,
+            handler_writes,
+            target=getattr(loaded.module, "__file__", None) or loaded.name,
+        )
+        pending = restarter.restoring() if restore else None
 
-        # Run the user's entry once. It builds the App and calls App.run(), which
-        # detects the session and hands off instead of blocking.
-        entry()
+        # App.run() hands the app to the session instead of blocking.
+        if pending is None:
+            entry()
+        else:
+            with pending.mounting() as roots:
+                entry()
+                if session.app is not None:
+                    pending.show(session.app)
 
         if not session.attached or session.app is None or session.root_factory is None:
             print(
@@ -495,22 +521,14 @@ def _run(args: argparse.Namespace) -> int:
             return 1
 
         app = session.app
-        # The controller anchors on the main window's tree (secondary windows
-        # are reloaded through app.windows); the bridge addresses any window
-        # via its ``window=`` selector.
+        restarter.started(app)
+        if pending is not None:
+            for line in report_lines(pending.finish(app, roots)):
+                print(f"[nuiitivet.dev] {line}", file=sys.stderr)
+        # The controller reloads the other windows through app.windows.
         host = app.main_window
-        # One journal shared by both: the controller records reload outcomes
-        # into it, the bridge serves them at ``/reload_log`` so an agent can
-        # notice the code changed between its turns.
         journal = ReloadJournal()
-        # What the human *points at*, the reverse of the interaction
-        # journal's "what the human did". Comment mode writes marks from
-        # the real input path; the controller re-resolves them across a reload;
-        # the bridge serves them at ``/see_comments``.
         comments = Comments()
-        # What the human *changes* without an agent: layout edit mode's edits to
-        # the source, applied by the reload the controller runs, so the
-        # controller is what tells the log whether an edit landed.
         edits = EditLog()
         controller = HotReloadController(
             host,
@@ -523,14 +541,7 @@ def _run(args: argparse.Namespace) -> int:
             slow_calls=slow_calls,
             entry=entry,
         )
-        # The complementary surface: the recorder captures the human's
-        # coarse UI actions from the real input path, and the bridge serves them
-        # at ``/interaction_log`` so an agent can see how the human drove the
-        # app between its turns. Instrumented per window — the journal, the
-        # comments and the edit log are shared, but each window carries its own
-        # recorder, modes and source jump so hover/gesture state stays
-        # window-local and the Ctrl+Shift chords work in every window, not just
-        # the main one.
+        # The journals are shared; each window has its own recorder and modes, so hover state stays per window.
         interaction_journal = InteractionJournal()
 
         def _instrument_window(win: Any) -> None:
@@ -538,10 +549,6 @@ def _run(args: argparse.Namespace) -> int:
             win._comment_mode = CommentMode(comments, journal=interaction_journal)
             win._layout_edit_mode = LayoutEditMode(edits, request_reload=controller.request_reload)
             win._source_jump = SourceJump()
-            # Window lifecycle joins the same timeline: the register
-            # hook covers every open path, and the loop below back-fills the
-            # windows opened before the hook existed (the main window, and any
-            # opened before run()).
             interaction_journal.record_window_opened(window_identity(win))
 
         def _record_window_closed(win: Any) -> None:
@@ -549,12 +556,9 @@ def _run(args: argparse.Namespace) -> int:
 
         app._instrument_window_hook = _instrument_window
         app._unregister_window_hook = _record_window_closed
+        # The windows opened before the hook existed.
         for win in app.windows:
             _instrument_window(win)
-        # The bridge's discovery file anchors to the user-facing project root (so
-        # a client finds it by searching upward, like git), which is not always
-        # Python's import root -- see :func:`find_discovery_root`.
-        discovery_root = find_discovery_root(loaded.project_root)
         bridge = DevBridge(
             app,
             discovery_root,
@@ -563,6 +567,7 @@ def _run(args: argparse.Namespace) -> int:
             runtime_journal=runtime_journal,
             runtime_capture=runtime_capture,
             comments=comments,
+            restarter=restarter,
         )
 
         print(
@@ -579,19 +584,31 @@ def _run(args: argparse.Namespace) -> int:
         print(
             f"[nuiitivet.dev] dev bridge listening on 127.0.0.1:{bridge.port} "
             "(status / describe-tree / describe-state / see-comments / answer-comments / wait-comments / screenshot / "
-            "click / scroll / scroll-into-view / type / key / wait-for / interaction-log / runtime-log).",
+            "click / scroll / scroll-into-view / type / key / wait-for / interaction-log / runtime-log / "
+            "snapshot / restart).",
             file=sys.stderr,
         )
+        error: Optional[BaseException] = None
         try:
             run_app(app, draw_fps=session.draw_fps, renderer=session.renderer)
+        except BaseException as exc:
+            error = exc
         finally:
             bridge.shutdown()
             controller.shutdown()
-        return 0
+        again = restarter.ended(error)
+        if error is not None and not again:
+            raise error
+        if error is not None:
+            traceback.print_exception(error)
     finally:
+        handler_writes.shutdown()
         slow_calls.shutdown()
         runtime_capture.shutdown()
         set_dev_session(None)
+    if again and restarter is not None and restarter.mode is not None:
+        relaunch(args.runner_args, restore=restarter.mode == "restore", cwd=started_in)
+    return 0
 
 
 def _status(_args: argparse.Namespace) -> int:
@@ -853,6 +870,14 @@ def _wait_for(args: argparse.Namespace) -> int:
     )
 
 
+def _snapshot(_args: argparse.Namespace) -> int:
+    return _run_action("snapshot", lambda client: client.snapshot())
+
+
+def _restart(args: argparse.Namespace) -> int:
+    return _run_action("restart", lambda client: client.restart(fresh=args.fresh))
+
+
 def _mcp(_args: argparse.Namespace) -> int:
     from .mcp_server import run as run_mcp
 
@@ -895,6 +920,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return _key(args)
     if args.command == "wait-for":
         return _wait_for(args)
+    if args.command == "snapshot":
+        return _snapshot(args)
+    if args.command == "restart":
+        return _restart(args)
     if args.command == "mcp":
         return _mcp(args)
     return _run(args)

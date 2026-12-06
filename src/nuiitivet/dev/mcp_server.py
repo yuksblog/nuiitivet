@@ -74,7 +74,8 @@ _SERVER_INSTRUCTIONS = (
     "what did the human point at in the app, and write there -- `see_comments`, "
     "answered on the mark with `answer_comments`; has the human sent new comments "
     "-- `wait_for_comments`, which blocks until they press Send; "
-    "did the code hot-reload under me -- `reload_log`; what did the human do in "
+    "did the code hot-reload under me -- `reload_log`; an edit needs a restart and "
+    "the screen must come back -- `snapshot` before the edit, then `restart`; what did the human do in "
     "the app -- `interaction_log`; why did an action do nothing -- `runtime_log` "
     "(`set_runtime_log_verbose` records every occurrence of a repeated error); a "
     "human reported a visual discrepancy that tree and state cannot explain -- "
@@ -271,6 +272,37 @@ def build_server() -> "FastMCP":
         ``limit`` caps the result to the newest N events.
         """
         return {"events": _client().reload_log(limit=limit)}
+
+    @tool
+    def snapshot() -> dict[str, Any]:
+        """Write the app's screen to disk for `restart`; return what it holds and what it left out.
+
+        Call it on a settled screen before an edit that may need a restart: an
+        Enum member, a NamedTuple field, `__slots__`, `main()`, an `__init__` of a
+        living object. The next `snapshot` replaces it.
+
+        ``skipped`` names each value, route, dialog or window a restart will not
+        bring back, with the reason. ``unfinished`` names each event handler still
+        running: the values it wrote are kept as they were before it ran, since
+        nothing finishes it after a restart.
+        """
+        return _client().snapshot()
+
+    @tool
+    def restart(fresh: bool = False) -> dict[str, Any]:
+        """Restart the app in a new process and restore the last `snapshot`; return the restore report.
+
+        Call it when `reload_log` or the console asks for a restart. It returns once
+        the new process answers. ``fresh=True`` starts clean. The snapshot stays on
+        disk either way, so the same point can be restored again.
+
+        Objects made in `main()`, such as a connection, start anew: the app
+        reconnects on its own, or you press its connect button once. ``report`` is
+        ``None`` after a clean start. Otherwise ``skipped`` names what did not come
+        back and why, ``not_on_screen`` the values whose widget the new screen
+        lacks, and ``snapshot`` repeats what the snapshot left out.
+        """
+        return _client().restart(fresh=fresh)
 
     @tool
     def interaction_log(limit: Optional[int] = None) -> dict[str, Any]:

@@ -1,16 +1,17 @@
 # Hot Reload
 
 A save rebuilds the content tree from the root factory while the process, the
-window, the GL context and the app's `State` values survive. The dev bridge
-that drives the reloaded app is in [DEV_BRIDGE.md](DEV_BRIDGE.md); the layout edit that lands
-through a reload is in [DEV_MODES.md](DEV_MODES.md).
+window, the GL context and the app's `State` values survive. A restart carries
+the screen into a new process. The dev bridge that drives the reloaded app is
+in [DEV_BRIDGE.md](DEV_BRIDGE.md); the layout edit that lands through a reload is in
+[DEV_MODES.md](DEV_MODES.md).
 
 ## Overview
 
-Four groups of modules take part: the runner that starts the app, the
+The modules form groups: the runner that starts the app, the
 controller that turns a save into a reload, the reloader that applies the
-save to the user's modules, and the snapshots that carry state into the new
-tree.
+save to the user's modules, the snapshots that carry state into the new
+tree, and the restart that carries it into a new process.
 
 ### Structure
 
@@ -20,11 +21,15 @@ flowchart LR
     controller[The Controller]
     reloader[The Reloader]
     snapshots[The Snapshots]
+    restart[The Restart]
     tree[the widget tree]
     comments[dev/comments.py]
     edits[dev/source_edit.py]
 
     runner -- "the main window, the root factory and the entry" --> controller
+    runner -- "started()<br>restoring()<br>relaunch()" --> restart
+    restart -- "snapshot_states()<br>restoring_roots_at_mount()<br>restore_states()" --> snapshots
+    restart -- "_thawed()" --> reloader
     controller -- "reload · count the old instances" --> reloader
     controller -- "snapshot · restore" --> snapshots
     controller -- "rebuild · commit" --> tree
@@ -39,6 +44,7 @@ flowchart LR
 | The Controller | turns a save into one reload: the rebuild, the commit, the report |
 | The Reloader | applies a save to the user's modules; counts the instances of the classes it replaced |
 | The Snapshots | copy what the old tree held into the new one |
+| The Restart | writes the screen to disk for an agent, and restores it in the process a restart starts |
 | the widget tree | what is rebuilt and restored |
 | `dev/comments.py` | the comment marks, matched back after a rebuild ([DEV_MODES.md](DEV_MODES.md)) |
 | `dev/source_edit.py` | the pending layout edit, checked after a reload ([DEV_MODES.md](DEV_MODES.md)) |
@@ -65,6 +71,7 @@ flowchart LR
     app[runtime/app.py]
     window[runtime/window.py]
     controller[dev/controller.py]
+    restart[dev/restart.py]
 
     main -- "set_dev_session(DevSession())" --> session
     main -- "load_app_module · resolve_entry" --> loader -- "import under the real name" --> module
@@ -73,17 +80,19 @@ flowchart LR
     window -. "_root_factory · _hot_reload_inert" .-> app
     session -- "the app and the factory" --> controller
     main -- "the entry" --> controller
+    main -- "Restarter<br>HandlerWrites<br>restoring()<br>relaunch()" --> restart
 ```
 
 | Module | Role |
 | --- | --- |
-| `dev/__main__.py` | parses the command, sets the app's `sys.argv`, drives the loop |
+| `dev/__main__.py` | parses the command, sets the app's `sys.argv`, drives the loop; runs `main()` inside a restore when a restart asked for one, deletes the snapshot when the windows close, runs the runner again after a restart |
 | `dev/loader.py` | turns the launch target into a real module name, puts the package root on `sys.path`, finds the entry |
 | `dev/session.py` | the process-global `DevSession` the app attaches to |
 | the user module | the app's own code, with its `main()` |
 | `runtime/app.py` | `App.run()` hands the app to the session when one is installed |
 | `runtime/window.py` | holds the root factory, or marks the window inert (The Controller) |
 | `dev/controller.py` | receives the app, the factory and the entry (The Controller) |
+| `dev/restart.py` | restores a snapshot around `main()`, runs the runner again after a restart (The Restart) |
 
 ### Sequence
 
@@ -236,7 +245,8 @@ sequenceDiagram
 - The old tree's ViewModels stop ahead of the new tree's mount
   ([VIEW_MODEL.md](VIEW_MODEL.md)).
 - The snapshot's mount listener is set only while a reload commits a
-  window's tree and restores its overlay and its navigation.
+  window's tree and restores its overlay and its navigation, or while a
+  restored start runs `main()`.
 - The count of old instances covers the old classes a re-execution
   replaced. A widget is not counted.
 - The report of an edit that does not run yet counts only the objects made
@@ -394,7 +404,7 @@ flowchart LR
 
 | Module | Role |
 | --- | --- |
-| `dev/snapshot.py` | walks the tree by structural path, copies the value of every mutable `State` a widget or a ViewModel of that widget holds, writes it back at the same path, turns each old `State` into one that forwards to the new `State` at its path |
+| `dev/snapshot.py` | walks the tree by structural path, copies the value of every mutable `State` a widget or a ViewModel of that widget holds, writes it back at the same path, turns each old `State` into one that forwards to the new `State` at its path; for a restored start, writes each window root mounted with no parent by its order of mount and its class name, asking the caller before each write |
 | `dev/navigation_snapshot.py` | reads the route log before the swap, replays it after the commit |
 | `dev/overlay_snapshot.py` | reads the entry records before the commit, shows them again after it, ends the carry when the reload ends |
 | the widget tree | what the walk reads: `children`, `built_child`, `key`, and `_parent` for a widget that is mounting (`widgeting/`) |
@@ -513,3 +523,148 @@ sequenceDiagram
 - The record lives in the core `Overlay`.
 - An entry whose intent no longer resolves does not stop the entries above
   it from being restored.
+
+## The Restart
+
+An agent writes the screen to `.nuiitivet/` with `snapshot`, then calls
+`restart`. The bridge calls `App.exit()`. The runner then runs again in a new
+process, which writes the snapshot into the windows `main()` builds.
+
+### Structure
+
+```mermaid
+flowchart LR
+    agent[the agent]
+    client[dev/client.py]
+    bridge[dev/bridge.py]
+    restart[dev/restart.py]
+    main[dev/__main__.py]
+    snap[dev/snapshot.py]
+    value[observable/value.py]
+    callbacks[widgeting/callbacks.py]
+    navigator[navigation/navigator.py]
+    overlay[overlay/overlay.py]
+    patcher[dev/patcher.py]
+    runtime[runtime/]
+    dir[the dev directory]
+
+    agent -- "snapshot()<br>restart()" --> client
+    client -- "/snapshot<br>/restart<br>/restore_report" --> bridge
+    client -- "dev-bridge.json" --> dir
+    bridge -- "dev-bridge.json<br>.gitignore" --> dir
+    bridge -- "snapshot()<br>request()<br>restore_report" --> restart
+    bridge -- "exit()" --> runtime
+    main -- "started()<br>ended()<br>mounting()<br>show()<br>finish()<br>relaunch()" --> restart
+    restart -- "set_write_listener()" --> value
+    restart -- "set_handler_task_listener()" --> callbacks
+    restart -- "snapshot_states()<br>restoring_roots_at_mount()<br>restore_states()" --> snap
+    restart -- "snapshot_stack()<br>restore_stack()" --> navigator
+    restart -- "_intent_records()<br>replay()" --> overlay
+    restart -- "_thawed()" --> patcher
+    restart -- "windows<br>width<br>height" --> runtime
+    restart -- "snapshot-*.pickle" --> dir
+
+    classDef endpoint fill:none
+    class agent,client,bridge,main,snap,value,callbacks,navigator,overlay,patcher,runtime,dir endpoint
+```
+
+| Module | Role |
+| --- | --- |
+| the agent | asks for a snapshot, then for a restart |
+| `dev/client.py` | posts the request, waits for a bridge with another `run` and reads its restore report; stops waiting once a new runner that kept the pid has ended ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| `dev/bridge.py` | serves the routes, answers a restart before it exits the app, writes `run` into the discovery file ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| `dev/restart.py` | `Restarter`: pickles each value, route intent and dialog alone into the snapshot, keeps the restart request, settles the snapshot when the loop ends; `HandlerWrites`: the value before each running event handler's first write; `_Restore`: decodes, checks and writes the snapshot in the new process; `relaunch`: the new runner |
+| `dev/__main__.py` | runs the restore around `main()`, and the new runner (The Runner) |
+| `dev/snapshot.py` | the paths, the walk and the mount-time write (The Snapshots) |
+| `observable/value.py` | calls the write listener with a `State` that still holds its old value |
+| `widgeting/callbacks.py` | tells the handler task listener of each task an async handler runs in, with its kind |
+| `navigation/navigator.py` | the route log, read for the snapshot and replayed in the new process ([NAVIGATION.md](NAVIGATION.md)) |
+| `overlay/overlay.py` | the intent records of the open entries ([OVERLAY.md](OVERLAY.md)) |
+| `dev/patcher.py` | thaws the heap the GC pacer froze, for the scan of a handle's referrers (The Reloader) |
+| `runtime/` | `App.exit()` closes every window, then stops the loop; a `Window` holds its size |
+| the dev directory | `.nuiitivet/` under the project root: a snapshot per app, the discovery file, a `.gitignore` of `*` |
+
+### Sequence
+
+#### A snapshot is written
+
+```mermaid
+sequenceDiagram
+    participant B as dev/bridge.py
+    participant R as dev/restart.py
+    participant S as dev/snapshot.py
+    participant N as navigation/navigator.py
+    participant O as overlay/overlay.py
+    participant D as the dev directory
+
+    B->>R: snapshot(app), on the UI thread
+    loop each window open when main() returned
+        R->>S: snapshot_states(window.root)
+        loop each value
+            alt a running event handler wrote it last
+                R->>R: the value before that handler's first write
+            end
+            R->>R: pickle the value alone
+        end
+    end
+    R->>N: snapshot_stack(), on the main window
+    R->>R: pickle each intent, up to the first widget route
+    R->>O: _intent_records(), on the main window
+    loop each record
+        alt its result is awaited, or something besides its record and its content holds the handle
+            R->>R: report the intent's type
+        else
+            R->>R: pickle the intent and the replay
+        end
+    end
+    R->>D: the app's snapshot file, replaced whole
+```
+
+#### A restart restores in a new process
+
+```mermaid
+sequenceDiagram
+    participant C as dev/client.py
+    participant B as dev/bridge.py
+    participant A as runtime/
+    participant M as dev/__main__.py
+    participant R as dev/restart.py
+
+    C->>B: POST /restart
+    B->>R: request(fresh), on the UI thread
+    B-->>C: restarting, and whether it restores
+    B->>A: exit(), on the UI thread
+    A-->>M: the loop ends
+    M->>R: ended(), the snapshot kept
+    M->>R: relaunch(the runner's arguments, the start directory)
+    Note over M,R: macOS and Linux replace the process, Windows starts one that waits for the old to end
+    Note over M,R: the new process, with the restore request in its environment unless fresh
+    M->>M: take the restore request out of the environment
+    M->>R: mounting()
+    M->>M: main(), each window's values written as its widgets mount
+    M->>R: show(app), the routes pushed and the dialogs shown, still inside
+    M->>R: finish(app, roots), the values the mount missed and the window sizes
+    M->>B: start, dev-bridge.json with a new run
+    C->>B: GET /restore_report, once a bridge with another run answers
+    B-->>C: the report, after a layout
+```
+
+### Promises
+
+- A restart restores unless it is fresh or no snapshot exists. The request
+  reaches the new process through the environment, which the new process
+  clears.
+- The old process leaves through `App.exit()`. The new process runs `main()`
+  only after the old one has ended.
+- Only the windows open when `main()` returned are written to the snapshot.
+  In the new process a window is matched by its order of mount and its root's
+  class name.
+- A `State` an event handler still running wrote last is written to the
+  snapshot with the value no running handler wrote. Only a task
+  `schedule_handler` runs for an event handler is tracked.
+- The routes and the dialogs are restored inside the mount-time write.
+- Each app file has a snapshot of its own. It is deleted when the loop
+  ends by a close, an interrupt or `SystemExit`. A restart and a crash keep
+  it.
+- A requested restart happens whatever ended the loop.
+- The new process's bridge starts only after the restore has finished.

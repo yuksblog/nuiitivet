@@ -18,6 +18,29 @@ logger = logging.getLogger(__name__)
 #: than one harness and each keeps its own registry.
 _task_observers: Set[Callable[["asyncio.Task[Any]"], None]] = set()
 
+# ``None`` in a plain run; a dev session sets it to tell an event handler's writes from other code's.
+_handler_task_listener: Optional[Callable[["asyncio.Task[Any]", CallKind, Callable[..., Any]], None]] = None
+
+
+def set_handler_task_listener(
+    listener: Optional[Callable[["asyncio.Task[Any]", CallKind, Callable[..., Any]], None]],
+) -> Optional[Callable[["asyncio.Task[Any]", CallKind, Callable[..., Any]], None]]:
+    """Install the function told of each task an async handler runs in, or clear it with ``None``.
+
+    The listener receives the task, what the framework calls the handler, and
+    the app's function. Work spawned before the event loop runs is not told.
+
+    Args:
+        listener: Called on the UI thread, before the task's first step.
+
+    Returns:
+        The listener that was installed.
+    """
+    global _handler_task_listener
+    previous = _handler_task_listener
+    _handler_task_listener = listener
+    return previous
+
 
 @dataclasses.dataclass(frozen=True, eq=False)
 class ContainedError:
@@ -379,6 +402,13 @@ def schedule_handler(
         # Same nesting: a wrapper closed before the loop ran leaves the
         # handler's coroutine unstarted. After a run the close is a no-op.
         task.add_done_callback(lambda _pending: _close_unstarted(awaitable))
+        return task
+    listener = _handler_task_listener
+    if listener is not None:
+        try:
+            listener(task, kind, cb)
+        except Exception:
+            logger.debug("handler task listener raised", exc_info=True)
     return task
 
 

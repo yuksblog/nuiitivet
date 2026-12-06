@@ -31,6 +31,29 @@ _A = TypeVar("_A")
 
 logger = logging.getLogger(__name__)
 
+# ``None`` in a plain run; a dev session sets it to roll back writes of unfinished work in a snapshot.
+_write_listener: Optional[Callable[["_StateValue[Any]"], None]] = None
+
+
+def set_write_listener(
+    listener: Optional[Callable[["_StateValue[Any]"], None]],
+) -> Optional[Callable[["_StateValue[Any]"], None]]:
+    """Install the function called with each ``State`` about to take a new value, or clear it with ``None``.
+
+    The State still holds its old value during the call. A write equal to the
+    held value calls nothing.
+
+    Args:
+        listener: Called on the thread that applies the write.
+
+    Returns:
+        The listener that was installed.
+    """
+    global _write_listener
+    previous = _write_listener
+    _write_listener = listener
+    return previous
+
 
 class _StateValue(MutableStateBase[T]):
     def __init__(
@@ -106,6 +129,9 @@ class _StateValue(MutableStateBase[T]):
         if self._is_equal(v):
             return
 
+        listener = _write_listener
+        if listener is not None:
+            listener(self)
         self._value = v
         self._notify_subs()
 
