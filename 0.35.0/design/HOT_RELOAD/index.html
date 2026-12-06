@@ -1,0 +1,5227 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A declarative, reactive Python UI framework.">
+      
+      
+        <meta name="author" content="yuksblog">
+      
+      
+        <link rel="canonical" href="https://yuksblog.github.io/nuiitivet/0.35.0/design/HOT_RELOAD/">
+      
+      
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.1">
+    
+    
+      
+        <title>Hot Reload - Nuiitivet Documentation</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.484c7ddc.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/_mkdocstrings.css">
+    
+      <link rel="stylesheet" href="../../assets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="teal" data-md-color-accent="purple">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#hot-reload" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="Nuiitivet Documentation" class="md-header__button md-logo" aria-label="Nuiitivet Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Nuiitivet Documentation
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Hot Reload
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="teal" data-md-color-accent="purple"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="teal" data-md-color-accent="lime"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+          <a href="javascript:void(0)" class="md-search__icon md-icon" title="Share" aria-label="Share" data-clipboard data-clipboard-text="" data-md-component="search-share" tabindex="-1">
+            
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9a3 3 0 0 0-3 3 3 3 0 0 0 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.15c-.05.21-.08.43-.08.66 0 1.61 1.31 2.91 2.92 2.91s2.92-1.3 2.92-2.91A2.92 2.92 0 0 0 18 16.08"/></svg>
+          </a>
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/yuksblog/nuiitivet" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    yuksblog/nuiitivet
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../guide/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Guide
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../api/nuiitivet/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  API Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="https://github.com/yuksblog/nuiitivet/releases" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="Nuiitivet Documentation" class="md-nav__button md-logo" aria-label="Nuiitivet Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    Nuiitivet Documentation
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/yuksblog/nuiitivet" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    yuksblog/nuiitivet
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../guide/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guide
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2" id="__nav_2_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Guide
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_2" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../guide/intuitive_grammar/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The intuitive grammar
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    The intuitive grammar
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../guide/layout/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Layout
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_3" id="__nav_2_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Layout
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/layout/basics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Basics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/layout/alignment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Alignment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/layout/sizing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sizing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/layout/spacing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Spacing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/layout/grid/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Grid
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/layout/overflow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overflow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/layout/dynamic/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Dynamic
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/layout/adaptive/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Adaptive
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/layout/extras/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Extras
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../guide/overlay/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overlay
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_4" id="__nav_2_4_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Overlay
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/overlay/primitives/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Primitives
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/overlay/dialogs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Dialogs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../guide/navigation/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Navigation
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_5" id="__nav_2_5_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Navigation
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/navigation/intent/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Intent-Based Navigation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/navigation/nested/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Nested Navigation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_6" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../guide/window/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Window
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_6" id="__nav_2_6_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Window
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/window/chrome/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Window Chrome
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/window/size_position/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Size and Position
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/window/app_icon/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    App Icon
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/window/app_badge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    App Badge
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/window/ui_scale/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    UI Scale
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/window/operations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/window/renderer_selection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Renderer Selection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/window/file_dialogs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    File Dialogs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/window/menu_bar/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Menu Bar
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/window/multi_window/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Multiple Windows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/window/notifications/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Desktop Notifications
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/window/open_path/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Opening Files and Folders
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/window/tray_icon/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tray Icon
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/window/screen_reader/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Screen Reader
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../guide/modifiers/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Modifiers
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_7" id="__nav_2_7_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Modifiers
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/modifiers/decoration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Decoration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/modifiers/interaction/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Interaction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/modifiers/pointer_participation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pointer Participation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/modifiers/transform/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Transform
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/modifiers/popup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Popup
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/modifiers/lifecycle/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Lifecycle
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/modifiers/others/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Others
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_8" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../guide/state-management/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    State Management
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_8" id="__nav_2_8_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    State Management
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/state-management/getting_started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/state-management/basic_api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Basic API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/state-management/operators/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operators
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/state-management/practical_controls/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Practical Controls
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/concurrency/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concurrency
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/state-management/thread_safety/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Thread Safety
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/state-management/async_state/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Async State
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/state-management/background_work/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Background Work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/state-management/topic/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Events with Topic
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/state-management/view_model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ViewModel
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/state-management/patterns_and_recipes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Patterns and Recipes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../guide/design-system/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    UI Design System
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_9" id="__nav_2_9_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    UI Design System
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/design-system/material_app/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Material App
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/design-system/material_overlay/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Material Overlay
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/design-system/material_theme/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Material Theme
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/design-system/material_navigator/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Material Navigator
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/design-system/material_widgets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Material Widgets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/design-system/common_widgets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Common Widgets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/design-system/theme_extensions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Theme Extensions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/design-system/font_configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Font Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_10" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../guide/coding_agent/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    With a coding agent
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_10" id="__nav_2_10_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_10">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    With a coding agent
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/coding_agent/setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Set up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/coding_agent/hot_reload/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Hot Reload
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/coding_agent/comment_mode/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comment mode
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/coding_agent/layout_edit_mode/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Layout edit mode
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/coding_agent/source_jump/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Source jump
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/coding_agent/skills/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The skills
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/coding_agent/dev_bridge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The dev bridge
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_11" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../guide/testing/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_11" id="__nav_2_11_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_11">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Testing
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/testing/view_models/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing a ViewModel
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/testing/widgets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing a widget
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/testing/screens/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing a screen
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/testing/async/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing async flows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/testing/clock/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing outside the harness
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_12" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_12" id="__nav_2_12_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Advanced
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_12">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Advanced
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/advanced/interaction_region/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Interaction Region
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_13" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../guide/charts/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Charts
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_13" id="__nav_2_13_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_13_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_13">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Charts
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/charts/matplotlib/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A matplotlib figure
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/charts/others/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A chart from another library
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_14" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../guide/packaging/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Packaging
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_14_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_14">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Packaging
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_15" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../guide/web/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_15" id="__nav_2_15_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_15_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_15">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Web
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/web/running/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running During Development
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/web/desktop_differences/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    What Differs from the Desktop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/web/worker_and_server_functions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Worker and Server Functions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/web/building_and_deploying/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Building and Deploying
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    API Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/nuiitivet/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Core
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/material/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Material Components
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/modifiers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Modifiers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/widgets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Common Widgets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/yuksblog/nuiitivet/releases" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#overview" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Overview
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Overview">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#structure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Structure
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#promises" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Promises
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-runner" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Runner
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The Runner">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#structure_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Structure
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sequence" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sequence
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#promises_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Promises
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-controller" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Controller
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The Controller">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#structure_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Structure
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sequence_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sequence
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#promises_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Promises
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-reloader" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Reloader
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The Reloader">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#structure_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Structure
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sequence_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sequence
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#promises_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Promises
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-snapshots" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Snapshots
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The Snapshots">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#structure_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Structure
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sequence_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sequence
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#promises_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Promises
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-restart" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Restart
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The Restart">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#structure_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Structure
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sequence_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sequence
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#promises_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Promises
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+                
+
+
+
+  
+
+
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/yuksblog/nuiitivet/edit/main/docs/design/HOT_RELOAD.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="hot-reload">Hot Reload<a class="headerlink" href="#hot-reload" title="Permanent link">&para;</a></h1>
+<p>A save rebuilds each window's content from its factories in the running
+process. The window, its OS window and its GL context stay. A <code>State</code> the
+new tree holds at the same path gets a copy of the old value. A restart
+carries the screen into a new process. The dev bridge that drives the app is
+in <a href="../DEV_BRIDGE/">DEV_BRIDGE.md</a>. The layout edit that lands through a reload is in
+<a href="../DEV_MODES/">DEV_MODES.md</a>.</p>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Permanent link">&para;</a></h2>
+<h3 id="structure">Structure<a class="headerlink" href="#structure" title="Permanent link">&para;</a></h3>
+<pre class="mermaid"><code>flowchart LR
+    runner[The Runner]
+    controller[The Controller]
+    reloader[The Reloader]
+    snapshots[The Snapshots]
+    restart[The Restart]
+    window["runtime/&lt;br&gt;window.py"]
+    tree[the widget tree]
+
+    runner -- "HotReloadController()&lt;br&gt;install()&lt;br&gt;shutdown()" --&gt; controller
+    runner -- "Restarter()&lt;br&gt;HandlerWrites()" --&gt; restart
+    controller -- "track()&lt;br&gt;reload()&lt;br&gt;last&lt;br&gt;LivingObjects()&lt;br&gt;DeferredEdits()&lt;br&gt;report()&lt;br&gt;count_instances()" --&gt; reloader
+    controller -- "snapshot_states()&lt;br&gt;restoring_at_mount()&lt;br&gt;restore_states()&lt;br&gt;forward_old_states()&lt;br&gt;snapshot_navigation()&lt;br&gt;restore_navigation()&lt;br&gt;snapshot_overlay()&lt;br&gt;restore_overlay()&lt;br&gt;end_overlay_carry()" --&gt; snapshots
+    controller -- "_rebuild_content_root()&lt;br&gt;_commit_content_root()" --&gt; window
+    restart -- "snapshot_states()&lt;br&gt;restoring_roots_at_mount()&lt;br&gt;restore_states()" --&gt; snapshots
+    restart -- "_thawed()" --&gt; reloader
+    restart -- "main_window&lt;br&gt;width&lt;br&gt;height" --&gt; window
+    snapshots -- "_navigator&lt;br&gt;_overlay" --&gt; window
+    snapshots -- "children&lt;br&gt;built_child&lt;br&gt;key&lt;br&gt;_parent" --&gt; tree
+
+    classDef endpoint fill:none
+    class window,tree endpoint</code></pre>
+<table>
+<thead>
+<tr>
+<th>Module</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The Runner</td>
+<td>starts the app under the dev session and hands its windows to the controller</td>
+</tr>
+<tr>
+<td>The Controller</td>
+<td>turns a save into one reload: the rebuild, the commit, the report</td>
+</tr>
+<tr>
+<td>The Reloader</td>
+<td>applies a save to the user's modules; counts the instances of the classes it replaced</td>
+</tr>
+<tr>
+<td>The Snapshots</td>
+<td>copy what the old tree held into the new one</td>
+</tr>
+<tr>
+<td>The Restart</td>
+<td>writes the screen to disk for an agent, and restores it in the process a restart starts</td>
+</tr>
+<tr>
+<td><code>runtime/window.py</code></td>
+<td>builds a window's content root from its factories and commits it in place of the old one (<a href="../APP_WINDOW/">APP_WINDOW.md</a>)</td>
+</tr>
+<tr>
+<td>the widget tree</td>
+<td>what is rebuilt and restored</td>
+</tr>
+</tbody>
+</table>
+<h3 id="promises">Promises<a class="headerlink" href="#promises" title="Permanent link">&para;</a></h3>
+<ul>
+<li>A reload, a snapshot and a restore change the tree only on the UI thread.</li>
+</ul>
+<h2 id="the-runner">The Runner<a class="headerlink" href="#the-runner" title="Permanent link">&para;</a></h2>
+<p>The runner imports the user's module, calls its entry function, <code>main()</code>
+unless <code>--entry</code> names another, and takes the app from <code>App.run()</code>.</p>
+<h3 id="structure_1">Structure<a class="headerlink" href="#structure_1" title="Permanent link">&para;</a></h3>
+<pre class="mermaid"><code>flowchart LR
+    main["dev/&lt;br&gt;__main__.py"]
+    loader["dev/&lt;br&gt;loader.py"]
+    session["dev/&lt;br&gt;session.py"]
+    module[the user module]
+    app["runtime/&lt;br&gt;app.py"]
+    window["runtime/&lt;br&gt;window.py"]
+    controller["dev/&lt;br&gt;controller.py"]
+    startup["dev/&lt;br&gt;startup_calls.py"]
+    restart["dev/&lt;br&gt;restart.py"]
+    bridge["dev/&lt;br&gt;bridge.py"]
+
+    main -- "set_dev_session()" --&gt; session
+    main -- "project_root_of()&lt;br&gt;load_app_module()&lt;br&gt;resolve_entry()&lt;br&gt;find_discovery_root()" --&gt; loader
+    loader -- "import" --&gt; module
+    main -- "main()" --&gt; module
+    module -- "App()&lt;br&gt;run()" --&gt; app
+    app -- "attach()" --&gt; session
+    app -- "_root_factory" --&gt; window
+    main -- "app&lt;br&gt;root_factory" --&gt; session
+    main -- "StartupCalls()&lt;br&gt;at_start()" --&gt; startup
+    main -- "HotReloadController()&lt;br&gt;install()&lt;br&gt;shutdown()" --&gt; controller
+    main -- "Restarter()&lt;br&gt;HandlerWrites()" --&gt; restart
+    main -- "DevBridge()&lt;br&gt;install()&lt;br&gt;start()&lt;br&gt;shutdown()" --&gt; bridge
+
+    classDef endpoint fill:none
+    class module,app,window,controller,startup,restart,bridge endpoint</code></pre>
+<table>
+<thead>
+<tr>
+<th>Module</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>dev/__main__.py</code></td>
+<td>parses the command, sets the app's <code>sys.argv</code>, calls the entry function once, builds the controller and the bridge, drives the loop</td>
+</tr>
+<tr>
+<td><code>dev/loader.py</code></td>
+<td>turns the launch target into a real module name, puts the directory above its top package on <code>sys.path</code>, finds the entry and the discovery root</td>
+</tr>
+<tr>
+<td><code>dev/session.py</code></td>
+<td>the process-global <code>DevSession</code> the app attaches to</td>
+</tr>
+<tr>
+<td>the user module</td>
+<td>the app's own code, with its entry function</td>
+</tr>
+<tr>
+<td><code>runtime/app.py</code></td>
+<td><code>App.run()</code> hands the app to the session when one is installed (<a href="../APP_WINDOW/">APP_WINDOW.md</a>)</td>
+</tr>
+<tr>
+<td><code>runtime/window.py</code></td>
+<td>holds the root factory (<a href="../APP_WINDOW/">APP_WINDOW.md</a>)</td>
+</tr>
+<tr>
+<td><code>dev/controller.py</code></td>
+<td>the reloads (The Controller)</td>
+</tr>
+<tr>
+<td><code>dev/startup_calls.py</code></td>
+<td>records the app's functions that run while the entry function runs (The Controller)</td>
+</tr>
+<tr>
+<td><code>dev/restart.py</code></td>
+<td>the snapshot file, its restore and the new runner (The Restart)</td>
+</tr>
+<tr>
+<td><code>dev/bridge.py</code></td>
+<td>the dev bridge (<a href="../DEV_BRIDGE/">DEV_BRIDGE.md</a>)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="sequence">Sequence<a class="headerlink" href="#sequence" title="Permanent link">&para;</a></h3>
+<h4 id="the-app-starts-under-the-runner">The app starts under the runner<a class="headerlink" href="#the-app-starts-under-the-runner" title="Permanent link">&para;</a></h4>
+<pre class="mermaid"><code>sequenceDiagram
+    participant R as dev/__main__.py
+    participant Lo as dev/loader.py
+    participant M as the user module
+    participant A as runtime/app.py
+    participant S as dev/session.py
+    participant St as dev/startup_calls.py
+    participant Rs as dev/restart.py
+    participant C as dev/controller.py
+
+    R-&gt;&gt;S: set_dev_session(DevSession())
+    R-&gt;&gt;R: sys.argv = the app's
+    R-&gt;&gt;Lo: load_app_module(target)
+    Lo-&gt;&gt;M: import under its real name
+    R-&gt;&gt;St: at_start(), around the entry function
+    R-&gt;&gt;M: main(), once
+    M-&gt;&gt;A: App(Window(content=factory)).run()
+    A-&gt;&gt;S: attach(app, factory), return without blocking
+    R-&gt;&gt;Rs: started(app), the windows open now
+    R-&gt;&gt;C: HotReloadController(main window, factory, entry function, startup calls)
+    R-&gt;&gt;C: install()
+    R-&gt;&gt;R: run the loop</code></pre>
+<h3 id="promises_1">Promises<a class="headerlink" href="#promises_1" title="Permanent link">&para;</a></h3>
+<ul>
+<li>The entry function runs once per process.</li>
+<li>The user's module is imported under its real name, never <code>__main__</code>.</li>
+<li><code>sys.argv</code> is the app's from before the import to the end of the run.</li>
+<li><code>App.run()</code> hands the app to the dev session when one is installed, and
+  returns.</li>
+</ul>
+<h2 id="the-controller">The Controller<a class="headerlink" href="#the-controller" title="Permanent link">&para;</a></h2>
+<p>A save becomes a reload on the UI thread. Saves that land before the
+controller's next UI tick make one reload.</p>
+<h3 id="structure_2">Structure<a class="headerlink" href="#structure_2" title="Permanent link">&para;</a></h3>
+<pre class="mermaid"><code>flowchart LR
+    ctrl["dev/&lt;br&gt;controller.py"]
+    watcher["dev/&lt;br&gt;watcher.py"]
+    journal["dev/&lt;br&gt;journal.py"]
+    error["dev/&lt;br&gt;error_overlay.py"]
+    startup["dev/&lt;br&gt;startup_calls.py"]
+    reloader["dev/&lt;br&gt;reloader.py"]
+    patcher["dev/&lt;br&gt;patcher.py"]
+    pool["remote/&lt;br&gt;worker.py"]
+    window["runtime/&lt;br&gt;window.py"]
+    snap["dev/&lt;br&gt;snapshot.py"]
+    navsnap["dev/&lt;br&gt;navigation_snapshot.py"]
+    ovsnap["dev/&lt;br&gt;overlay_snapshot.py"]
+    comments["dev/&lt;br&gt;comments.py"]
+    edits["dev/&lt;br&gt;source_edit.py"]
+    jump["dev/&lt;br&gt;source_jump.py"]
+    slow["dev/&lt;br&gt;slow_calls.py"]
+
+    ctrl -- "start()&lt;br&gt;stop()&lt;br&gt;acknowledge()" --&gt; watcher
+    watcher -- "_watched_paths()&lt;br&gt;_request_reload()" --&gt; ctrl
+    ctrl -- "record_success()&lt;br&gt;record_error()" --&gt; journal
+    ctrl -- "show_reload_error()&lt;br&gt;clear_reload_error()" --&gt; error
+    ctrl -- "watch()&lt;br&gt;stop()" --&gt; startup
+    ctrl -- "track()&lt;br&gt;reload()&lt;br&gt;last" --&gt; reloader
+    ctrl -- "LivingObjects()&lt;br&gt;DeferredEdits()&lt;br&gt;report()&lt;br&gt;count_instances()" --&gt; patcher
+    ctrl -- "retire_pool()" --&gt; pool
+    ctrl -- "_rebuild_content_root()&lt;br&gt;_commit_content_root()&lt;br&gt;invalidate()&lt;br&gt;_hot_reload_inert&lt;br&gt;app" --&gt; window
+    ctrl -- "snapshot_states()&lt;br&gt;restoring_at_mount()&lt;br&gt;restore_states()&lt;br&gt;forward_old_states()" --&gt; snap
+    ctrl -- "snapshot_navigation()&lt;br&gt;restore_navigation()" --&gt; navsnap
+    ctrl -- "snapshot_overlay()&lt;br&gt;restore_overlay()&lt;br&gt;end_overlay_carry()" --&gt; ovsnap
+    ctrl -- "note_widgets()&lt;br&gt;restore()" --&gt; comments
+    ctrl -- "after_reload()&lt;br&gt;reload_failed()" --&gt; edits
+    ctrl -- "on_reload()" --&gt; jump
+    ctrl -- "paused()&lt;br&gt;reset()" --&gt; slow
+
+    classDef endpoint fill:none
+    class reloader,patcher,pool,window,snap,navsnap,ovsnap,comments,edits,jump,slow endpoint</code></pre>
+<table>
+<thead>
+<tr>
+<th>Module</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>dev/controller.py</code></td>
+<td>holds the pending reload, runs it on the UI tick in order, reports it</td>
+</tr>
+<tr>
+<td><code>dev/watcher.py</code></td>
+<td>polls the user files' modification times on a background thread; takes a file the runner wrote itself as already seen</td>
+</tr>
+<tr>
+<td><code>dev/journal.py</code></td>
+<td>records every reload, success or failure</td>
+</tr>
+<tr>
+<td><code>dev/error_overlay.py</code></td>
+<td>the banner over the UI still running</td>
+</tr>
+<tr>
+<td><code>dev/startup_calls.py</code></td>
+<td>the app's functions that ran at the start; watches those a save rewrote until the reload ends</td>
+</tr>
+<tr>
+<td><code>dev/reloader.py</code></td>
+<td>applies the save to the user's modules (The Reloader)</td>
+</tr>
+<tr>
+<td><code>dev/patcher.py</code></td>
+<td>counts the old instances, finds the edits that do not run yet (The Reloader)</td>
+</tr>
+<tr>
+<td><code>remote/worker.py</code></td>
+<td>the worker pool the reload retires (<a href="../CONCURRENCY_MODEL/">CONCURRENCY_MODEL.md</a>)</td>
+</tr>
+<tr>
+<td><code>runtime/window.py</code></td>
+<td>rebuilds a window's content root from its factories and commits it (<a href="../APP_WINDOW/">APP_WINDOW.md</a>)</td>
+</tr>
+<tr>
+<td><code>dev/snapshot.py</code></td>
+<td>the <code>State</code> values (The Snapshots)</td>
+</tr>
+<tr>
+<td><code>dev/navigation_snapshot.py</code></td>
+<td>the routes pushed as intents (The Snapshots)</td>
+</tr>
+<tr>
+<td><code>dev/overlay_snapshot.py</code></td>
+<td>the entries shown from an intent (The Snapshots)</td>
+</tr>
+<tr>
+<td><code>dev/comments.py</code></td>
+<td>the comment marks, matched back after a rebuild (<a href="../DEV_MODES/">DEV_MODES.md</a>)</td>
+</tr>
+<tr>
+<td><code>dev/source_edit.py</code></td>
+<td>the pending layout edit, checked after a reload (<a href="../DEV_MODES/">DEV_MODES.md</a>)</td>
+</tr>
+<tr>
+<td><code>dev/source_jump.py</code></td>
+<td>the source-jump list, closed after a rebuild (<a href="../DEV_MODES/">DEV_MODES.md</a>)</td>
+</tr>
+<tr>
+<td><code>dev/slow_calls.py</code></td>
+<td>the slow-call reporter, paused for the reload, which then forgets what it reported (<a href="../DEV_BRIDGE/">DEV_BRIDGE.md</a>)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="sequence_1">Sequence<a class="headerlink" href="#sequence_1" title="Permanent link">&para;</a></h3>
+<h4 id="a-save-becomes-a-reload">A save becomes a reload<a class="headerlink" href="#a-save-becomes-a-reload" title="Permanent link">&para;</a></h4>
+<pre class="mermaid"><code>sequenceDiagram
+    participant F as dev/watcher.py
+    participant C as dev/controller.py
+    participant Sl as dev/slow_calls.py
+    participant Cm as dev/comments.py
+    participant Sn as dev/snapshot.py
+    participant N as dev/navigation_snapshot.py
+    participant R as dev/reloader.py
+    participant T as dev/patcher.py
+    participant St as dev/startup_calls.py
+    participant W as runtime/window.py
+    participant O as dev/overlay_snapshot.py
+    participant P as remote/worker.py
+    participant L as dev/source_edit.py
+    participant Sj as dev/source_jump.py
+    participant E as dev/error_overlay.py
+    participant J as dev/journal.py
+
+    F-&gt;&gt;C: _request_reload(), on the watcher thread
+    C-&gt;&gt;Sl: paused(), until the reload ends
+    C-&gt;&gt;Cm: note_widgets()
+    C-&gt;&gt;Sn: snapshot_states(the root)
+    C-&gt;&gt;N: snapshot_navigation()
+    C-&gt;&gt;R: reload(old_factory, before_apply)
+    R-&gt;&gt;C: before_apply(the classes whose __init__ the save changes)
+    C-&gt;&gt;T: LivingObjects(those classes)
+    R--&gt;&gt;C: the modules patched and re-executed, the old classes replaced, the functions rewritten, the factory
+    C-&gt;&gt;St: watch(the functions rewritten), until the reload ends
+    C-&gt;&gt;T: DeferredEdits(the functions rewritten, the living objects)
+    C-&gt;&gt;Sl: reset()
+    C-&gt;&gt;P: retire_pool()
+    C-&gt;&gt;W: _rebuild_content_root(factory)
+    alt the reload or the rebuild raised
+        C-&gt;&gt;T: count_instances(the old classes of the edited modules)
+        C-&gt;&gt;J: record_error(traceback, the count)
+        C-&gt;&gt;E: show_reload_error(traceback, the count as a hint)
+        C-&gt;&gt;L: reload_failed(traceback)
+    else built
+        C-&gt;&gt;O: snapshot_overlay()
+        C-&gt;&gt;Sn: restoring_at_mount(the new root), until the navigation is restored
+        C-&gt;&gt;W: _commit_content_root: unmount the old tree, stop its ViewModels, mount the new
+        C-&gt;&gt;O: restore_overlay()
+        C-&gt;&gt;N: restore_navigation()
+        C-&gt;&gt;Sn: restore_states(), then forward_old_states()
+        C-&gt;&gt;O: end_overlay_carry(), whether or not a step above raised
+        alt a step above raised
+            C-&gt;&gt;T: count_instances(the old classes of the edited modules)
+            C-&gt;&gt;J: record_error(traceback, the count)
+            C-&gt;&gt;E: show_reload_error(traceback, the count as a hint)
+            C-&gt;&gt;L: reload_failed(traceback)
+        else restored
+            C-&gt;&gt;E: clear_reload_error()
+            C-&gt;&gt;W: each other window: snapshot, rebuild and commit from its own factory, restore
+            C-&gt;&gt;Cm: restore(each window's rebuilt root)
+            C-&gt;&gt;L: after_reload(roots)
+            C-&gt;&gt;Sj: on_reload(window), each window
+            C-&gt;&gt;C: drop the snapshots
+            C-&gt;&gt;T: count_instances(the old classes of the re-executed modules)
+            C-&gt;&gt;St: stop(): the watched functions that did not run
+            C-&gt;&gt;T: report(those) of the edits that do not run yet
+            C-&gt;&gt;J: record_success(the count, the edits that do not run yet)
+        end
+    end
+    C-&gt;&gt;St: stop(), when an error left it running</code></pre>
+<h3 id="promises_2">Promises<a class="headerlink" href="#promises_2" title="Permanent link">&para;</a></h3>
+<ul>
+<li>A reload rebuilds each window's content root from its root factory and its
+  overlay factory. The window object stays.</li>
+<li>After the main window's commit and restores succeed, each other open
+  window is rebuilt from its own root factory. A window whose rebuild raises
+  keeps its tree. The other windows are still rebuilt.</li>
+<li>A window whose content or overlay is an instance is inert to a reload. The
+  journal names it.</li>
+<li>A reload or a rebuild that raises leaves the previous tree on screen.</li>
+<li>An error from the commit, a restore or the forward that reaches the
+  controller is reported like a reload that raised. The tree on screen is the
+  one the commit left.</li>
+<li>The old tree's ViewModels stop ahead of the new tree's mount
+  (<a href="../VIEW_MODEL/">VIEW_MODEL.md</a>).</li>
+<li>The count of old instances covers the old classes a re-execution
+  replaced. A widget is not counted.</li>
+<li>A successful reload's count holds no object that only the old tree or a
+  snapshot kept.</li>
+<li>A failed reload's count covers only the re-executed modules whose own
+  source changed.</li>
+<li>The report of an edit that does not run yet counts only the objects made
+  before the save that are alive after the commit. A widget's <code>__init__</code>
+  is not reported.</li>
+<li>An edited entry function is reported as ran at start. So is a function
+  that ran at the start, when the save that rewrote it did not run it again
+  before the report. A widget's method is not.</li>
+<li>The watcher's thread changes no module and no tree.</li>
+</ul>
+<h2 id="the-reloader">The Reloader<a class="headerlink" href="#the-reloader" title="Permanent link">&para;</a></h2>
+<p>The reloader applies a save to the user's modules.</p>
+<h3 id="structure_3">Structure<a class="headerlink" href="#structure_3" title="Permanent link">&para;</a></h3>
+<pre class="mermaid"><code>flowchart LR
+    reloader["dev/&lt;br&gt;reloader.py"]
+    patcher["dev/&lt;br&gt;patcher.py"]
+    fold["dev/&lt;br&gt;fold.py"]
+    ctrl["dev/&lt;br&gt;controller.py"]
+    usermod[the user's module]
+    pacer["runtime/&lt;br&gt;gc_pacing.py"]
+    collector[gc]
+
+    ctrl -- "track()&lt;br&gt;reload()&lt;br&gt;last" --&gt; reloader
+    reloader -- "before_apply()" --&gt; ctrl
+    ctrl -- "count_instances()&lt;br&gt;LivingObjects()&lt;br&gt;DeferredEdits()&lt;br&gt;report()" --&gt; patcher
+    reloader -- "patch_bodies()&lt;br&gt;runs_source()&lt;br&gt;changed_constructors()" --&gt; patcher
+    patcher -- "__code__" --&gt; usermod
+    reloader -- "reexecute()" --&gt; fold
+    fold -- "exec()" --&gt; usermod
+    usermod -- "__nuiitivet_fold__()" --&gt; fold
+    patcher -- "heap_frozen()" --&gt; pacer
+    pacer -- "freeze()&lt;br&gt;unfreeze()" --&gt; collector
+    patcher -- "unfreeze()&lt;br&gt;collect()&lt;br&gt;get_objects()&lt;br&gt;freeze()" --&gt; collector
+
+    classDef endpoint fill:none
+    class ctrl,usermod,pacer,collector endpoint</code></pre>
+<table>
+<thead>
+<tr>
+<th>Module</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>dev/reloader.py</code></td>
+<td>decides which modules are the user's, keeps the source each one ran with, has the saved ones patched or re-executed, picks the importers to re-execute, re-fetches the factory</td>
+</tr>
+<tr>
+<td><code>dev/patcher.py</code></td>
+<td>gives living functions the code of an edited source; counts the living instances of classes; finds the functions whose new code does not run yet</td>
+</tr>
+<tr>
+<td><code>dev/fold.py</code></td>
+<td>re-executes a module in its namespace; folds each new class and function into the living object that can stand for it</td>
+</tr>
+<tr>
+<td><code>dev/controller.py</code></td>
+<td>asks for the reload and for the count (The Controller)</td>
+</tr>
+<tr>
+<td>the user's module</td>
+<td>the code patched or re-executed, which calls the fold after each class and def statement outside a class or function body</td>
+</tr>
+<tr>
+<td><code>runtime/gc_pacing.py</code></td>
+<td><code>GcPacer</code> freezes the heap after the first frame; <code>heap_frozen()</code> says whether it has (<a href="../RENDERING_PIPELINE/">RENDERING_PIPELINE.md</a>)</td>
+</tr>
+<tr>
+<td><code>gc</code></td>
+<td>the collector's heap</td>
+</tr>
+</tbody>
+</table>
+<h3 id="sequence_2">Sequence<a class="headerlink" href="#sequence_2" title="Permanent link">&para;</a></h3>
+<h4 id="a-saved-module-is-patched-or-re-executed">A saved module is patched or re-executed<a class="headerlink" href="#a-saved-module-is-patched-or-re-executed" title="Permanent link">&para;</a></h4>
+<pre class="mermaid"><code>sequenceDiagram
+    participant C as dev/controller.py
+    participant R as dev/reloader.py
+    participant T as dev/patcher.py
+    participant F as dev/fold.py
+    participant P as runtime/gc_pacing.py
+    participant G as gc
+
+    C-&gt;&gt;R: reload(old_factory, before_apply)
+    R-&gt;&gt;R: read each user module's file
+    R-&gt;&gt;T: runs_source(module, its file), for a module with no source on record
+    R-&gt;&gt;R: compile each changed user module
+    R-&gt;&gt;T: changed_constructors(each changed module)
+    R-&gt;&gt;C: before_apply(the classes whose __init__ changes)
+    loop each changed module that differs only inside def bodies
+        R-&gt;&gt;T: patch_bodies(module, the source it ran with, the saved source)
+        T-&gt;&gt;P: heap_frozen()
+        T-&gt;&gt;G: unfreeze(), get_objects(), then freeze() when the GC pacer had frozen the heap
+        alt every living function fits its new code
+            T--&gt;&gt;R: the functions took the new code
+        else refused
+            T--&gt;&gt;R: Unpatchable, no function changed
+        end
+    end
+    loop the other changed modules and the refused ones, with each importer that may hold a changed object, each after the modules it imports
+        R-&gt;&gt;F: reexecute(module, the source it ran with, the saved source, replaced)
+        F--&gt;&gt;R: the names whose object changed, the old classes replaced, the functions rewritten
+    end
+    R--&gt;&gt;C: patched, re-executed, the old classes replaced, the functions rewritten, the factory</code></pre>
+<h3 id="promises_3">Promises<a class="headerlink" href="#promises_3" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Only the user's modules are patched or re-executed. The framework's own
+  modules never are.</li>
+<li>A save whose file does not compile changes no module.</li>
+<li>A module imported after startup is on record by the watcher's next poll.
+  Its file is the source on record only when the module runs that file.</li>
+<li>A saved module that differs from the source on record only inside def
+  bodies is patched. Every living function whose def keeps its name, and its
+  order among the defs of that name in the same enclosing def, takes the new
+  code.</li>
+<li>A module whose functions do not run the source on record is never patched.</li>
+<li>Any other saved module is re-executed. A module the patcher refuses is
+  re-executed.</li>
+<li>A user module that may hold an object a re-execution of <code>m</code> changed is
+  re-executed after <code>m</code>: one that binds such an object with
+  <code>from m import NAME</code>, one that binds it with <code>from m import *</code> when a
+  public name changed, or one that imports <code>m</code> whole. No other module is
+  re-executed.</li>
+<li>A class the fold keeps is one object for the statements after its own,
+  for every importer and for every living instance.</li>
+<li>A function the fold keeps is one object for every holder, and runs the
+  new code.</li>
+<li>The functions rewritten are every living function that took new code,
+  patched or kept by the fold, each with the code it ran before.</li>
+<li>The old classes replaced are the ones a new class took the place of. A
+  class the fold kept is never among them.</li>
+<li>When the patcher returns, the heap is frozen exactly when the GC pacer had
+  frozen it.</li>
+<li>The factory is re-fetched by name from its module. A lambda or a local
+  function is kept.</li>
+</ul>
+<h2 id="the-snapshots">The Snapshots<a class="headerlink" href="#the-snapshots" title="Permanent link">&para;</a></h2>
+<p>The new tree starts with fresh <code>State</code>s, a fresh navigator and a fresh
+overlay. The snapshots carry into it what the old tree held: the <code>State</code>
+values by structural path, the routes pushed as intents, and the overlay
+entries shown from an intent. Work the old tree started, such as an awaited
+dialog, still holds the old <code>State</code>s and the old handles. The replay of the
+routes is in <a href="../NAVIGATION/">NAVIGATION.md</a>.</p>
+<h3 id="structure_4">Structure<a class="headerlink" href="#structure_4" title="Permanent link">&para;</a></h3>
+<pre class="mermaid"><code>flowchart LR
+    snap["dev/&lt;br&gt;snapshot.py"]
+    navsnap["dev/&lt;br&gt;navigation_snapshot.py"]
+    ovsnap["dev/&lt;br&gt;overlay_snapshot.py"]
+    ctrl["dev/&lt;br&gt;controller.py"]
+    window["runtime/&lt;br&gt;window.py"]
+    tree[the widget tree]
+    lifecycle["widgeting/&lt;br&gt;widget_lifecycle.py"]
+    vm["widgeting/&lt;br&gt;view_model.py"]
+    value["observable/&lt;br&gt;value.py"]
+    navigator["navigation/&lt;br&gt;navigator.py"]
+    overlay["overlay/&lt;br&gt;overlay.py"]
+    moverlay["material/&lt;br&gt;overlay.py"]
+
+    ctrl -- "snapshot_states()&lt;br&gt;restoring_at_mount()&lt;br&gt;restore_states()&lt;br&gt;forward_old_states()" --&gt; snap
+    ctrl -- "snapshot_navigation()&lt;br&gt;restore_navigation()" --&gt; navsnap
+    ctrl -- "snapshot_overlay()&lt;br&gt;restore_overlay()&lt;br&gt;end_overlay_carry()" --&gt; ovsnap
+    snap -- "children&lt;br&gt;built_child&lt;br&gt;key&lt;br&gt;_parent" --&gt; tree
+    snap -- "set_mount_listener()" --&gt; lifecycle
+    lifecycle -- "write()" --&gt; snap
+    snap -- "view_models_of()" --&gt; vm
+    snap -- "value&lt;br&gt;_value&lt;br&gt;_storage_name()&lt;br&gt;_attach()&lt;br&gt;_subs&lt;br&gt;_notify_subs()&lt;br&gt;__class__&lt;br&gt;__dict__" --&gt; value
+    navsnap -- "_navigator" --&gt; window
+    ovsnap -- "_overlay" --&gt; window
+    navsnap -- "snapshot_stack()&lt;br&gt;restore_stack()" --&gt; navigator
+    ovsnap -- "snapshot_stack()&lt;br&gt;restore_stack()&lt;br&gt;end_carry()" --&gt; overlay
+    moverlay -- "_record_for_restore()" --&gt; overlay
+    overlay -- "replay()" --&gt; moverlay
+
+    classDef endpoint fill:none
+    class ctrl,window,tree,lifecycle,vm,value,navigator,overlay,moverlay endpoint</code></pre>
+<table>
+<thead>
+<tr>
+<th>Module</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>dev/snapshot.py</code></td>
+<td>walks the tree by structural path, copies the value of every mutable <code>State</code> a widget or a ViewModel of that widget holds, writes it back at the same path, turns each old <code>State</code> into one that forwards to the new <code>State</code> at its path; for a restored start, writes each root mounted with no parent by its order of mount and its class name, asking the caller before each write</td>
+</tr>
+<tr>
+<td><code>dev/navigation_snapshot.py</code></td>
+<td>reads the route log before the reload, replays it after the commit</td>
+</tr>
+<tr>
+<td><code>dev/overlay_snapshot.py</code></td>
+<td>reads the entry records after the rebuild, shows them again after the commit, ends the carry when the reload ends</td>
+</tr>
+<tr>
+<td><code>dev/controller.py</code></td>
+<td>takes and restores the snapshots (The Controller)</td>
+</tr>
+<tr>
+<td><code>runtime/window.py</code></td>
+<td>holds the window's navigator and overlay (<a href="../APP_WINDOW/">APP_WINDOW.md</a>)</td>
+</tr>
+<tr>
+<td>the widget tree</td>
+<td>what the walk reads: <code>children</code>, <code>built_child</code>, <code>key</code>, and <code>_parent</code> for a widget that is mounting (<code>widgeting/</code>)</td>
+</tr>
+<tr>
+<td><code>widgeting/widget_lifecycle.py</code></td>
+<td>calls the mount listener with each widget as its mount begins (<a href="../WIDGET_ARCHITECTURE/">WIDGET_ARCHITECTURE.md</a>)</td>
+</tr>
+<tr>
+<td><code>widgeting/view_model.py</code></td>
+<td>lists the ViewModels a widget owns (<a href="../VIEW_MODEL/">VIEW_MODEL.md</a>)</td>
+</tr>
+<tr>
+<td><code>observable/value.py</code></td>
+<td><code>State</code>, which a class body declares and which is created for an instance at its first read; <code>_StateValue</code>, whose <code>value</code>, <code>_apply</code>, <code>_latest_value</code> and <code>_attach</code> a forwarding <code>State</code> overrides (<a href="../OBSERVABLE/">OBSERVABLE.md</a>)</td>
+</tr>
+<tr>
+<td><code>navigation/navigator.py</code></td>
+<td>keeps the route log and replays it (<a href="../NAVIGATION/">NAVIGATION.md</a>)</td>
+</tr>
+<tr>
+<td><code>overlay/overlay.py</code></td>
+<td>keeps the entry records, replays them, hands the old handle to the new entry (<a href="../OVERLAY/">OVERLAY.md</a>)</td>
+</tr>
+<tr>
+<td><code>material/overlay.py</code></td>
+<td>records the overlay entries its shortcuts show from an intent, and shows them again on a replay (<a href="../OVERLAY/">OVERLAY.md</a>)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="sequence_3">Sequence<a class="headerlink" href="#sequence_3" title="Permanent link">&para;</a></h3>
+<h4 id="a-widgets-values-are-written-as-its-mount-begins">A widget's values are written as its mount begins<a class="headerlink" href="#a-widgets-values-are-written-as-its-mount-begins" title="Permanent link">&para;</a></h4>
+<pre class="mermaid"><code>sequenceDiagram
+    participant C as dev/controller.py
+    participant S as dev/snapshot.py
+    participant L as widgeting/widget_lifecycle.py
+    participant V as widgeting/view_model.py
+    participant T as the widget tree
+
+    C-&gt;&gt;S: restoring_at_mount(the new root, the snapshot)
+    S-&gt;&gt;L: set_mount_listener(write)
+    Note over C,T: the commit mounts the new tree, the restores mount each overlay entry and each route
+    loop each widget, as its mount begins
+        L-&gt;&gt;S: write(widget)
+        S-&gt;&gt;T: the path, up the parents to the new root
+        alt the path is found
+            S-&gt;&gt;V: view_models_of(widget)
+            S-&gt;&gt;T: create the States their class bodies declare
+            S-&gt;&gt;T: the ViewModels' values, then the widget's
+        else the parents do not lead to the new root
+            Note over S: nothing is written
+        end
+        Note over L,T: the pre-mount hooks start the ViewModels, then on_mount and build() run
+    end
+    C-&gt;&gt;S: the block ends
+    S-&gt;&gt;L: set_mount_listener(the listener it replaced)
+    C-&gt;&gt;S: restore_states(the root, the snapshot, what was written)
+    S-&gt;&gt;T: the ViewModels' values, then the widgets', but for a State written at a mount</code></pre>
+<h4 id="an-awaited-entry-survives-a-reload">An awaited entry survives a reload<a class="headerlink" href="#an-awaited-entry-survives-a-reload" title="Permanent link">&para;</a></h4>
+<pre class="mermaid"><code>sequenceDiagram
+    participant C as dev/controller.py
+    participant OS as dev/overlay_snapshot.py
+    participant O as overlay/overlay.py
+    participant W as runtime/window.py
+
+    C-&gt;&gt;OS: snapshot_overlay()
+    OS-&gt;&gt;O: snapshot_stack(), on the old overlay
+    Note over O: the returned entries are carried
+    C-&gt;&gt;W: _commit_content_root, which unmounts the old overlay
+    Note over O: a carried entry settles nothing as it goes
+    C-&gt;&gt;OS: restore_overlay(records)
+    OS-&gt;&gt;O: restore_stack(records), on the new overlay, bottom to top
+    loop each record
+        alt the intent still resolves
+            O-&gt;&gt;O: replay(overlay, intent), a new entry that takes over the old handle's outcome
+        else the intent no longer resolves
+            O-&gt;&gt;O: the old handle completes with DISPOSED
+        end
+    end
+    C-&gt;&gt;OS: end_overlay_carry(records), whether the reload succeeded or failed
+    OS-&gt;&gt;O: end_carry(records, the window's overlay)
+    loop each record no new entry took over
+        alt its overlay is the window's and its entry is still open
+            O-&gt;&gt;O: unmark the entry
+        else
+            O-&gt;&gt;O: the handle completes with DISPOSED
+        end
+    end</code></pre>
+<h3 id="promises_4">Promises<a class="headerlink" href="#promises_4" title="Permanent link">&para;</a></h3>
+<ul>
+<li>A <code>State</code>'s value is copied into the <code>State</code> at the same path. The <code>State</code>
+  object is not carried.</li>
+<li>An old <code>State</code> the new tree does not hold forwards to the <code>State</code> at its
+  path in the new tree, when that path has a match: its reads, its writes
+  and its subscriptions. Whoever holds the old <code>State</code> reaches the new one.</li>
+<li>A <code>State</code> reads and writes its value and takes a subscriber only through
+  <code>value</code>, <code>_apply</code>, <code>_latest_value</code> and <code>_attach</code>.</li>
+<li>A widget's <code>key</code> and its type identify it for the restore. A keyless
+  widget is identified by its position and its type.</li>
+<li>A ViewModel is identified by its owner's path, its place among the
+  owner's ViewModels and its class name.</li>
+<li>A path with no match in the new tree leaves that <code>State</code> at its initial
+  value.</li>
+<li>Only a mutable <code>State</code> held as an instance attribute is restored: by a
+  widget in the tree, or by a ViewModel such a widget owns.</li>
+<li>The snapshot's mount listener is set only while a reload commits a
+  window's tree and restores its overlay and its navigation, or while a
+  restored start runs the entry function and shows its routes and dialogs.</li>
+<li>A widget's values are written as its mount begins. Its ViewModels' values
+  are written ahead of its own. None of its ViewModels has started. Neither
+  its <code>on_mount</code> nor its <code>build()</code> has run.</li>
+<li>When the snapshot holds a value at its path, a <code>State</code> declared in a
+  class body is created before its holder is written at a mount.</li>
+<li>A widget is written at its mount only when its parents lead to the new
+  root. Each parent lists it among its children, or holds it as its built
+  child.</li>
+<li>A <code>State</code> written at a mount is not written again. What a ViewModel's
+  start, <code>on_mount</code> or <code>build()</code> wrote to it afterwards stays.</li>
+<li>A <code>State</code> not written at a mount is written after the commit and the
+  restores that mount widgets. The ViewModels' values are written ahead of
+  the widgets'.</li>
+<li>A route's intent is matched by its type's module and qualified name. An
+  overlay entry's intent is matched by its type, then by that name.</li>
+<li>An awaited handle completes once: by its own entry, by the entry that took
+  it over, or with <code>DISPOSED</code>.</li>
+<li>When a reload ends, a carried handle is taken over by a new overlay entry,
+  left to its overlay entry still open on the window's overlay, or completed
+  with <code>DISPOSED</code>. This holds whether the reload succeeded or failed.</li>
+<li>Only an overlay entry <code>dialog</code>, <code>side_sheet</code> or <code>bottom_sheet</code> showed from
+  an intent is carried. An overlay entry not carried is removed with the old
+  tree, and its handle completes with <code>DISPOSED</code>.</li>
+</ul>
+<h2 id="the-restart">The Restart<a class="headerlink" href="#the-restart" title="Permanent link">&para;</a></h2>
+<p>An agent writes the screen to a snapshot file with <code>snapshot</code>, then calls
+<code>restart</code>. The bridge calls <code>App.exit()</code>. The runner then runs again in a new
+process. On macOS and Linux that process replaces the old one under the same
+pid. It writes the snapshot file into the windows the entry function builds.</p>
+<h3 id="structure_5">Structure<a class="headerlink" href="#structure_5" title="Permanent link">&para;</a></h3>
+<pre class="mermaid"><code>flowchart LR
+    restart["dev/&lt;br&gt;restart.py"]
+    agent[the agent]
+    client["dev/&lt;br&gt;client.py"]
+    bridge["dev/&lt;br&gt;bridge.py"]
+    main["dev/&lt;br&gt;__main__.py"]
+    snap["dev/&lt;br&gt;snapshot.py"]
+    value["observable/&lt;br&gt;value.py"]
+    callbacks["widgeting/&lt;br&gt;callbacks.py"]
+    navigator["navigation/&lt;br&gt;navigator.py"]
+    overlay["overlay/&lt;br&gt;overlay.py"]
+    moverlay["material/&lt;br&gt;overlay.py"]
+    patcher["dev/&lt;br&gt;patcher.py"]
+    runtime["runtime/"]
+    dir[the dev directory]
+
+    agent -- "snapshot()&lt;br&gt;restart()" --&gt; client
+    client -- "/snapshot&lt;br&gt;/restart&lt;br&gt;/restore_report" --&gt; bridge
+    client -- "dev-bridge.json" --&gt; dir
+    bridge -- "dev-bridge.json&lt;br&gt;.gitignore" --&gt; dir
+    bridge -- "snapshot()&lt;br&gt;request()&lt;br&gt;restore_report" --&gt; restart
+    bridge -- "exit()" --&gt; runtime
+    main -- "wait_for_previous()&lt;br&gt;take_restore_request()&lt;br&gt;HandlerWrites()&lt;br&gt;install()&lt;br&gt;shutdown()&lt;br&gt;Restarter()&lt;br&gt;restoring()&lt;br&gt;mounting()&lt;br&gt;show()&lt;br&gt;finish()&lt;br&gt;report_lines()&lt;br&gt;started()&lt;br&gt;ended()&lt;br&gt;relaunch()" --&gt; restart
+    restart -- "set_write_listener()" --&gt; value
+    restart -- "set_handler_task_listener()" --&gt; callbacks
+    restart -- "snapshot_states()&lt;br&gt;restoring_roots_at_mount()&lt;br&gt;restore_states()" --&gt; snap
+    restart -- "snapshot_stack()&lt;br&gt;restore_stack()" --&gt; navigator
+    restart -- "_intent_records()" --&gt; overlay
+    restart -- "replay()" --&gt; moverlay
+    restart -- "_thawed()" --&gt; patcher
+    restart -- "windows&lt;br&gt;main_window&lt;br&gt;root&lt;br&gt;_navigator&lt;br&gt;_overlay&lt;br&gt;width&lt;br&gt;height" --&gt; runtime
+    restart -- "snapshot-*.pickle" --&gt; dir
+
+    classDef endpoint fill:none
+    class agent,client,bridge,main,snap,value,callbacks,navigator,overlay,moverlay,patcher,runtime,dir endpoint</code></pre>
+<table>
+<thead>
+<tr>
+<th>Module</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>dev/restart.py</code></td>
+<td><code>Restarter</code>: pickles each value, route intent and dialog alone into the snapshot file, keeps the restart request, settles the snapshot file when the loop ends; <code>HandlerWrites</code>: the value before each running event handler's first write; <code>_Restore</code>: decodes, checks and writes the snapshot file in the new process; <code>relaunch</code>: the new runner</td>
+</tr>
+<tr>
+<td>the agent</td>
+<td>asks for a snapshot, then for a restart</td>
+</tr>
+<tr>
+<td><code>dev/client.py</code></td>
+<td>posts the request, waits for a bridge with another <code>run</code> and reads its restore report; stops waiting once a new runner that kept the pid has ended (<a href="../DEV_BRIDGE/">DEV_BRIDGE.md</a>)</td>
+</tr>
+<tr>
+<td><code>dev/bridge.py</code></td>
+<td>serves the routes, answers a restart before it exits the app, writes <code>run</code> into the discovery file (<a href="../DEV_BRIDGE/">DEV_BRIDGE.md</a>)</td>
+</tr>
+<tr>
+<td><code>dev/__main__.py</code></td>
+<td>runs the restore around the entry function, and the new runner (The Runner)</td>
+</tr>
+<tr>
+<td><code>dev/snapshot.py</code></td>
+<td>the paths, the walk and the mount-time write (The Snapshots)</td>
+</tr>
+<tr>
+<td><code>observable/value.py</code></td>
+<td>calls the write listener with a <code>State</code> that still holds its old value (<a href="../OBSERVABLE/">OBSERVABLE.md</a>)</td>
+</tr>
+<tr>
+<td><code>widgeting/callbacks.py</code></td>
+<td>tells the handler task listener of each task an async handler runs in, with its kind</td>
+</tr>
+<tr>
+<td><code>navigation/navigator.py</code></td>
+<td>the route log, read for the snapshot and replayed in the new process (<a href="../NAVIGATION/">NAVIGATION.md</a>)</td>
+</tr>
+<tr>
+<td><code>overlay/overlay.py</code></td>
+<td>the intent records of the open overlay entries (<a href="../OVERLAY/">OVERLAY.md</a>)</td>
+</tr>
+<tr>
+<td><code>material/overlay.py</code></td>
+<td>the shortcut a dialog's record replays (<a href="../OVERLAY/">OVERLAY.md</a>)</td>
+</tr>
+<tr>
+<td><code>dev/patcher.py</code></td>
+<td>thaws the heap the GC pacer froze, for the scan of a handle's referrers (The Reloader)</td>
+</tr>
+<tr>
+<td><code>runtime/</code></td>
+<td><code>App.exit()</code> closes every window, then stops the loop; a <code>Window</code> holds its size (<a href="../APP_WINDOW/">APP_WINDOW.md</a>)</td>
+</tr>
+<tr>
+<td>the dev directory</td>
+<td><code>.nuiitivet/</code> under the discovery root, the nearest folder above the app that holds <code>.git</code> or <code>pyproject.toml</code>: a snapshot file per launch target, the discovery file, a <code>.gitignore</code> of <code>*</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="sequence_4">Sequence<a class="headerlink" href="#sequence_4" title="Permanent link">&para;</a></h3>
+<h4 id="a-snapshot-is-written">A snapshot is written<a class="headerlink" href="#a-snapshot-is-written" title="Permanent link">&para;</a></h4>
+<pre class="mermaid"><code>sequenceDiagram
+    participant B as dev/bridge.py
+    participant R as dev/restart.py
+    participant S as dev/snapshot.py
+    participant N as navigation/navigator.py
+    participant O as overlay/overlay.py
+    participant D as the dev directory
+
+    B-&gt;&gt;R: snapshot(app), on the UI thread
+    loop each window open when the entry function returned
+        R-&gt;&gt;S: snapshot_states(window.root)
+        loop each value
+            alt a running event handler wrote it last
+                R-&gt;&gt;R: the value no running handler wrote
+            end
+            R-&gt;&gt;R: pickle the value alone
+        end
+    end
+    R-&gt;&gt;N: snapshot_stack(), on the main window
+    R-&gt;&gt;R: pickle each intent, up to the first widget route
+    R-&gt;&gt;O: _intent_records(), on the main window
+    loop each record
+        alt its result is awaited, or something besides its record and its content holds the handle
+            R-&gt;&gt;R: report the intent's type
+        else
+            R-&gt;&gt;R: pickle the intent and the replay
+        end
+    end
+    R-&gt;&gt;D: the launch target's snapshot file, replaced whole</code></pre>
+<h4 id="a-restart-restores-in-a-new-process">A restart restores in a new process<a class="headerlink" href="#a-restart-restores-in-a-new-process" title="Permanent link">&para;</a></h4>
+<pre class="mermaid"><code>sequenceDiagram
+    participant C as dev/client.py
+    participant B as dev/bridge.py
+    participant A as runtime/
+    participant M as dev/__main__.py
+    participant R as dev/restart.py
+
+    C-&gt;&gt;B: POST /restart
+    B-&gt;&gt;R: request(fresh), on the UI thread
+    B--&gt;&gt;C: restarting, and whether it restores
+    B-&gt;&gt;A: exit(), on the UI thread
+    A--&gt;&gt;M: the loop ends
+    M-&gt;&gt;R: ended(), the snapshot file kept
+    M-&gt;&gt;R: relaunch(the runner's arguments, the start directory)
+    Note over M,R: macOS and Linux replace the process, Windows starts one that waits for the old to end
+    Note over M,R: the new process, with the restore request in its environment unless fresh
+    M-&gt;&gt;R: wait_for_previous()
+    M-&gt;&gt;R: take_restore_request()
+    M-&gt;&gt;R: restoring(), the snapshot file decoded and checked
+    M-&gt;&gt;R: mounting()
+    M-&gt;&gt;M: the entry function, each window's values written as its widgets mount
+    M-&gt;&gt;R: show(app), the routes pushed and the dialogs shown, still inside
+    M-&gt;&gt;R: finish(app, roots), the values the mount missed and the window sizes
+    M-&gt;&gt;B: start, dev-bridge.json with a new run
+    C-&gt;&gt;B: GET /restore_report, once a bridge with another run answers
+    B--&gt;&gt;C: the report, after a layout</code></pre>
+<h3 id="promises_5">Promises<a class="headerlink" href="#promises_5" title="Permanent link">&para;</a></h3>
+<ul>
+<li>A restart restores unless it is fresh or no snapshot file exists. The
+  request reaches the new process through the environment. The new process
+  clears it.</li>
+<li>The old process leaves through <code>App.exit()</code>. The new process runs the
+  entry function only after the old one has ended.</li>
+<li>Only the windows open when the entry function returned are written to the
+  snapshot file. In the new process a window's values go to the root
+  mounted at its place in that order, when the root's class name matches. A
+  window's size goes to the window at its place in the app's window list.</li>
+<li>A <code>State</code> an event handler still running wrote last is written to the
+  snapshot file with the value no running handler wrote. Only a task
+  <code>schedule_handler</code> runs for an event handler is tracked.</li>
+<li>The routes and the dialogs are restored inside the mount-time write.</li>
+<li>Each launch target has a snapshot file of its own.</li>
+<li>The new process's bridge starts only after the restore has finished.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; 2026 yuksblog
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://github.com/yuksblog/nuiitivet" target="_blank" rel="noopener" title="github.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+      <div class="md-progress" data-md-component="progress" role="progressbar"></div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.tabs.sticky", "navigation.sections", "navigation.indexes", "navigation.top", "navigation.tracking", "navigation.path", "navigation.instant", "navigation.instant.progress", "navigation.footer", "toc.follow", "search.suggest", "search.highlight", "search.share", "content.code.copy", "content.code.annotate", "content.tabs.link", "content.tooltips", "content.action.edit"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.79ae519e.min.js"></script>
+      
+    
+  </body>
+</html>
