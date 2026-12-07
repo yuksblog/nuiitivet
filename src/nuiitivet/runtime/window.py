@@ -73,6 +73,7 @@ from .window_sizing import (
 from nuiitivet.layout.column import Column
 from nuiitivet.layout.container import Container
 from nuiitivet.layout.layout_utils import has_pending_layout, layout_frame
+from nuiitivet.layout.scroll_viewport import reveal_widget
 
 if TYPE_CHECKING:
     from nuiitivet.menubar.model import MenuBar
@@ -678,6 +679,8 @@ class Window:
         self._ui_scale_sink: Optional[Callable[[], None]] = None
         self._focused_target: Optional[InteractionHostMixin] = None
         self._focused_node: Optional[FocusNode] = None
+        # A keyboard-focused node waiting to be scrolled on screen after the next layout.
+        self._focus_to_reveal: Optional[FocusNode] = None
         # Open blocking overlay entries, innermost last, each paired with the node
         # that held focus when it opened. A modal takes focus with it and hands it
         # back on close; the invoker cannot be looked up from the tree afterwards,
@@ -1473,10 +1476,7 @@ class Window:
         except Exception as e:
             warnings.warn(f"root.layout() failed: {e}", RuntimeWarning, stacklevel=2)
 
-        try:
-            self._release_focus_if_blocked()
-        except Exception:
-            exception_once(logger, "app_release_focus_if_blocked_exc", "_release_focus_if_blocked raised")
+        self._finish_layout()
 
         try:
             self.root.paint(canvas, x, y, w, h)
@@ -1721,7 +1721,17 @@ class Window:
 
     # --- Keyboard / focus helpers ---------------------------------
     def request_focus(self, node: Optional[FocusNode], source: FocusSource = FocusSource.KEYBOARD) -> None:
-        """Set focus to the given FocusNode. Pass ``None`` to clear focus."""
+        """Set focus to the given FocusNode. Pass ``None`` to clear focus.
+
+        A keyboard focus scrolls the widget on screen after the next layout,
+        also when the node is already focused. A pointer focus does not scroll.
+        """
+        # A pointer focus leaves the content where it is: the clicked widget is under the cursor.
+        keyboard = source is FocusSource.KEYBOARD
+        self._focus_to_reveal = node if keyboard else None
+        if keyboard and node is not None:
+            self.invalidate()
+
         if self._focused_node is node:
             # Same node, possibly a different source: a pointer press on the widget
             # that Tab already focused still has to hide its focus ring.
@@ -1742,6 +1752,28 @@ class Window:
                 self._focused_target = node.region
         else:
             self._focused_target = None
+
+    def _finish_layout(self) -> None:
+        """Settle focus against the layout just made; every frame path runs it between layout and paint."""
+        try:
+            self._release_focus_if_blocked()
+        except Exception:
+            exception_once(logger, "app_release_focus_if_blocked_exc", "_release_focus_if_blocked raised")
+        try:
+            self._reveal_focus()
+        except Exception:
+            exception_once(logger, "app_reveal_focus_exc", "_reveal_focus raised")
+
+    def _reveal_focus(self) -> None:
+        """Scroll the keyboard-focused widget on screen; run after a layout pass.
+
+        The request is tried once, after the first layout that follows it.
+        """
+        node = self._focus_to_reveal
+        self._focus_to_reveal = None
+        if node is None or node is not self._focused_node or node.owner is None:
+            return
+        reveal_widget(node.owner)
 
     def semantics_tree(self) -> SemanticsTree:
         """Return what this window says to assistive technology now.
@@ -2619,6 +2651,7 @@ class Window:
         cancel to the — now unmounted — captured widgets).
         """
         self._focused_node = None
+        self._focus_to_reveal = None
         self._focused_target = None
         self._last_hover_target = None
         self._apply_mouse_cursor(MouseCursor.DEFAULT)

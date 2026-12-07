@@ -233,6 +233,7 @@ class _Loop:
             resized = win._last_layout_size != (width, height)
             layout_frame(root, width, height, root_pass=root.needs_layout or resized)
             win._last_layout_size = (width, height)
+            win._finish_layout()
             root.paint(canvas, 0, 0, width, height)
         canvas.restore()
         self._surface.flush()

@@ -465,6 +465,10 @@ def settle(
             layout_frame(root, int(app.width), int(app.height), root_pass=True)
         except Exception:
             logger.debug("settle: layout pass failed", exc_info=True)
+        try:
+            _reveal_focus(app)
+        except Exception:
+            logger.debug("settle: focus reveal failed", exc_info=True)
 
     def _flush_measured() -> None:
         try:
@@ -496,6 +500,13 @@ def settle(
         logger.debug("settle: invalidate failed", exc_info=True)
 
 
+def _reveal_focus(app: Any) -> None:
+    """Scroll the keyboard-focused widget on screen, as a frame does after its layout."""
+    reveal = getattr(app, "_reveal_focus", None)
+    if callable(reveal):
+        reveal()
+
+
 def _settle_strict(
     app: Any, *, max_passes: int, before_pass: Optional[Callable[[], object]] = None
 ) -> None:
@@ -524,6 +535,7 @@ def _settle_strict(
         flush_scope_recompositions()
         flush_view_model_stops()
         layout_frame(root, int(app.width), int(app.height), root_pass=True)
+        _reveal_focus(app)
 
     root = getattr(app, "root", None)
     if root is None:
@@ -732,7 +744,9 @@ def scroll_into_view(
         key: Target the widget whose ``key`` matches.
         label: Target the widget whose visible label/text/title matches.
         align: Where to land the target: ``"nearest"`` (default, move as little
-            as possible), ``"start"``, ``"center"`` or ``"end"``.
+            as possible), ``"start"``, ``"center"`` or ``"end"``. Under
+            ``"nearest"``, a target longer than its region lands on its start
+            edge.
 
     Raises:
         ValueError: If no identifier is given, ``align`` is unknown, or the

@@ -66,8 +66,9 @@ flowchart LR
     overlay[Overlay]
     bindings[runtime/shortcut_dispatch.py]
     navigator[Navigator]
+    viewport["layout/<br>scroll_viewport.py"]
 
-    backend -- "pointer · key · text · IME events · _mouse_cursor_sink" --> window
+    backend -- "pointer · key · text · IME events · _mouse_cursor_sink · _finish_layout()" --> window
     window -- "_mouse_cursor_sink(cursor)" --> backend
     window -- "mouse_cursor" --> widget
     widget -- "_sync_mouse_cursor()" --> window
@@ -78,12 +79,13 @@ flowchart LR
     window -- "occluding_content_widget()" --> overlay
     window -- "a key no node consumed" --> bindings
     window -- "request_back(), on the Escape release" --> navigator
+    window -- "reveal_widget()" --> viewport
 ```
 
 | Module | Role |
 | --- | --- |
-| the backend | delivers pointer, key, text and IME events, and the sink that shows a mouse cursor on the OS window |
-| `Window` | dispatches the events, holds the focused node and the last input source, walks the tree from the traversal root for the stops, drops focus the walk no longer reaches, traps focus inside an open modal, resolves the mouse cursor |
+| the backend | delivers pointer, key, text and IME events, and the sink that shows a mouse cursor on the OS window; each frame path settles focus between its layout and its paint |
+| `Window` | dispatches the events, holds the focused node and the last input source, walks the tree from the traversal root for the stops, drops focus the walk no longer reaches, traps focus inside an open modal, scrolls a keyboard-focused widget on screen, resolves the mouse cursor |
 | `Widget` | answers the mouse cursor over itself, or answers nothing |
 | `PointerCaptureManager` | the widget that holds the pointer during a drag |
 | `FocusNode`, `FocusScope` | the nodes the window calls (The Nodes) |
@@ -91,6 +93,7 @@ flowchart LR
 | `Overlay` | the occluding entry the walk starts from (The Hooks) |
 | `runtime/shortcut_dispatch.py` | the shortcut bindings a key falls to ([KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
 | `Navigator` | back navigation on Escape ([NAVIGATION.md](NAVIGATION.md)) |
+| `layout/scroll_viewport.py` | scrolls each viewport around a widget, innermost first, until the widget is on screen |
 
 ### Sequence
 
@@ -143,6 +146,30 @@ sequenceDiagram
     end
 ```
 
+#### A keyboard focus scrolls
+
+```mermaid
+sequenceDiagram
+    participant W as Window
+    participant V as layout/scroll_viewport.py
+
+    W->>W: request_focus(node, source)
+    alt source is KEYBOARD
+        W->>W: remember the node to reveal
+        W->>W: invalidate()
+    else source is POINTER
+        W->>W: forget any node to reveal
+    end
+    Note over W: the next frame, on every frame path
+    W->>W: layout_frame()
+    W->>W: _finish_layout()
+    W->>W: forget the node to reveal
+    opt the node is still focused
+        W->>V: reveal_widget(owner)
+    end
+    W->>W: paint
+```
+
 #### A key press reaches its handler
 
 ```mermaid
@@ -180,6 +207,10 @@ sequenceDiagram
 - Focus is never outside the open entry. Focus is never left in a closed
   entry.
 - Focus held in content that is no longer reachable is dropped.
+- A keyboard focus shows the focused widget in every scroll viewport around
+  it. The rects it reads come from a finished layout.
+- Every frame path settles focus between its layout and its paint.
+- A pointer focus moves no scroll viewport.
 - Scopes resolve innermost first.
 - Every key press and every pointer press sets the window's last input
   source.
