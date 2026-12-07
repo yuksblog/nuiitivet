@@ -355,18 +355,27 @@ def jump_targets(node: Any) -> list[Target]:
     user call built, nearest first, each from that call outward. A site counts
     as far as its frames called one another directly: the function an event
     loop runs inside is on the stack of every widget built later, and built
-    none of them. A function appears once, at the line met first. Empty when
-    neither ``node`` nor an ancestor has such a frame.
+    none of them. That function is no place for a widget its owner built at
+    mount either, where it is the only user frame on the stack. A function
+    appears once, at the line met first. Empty when neither ``node`` nor an
+    ancestor has such a frame.
     """
     from nuiitivet._interaction.perception import ancestors
 
+    chain = (node, *ancestors(node))
+    # The functions the framework ran a build from, as some site on the way up recorded them.
+    ran_the_framework = {
+        (frame.file, frame.function, frame.scope) for widget in chain for frame in site_of(widget) if not frame.chained
+    }
     targets: list[Target] = []
     seen: set[tuple[str, str, int]] = set()
-    for widget in (node, *ancestors(node)):
+    for widget in chain:
         for frame in site_of(widget) if widget is node else _from_the_call(site_of(widget)):
             if not (frame.direct or frame.chained):
                 break
             function = (frame.file, frame.function, frame.scope)
+            if widget is node and not frame.direct and function in ran_the_framework:
+                break
             if function in seen:
                 continue
             seen.add(function)

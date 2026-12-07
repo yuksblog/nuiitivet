@@ -10,7 +10,7 @@ so that rendering modules don't create import cycles.
 from __future__ import annotations
 
 import logging
-from typing import Any, Callable, Optional, Tuple, Union
+from typing import Any, Callable, Optional, Tuple, Union, cast
 
 from nuiitivet.common.logging_once import exception_once
 
@@ -19,7 +19,7 @@ from nuiitivet.colors.utils import (
     hex_to_rgba,
     apply_alpha_to_rgba,
 )
-from nuiitivet.theme.types import ColorSpec
+from nuiitivet.theme.types import ColorBase, ColorSpec
 from nuiitivet.theme.theme import Theme
 
 logger = logging.getLogger(__name__)
@@ -180,4 +180,17 @@ def resolve_color_to_rgba(
     return (0, 0, 0, 0)
 
 
-__all__ = ["resolve_color_to_rgba"]
+def with_opacity(color: ColorSpec, opacity: float) -> ColorSpec:
+    """Return ``color`` with its alpha multiplied by ``opacity``.
+
+    Args:
+        color: A colour, or a ``(colour, alpha)`` pair.
+        opacity: The multiplier, 0.0 to 1.0.
+    """
+    if isinstance(color, tuple) and len(color) == 2 and isinstance(color[1], (int, float)):
+        base, alpha = color
+        return (cast(ColorBase, base), float(alpha) * opacity)
+    return (cast(ColorBase, color), opacity)
+
+
+__all__ = ["resolve_color_to_rgba", "with_opacity"]

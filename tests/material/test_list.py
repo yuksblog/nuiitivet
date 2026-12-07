@@ -1,0 +1,903 @@
+"""ListGroup and ListItem: the MD3 expressive list."""
+
+from __future__ import annotations
+
+from typing import Any, Iterator, Optional
+
+import pytest
+
+from nuiitivet.layout.column import Column
+from nuiitivet.layout.scrollable import VerticalScrollable
+from nuiitivet.material import interactive_widget
+from nuiitivet.material.buttons import Button, IconButton
+from nuiitivet.material.lists import ListAvatar, ListGroup, ListImage, ListItem, MultiSelection, SingleSelection
+from nuiitivet.material.selection_controls import Checkbox, RadioButton, RadioGroup, Switch
+from nuiitivet.material.styles.list_style import ListStyle
+from nuiitivet.material.text import Text
+from nuiitivet.material.theme.color_role import ColorRole
+from nuiitivet.material.theme.theme_data import MaterialThemeData
+from nuiitivet.observable import State
+from nuiitivet.testing import WidgetHost, mount
+from nuiitivet.theme.theme import Theme
+from nuiitivet.widgeting.widget import Widget
+from nuiitivet.widgets.semantics import SemanticsRole, ToggleState
+
+SIZE = (400, 400)
+VIEW = 300
+ROWS = 1000
+
+
+def _rect(widget: Widget) -> tuple[int, int, int, int]:
+    rect = widget.global_visual_rect
+    assert rect is not None
+    x, y, w, h = rect
+    return (int(x), int(y), int(w), int(h))
+
+
+def _click(app: Any, widget: Widget, *, dx: int = 8, dy: int = 8) -> None:
+    x, y, _w, _h = _rect(widget)
+    app.click(x=x + dx, y=y + dy)
+
+
+def _texts(widget: Widget) -> dict[str, Text]:
+    """Every Text below ``widget``, by what it shows."""
+    found: dict[str, Text] = {}
+
+    def walk(node: Widget) -> None:
+        for child in node.children_snapshot():
+            if isinstance(child, Text):
+                found[str(child.label)] = child
+            if isinstance(child, Widget):
+                walk(child)
+
+    walk(widget)
+    return found
+
+
+def _focused(items: list[ListItem]) -> list[int]:
+    return [index for index, item in enumerate(items) if item.state.focused]
+
+
+def _lazy(selection: Any = None) -> tuple[ListGroup, VerticalScrollable, dict[int, ListItem]]:
+    """A thousand-row lazy list in a viewport, with the items it has built so far by row.
+
+    Without a selection each row is an action item.
+    """
+    built: dict[int, ListItem] = {}
+    on_click = None if selection is not None else (lambda: None)
+
+    def build(row: int, _index: int) -> ListItem:
+        built[row] = ListItem(f"Row {row}", value=row, on_click=on_click)
+        return built[row]
+
+    group = ListGroup.lazy(list(range(ROWS)), build, selection=selection)
+    return group, VerticalScrollable(group, width=VIEW, height=VIEW, key="rows"), built
+
+
+def _offset(scroller: VerticalScrollable) -> float:
+    return float(scroller.scroll_metrics()["offset"])
+
+
+# --- Height and alignment ------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "height"),
+    [
+        ({}, 56),
+        ({"supporting_text": "one line"}, 72),
+        ({"overline": "over"}, 72),
+        ({"supporting_text": "two lines", "supporting_lines": 2}, 88),
+        ({"overline": "over", "supporting_text": "one line"}, 88),
+        ({"leading_avatar": "AB"}, 56),
+        ({"leading_image": ListImage(None)}, 72),
+        ({"leading_image": ListImage(None, kind="video")}, 72),
+        ({"leading_image": ListImage(None, kind="large_video")}, 88),
+    ],
+)
+def test_the_declared_content_decides_the_item_height(nuiitivet_app: Any, kwargs: dict, height: int) -> None:
+    item = ListItem("Label", **kwargs)
+    nuiitivet_app(ListGroup([item]), size=SIZE)
+
+    assert _rect(item)[3] == height
+
+
+@pytest.mark.parametrize("width", [120, 400, 900])
+def test_a_long_text_is_cut_instead_of_raising_the_item(nuiitivet_app: Any, width: int) -> None:
+    item = ListItem("Label " * 40, supporting_text="Supporting " * 40, supporting_lines=2)
+    nuiitivet_app(ListGroup([item]), size=(width, 400))
+
+    assert _rect(item)[2:] == (width, 88)
+
+
+def test_content_is_centred_below_88_and_top_aligned_from_88(nuiitivet_app: Any) -> None:
+    short = ListItem("Short", supporting_text="one line")
+    tall = ListItem("Tall", supporting_text="two lines", supporting_lines=2)
+    nuiitivet_app(ListGroup([short, tall]), size=SIZE)
+
+    # 72 tall, 24 + 20 of text: 14 above.
+    assert _rect(_texts(short)["Short"])[1] - _rect(short)[1] == 14
+    # 88 tall: the top space, whatever the text leaves below.
+    assert _rect(_texts(tall)["Tall"])[1] - _rect(tall)[1] == 10
+
+
+# --- Colours -------------------------------------------------------------------
+
+
+def test_each_state_resolves_through_a_theme_role(nuiitivet_app: Any) -> None:
+    plain = ListItem("Plain", value="plain")
+    picked = ListItem("Picked", value="picked")
+    off = ListItem("Off", value="off", disabled=True)
+    picked_off = ListItem("Picked off", value="picked_off", disabled=True)
+    selection = MultiSelection(frozenset({"picked", "picked_off"}))
+    nuiitivet_app(ListGroup([plain, picked, off, picked_off], selection=selection), size=SIZE)
+
+    assert plain.bgcolor == ColorRole.SURFACE
+    assert _texts(plain)["Plain"].style.color == ColorRole.ON_SURFACE
+    assert picked.bgcolor == ColorRole.SECONDARY_CONTAINER
+    assert _texts(picked)["Picked"].style.color == ColorRole.ON_SECONDARY_CONTAINER
+    assert off.bgcolor == ColorRole.SURFACE
+    assert _texts(off)["Off"].style.color == (ColorRole.ON_SURFACE, 0.38)
+    assert picked_off.bgcolor == (ColorRole.ON_SURFACE, 0.38)
+
+
+def test_hover_and_keyboard_focus_layer_the_item(nuiitivet_app: Any) -> None:
+    items = [ListItem("A", on_click=lambda: None), ListItem("B", on_click=lambda: None)]
+    app = nuiitivet_app(ListGroup(items), size=SIZE)
+
+    x, y, _w, _h = _rect(items[0])
+    app.hover(x=x + 8, y=y + 8)
+    assert items[0]._get_active_state_layer_opacity() == 0.08
+    assert items[0].state_layer_color == ColorRole.ON_SURFACE
+
+    app.key("tab")
+    app.key("down")
+    assert items[1]._get_active_state_layer_opacity() == 0.1
+
+
+_HOSTS: list[WidgetHost] = []
+
+
+@pytest.fixture(autouse=True)
+def _close_hosts() -> Iterator[None]:
+    try:
+        yield
+    finally:
+        while _HOSTS:
+            _HOSTS.pop().close()
+
+
+def _theme_with(style: ListStyle) -> Theme:
+    return Theme(mode="light", extensions=[MaterialThemeData(roles={}, _list_style=style)])
+
+
+def test_the_list_follows_the_themes_list_style() -> None:
+    item = ListItem("Label")
+    group = ListGroup([item, ListItem("Other")])
+    host = mount(group, theme=_theme_with(ListStyle.segmented().copy_with(container_color=ColorRole.TERTIARY)))
+    _HOSTS.append(host)
+    host.layout(400, 400)
+
+    assert group.style.gap == 2
+    assert item.bgcolor == ColorRole.TERTIARY
+
+    host.theme_manager.set_theme(_theme_with(ListStyle.standard()))
+    host.layout(400, 400)
+
+    assert group.style.gap == 0
+    assert item.bgcolor == ColorRole.SURFACE
+
+
+def test_a_style_given_to_the_list_wins_over_the_theme() -> None:
+    item = ListItem("Label")
+    group = ListGroup([item], style=ListStyle.standard().copy_with(container_color=ColorRole.PRIMARY))
+    host = mount(group, theme=_theme_with(ListStyle.segmented()))
+    _HOSTS.append(host)
+    host.layout(400, 400)
+
+    assert item.bgcolor == ColorRole.PRIMARY
+
+
+# --- Focus indicator ---------------------------------------------------------
+
+
+def test_the_focus_indicator_is_drawn_inside_the_item(nuiitivet_app: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    item = ListItem("Label", on_click=lambda: None)
+    nuiitivet_app(ListGroup([item]), size=SIZE)
+    drawn: list[tuple[Any, list[float]]] = []
+
+    def record(canvas: Any, rect: Any, radii: list[float], paint: Any) -> None:
+        drawn.append((rect, radii))
+
+    monkeypatch.setattr(interactive_widget, "draw_round_rect", record)
+
+    item.draw_focus_indicator(None, 0, 0, 400, 56)
+
+    rect, radii = drawn[0]
+    # A 3dp stroke centred 1.5dp inside the edge covers the 3dp band inside the item.
+    assert (rect.left(), rect.top(), rect.right(), rect.bottom()) == (1.5, 1.5, 398.5, 54.5)
+    assert radii == [14.5] * 4
+    assert item.paint_outsets() == (0, 0, 0, 0)
+
+
+# --- Corners -----------------------------------------------------------------
+
+
+def test_the_outer_corners_sit_at_the_lists_ends(nuiitivet_app: Any) -> None:
+    items = [ListItem(f"Item {index}") for index in range(3)]
+    nuiitivet_app(ListGroup(items), size=SIZE)
+
+    assert items[0].corner_radius == (16.0, 16.0, 4.0, 4.0)
+    assert items[1].corner_radius == (4.0, 4.0, 4.0, 4.0)
+    assert items[2].corner_radius == (4.0, 4.0, 16.0, 16.0)
+
+
+def test_a_single_item_takes_all_four_outer_corners(nuiitivet_app: Any) -> None:
+    item = ListItem("Only")
+    nuiitivet_app(ListGroup([item]), size=SIZE)
+
+    assert item.corner_radius == (16.0, 16.0, 16.0, 16.0)
+
+
+def test_hover_press_focus_and_selection_each_have_their_shape(nuiitivet_app: Any) -> None:
+    items = [ListItem(f"Item {index}", value=index) for index in range(3)]
+    app = nuiitivet_app(ListGroup(items, selection=SingleSelection[int]()), size=SIZE)
+    middle = items[1]
+    x, y, _w, _h = _rect(middle)
+
+    app.hover(x=x + 8, y=y + 8)
+    assert middle._corner_anim.target == (12.0, 12.0, 12.0, 12.0)
+
+    app.click(x=x + 8, y=y + 8)
+    assert middle.state.selected
+    assert middle._corner_anim.target == (16.0, 16.0, 16.0, 16.0)
+
+    app.key("tab")
+    app.key("down")
+    assert items[2].state.focused
+    assert items[2]._corner_anim.target == (16.0, 16.0, 16.0, 16.0)
+
+
+@pytest.mark.asyncio
+async def test_the_corner_change_animates(nuiitivet_app: Any) -> None:
+    items = [ListItem(f"Item {index}", on_click=lambda: None) for index in range(3)]
+    app = nuiitivet_app(ListGroup(items), size=SIZE)
+    middle = items[1]
+    x, y, _w, _h = _rect(middle)
+
+    app.hover(x=x + 8, y=y + 8)
+
+    assert middle.corner_radius == (4.0, 4.0, 4.0, 4.0)
+    await app.wait_for(lambda: middle.corner_radius != (4.0, 4.0, 4.0, 4.0))
+    await app.wait_for(lambda: all(abs(radius - 12.0) < 0.01 for radius in middle._corner_anim.value))
+
+
+def test_the_outer_corners_follow_the_lists_ends_in_a_scrolled_lazy_list(nuiitivet_app: Any) -> None:
+    group, scroller, built = _lazy()
+    app = nuiitivet_app(scroller, size=(VIEW, VIEW))
+    assert built[0].corner_radius == (16.0, 16.0, 4.0, 4.0)
+
+    scroller.scroll_to(20 * 56)
+    app.settle()
+
+    # The item at the viewport's top edge is no end of the list.
+    assert built[20].corner_radius == (4.0, 4.0, 4.0, 4.0)
+
+    scroller.scroll_to_end()
+    app.settle()
+
+    assert built[ROWS - 1].corner_radius == (4.0, 4.0, 16.0, 16.0)
+
+
+# --- Style -------------------------------------------------------------------
+
+
+def test_a_segmented_list_shows_the_gap_and_no_dividers(nuiitivet_app: Any) -> None:
+    items = [ListItem(f"Item {index}") for index in range(3)]
+    nuiitivet_app(ListGroup(items, style=ListStyle.segmented()), size=SIZE)
+
+    assert [_rect(item)[1] for item in items] == [0, 58, 116]
+    assert all(item.paint_outsets() == (0, 0, 0, 0) for item in items)
+
+
+class _Canvas:
+    """A canvas that keeps the rects drawn on it."""
+
+    def __init__(self) -> None:
+        self.rects: list[tuple[float, float, float, float]] = []
+
+    def drawRect(self, rect: Any, paint: Any) -> None:
+        self.rects.append((rect.left(), rect.top(), rect.width(), rect.height()))
+
+    def __getattr__(self, name: str) -> Any:
+        return lambda *args, **kwargs: None
+
+
+@pytest.mark.parametrize(("dividers", "line"), [("full", (0.0, 56.0, 400.0, 1.0)), ("inset", (16.0, 56.0, 368.0, 1.0))])
+def test_a_divider_runs_in_the_gap_between_two_items(nuiitivet_app: Any, dividers: Any, line: tuple) -> None:
+    items = [ListItem(f"Item {index}") for index in range(2)]
+    nuiitivet_app(ListGroup(items, style=ListStyle.standard(dividers)), size=SIZE)
+
+    assert [_rect(item)[1] for item in items] == [0, 57]
+    first, last = _Canvas(), _Canvas()
+    items[0].paint(first, 0, 0, 400, 56)
+    items[1].paint(last, 0, 57, 400, 56)
+
+    assert line in first.rects
+    assert items[0].paint_outsets() == (0, 0, 0, 1)
+    # No divider below the last item.
+    assert not [rect for rect in last.rects if rect[3] == 1.0]
+    assert items[1].paint_outsets() == (0, 0, 0, 0)
+
+
+def test_a_standard_list_has_no_dividers_by_default(nuiitivet_app: Any) -> None:
+    items = [ListItem(f"Item {index}") for index in range(2)]
+    nuiitivet_app(ListGroup(items), size=SIZE)
+
+    assert [_rect(item)[1] for item in items] == [0, 56]
+    assert items[0].paint_outsets() == (0, 0, 0, 0)
+
+
+def test_dividers_set_on_a_style_directly_get_their_room(nuiitivet_app: Any) -> None:
+    items = [ListItem(f"Item {index}") for index in range(2)]
+    nuiitivet_app(ListGroup(items, style=ListStyle(dividers="inset")), size=SIZE)
+
+    assert [_rect(item)[1] for item in items] == [0, 57]
+    assert items[0].paint_outsets() == (0, 0, 0, 1)
+
+
+def test_a_divider_in_a_wider_gap_keeps_its_height(nuiitivet_app: Any) -> None:
+    items = [ListItem(f"Item {index}") for index in range(2)]
+    nuiitivet_app(ListGroup(items, style=ListStyle.segmented().copy_with(dividers="full")), size=SIZE)
+
+    assert [_rect(item)[1] for item in items] == [0, 58]
+    assert items[0].paint_outsets() == (0, 0, 0, 1)
+
+
+# --- Selection ---------------------------------------------------------------
+
+
+def test_a_click_selects_one_item_and_its_radio_button_shows_it(nuiitivet_app: Any) -> None:
+    picked: State[Optional[str]] = State(None)
+    changes: list[Optional[str]] = []
+    items = [ListItem(name, value=name) for name in ("a", "b", "c")]
+    group = ListGroup(items, selection=SingleSelection(picked, on_change=changes.append))
+    app = nuiitivet_app(group, size=SIZE)
+
+    _click(app, items[1])
+
+    assert picked.value == "b"
+    assert changes == ["b"]
+    assert [item.state.selected for item in items] == [False, True, False]
+    assert isinstance(items[1]._control, RadioButton)
+    assert [item._control.value for item in items] == [False, True, False]  # type: ignore[union-attr]
+
+    _click(app, items[1])
+
+    assert picked.value == "b"
+    assert changes == ["b"]
+
+
+def test_a_read_only_state_is_shown_and_never_written(nuiitivet_app: Any) -> None:
+    source: State[Optional[str]] = State("a")
+    changes: list[Optional[str]] = []
+    items = [ListItem(name, value=name) for name in ("a", "b")]
+    selection = SingleSelection(source.map(lambda value: value), on_change=changes.append)  # type: ignore[arg-type]
+    app = nuiitivet_app(ListGroup(items, selection=selection), size=SIZE)
+
+    _click(app, items[1])
+
+    assert source.value == "a"
+    assert changes == ["b"]
+    assert [item.state.selected for item in items] == [True, False]
+
+
+def test_a_click_toggles_an_item_of_a_multi_selection(nuiitivet_app: Any) -> None:
+    checked: State[frozenset[str]] = State(frozenset({"a"}))
+    changes: list[frozenset[str]] = []
+    items = [ListItem(name, value=name) for name in ("a", "b")]
+    group = ListGroup(items, selection=MultiSelection(checked, on_change=changes.append, side="leading"))
+    app = nuiitivet_app(group, size=SIZE)
+    assert isinstance(items[0]._control, Checkbox)
+    assert [item._control.value for item in items] == [True, False]  # type: ignore[union-attr]
+
+    _click(app, items[1], dx=200)
+    _click(app, items[0], dx=200)
+
+    assert checked.value == frozenset({"b"})
+    assert changes == [frozenset({"a", "b"}), frozenset({"b"})]
+    assert [item._control.value for item in items] == [False, True]  # type: ignore[union-attr]
+
+
+def test_a_click_on_the_control_itself_selects_the_item(nuiitivet_app: Any) -> None:
+    items = [ListItem(name, value=name) for name in ("a", "b")]
+    group = ListGroup(items, selection=MultiSelection[str](control="switch"))
+    app = nuiitivet_app(group, size=SIZE)
+    control = items[1]._control
+    assert isinstance(control, Switch)
+    x, y, w, h = _rect(control)
+
+    app.click(x=x + w // 2, y=y + h // 2)
+
+    assert group.value == frozenset({"b"})
+    assert control.value is True
+    assert not control.state.focused
+
+
+def test_the_selection_is_the_lists_value(nuiitivet_app: Any) -> None:
+    items = [ListItem(name, value=name) for name in ("a", "b")]
+    changes: list[Optional[str]] = []
+    group = ListGroup(items, selection=SingleSelection[str](on_change=changes.append))
+    nuiitivet_app(group, size=SIZE)
+    assert group.value is None
+
+    group.value = "b"
+
+    assert items[1].state.selected
+    assert changes == []
+    assert not hasattr(ListGroup([ListItem("x")]), "value")
+
+
+def test_a_multi_selection_assigned_through_the_list_stays_a_frozenset(nuiitivet_app: Any) -> None:
+    items = [ListItem(name, value=name) for name in ("a", "b")]
+    group = ListGroup(items, selection=MultiSelection[str]())
+    nuiitivet_app(group, size=SIZE)
+
+    group.value = {"a"}
+
+    assert group.value == frozenset({"a"})
+    assert isinstance(group.value, frozenset)
+    assert [item.state.selected for item in items] == [True, False]
+
+
+def test_the_items_follow_the_selection_state_after_a_remount(nuiitivet_app: Any) -> None:
+    picked: State[Optional[str]] = State("a")
+    items = [ListItem(name, value=name) for name in ("a", "b")]
+    group = ListGroup(items, selection=SingleSelection(picked))
+    holder = Column([group])
+    app = nuiitivet_app(holder, size=SIZE)
+
+    holder.remove_child(group)
+    app.settle()
+    picked.value = "b"
+    holder.add_child(group)
+    app.settle()
+
+    assert [item.state.selected for item in items] == [False, True]
+
+    picked.value = "a"
+    app.settle()
+
+    assert [item.state.selected for item in items] == [True, False]
+
+
+def test_an_item_without_on_click_takes_no_input(nuiitivet_app: Any) -> None:
+    clicks: list[str] = []
+    version = ListItem("Version", trailing_text="1.2.3")
+    wifi = ListItem("Wi-Fi", on_click=lambda: clicks.append("wifi"))
+    app = nuiitivet_app(ListGroup([version, wifi]), size=SIZE)
+    x, y, _w, _h = _rect(version)
+
+    app.hover(x=x + 8, y=y + 8)
+    app.click(x=x + 8, y=y + 8)
+
+    assert clicks == []
+    assert not version.state.focused
+    assert version._get_active_state_layer_opacity() == 0.0
+    assert version._corner_anim.target == (16.0, 16.0, 4.0, 4.0)
+
+
+def test_a_single_select_list_inside_a_radio_group_keeps_its_own_marks(nuiitivet_app: Any) -> None:
+    items = [ListItem(name, value=name) for name in ("a", "b")]
+    group = ListGroup(items, selection=SingleSelection("a"))
+    nuiitivet_app(RadioGroup(Column([RadioButton("x"), group]), value=None), size=SIZE)
+
+    marks = [item._control for item in items]
+    for mark in marks:
+        assert isinstance(mark, RadioButton)
+        mark._get_selection_progress()  # what a paint does: the radio syncs to its source first
+
+    assert [mark.value for mark in marks] == [True, False]  # type: ignore[union-attr]
+
+
+def test_a_disabled_item_disables_its_actions_and_gives_them_back(nuiitivet_app: Any) -> None:
+    off = State(True)
+    clicks: list[str] = []
+    edit = IconButton("edit", on_click=lambda: clicks.append("edit"))
+    locked = IconButton("lock", disabled=True)
+    item = ListItem("A", on_click=lambda: clicks.append("a"), actions=[edit, locked], disabled=off)
+    app = nuiitivet_app(ListGroup([item]), size=SIZE)
+    assert (edit.disabled, locked.disabled) == (True, True)
+
+    off.value = False
+    app.settle()
+
+    assert (edit.disabled, locked.disabled) == (False, True)
+    x, y, w, h = _rect(edit)
+    app.click(x=x + w // 2, y=y + h // 2)
+    assert clicks == ["edit"]
+
+
+# --- Keyboard ----------------------------------------------------------------
+
+
+def test_tab_lands_on_the_selected_item(nuiitivet_app: Any) -> None:
+    items = [ListItem(name, value=name) for name in ("a", "b", "c")]
+    app = nuiitivet_app(ListGroup(items, selection=SingleSelection("c")), size=SIZE)
+
+    app.key("tab")
+
+    assert _focused(items) == [2]
+
+
+def test_tab_lands_on_the_first_item_that_takes_input(nuiitivet_app: Any) -> None:
+    items = [
+        ListItem("Version"),
+        ListItem("Off", on_click=lambda: None, disabled=True),
+        ListItem("Wi-Fi", on_click=lambda: None),
+    ]
+    app = nuiitivet_app(ListGroup(items), size=SIZE)
+
+    app.key("tab")
+
+    assert _focused(items) == [2]
+
+
+def test_the_list_is_one_tab_stop(nuiitivet_app: Any) -> None:
+    before = Button("Before")
+    after = Button("After")
+    items = [ListItem(name, on_click=lambda: None) for name in ("a", "b")]
+    app = nuiitivet_app(Column([before, ListGroup(items), after]), size=SIZE)
+
+    app.key("tab")
+    app.key("tab")
+    assert _focused(items) == [0]
+
+    app.key("tab")
+    assert after.state.focused
+
+
+def test_a_list_of_items_that_take_no_input_is_no_tab_stop(nuiitivet_app: Any) -> None:
+    after = Button("After")
+    app = nuiitivet_app(Column([ListGroup([ListItem("Version")]), after]), size=SIZE)
+
+    app.key("tab")
+
+    assert after.state.focused
+
+
+def test_a_lazy_list_of_rows_that_take_no_input_is_no_tab_stop(nuiitivet_app: Any) -> None:
+    after = Button("After")
+    group = ListGroup.lazy(list(range(ROWS)), lambda row, _index: ListItem(f"Row {row}"))
+    scroller = VerticalScrollable(group, width=VIEW, height=200)
+    app = nuiitivet_app(Column([scroller, after]), size=(VIEW, VIEW))
+
+    app.key("tab")
+
+    assert after.state.focused
+    assert _offset(scroller) == 0.0
+
+
+def test_the_item_is_found_by_its_label(nuiitivet_app: Any) -> None:
+    clicks: list[str] = []
+    items = [ListItem("Wi-Fi", supporting_text="Home", on_click=lambda: clicks.append("wifi")), ListItem("Version")]
+    app = nuiitivet_app(ListGroup(items), size=SIZE)
+
+    app.click(label="Wi-Fi")
+
+    assert clicks == ["wifi"]
+
+
+def test_the_list_becomes_a_tab_stop_when_its_items_are_enabled(nuiitivet_app: Any) -> None:
+    busy = State(True)
+    after = Button("After")
+    items = [ListItem(name, on_click=lambda: None, disabled=busy) for name in ("a", "b")]
+    app = nuiitivet_app(Column([ListGroup(items), after]), size=SIZE)
+    app.key("tab")
+    assert after.state.focused
+
+    busy.value = False
+    app.settle()
+    app.key("tab")
+
+    assert _focused(items) == [0]
+
+
+def test_down_after_the_focused_row_is_removed_lands_on_the_row_that_took_its_place(nuiitivet_app: Any) -> None:
+    names = State(["a", "b", "c", "d", "e"])
+    built: dict[str, ListItem] = {}
+
+    def build(name: str, _index: int) -> ListItem:
+        built[name] = ListItem(name, on_click=lambda: None)
+        return built[name]
+
+    group = ListGroup.builder(names, build, key_fn=lambda name, _index: name)
+    app = nuiitivet_app(group, size=SIZE)
+    app.key("tab")
+    app.key("down")
+    app.key("down")
+    assert built["c"].state.focused
+
+    names.value = ["a", "b", "d", "e"]
+    app.settle()
+    app.key("down")
+
+    assert built["d"].state.focused
+
+
+@pytest.mark.parametrize(("forward", "backward"), [("down", "up"), ("right", "left")])
+def test_the_arrow_keys_wrap_and_skip_what_takes_no_input(nuiitivet_app: Any, forward: str, backward: str) -> None:
+    items = [
+        ListItem("A", on_click=lambda: None),
+        ListItem("Version"),
+        ListItem("Off", on_click=lambda: None, disabled=True),
+        ListItem("B", on_click=lambda: None),
+    ]
+    app = nuiitivet_app(ListGroup(items), size=SIZE)
+    app.key("tab")
+
+    app.key(forward)
+    assert _focused(items) == [3]
+    app.key(forward)
+    assert _focused(items) == [0]
+    app.key(backward)
+    assert _focused(items) == [3]
+
+
+def test_space_and_enter_click_the_focused_item(nuiitivet_app: Any) -> None:
+    clicks: list[str] = []
+    items = [ListItem(name, on_click=lambda name=name: clicks.append(name)) for name in ("a", "b")]
+    app = nuiitivet_app(ListGroup(items), size=SIZE)
+
+    app.key("tab")
+    app.key("space")
+    app.key("down")
+    app.key("enter")
+
+    assert clicks == ["a", "b"]
+
+
+def test_moving_the_focus_leaves_the_selection(nuiitivet_app: Any) -> None:
+    items = [ListItem(name, value=name) for name in ("a", "b")]
+    group = ListGroup(items, selection=SingleSelection("a"))
+    app = nuiitivet_app(group, size=SIZE)
+
+    app.key("tab")
+    app.key("down")
+    assert _focused(items) == [1]
+    assert group.value == "a"
+
+    app.key("space")
+    assert group.value == "b"
+
+
+def test_the_arrow_keys_step_through_the_item_and_each_action(nuiitivet_app: Any) -> None:
+    clicks: list[str] = []
+    edit = IconButton("edit", on_click=lambda: clicks.append("edit"))
+    delete = IconButton("delete", on_click=lambda: clicks.append("delete"))
+    items = [
+        ListItem("A", on_click=lambda: clicks.append("a"), actions=[edit, delete]),
+        ListItem("B", on_click=lambda: clicks.append("b")),
+    ]
+    app = nuiitivet_app(ListGroup(items), size=SIZE)
+
+    app.key("tab")
+    app.key("down")
+    assert edit.state.focused
+    app.key("enter")
+    app.key("down")
+    assert delete.state.focused
+    app.key("down")
+    assert _focused(items) == [1]
+    app.key("up")
+    assert delete.state.focused
+
+    assert clicks == ["edit"]
+
+
+def test_an_action_takes_the_items_height_as_its_target(nuiitivet_app: Any) -> None:
+    clicks: list[str] = []
+    edit = IconButton("edit", on_click=lambda: clicks.append("edit"))
+    item = ListItem("A", supporting_text="two", on_click=lambda: clicks.append("a"), actions=[edit])
+    app = nuiitivet_app(ListGroup([item]), size=SIZE)
+    x, y, w, h = _rect(edit)
+    assert h == 72
+
+    app.click(x=x + w // 2, y=y + 2)
+    app.click(x=x - 20, y=y + 2)
+
+    assert clicks == ["edit", "a"]
+
+
+# --- Lazy list -----------------------------------------------------------------
+
+
+def test_the_arrow_keys_wrap_across_items_a_lazy_list_has_not_built(nuiitivet_app: Any) -> None:
+    group, scroller, built = _lazy()
+    app = nuiitivet_app(scroller, size=(VIEW, VIEW))
+    app.key("tab")
+    assert built[0].state.focused
+
+    app.key("up")
+
+    assert built[ROWS - 1].state.focused
+    assert _offset(scroller) == ROWS * 56 - VIEW
+
+    app.key("down")
+
+    assert built[0].state.focused
+    assert _offset(scroller) == 0.0
+
+
+def test_the_arrow_keys_wrap_in_a_lazy_list_no_scrollable_holds(nuiitivet_app: Any) -> None:
+    built: dict[int, ListItem] = {}
+
+    def build(row: int, _index: int) -> ListItem:
+        built[row] = ListItem(f"Row {row}", on_click=lambda: None)
+        return built[row]
+
+    group = ListGroup.lazy(list(range(ROWS)), build, height=200)
+    app = nuiitivet_app(group, size=(VIEW, VIEW))
+    app.key("tab")
+    assert built[0].state.focused
+
+    app.key("up")
+
+    # The rows outside the list's rect are never built: the wrap lands on the last row that is.
+    last = max(row for row, item in built.items() if item.state.focused)
+    assert last > 0
+
+    app.key("down")
+
+    assert built[0].state.focused
+
+
+def test_an_arrow_key_resumes_from_the_item_the_wheel_scrolled_away(nuiitivet_app: Any) -> None:
+    group, scroller, built = _lazy(MultiSelection[int]())
+    app = nuiitivet_app(scroller, size=(VIEW, VIEW))
+    app.key("tab")
+    app.key("down")
+    app.key("down")
+    assert built[2].state.focused
+
+    app.scroll(key="rows", dy=1000)
+    assert _offset(scroller) == 1000 * 20
+    assert not built[2].state.focused
+    # The far scroll moved nothing back: the list holds the focus where the wheel left it.
+    assert group._focus_node.state.focused
+
+    app.key("down")
+
+    assert built[3].state.focused
+    assert _rect(built[3])[1] == 0
+
+
+def test_tab_enters_a_lazy_list_at_the_selected_item_when_it_is_built(nuiitivet_app: Any) -> None:
+    group, scroller, built = _lazy(SingleSelection(3))
+    app = nuiitivet_app(scroller, size=(VIEW, VIEW))
+
+    app.key("tab")
+
+    assert built[3].state.focused
+
+
+def test_tab_enters_a_lazy_list_at_the_first_item_in_view_otherwise(nuiitivet_app: Any) -> None:
+    group, scroller, built = _lazy(SingleSelection(3))
+    app = nuiitivet_app(scroller, size=(VIEW, VIEW))
+    scroller.scroll_to(500 * 56)
+    app.settle()
+
+    app.key("tab")
+
+    assert built[500].state.focused
+    assert _offset(scroller) == 500 * 56
+
+
+# --- Runtime checks ------------------------------------------------------------
+
+
+def test_more_than_one_leading_element_is_refused() -> None:
+    with pytest.raises(TypeError, match="leading_icon and leading_avatar"):
+        ListItem("A", leading_icon="wifi", leading_avatar="AB")
+    with pytest.raises(TypeError, match="leading_avatar and leading_image"):
+        ListItem("A", leading_avatar=ListAvatar(None), leading_image=ListImage(None))
+
+
+def test_more_than_three_actions_are_refused() -> None:
+    with pytest.raises(ValueError, match="actions holds at most 3, got 4"):
+        ListItem("A", actions=[IconButton("edit") for _ in range(4)])
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "side", "message"),
+    [
+        ({"value": "a", "on_click": lambda: None}, "trailing", "ListItem.on_click"),
+        ({"value": "a", "actions": [IconButton("edit")]}, "trailing", "ListItem.actions"),
+        ({}, "trailing", "ListItem.value is required"),
+        ({"value": "a", "trailing_text": "1"}, "trailing", "ListItem.trailing_text"),
+        ({"value": "a", "trailing_icon": "wifi"}, "trailing", "ListItem.trailing_icon"),
+        ({"value": "a", "leading_icon": "wifi"}, "leading", "ListItem.leading_icon"),
+        ({"value": "a", "leading_avatar": "AB"}, "leading", "ListItem.leading_avatar"),
+        ({"value": "a", "leading_image": ListImage(None)}, "leading", "ListItem.leading_image"),
+    ],
+)
+def test_a_selection_list_refuses_what_it_cannot_take(kwargs: dict, side: Any, message: str) -> None:
+    with pytest.raises(TypeError, match=message):
+        ListGroup([ListItem("A", **kwargs)], selection=SingleSelection[str](side=side))
+
+
+def test_a_multi_selection_refuses_a_value_it_cannot_hold() -> None:
+    with pytest.raises(TypeError, match="ListItem.value must be hashable in a list with a MultiSelection, got list"):
+        ListGroup([ListItem("A", value=["x"])], selection=MultiSelection[Any]())
+
+    ListGroup([ListItem("A", value=["x"])], selection=SingleSelection[Any]())
+
+
+def test_an_item_keeps_the_side_the_control_does_not_take() -> None:
+    ListGroup([ListItem("A", value="a", leading_icon="wifi")], selection=SingleSelection[str]())
+    ListGroup([ListItem("A", value="a", trailing_text="1")], selection=SingleSelection[str](side="leading"))
+
+
+def test_a_builder_is_held_to_the_same_checks(nuiitivet_app: Any, caplog: pytest.LogCaptureFixture) -> None:
+    group = ListGroup.builder(["a"], lambda name, _i: ListItem(name), selection=SingleSelection[str]())
+
+    nuiitivet_app(group, size=SIZE)
+
+    # A builder that raises is logged and its row left out, as in every builder.
+    assert "ListItem.value is required" in caplog.text
+    assert group._column.list_items() == []
+
+
+def test_an_entry_that_is_no_list_item_is_refused() -> None:
+    with pytest.raises(TypeError, match="ListGroup takes ListItem, got Text"):
+        ListGroup([Text("A")])  # type: ignore[list-item]
+
+
+def test_a_list_item_outside_a_list_group_is_refused() -> None:
+    with pytest.raises(TypeError, match="ListItem must be placed in a ListGroup"):
+        with mount(Column([ListItem("A")])) as host:
+            host.layout(400, 400)
+
+
+# --- Screen reader -------------------------------------------------------------
+
+
+def _said(app: Any) -> list[tuple[SemanticsRole, Optional[str], Optional[ToggleState]]]:
+    entries = app.window.semantics_tree().entries
+    return [(entry.semantics.role, entry.semantics.label, entry.semantics.toggled) for entry in entries.values()][:-1]
+
+
+def test_a_single_select_item_is_a_radio_button_in_a_radio_group(nuiitivet_app: Any) -> None:
+    items = [ListItem(name, value=name) for name in ("a", "b")]
+    app = nuiitivet_app(ListGroup(items, selection=SingleSelection("a")), size=SIZE)
+
+    assert _said(app) == [
+        (SemanticsRole.RADIO_BUTTON, "a", ToggleState.ON),
+        (SemanticsRole.RADIO_BUTTON, "b", ToggleState.OFF),
+        (SemanticsRole.RADIO_GROUP, None, None),
+    ]
+
+
+@pytest.mark.parametrize(("control", "role"), [("checkbox", SemanticsRole.CHECKBOX), ("switch", SemanticsRole.SWITCH)])
+def test_a_multi_select_item_takes_the_role_of_its_control(
+    nuiitivet_app: Any, control: Any, role: SemanticsRole
+) -> None:
+    items = [ListItem(name, value=name) for name in ("a", "b")]
+    selection = MultiSelection(frozenset({"b"}), control=control)
+    app = nuiitivet_app(ListGroup(items, selection=selection), size=SIZE)
+
+    assert _said(app) == [(role, "a", ToggleState.OFF), (role, "b", ToggleState.ON)]
+
+
+def test_an_action_item_is_a_button_named_by_its_texts(nuiitivet_app: Any) -> None:
+    items = [
+        ListItem("Wi-Fi", supporting_text="Home", on_click=lambda: None),
+        ListItem("Version", trailing_text="1.2.3"),
+    ]
+    app = nuiitivet_app(ListGroup(items), size=SIZE)
+
+    assert _said(app) == [
+        (SemanticsRole.BUTTON, "Wi-Fi Home", None),
+        (SemanticsRole.TEXT, "Version", None),
+        (SemanticsRole.TEXT, "1.2.3", None),
+    ]

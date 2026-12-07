@@ -26,7 +26,7 @@ from typing import (
 
 from nuiitivet.rendering.padding import PaddingLike
 from nuiitivet.animation import Animatable
-from nuiitivet.animation.converter import VectorConverter
+from nuiitivet.animation.converter import CornerRadiiConverter
 from nuiitivet.common.back_reference import weak_method_call
 from nuiitivet.input.pointer import PointerEvent
 from nuiitivet.layout.layout_utils import expand_layout_children
@@ -78,17 +78,7 @@ _CORNER_KIND: dict[str, Tuple[str, str, str, str]] = {
 }
 
 
-class _CornerTupleConverter(VectorConverter[Tuple[float, float, float, float]]):
-    """Animation vector converter for a 4-float corner-radius tuple."""
-
-    def to_vector(self, v: Tuple[float, float, float, float]) -> List[float]:
-        return [float(v[0]), float(v[1]), float(v[2]), float(v[3])]
-
-    def from_vector(self, vector: List[float]) -> Tuple[float, float, float, float]:
-        return (vector[0], vector[1], vector[2], vector[3])
-
-
-_CORNER_CONVERTER = _CornerTupleConverter()
+_CORNER_CONVERTER = CornerRadiiConverter()
 
 # ---------------------------------------------------------------------------
 # _GroupButtonBase

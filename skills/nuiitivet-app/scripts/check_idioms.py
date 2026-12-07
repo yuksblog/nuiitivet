@@ -97,6 +97,9 @@ RULES: list[tuple[re.Pattern[str], str, str]] = [
     (re.compile(r"\bdef\s+set_layout_rect\b"), "layout-hook workaround",
      "Do not override layout to publish a size: nv.on_size_changed(cb) reports a "
      "widget's own measured size, and nv.Geometry publishes one to a subtree."),
+    (re.compile(r"\bListTile\s*\("), "Flutter",
+     "nv.ListItem(label, supporting_text=..., leading_icon=..., on_click=fn) inside "
+     "nv.ListGroup([...]); no ListTile."),
     (re.compile(r"\bMaterialPageRoute\b"), "Flutter",
      "nv.Navigator.of(self).push(Screen()) or Intent-based routing; no MaterialPageRoute."),
     (re.compile(r"\bshowDialog\s*\("), "Flutter",

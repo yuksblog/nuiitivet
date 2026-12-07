@@ -93,7 +93,7 @@ flowchart LR
 | `Overlay` | the occluding entry the walk starts from (The Hooks) |
 | `runtime/shortcut_dispatch.py` | the shortcut bindings a key falls to ([KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
 | `Navigator` | back navigation on Escape ([NAVIGATION.md](NAVIGATION.md)) |
-| `layout/scroll_viewport.py` | scrolls each viewport around a widget, innermost first, until the widget is on screen |
+| `layout/scroll_viewport.py` | scrolls each viewport around a widget, innermost first, until the widget, or a rect inside it, is on screen |
 
 ### Sequence
 
@@ -443,21 +443,27 @@ flowchart LR
     slider[_RangeSlider]
     radio[RadioGroup]
     rail[NavigationRail]
+    listgroup[ListGroup]
     menupolicy[_MenuTraversalPolicy]
     radiopolicy[_RadioTraversalPolicy]
     railpolicy[_RailTraversalPolicy]
+    listpolicy[_ListTraversalPolicy]
     nodep[FocusNodePolicy]
     virt[VirtualStopPolicy]
     scope[FocusScope]
     window[Window]
+    viewport["layout/<br>scroll_viewport.py"]
 
     menu -- "FocusScope(_MenuTraversalPolicy(self))" --> menupolicy
     group -- "FocusScope(FocusNodePolicy(items), tab_roves=False)" --> nodep
     slider -- "FocusScope(VirtualStopPolicy(handles))" --> virt
     radio -- "FocusScope(_RadioTraversalPolicy(self), tab_roves=False)" --> radiopolicy
     rail -- "FocusScope(_RailTraversalPolicy(self), tab_roves=False)" --> railpolicy
-    menupolicy & nodep & virt & radiopolicy & railpolicy -- "the policy of" --> scope
+    listgroup -- "FocusScope(_ListTraversalPolicy(self), tab_roves=False)" --> listpolicy
+    menupolicy & nodep & virt & radiopolicy & railpolicy & listpolicy -- "the policy of" --> scope
     menu -- "request_focus(_last_input_source) on open" --> window
+    listgroup -- "request_focus(POINTER) on its own node" --> window
+    listgroup -- "reveal_rect()" --> viewport
 ```
 
 | Module | Role |
@@ -467,16 +473,22 @@ flowchart LR
 | `_RangeSlider` | the two handles as virtual stops; Tab roves between them |
 | `RadioGroup`, `_RadioTraversalPolicy` | entered at the selected radio; the arrows rove, wrap, and move the selection |
 | `NavigationRail`, `_RailTraversalPolicy` | entered at the selected item; Up and Down rove and wrap, moving focus only |
+| `ListGroup`, `_ListTraversalPolicy` | the items by index, with a widget or not; entered at the selected item; the arrows rove and wrap, moving focus only, through an item and each of its actions |
 | `FocusScope`, `FocusNodePolicy`, `VirtualStopPolicy` | what the owners build on (The Nodes) |
 | `Window` | hands a self-focusing widget its last input source (The Window) |
+| `layout/scroll_viewport.py` | scrolls the slot of a lazy item that has no widget on screen (The Window) |
 
 ### Promises
 
 - A group has one external Tab stop, its owner's. A popup menu has none.
 - Roving skips a disabled member.
+- Roving onto a list item that has no widget ends with that item built, on
+  screen and focused.
+- A list whose focused item is unmounted takes the focus on its own node, as
+  a pointer focus.
 - Whether roving wraps, and whether it moves the selection, are the policy's
   decisions.
-- A widget that takes focus on its own inherits the window's last input
+- A widget that takes focus when it opens inherits the window's last input
   source.
 - A popup opened by the pointer focuses its surface with no item current. A
   popup opened by the keyboard, or by assistive technology, makes its first

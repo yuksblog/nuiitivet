@@ -11,7 +11,8 @@ The runnable demo is at [`samples/window/screen_reader.py`](https://github.com/y
 
 | Widget | What is read |
 | --- | --- |
-| A button, a chip, a navigation rail item, a menu item | Its text, then its role: "Save, button" |
+| A button, a chip, a navigation rail item, a menu item, a list item with `on_click` | Its text, then its role: "Save, button" |
+| A list item in a list with a `selection` | Its text, then the role and the state of its control: "Chime, checkbox, unchecked" |
 | A text field | Its label and its text, as a text field |
 | A checkbox, a switch, a radio button | Its role and its state, no words: "checkbox, unchecked" |
 | A slider | Its value, no words: "slider, 30" |

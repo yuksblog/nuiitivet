@@ -434,8 +434,21 @@ def reveal_widget(widget: Widget) -> None:
     rect = widget.global_visual_rect
     if rect is None:
         return
+    reveal_rect(widget, rect)
+
+
+def reveal_rect(inside: Widget, rect: Tuple[float, float, float, float]) -> None:
+    """Scroll each viewport around ``inside``, innermost first, until ``rect`` is on screen.
+
+    The rect is one no widget stands for yet: the slot of a lazy item not
+    built. The viewports move as :func:`reveal_widget` moves them.
+
+    Args:
+        inside: The widget whose content holds the rect.
+        rect: The rect to bring on screen, in the space of ``global_visual_rect``.
+    """
     x, y, w, h = (float(value) for value in rect)
-    current = widget.parent
+    current = inside.parent
     while current is not None:
         if isinstance(current, ScrollViewport):
             box = current.global_visual_rect
@@ -466,4 +479,4 @@ def _intersect(
     return (left, top, right - left, bottom - top)
 
 
-__all__ = ["ScrollViewport", "reveal_widget"]
+__all__ = ["ScrollViewport", "reveal_rect", "reveal_widget"]

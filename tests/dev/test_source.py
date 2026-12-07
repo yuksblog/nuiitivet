@@ -575,6 +575,37 @@ def test_the_function_the_event_loop_runs_inside_is_not_a_place(recording: None)
     assert [frame.chained for frame in source.site_of(title)][:2] == [True, False]
 
 
+class _ListPage(ComposableWidget):
+    """A page with a list: a list item builds its texts when it mounts, in the framework's code."""
+
+    def build(self) -> Any:
+        from nuiitivet.material.lists import ListGroup, ListItem
+
+        return ListGroup([ListItem("Wi-Fi")])
+
+
+def test_a_child_built_at_mount_does_not_list_the_function_the_mount_ran_from(recording: None) -> None:
+    """The mount's caller is the only user frame on the text's stack, and built none of the tree."""
+    from nuiitivet.material.lists import ListItem
+    from nuiitivet.testing import mount
+
+    page = _ListPage()
+    called = _line_above()
+    with mount(page) as host:
+        host.layout(300, 200)
+        host.settle()
+        [item] = [n for n in _walk(page) if isinstance(n, ListItem)]
+        [label] = [n for n in _walk(item) if isinstance(n, Text)]
+
+        targets = source.jump_targets(label)
+
+    this_test = "test_a_child_built_at_mount_does_not_list_the_function_the_mount_ran_from"
+    assert [frame.function for frame in source.site_of(label)] == [this_test]
+    # The item's call first, then the call that built the page: not the line the mount ran on.
+    assert [(target.function, target.widget) for target in targets] == [("build", item), (this_test, page)]
+    assert targets[1].line == called
+
+
 def test_a_function_is_listed_once_at_the_innermost_line(recording: None) -> None:
     leaf = Text("AAA")
     built = _line_above()
