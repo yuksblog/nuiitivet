@@ -473,8 +473,9 @@ def build_server() -> "FastMCP":
 
         The fix for a `click` or `scroll` that failed with "not visible". One call,
         minimum movement, nested regions outermost first. ``align`` is ``"nearest"``
-        (default), ``"start"``, ``"center"`` or ``"end"``. ``already_visible: true``
-        means nothing moved. A target in no scrollable region is an error.
+        (default), ``"start"``, ``"center"`` or ``"end"``. Under ``"nearest"``, a
+        target longer than its region lands on its start edge. ``already_visible:
+        true`` means nothing moved. A target in no scrollable region is an error.
         """
         return _client().scroll_into_view(key=key, label=label, align=align, window=window)
 

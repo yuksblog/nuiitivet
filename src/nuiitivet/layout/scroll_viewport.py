@@ -37,10 +37,15 @@ def _aligned_offset(
     if align == "center":
         return position + (extent - viewport_extent) / 2.0
     # "nearest": move only when the rect falls outside the visible window, and
-    # then only far enough to bring the offending edge in.
-    if position < current:
+    # then only far enough to bring the offending edge in. A rect longer than
+    # the window lands on its start edge, where its content begins.
+    before = position < current
+    after = position + extent > current + viewport_extent
+    if before and after:
+        return current
+    if before or (after and extent > viewport_extent):
         return position
-    if position + extent > current + viewport_extent:
+    if after:
         return position + extent - viewport_extent
     return current
 
@@ -367,6 +372,8 @@ class ScrollViewport(Widget):
                 this widget's own, which is the space :meth:`hit_test` works in.
             align: Where to land the rect: ``"nearest"`` (move as little as
                 possible, the default), ``"start"``, ``"center"`` or ``"end"``.
+                Under ``"nearest"``, a rect longer than the viewport lands on
+                its start edge, and one that already covers it moves nothing.
 
         Returns:
             The signed offset change in pixels; ``0.0`` when nothing moved
@@ -414,4 +421,49 @@ class ScrollViewport(Widget):
         )
 
 
-__all__ = ["ScrollViewport"]
+def reveal_widget(widget: Widget) -> None:
+    """Scroll each viewport around ``widget``, innermost first, until the widget is on screen.
+
+    Each viewport moves the least distance that shows the part of the widget
+    its inner viewports show. A part longer than a viewport shows its start
+    edge, unless it already fills the viewport. The scroll is instant.
+
+    Args:
+        widget: The widget to bring on screen.
+    """
+    rect = widget.global_visual_rect
+    if rect is None:
+        return
+    x, y, w, h = (float(value) for value in rect)
+    current = widget.parent
+    while current is not None:
+        if isinstance(current, ScrollViewport):
+            box = current.global_visual_rect
+            if box is None:
+                break
+            off_x, off_y = current.visual_offset()
+            delta = current.scroll_rect_into_view((x - box[0] - off_x, y - box[1] - off_y, w, h))
+            if current.direction is ScrollDirection.HORIZONTAL:
+                x -= delta
+            else:
+                y -= delta
+            # A viewport around this one can show only what this one shows.
+            pad_l, pad_t, vp_w, vp_h = current.visual_clip_rect()
+            x, y, w, h = _intersect((x, y, w, h), (box[0] + pad_l, box[1] + pad_t, vp_w, vp_h))
+            if w < 0 or h < 0:
+                break
+        current = current.parent
+
+
+def _intersect(
+    a: Tuple[float, float, float, float], b: Tuple[float, float, float, float]
+) -> Tuple[float, float, float, float]:
+    """Return the overlap of two rects; a negative size when they do not meet."""
+    left = max(a[0], b[0])
+    top = max(a[1], b[1])
+    right = min(a[0] + a[2], b[0] + b[2])
+    bottom = min(a[1] + a[3], b[1] + b[3])
+    return (left, top, right - left, bottom - top)
+
+
+__all__ = ["ScrollViewport", "reveal_widget"]

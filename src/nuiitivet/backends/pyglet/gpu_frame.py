@@ -118,6 +118,9 @@ def draw_gpu_frame(app: Any, gr_context: Any, GL: Any, skia: Any) -> bool:
             resized = getattr(app, "_last_layout_size", None) != current_size
             layout_frame(app.root, w, content_height, root_pass=needs_layout or resized)
             app._last_layout_size = current_size
+            finish_layout = getattr(app, "_finish_layout", None)
+            if callable(finish_layout):
+                finish_layout()
 
         if chrome_corner_radius > 0:
             rrect = skia.RRect.MakeRectXY(

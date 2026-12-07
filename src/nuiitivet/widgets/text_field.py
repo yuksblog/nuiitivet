@@ -158,8 +158,8 @@ class TextFieldBase(InteractionHostMixin, ComposableWidget):
         return MouseCursor.DEFAULT if self.state.disabled else MouseCursor.TEXT
 
     def _handle_press(self, event: PointerEvent) -> None:
-        """Handle press event."""
-        self.focus()
+        """Focus the field as a pointer focus: no focus ring, no scroll."""
+        self._editable.request_focus_from_pointer()
 
     def build(self) -> Widget:
         """Build the widget tree."""
