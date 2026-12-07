@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from nuiitivet.material.styles.dialog_style import DialogStyle
     from nuiitivet.material.styles.icon_style import IconStyle
     from nuiitivet.material.styles.loading_indicator_style import LoadingIndicatorStyle
+    from nuiitivet.material.styles.list_style import ListStyle
     from nuiitivet.material.styles.menu_style import MenuStyle
     from nuiitivet.material.styles.progress_indicator_style import (
         CircularProgressIndicatorStyle,
@@ -103,6 +104,7 @@ class MaterialThemeData(ThemeExtension):
     _icon_style: "IconStyle | None" = None
     _text_style: "TextStyle | None" = None
     _menu_style: "MenuStyle | None" = None
+    _list_style: "ListStyle | None" = None
     _toolbar_style: "ToolbarStyle | None" = None
     _search_bar_style: "SearchBarStyle | None" = None
 
@@ -212,6 +214,15 @@ class MaterialThemeData(ThemeExtension):
         from nuiitivet.material.styles.menu_style import MenuStyle
 
         return _shared_default(MenuStyle.standard)
+
+    @property
+    def list_style(self) -> "ListStyle":
+        """Get list style for this theme."""
+        if self._list_style is not None:
+            return self._list_style
+        from nuiitivet.material.styles.list_style import ListStyle
+
+        return _shared_default(ListStyle.standard)
 
     @property
     def toolbar_style(self) -> "ToolbarStyle":

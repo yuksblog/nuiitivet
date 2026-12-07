@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Callable, Sequence, cast
+from typing import TYPE_CHECKING, Callable, Sequence
 
 from nuiitivet.rendering.padding import PaddingLike, parse_padding
 from nuiitivet.layout.column import Column
@@ -26,8 +26,9 @@ from nuiitivet.overlay.overlay import Overlay
 from nuiitivet.overlay.overlay_position import OverlayPosition
 from nuiitivet.material.theme.elevation import elevation_shadows
 from nuiitivet.rendering.sizing import Sizing
+from nuiitivet.theme.resolver import with_opacity
 from nuiitivet.theme.theme import Theme
-from nuiitivet.theme.types import ColorBase, ColorSpec
+from nuiitivet.theme.types import ColorSpec
 from nuiitivet.widgets.interaction import FocusNode, FocusScope, FocusSource, FocusTraversalPolicy
 from nuiitivet.widgets.semantics import Semantics, SemanticsNode, SemanticsRole
 from nuiitivet.widgeting.callbacks import VoidCallback, invoke_event_handler
@@ -41,15 +42,8 @@ if TYPE_CHECKING:
 
 def _disabled_color(color: ColorSpec, disabled_color: ColorSpec, disabled: bool, *, opacity: float) -> ColorSpec:
     if disabled:
-        return _with_opacity(disabled_color, opacity)
+        return with_opacity(disabled_color, opacity)
     return color
-
-
-def _with_opacity(color: ColorSpec, opacity: float) -> ColorSpec:
-    if isinstance(color, tuple) and len(color) == 2 and isinstance(color[1], (int, float)):
-        base, alpha = color
-        return (cast(ColorBase, base), float(alpha) * opacity)
-    return (cast(ColorBase, color), opacity)
 
 
 _DENSITY_FLOOR = -3
@@ -279,9 +273,9 @@ class MenuItem(InteractiveWidget):
             icon_color = style.interactive_icon_color
 
         if self.disabled and self._selected:
-            foreground = _with_opacity(foreground, float(style.disabled_opacity))
-            icon_color = _with_opacity(icon_color, float(style.disabled_opacity))
-            trailing_text_color = _with_opacity(trailing_text_color, float(style.disabled_opacity))
+            foreground = with_opacity(foreground, float(style.disabled_opacity))
+            icon_color = with_opacity(icon_color, float(style.disabled_opacity))
+            trailing_text_color = with_opacity(trailing_text_color, float(style.disabled_opacity))
         else:
             foreground = _disabled_color(
                 foreground,
@@ -304,7 +298,7 @@ class MenuItem(InteractiveWidget):
 
         self.bgcolor = style.selected_background if self._selected else None
         if self._selected and self.disabled and style.selected_disabled_background_opacity is not None:
-            self.bgcolor = _with_opacity(style.selected_background, float(style.selected_disabled_background_opacity))
+            self.bgcolor = with_opacity(style.selected_background, float(style.selected_disabled_background_opacity))
 
         if self._leading_icon_widget is not None:
             self._leading_icon_widget._style = IconStyle(color=icon_color)

@@ -755,6 +755,8 @@ class RadioButton(Toggleable, InteractiveWidget):
         self.set_traversable(self.find_ancestor(RadioGroup) is None)
 
         self._sync_selected_state()
+        # A radio that appears selected shows its dot at once; only a change animates.
+        self._selection_anim.snap_to(1.0 if self.value else 0.0)
 
     def _selected(self) -> bool:
         group = self.find_ancestor(RadioGroup)

@@ -222,6 +222,10 @@ class LazyItems:
         return position == main_position
 
     # ---- The window --------------------------------------------------------
+    def visible_range(self) -> Tuple[int, int]:
+        """The items the last layout pass found in view, as ``(first, stop)``."""
+        return self._visible
+
     def visible_span(self, container: Widget, length: int) -> Tuple[int, int]:
         """The part of ``container``, along the axis, that its scroll viewport shows.
 

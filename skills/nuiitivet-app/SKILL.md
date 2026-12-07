@@ -148,6 +148,7 @@ catalog below), not a job for `Container` — its box is layout-only.
 | Numeric / range slider | `HorizontalSlider` / `HorizontalRangeSlider` (+ vertical/centered variants) | `nv.HorizontalSlider(value=obs)` |
 | Slider for a value something else owns | `HorizontalSlider.deferred` (+ vertical/centered variants) | `nv.HorizontalSlider.deferred(device.gain.map(float), on_commit=device.apply_gain)` |
 | Chips | `AssistChip` / `FilterChip` / `InputChip` / `SuggestionChip` | `nv.FilterChip("Tag", selected=obs)` |
+| Pick one row of a list, or several | `ListGroup` + `SingleSelection` / `MultiSelection` | `nv.ListGroup([nv.ListItem("Chime", value="chime")], selection=nv.SingleSelection(obs))` |
 | Date selection | `DockedDatePicker` | `nv.DockedDatePicker(value=text_obs, label="Arrival")` |
 | Non-default date pattern | `DateFormat` | `nv.DateFormat("dd.mm.yyyy")` |
 
@@ -156,6 +157,8 @@ catalog below), not a job for `Container` — its box is layout-only.
 | Need | Widget | Canonical construction |
 | --- | --- | --- |
 | Content surface | `Card` | `nv.Card(child, ...)` |
+| Rows of settings, contacts or files | `ListGroup` of `ListItem` | `nv.ListGroup([nv.ListItem("Wi-Fi", supporting_text="Home", leading_icon="wifi", on_click=fn)])` |
+| Long list of such rows in a scrollable | `ListGroup.lazy` | `nv.VerticalScrollable(nv.ListGroup.lazy(items, lambda item, i: nv.ListItem(item.name)))` |
 | Left-hand app navigation | `NavigationRail` | `nv.NavigationRail([nv.RailItem("home", "Home"), ...], index=sel_obs)` |
 | Toolbar | `HorizontalFloatingToolbar` / `VerticalFloatingToolbar` | `nv.HorizontalFloatingToolbar([...], fab=nv.Fab("edit"))` |
 | Screen-to-screen navigation | `Navigator` | `nv.Navigator.of(self).push(DetailScreen())` |

@@ -144,6 +144,7 @@ SAMPLES = [
     ("samples/design-system/material_widgets/chip.py", "material_widgets_chip.png"),
     ("samples/design-system/material_widgets/badge.py", "material_widgets_badge.png"),
     ("samples/design-system/material_widgets/divider.py", "material_widgets_divider.png"),
+    ("samples/design-system/material_widgets/list.py", "material_widgets_list.png"),
     ("samples/design-system/material_widgets/progress.py", "material_widgets_progress.png"),
     ("samples/design-system/material_widgets/navigation_rail.py", "material_widgets_navigation_rail.png"),
     ("samples/design-system/material_widgets/toolbar.py", "material_widgets_toolbar.png"),

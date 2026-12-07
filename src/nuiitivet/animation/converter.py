@@ -54,4 +54,14 @@ class RgbaTupleConverter(VectorConverter[Tuple[int, int, int, int]]):
         )
 
 
-__all__ = ["VectorConverter", "FloatConverter", "RgbaTupleConverter"]
+class CornerRadiiConverter(VectorConverter[Tuple[float, float, float, float]]):
+    """Converter for a ``(tl, tr, br, bl)`` corner-radius tuple."""
+
+    def to_vector(self, value: Tuple[float, float, float, float]) -> List[float]:
+        return [float(value[0]), float(value[1]), float(value[2]), float(value[3])]
+
+    def from_vector(self, vector: List[float]) -> Tuple[float, float, float, float]:
+        return (vector[0], vector[1], vector[2], vector[3])
+
+
+__all__ = ["VectorConverter", "FloatConverter", "RgbaTupleConverter", "CornerRadiiConverter"]

@@ -101,7 +101,7 @@ sequenceDiagram
 
 ## The Overrides
 
-Two components draw the focus differently from the base.
+The components below draw the focus differently from the base.
 
 ### Structure
 
@@ -109,18 +109,21 @@ Two components draw the focus differently from the base.
 flowchart LR
     menu[material/menu.py]
     rail[material/navigation_rail.py]
+    lists[material/lists.py]
     iw[material/interactive_widget.py]
     scope[widgets/interaction.py]
 
     menu -- "is a · _get_active_state_layer_opacity() · should_show_focus_ring" --> iw
     rail -- "is a · draw_focus_indicator() · draw_focus_ring(canvas, rect, radii)" --> iw
-    menu & rail -- "FocusScope, roving with the arrow keys" --> scope
+    lists -- "is a · _get_active_state_layer_opacity() · _FOCUS_RING_OFFSET · paint_outsets()" --> iw
+    menu & rail & lists -- "FocusScope, roving with the arrow keys" --> scope
 ```
 
 | Module | Role |
 | --- | --- |
 | `material/menu.py` | `MenuItem`, roved with the arrow keys |
 | `material/navigation_rail.py` | the rail item, roved with the arrow keys, its active indicator its focus shape |
+| `material/lists.py` | `ListItem`, roved with the arrow keys, its ring inside its own rect |
 | `material/interactive_widget.py` | the base (The Interactive Widget) |
 | `widgets/interaction.py` | the scope the items rove in ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
 
@@ -128,6 +131,8 @@ flowchart LR
 
 - A roved menu item layers focus.
 - A rail item keeps the ring alone, inset on the active indicator.
+- A roved list item layers focus. Its ring lies inside its rect and adds no
+  outset.
 
 ## The Transitions
 

@@ -82,3 +82,11 @@ def test_radio_group_nearest_ancestor_wins() -> None:
 
     # Keep references alive to avoid lints about unused widgets in this construction-only test.
     assert outer_group is not None
+
+
+def test_a_radio_selected_when_it_mounts_shows_its_dot_at_once(nuiitivet_app: Any) -> None:
+    radios = [RadioButton("a"), RadioButton("b")]
+    nuiitivet_app(RadioGroup(Column(radios), value="a"), size=(200, 200))
+
+    assert radios[0]._get_selection_progress() == 1.0
+    assert radios[1]._get_selection_progress() == 0.0
