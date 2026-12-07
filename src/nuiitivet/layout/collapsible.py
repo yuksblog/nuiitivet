@@ -355,6 +355,30 @@ class Collapsible(FocusTraversalBlocker, Widget):
             child_h,
         )
 
+    def visual_clip_rect(self) -> Optional[Tuple[float, float, float, float]]:
+        """Return the animated area the child is clipped to, in this widget's local coords.
+
+        ``None`` before the first layout.
+        """
+        rect = self.layout_rect
+        if rect is None:
+            return None
+        _x, _y, width, height = rect
+        cx, cy, cw, ch = self.content_rect(0, 0, int(width), int(height))
+        return (float(cx), float(cy), float(cw), float(ch))
+
+    def hit_test(self, x: int, y: int) -> Optional[Widget]:
+        # As for the Tab sequence: the content is out of reach from the moment it starts collapsing.
+        if not _read_opened(self._opened):
+            return None
+        # The child keeps its natural size behind the clip; a point outside the animated area reaches nothing.
+        clip = self.visual_clip_rect()
+        if clip is not None:
+            cx, cy, cw, ch = clip
+            if not (cx <= x < cx + cw and cy <= y < cy + ch):
+                return None
+        return super().hit_test(x, y)
+
     @replay_safe
     def paint(self, canvas, x: int, y: int, width: int, height: int) -> None:
         self.set_last_rect(x, y, width, height)

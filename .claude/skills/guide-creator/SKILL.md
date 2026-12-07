@@ -361,6 +361,11 @@ grep -c 'id="nuiitivet.material.<Name>"' /tmp/site/api/material/index.html
 A module-level constant does not render (mkdocstrings and the lazy
 `__getattr__` package); never point a guide at one.
 
+**A reviewer's "the page does not say" is checked against the docstring
+before anything is added.** A fresh reader cannot write the call from a
+showcase section, and reports the gap. The docstring fills it, so the section
+stays as it is; a sentence added for the gap copies the reference.
+
 Do not name a widget the project does not publish, even for contrast.
 
 ## Guide Kinds

@@ -67,6 +67,8 @@ class Semantics:
         toggled: Whether it is on, off or mixed. ``None`` when it is no toggle.
         selected: Whether it is the chosen one of a set. ``None`` when it
             belongs to no set.
+        expanded: Whether it shows what it opens. ``None`` when it opens
+            nothing.
         disabled: Whether it refuses input.
         numeric_value: The number it holds, a slider's position.
         min_value: The lowest ``numeric_value``.
@@ -78,6 +80,7 @@ class Semantics:
     value: Optional[str] = None
     toggled: Optional[ToggleState] = None
     selected: Optional[bool] = None
+    expanded: Optional[bool] = None
     disabled: bool = False
     numeric_value: Optional[float] = None
     min_value: Optional[float] = None

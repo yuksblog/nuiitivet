@@ -10,7 +10,15 @@ from nuiitivet.layout.column import Column
 from nuiitivet.layout.scrollable import VerticalScrollable
 from nuiitivet.material import interactive_widget
 from nuiitivet.material.buttons import Button, IconButton
-from nuiitivet.material.lists import ListAvatar, ListGroup, ListImage, ListItem, MultiSelection, SingleSelection
+from nuiitivet.material.lists import (
+    ExpandableListItem,
+    ListAvatar,
+    ListGroup,
+    ListImage,
+    ListItem,
+    MultiSelection,
+    SingleSelection,
+)
 from nuiitivet.material.selection_controls import Checkbox, RadioButton, RadioGroup, Switch
 from nuiitivet.material.styles.list_style import ListStyle
 from nuiitivet.material.text import Text
@@ -849,7 +857,7 @@ def test_a_builder_is_held_to_the_same_checks(nuiitivet_app: Any, caplog: pytest
 
 
 def test_an_entry_that_is_no_list_item_is_refused() -> None:
-    with pytest.raises(TypeError, match="ListGroup takes ListItem, got Text"):
+    with pytest.raises(TypeError, match="ListGroup takes ListItem or ExpandableListItem, got Text"):
         ListGroup([Text("A")])  # type: ignore[list-item]
 
 
@@ -857,6 +865,404 @@ def test_a_list_item_outside_a_list_group_is_refused() -> None:
     with pytest.raises(TypeError, match="ListItem must be placed in a ListGroup"):
         with mount(Column([ListItem("A")])) as host:
             host.layout(400, 400)
+
+
+# --- Expandable item -----------------------------------------------------------
+
+
+def _expandable(*, clickable: bool = False, **kwargs: Any) -> tuple[ExpandableListItem, list[ListItem]]:
+    """A parent row "Supplies" with two items, and the items.
+
+    ``clickable`` gives each item an ``on_click``, for a list without a selection.
+    """
+    on_click = (lambda: None) if clickable else None
+    children = [
+        ListItem("Board", value="board", on_click=on_click),
+        ListItem("Markers", value="markers", on_click=on_click),
+    ]
+    return ExpandableListItem("Supplies", children, **kwargs), children
+
+
+def test_a_click_opens_and_closes_the_row_in_place(nuiitivet_app: Any) -> None:
+    parent, children = _expandable()
+    before, after = ListItem("Before"), ListItem("After")
+    group = ListGroup([before, parent, after])
+    app = nuiitivet_app(group, size=SIZE)
+    header = parent._header
+    assert group._column.list_items() == [before, header, after]
+
+    _click(app, header)
+
+    assert parent.expanded
+    assert group._column.list_items() == [before, header, *children, after]
+    assert header._openness.target == 1.0
+
+    # The same spot as the first item behind the closed clip: the click is the row's.
+    _click(app, header)
+
+    assert not parent.expanded
+    assert header._openness.target == 0.0
+
+
+def test_space_and_enter_open_and_close_the_row(nuiitivet_app: Any) -> None:
+    parent, _children = _expandable()
+    app = nuiitivet_app(ListGroup([parent]), size=SIZE)
+
+    app.key("tab")
+    assert parent._header.state.focused
+    app.key("space")
+    assert parent.expanded
+    app.key("enter")
+    assert not parent.expanded
+
+
+def test_the_open_state_is_written_back_and_reported(nuiitivet_app: Any) -> None:
+    opened = State(False)
+    changes: list[bool] = []
+    parent, _children = _expandable(expanded=opened, on_expanded_change=changes.append)
+    app = nuiitivet_app(ListGroup([parent]), size=SIZE)
+
+    _click(app, parent._header)
+    assert (opened.value, parent.expanded, changes) == (True, True, [True])
+
+    opened.value = False
+    app.settle()
+    assert (parent.expanded, changes) == (False, [True])
+
+    parent.expanded = True
+    assert (opened.value, changes) == (True, [True])
+
+
+def test_a_read_only_open_state_is_shown_and_never_written(nuiitivet_app: Any) -> None:
+    source = State(False)
+    changes: list[bool] = []
+    parent, _children = _expandable(
+        expanded=source.map(lambda value: value), on_expanded_change=changes.append  # type: ignore[arg-type]
+    )
+    app = nuiitivet_app(ListGroup([parent]), size=SIZE)
+
+    _click(app, parent._header)
+
+    assert (source.value, parent.expanded, changes) == (False, False, [True])
+    with pytest.raises(TypeError, match="read-only State"):
+        parent.expanded = True
+
+
+def test_the_arrow_keys_skip_the_items_of_a_closed_row(nuiitivet_app: Any) -> None:
+    parent, children = _expandable(clickable=True)
+    before = ListItem("Before", on_click=lambda: None)
+    after = ListItem("After", on_click=lambda: None)
+    rows = [before, parent._header, *children, after]
+    app = nuiitivet_app(ListGroup([before, parent, after]), size=SIZE)
+
+    app.key("tab")
+    app.key("down")
+    app.key("down")
+    assert _focused(rows) == [4]
+
+    parent.expanded = True
+    app.settle()
+    app.key("up")
+    assert _focused(rows) == [3]
+    app.key("up")
+    app.key("up")
+    assert _focused(rows) == [1]
+
+
+def test_closing_the_row_moves_an_items_focus_to_it(nuiitivet_app: Any) -> None:
+    opened = State(True)
+    parent, children = _expandable(expanded=opened)
+    app = nuiitivet_app(ListGroup([parent], selection=SingleSelection[str]()), size=SIZE)
+    app.key("tab")
+    app.key("down")
+    app.key("down")
+    assert children[1].state.focused
+
+    opened.value = False
+    app.settle()
+
+    assert parent._header.state.focused
+    assert parent._header.should_show_focus_ring
+
+
+def test_the_items_of_a_row_are_selected_and_the_row_never_is(nuiitivet_app: Any) -> None:
+    parent, children = _expandable(expanded=True)
+    plain = ListItem("Plain", value="plain")
+    group = ListGroup([plain, parent], selection=SingleSelection[str]())
+    app = nuiitivet_app(group, size=SIZE)
+
+    _click(app, children[0])
+    assert group.value == "board"
+    assert children[0].state.selected
+
+    _click(app, parent._header)
+    assert group.value == "board"
+    assert not parent._header.state.selected
+    assert parent._header._control is None
+    assert isinstance(children[0]._control, RadioButton)
+
+
+def test_an_item_of_a_closed_row_follows_the_selection(nuiitivet_app: Any) -> None:
+    parent, children = _expandable()
+    group = ListGroup([parent], selection=SingleSelection[str]())
+    nuiitivet_app(group, size=SIZE)
+
+    group.value = "markers"
+
+    assert children[1].state.selected
+    assert children[1]._control.value is True  # type: ignore[union-attr]
+
+
+def test_an_open_row_and_its_items_stand_as_a_list_of_their_own(nuiitivet_app: Any) -> None:
+    parent, children = _expandable(expanded=True)
+    before, after = ListItem("Before"), ListItem("After")
+    style = ListStyle.standard("full").copy_with(expanded_container_color=ColorRole.SURFACE_CONTAINER)
+    nuiitivet_app(ListGroup([before, parent, after], style=style), size=SIZE)
+    header = parent._header
+
+    # Outer corners at the two ends of the open row, a gap between its rows.
+    assert header.corner_radius == (16.0, 16.0, 4.0, 4.0)
+    assert children[0].corner_radius == (4.0, 4.0, 4.0, 4.0)
+    assert children[1].corner_radius == (4.0, 4.0, 16.0, 16.0)
+    assert _rect(children[0])[1] - (_rect(header)[1] + _rect(header)[3]) == 2
+    assert _rect(children[1])[1] - (_rect(children[0])[1] + _rect(children[0])[3]) == 2
+    # The list's dividers run around the open row, not inside it: its own is below its last item.
+    assert [item.paint_outsets()[3] for item in (before, header, children[0], children[1], after)] == [1, 0, 0, 0, 0]
+    assert parent.paint_outsets() == (0, 0, 0, 1)
+    assert [item.bgcolor for item in (before, header, children[0], after)] == [
+        ColorRole.SURFACE,
+        ColorRole.SURFACE_CONTAINER,
+        ColorRole.SURFACE_CONTAINER,
+        ColorRole.SURFACE,
+    ]
+
+
+def test_the_divider_below_an_open_row_is_drawn_outside_the_clip_of_its_items(nuiitivet_app: Any) -> None:
+    parent, children = _expandable(expanded=True)
+    nuiitivet_app(ListGroup([parent, ListItem("After")], style=ListStyle.standard("full")), size=SIZE)
+    x, y, width, height = _rect(parent)
+    canvas = _Canvas()
+
+    from nuiitivet.material.lists import _paint_divider
+
+    _paint_divider(parent, canvas, parent._style, x, y, width, height)
+
+    assert canvas.rects == [(0.0, float(height), 400.0, 1.0)]
+    assert height == 56 + 2 + 56 + 2 + 56
+
+
+def test_an_open_row_without_items_still_looks_open(nuiitivet_app: Any) -> None:
+    parent = ExpandableListItem("Empty", [], expanded=True)
+    style = ListStyle.standard().copy_with(expanded_container_color=ColorRole.SURFACE_CONTAINER)
+    nuiitivet_app(ListGroup([parent], style=style), size=SIZE)
+
+    assert parent._header.bgcolor == ColorRole.SURFACE_CONTAINER
+
+
+def test_the_row_is_not_selected_by_a_selection_that_holds_none(nuiitivet_app: Any) -> None:
+    parent, _children = _expandable()
+    selection = MultiSelection(State(frozenset({None})))  # type: ignore[arg-type]
+    nuiitivet_app(ListGroup([parent], selection=selection), size=SIZE)
+
+    assert not parent._header.state.selected
+    assert parent._header.bgcolor == ColorRole.SURFACE
+
+
+def test_a_key_in_the_frame_of_the_opening_meets_the_new_rows(nuiitivet_app: Any) -> None:
+    parent, children = _expandable(clickable=True)
+    after = ListItem("After", on_click=lambda: None)
+    group = ListGroup([parent, after])
+    app = nuiitivet_app(group, size=SIZE)
+    app.key("tab")
+    assert parent._header.state.focused
+
+    # No layout between the two: the open state alone has to re-place the rows.
+    parent.expanded = True
+    group.on_key_event("down")
+
+    assert children[0].state.focused
+
+
+def test_an_item_of_a_closing_row_takes_no_click(nuiitivet_app: Any) -> None:
+    clicks: list[str] = []
+    child = ListItem("Board", on_click=lambda: clicks.append("board"))
+    parent = ExpandableListItem("Supplies", [child], expanded=True)
+    app = nuiitivet_app(ListGroup([parent]), size=SIZE)
+    x, y, _w, _h = _rect(child)
+
+    # Closed, and still on screen while the items shrink away.
+    parent.expanded = False
+    app.click(x=x + 8, y=y + 8)
+
+    assert clicks == []
+    assert not child.state.focused
+
+
+def test_a_disabled_row_that_closes_hands_an_items_focus_to_the_list(nuiitivet_app: Any) -> None:
+    opened = State(True)
+    parent, children = _expandable(clickable=True, expanded=opened, disabled=True)
+    group = ListGroup([parent])
+    app = nuiitivet_app(group, size=SIZE)
+    app.key("tab")
+    assert children[0].state.focused
+
+    opened.value = False
+    app.settle()
+
+    assert not children[0].state.focused
+    assert group._focus_node.state.focused
+
+
+def test_a_new_place_in_an_ordinary_list_is_taken_at_once(nuiitivet_app: Any) -> None:
+    names = State(["a", "b", "c"])
+    built: dict[str, ListItem] = {}
+
+    def build(name: str, _index: int) -> ListItem:
+        built[name] = ListItem(name)
+        return built[name]
+
+    app = nuiitivet_app(ListGroup.builder(names, build, key_fn=lambda name, _index: name), size=SIZE)
+    assert built["b"].corner_radius == (4.0, 4.0, 4.0, 4.0)
+
+    names.value = ["b", "c"]
+    app.settle()
+
+    # No morph: only a parent that opens or closes animates a row's corners.
+    assert built["b"].corner_radius == (16.0, 16.0, 4.0, 4.0)
+
+
+def test_a_closed_row_takes_the_corners_of_its_place_in_the_list(nuiitivet_app: Any) -> None:
+    parent, _children = _expandable()
+    nuiitivet_app(ListGroup([ListItem("Before"), parent]), size=SIZE)
+
+    assert parent._header.corner_radius == (4.0, 4.0, 16.0, 16.0)
+    assert parent._header.bgcolor == ColorRole.SURFACE
+
+
+def test_the_chevrons_background_follows_the_expand_tokens(nuiitivet_app: Any) -> None:
+    parent, _children = _expandable()
+    nuiitivet_app(ListGroup([parent]), size=SIZE)
+    closed, opened = parent._header._plates
+    assert closed is not None and opened is not None
+
+    assert closed.bgcolor == ColorRole.SURFACE
+    assert opened.bgcolor == ColorRole.SURFACE_CONTAINER
+    assert parent._header._chevron.style.color == ColorRole.ON_SURFACE  # type: ignore[union-attr]
+    assert (_rect(closed)[2], _rect(closed)[3]) == (36, 44)
+    # 16dp of trailing space after the chevron's background.
+    assert _rect(parent._header)[2] - (_rect(closed)[0] + _rect(closed)[2]) == 16
+
+
+@pytest.mark.asyncio
+async def test_the_items_open_with_an_animation(nuiitivet_app: Any) -> None:
+    parent, children = _expandable()
+    after = ListItem("After")
+    app = nuiitivet_app(ListGroup([parent, after]), size=SIZE)
+    closed_at = _rect(after)[1]
+
+    _click(app, parent._header)
+
+    full = closed_at + 2 + 56 + 2 + 56
+    assert _rect(after)[1] < full
+    await app.wait_for(lambda: closed_at < _rect(after)[1] < full)
+    await app.wait_for(lambda: _rect(after)[1] == full)
+    await app.wait_for(lambda: abs(parent._header._openness.value - 1.0) < 0.001)
+
+
+def test_a_disabled_row_stays_as_it_is(nuiitivet_app: Any) -> None:
+    parent, children = _expandable(clickable=True, expanded=True, disabled=True)
+    app = nuiitivet_app(ListGroup([parent]), size=SIZE)
+    x, y, _w, _h = _rect(parent._header)
+
+    app.click(x=x + 8, y=y + 8)
+    assert parent.expanded
+
+    # The keyboard passes the row and reaches its items.
+    app.key("tab")
+    assert children[0].state.focused
+
+
+def test_the_row_follows_its_open_state_after_a_remount(nuiitivet_app: Any) -> None:
+    opened = State(False)
+    parent, children = _expandable(expanded=opened)
+    group = ListGroup([parent])
+    holder = Column([group])
+    app = nuiitivet_app(holder, size=SIZE)
+
+    holder.remove_child(group)
+    app.settle()
+    holder.add_child(group)
+    app.settle()
+    opened.value = True
+    app.settle()
+
+    assert group._column.list_items() == [parent._header, *children]
+    assert parent._header._openness.target == 1.0
+
+
+def test_an_expandable_item_takes_list_items_only() -> None:
+    with pytest.raises(TypeError, match="ExpandableListItem.items takes ListItem, got Text"):
+        ExpandableListItem("A", [Text("x")])  # type: ignore[list-item]
+    inner, _children = _expandable()
+    with pytest.raises(TypeError, match="ExpandableListItem.items takes ListItem, got ExpandableListItem"):
+        ExpandableListItem("A", [inner])  # type: ignore[list-item]
+    with pytest.raises(TypeError, match="ExpandableListItem takes one leading element"):
+        ExpandableListItem("A", [], leading_icon="wifi", leading_avatar="AB")
+
+
+def test_the_items_of_a_row_are_held_to_the_lists_checks() -> None:
+    parent = ExpandableListItem("A", [ListItem("no value")])
+
+    with pytest.raises(TypeError, match="ListItem.value is required"):
+        ListGroup([parent], selection=SingleSelection[str]())
+
+
+def test_an_expandable_item_outside_a_list_group_is_refused() -> None:
+    parent, _children = _expandable()
+
+    with pytest.raises(TypeError, match="ExpandableListItem must be placed in a ListGroup"):
+        with mount(Column([parent])) as host:
+            host.layout(400, 400)
+
+
+def test_a_lazy_list_refuses_an_expandable_item(nuiitivet_app: Any, caplog: pytest.LogCaptureFixture) -> None:
+    group = ListGroup.lazy(["a"], lambda name, _index: _expandable()[0])
+
+    nuiitivet_app(VerticalScrollable(group, width=VIEW, height=VIEW), size=(VIEW, VIEW))
+
+    # A builder that raises is logged and its row left out, as in every builder.
+    assert "ListGroup.lazy does not take ExpandableListItem" in caplog.text
+    assert group._column.list_items() == []
+
+
+def test_a_builder_list_takes_an_expandable_item(nuiitivet_app: Any) -> None:
+    built: list[ExpandableListItem] = []
+
+    def build(name: str, _index: int) -> ExpandableListItem:
+        built.append(ExpandableListItem(name, [ListItem(f"{name} child")], expanded=True))
+        return built[-1]
+
+    group = ListGroup.builder(["a", "b"], build)
+    nuiitivet_app(group, size=SIZE)
+
+    assert [str(item.label) for item in group._column.list_items()] == ["a", "a child", "b", "b child"]
+
+
+def test_the_row_says_whether_it_is_open(nuiitivet_app: Any) -> None:
+    parent, _children = _expandable()
+    app = nuiitivet_app(ListGroup([parent]), size=SIZE)
+
+    def said() -> list[tuple[SemanticsRole, Optional[str], Optional[bool]]]:
+        entries = app.window.semantics_tree().entries
+        return [(e.semantics.role, e.semantics.label, e.semantics.expanded) for e in entries.values()][:-1]
+
+    assert said() == [(SemanticsRole.BUTTON, "Supplies", False)]
+
+    parent.expanded = True
+    app.settle()
+
+    assert said()[0] == (SemanticsRole.BUTTON, "Supplies", True)
+    assert [label for _role, label, _expanded in said()] == ["Supplies", "Board", "Markers"]
 
 
 # --- Screen reader -------------------------------------------------------------

@@ -158,6 +158,7 @@ catalog below), not a job for `Container` — its box is layout-only.
 | --- | --- | --- |
 | Content surface | `Card` | `nv.Card(child, ...)` |
 | Rows of settings, contacts or files | `ListGroup` of `ListItem` | `nv.ListGroup([nv.ListItem("Wi-Fi", supporting_text="Home", leading_icon="wifi", on_click=fn)])` |
+| Row that opens to show more rows (accordion) | `ExpandableListItem` in a `ListGroup` | `nv.ListGroup([nv.ExpandableListItem("More", [nv.ListItem("Bell"), nv.ListItem("Harp")], expanded=obs)])` |
 | Long list of such rows in a scrollable | `ListGroup.lazy` | `nv.VerticalScrollable(nv.ListGroup.lazy(items, lambda item, i: nv.ListItem(item.name)))` |
 | Left-hand app navigation | `NavigationRail` | `nv.NavigationRail([nv.RailItem("home", "Home"), ...], index=sel_obs)` |
 | Toolbar | `HorizontalFloatingToolbar` / `VerticalFloatingToolbar` | `nv.HorizontalFloatingToolbar([...], fab=nv.Fab("edit"))` |

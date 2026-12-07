@@ -473,7 +473,7 @@ flowchart LR
 | `_RangeSlider` | the two handles as virtual stops; Tab roves between them |
 | `RadioGroup`, `_RadioTraversalPolicy` | entered at the selected radio; the arrows rove, wrap, and move the selection |
 | `NavigationRail`, `_RailTraversalPolicy` | entered at the selected item; Up and Down rove and wrap, moving focus only |
-| `ListGroup`, `_ListTraversalPolicy` | the items by index, with a widget or not; entered at the selected item; the arrows rove and wrap, moving focus only, through an item and each of its actions |
+| `ListGroup`, `_ListTraversalPolicy` | the rows by index, with a widget or not: each item, and the items of an open expandable item; entered at the selected item; the arrows rove and wrap, moving focus only, through an item and each of its actions |
 | `FocusScope`, `FocusNodePolicy`, `VirtualStopPolicy` | what the owners build on (The Nodes) |
 | `Window` | hands a self-focusing widget its last input source (The Window) |
 | `layout/scroll_viewport.py` | scrolls the slot of a lazy item that has no widget on screen (The Window) |

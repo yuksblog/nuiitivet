@@ -45,7 +45,15 @@ if TYPE_CHECKING:
         IndeterminateLinearProgressIndicator,
         LinearProgressIndicator,
     )
-    from .lists import ListAvatar, ListGroup, ListImage, ListItem, MultiSelection, SingleSelection
+    from .lists import (
+        ExpandableListItem,
+        ListAvatar,
+        ListGroup,
+        ListImage,
+        ListItem,
+        MultiSelection,
+        SingleSelection,
+    )
     from .menu import Menu, MenuDivider, MenuItem, SubMenuItem
     from .fab_menu import FabMenu, FabMenuItem
     from .intents import LoadingIntent
@@ -238,6 +246,7 @@ __all__ = [
     "IndeterminateLinearProgressIndicator",
     "CircularProgressIndicator",
     "IndeterminateCircularProgressIndicator",
+    "ExpandableListItem",
     "ListAvatar",
     "ListGroup",
     "ListImage",
@@ -392,6 +401,7 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "IndeterminateLinearProgressIndicator": ("progress_indicators", "IndeterminateLinearProgressIndicator"),
     "CircularProgressIndicator": ("progress_indicators", "CircularProgressIndicator"),
     "IndeterminateCircularProgressIndicator": ("progress_indicators", "IndeterminateCircularProgressIndicator"),
+    "ExpandableListItem": ("lists", "ExpandableListItem"),
     "ListAvatar": ("lists", "ListAvatar"),
     "ListGroup": ("lists", "ListGroup"),
     "ListImage": ("lists", "ListImage"),

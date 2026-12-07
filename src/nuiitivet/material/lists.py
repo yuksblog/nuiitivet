@@ -13,7 +13,9 @@ The ``List - Common`` token rows left unimplemented are decisions:
 - The hover, focus and pressed rows of the label and the icons of an
   unselected item: they repeat the enabled colours.
 
-The ``List - Expand`` set belongs to the expand interaction.
+The ``List - Expand`` rows are ``ExpandableListItem``'s. Its colours follow the
+tokens; the spec's figures paint the open rows and the chevron's background
+the other way round.
 """
 
 from __future__ import annotations
@@ -22,14 +24,16 @@ from typing import TYPE_CHECKING, Any, Callable, Generic, Literal, Optional, Seq
 
 from nuiitivet.animation import Animatable
 from nuiitivet.animation.converter import CornerRadiiConverter
-from nuiitivet.common.back_reference import back_reference
+from nuiitivet.common.back_reference import back_reference, weak_method_call
 from nuiitivet.layout.column import Column
 from nuiitivet.layout.container import Container
+from nuiitivet.layout.collapsible import Collapsible
 from nuiitivet.layout.for_each import BuilderFn, ItemsLike, KeyFn
 from nuiitivet.layout.layout_utils import expand_layout_children
 from nuiitivet.layout.row import Row
 from nuiitivet.layout.scroll_viewport import ScrollViewport, reveal_rect
 from nuiitivet.layout.spacer import Spacer
+from nuiitivet.layout.stack import Stack
 from nuiitivet.material.buttons import IconButton, IconToggleButton
 from nuiitivet.material.icon import Icon, IconLike
 from nuiitivet.material.interactive_widget import InteractiveWidget
@@ -41,6 +45,7 @@ from nuiitivet.material.styles.text_style import TextStyle
 from nuiitivet.material.text import LabelLike, Text
 from nuiitivet.modifiers.block_focus_traversal import block_focus_traversal
 from nuiitivet.modifiers.passthrough_pointer import passthrough_pointer
+from nuiitivet.modifiers.transform import opacity, rotate
 from nuiitivet.observable import ReadOnlyStateProtocol, State, StateProtocol
 from nuiitivet.observable.protocols import MutableStateBase, StateBase
 from nuiitivet.rendering.padding import PaddingLike
@@ -298,6 +303,22 @@ def _checked_actions(actions: Sequence[ListAction]) -> Tuple[ListAction, ...]:
     return checked
 
 
+def _paint_divider(widget: Widget, canvas: Any, style: ListStyle, x: int, y: int, width: int, height: int) -> None:
+    """Draw the list's divider in the gap below the rect of ``widget``."""
+    if style.dividers == "none" or canvas is None:
+        return
+    color = resolve_color_to_rgba(style.divider_color, theme=Theme.of(widget))
+    if color is None:
+        return
+    left = x
+    right = x + width
+    if style.dividers == "inset":
+        left += style.leading_space
+        right -= style.trailing_space
+    rect = make_rect(left, y + height, max(0, right - left), style.divider_height)
+    canvas.drawRect(rect, make_paint(color=color))
+
+
 class _ItemRadio(RadioButton):
     """The radio button of a single-select item: it shows what the item tells it."""
 
@@ -328,6 +349,10 @@ class ListItem(InteractiveWidget):
     _index = 0
     _first = True
     _last = True
+    # Whether a divider runs below the item, and whether the item is a row of an open expandable item.
+    _divider = False
+    _grouped = False
+    _placed = False
     # What each action's ``disabled`` was before the item disabled it; ``None`` while the item is enabled.
     _actions_own_disabled: Optional[Tuple[bool, ...]] = None
 
@@ -500,16 +525,28 @@ class ListItem(InteractiveWidget):
             control.value = selected
         self._refresh()
 
-    def _set_place(self, index: int, first: bool, last: bool) -> None:
-        """Take the item's index and whether it is the list's first or last item."""
+    def _set_place(self, index: int, first: bool, last: bool, *, divider: bool, grouped: bool = False) -> None:
+        """Take the item's place in the list.
+
+        Args:
+            index: The item's position among the rows the arrow keys reach.
+            first: Whether the item's top corners are outer corners.
+            last: Whether the item's bottom corners are outer corners.
+            divider: Whether a divider runs below the item.
+            grouped: Whether the item is a row of an open expandable item.
+        """
         self._index = index
-        if first == self._first and last == self._last:
+        place = (first, last, divider, grouped)
+        if self._placed and place == (self._first, self._last, self._divider, self._grouped):
             return
-        self._first = first
-        self._last = last
-        # A place is no interaction: the corners take it at once.
-        self._corner_anim.snap_to(self._corner_target())
-        self._apply_corners(self._corner_anim.value)
+        # A parent that opens or closes morphs its row. Any other place is no interaction.
+        morph = self._placed and grouped != self._grouped
+        self._first, self._last, self._divider, self._grouped = place
+        self._placed = True
+        self._refresh()
+        if not morph:
+            self._corner_anim.snap_to(self._corner_target())
+            self._apply_corners(self._corner_anim.value)
         self._paint_outsets_changed()
 
     def _stops(self) -> list[FocusNode]:
@@ -777,7 +814,7 @@ class ListItem(InteractiveWidget):
                 "trailing": style.trailing_text_color,
                 "icon": style.icon_color,
             }
-            container = style.container_color
+            container = style.expanded_container_color if self._grouped else style.container_color
         if disabled:
             faded = with_opacity(style.disabled_color, style.disabled_opacity)
             colors = {role: faded for role in colors}
@@ -807,7 +844,7 @@ class ListItem(InteractiveWidget):
 
     def _divider_height(self) -> int:
         """The height of the divider below this item, zero for none."""
-        if self._last or self._style.dividers == "none":
+        if not self._divider or self._style.dividers == "none":
             return 0
         return int(self._style.divider_height)
 
@@ -820,19 +857,8 @@ class ListItem(InteractiveWidget):
     def paint(self, canvas: Any, x: int, y: int, width: int, height: int) -> None:
         super().paint(canvas, x, y, width, height)
         # The divider goes in the gap below: every lazy item keeps the one height.
-        thickness = self._divider_height()
-        if thickness <= 0 or canvas is None:
-            return
-        style = self._style
-        color = resolve_color_to_rgba(style.divider_color, theme=Theme.of(self))
-        if color is None:
-            return
-        left = x
-        right = x + width
-        if style.dividers == "inset":
-            left += style.leading_space
-            right -= style.trailing_space
-        canvas.drawRect(make_rect(left, y + height, max(0, right - left), thickness), make_paint(color=color))
+        if self._divider:
+            _paint_divider(self, canvas, self._style, x, y, width, height)
 
     # --- Behaviour -------------------------------------------------------------
 
@@ -887,6 +913,9 @@ class ListItem(InteractiveWidget):
         super().on_mount()
         group = self.find_ancestor(ListGroup)
         if group is None:
+            if self.find_ancestor(ExpandableListItem) is not None:
+                # The expandable item above reports the missing list once, for its rows too.
+                return
             raise TypeError("ListItem must be placed in a ListGroup; a single row is ListGroup([item])")
         self._group = back_reference(group)
         self._adopt(group._applied_style, group._selection)
@@ -896,23 +925,314 @@ class ListItem(InteractiveWidget):
         if group is not None and self._focused_stop() is not None:
             group._keep_focus(self)
         self._group = back_reference(None)
+        self._placed = False
         # An item that left mid-morph comes back in its settled shape.
         self._corner_anim.snap_to(self._corner_target())
         super().on_unmount()
 
 
-def _checked_item(item: object, selection: Optional[ListSelection]) -> ListItem:
+class _ExpandHeader(ListItem):
+    """The row of an expandable item: a click opens and closes it, and its chevron shows which."""
+
+    def __init__(self, owner: "ExpandableListItem", label: LabelLike, **content: Any) -> None:
+        self._owner = back_reference(owner)
+        # 0 while closed, 1 while open: the chevron's turn and its background follow it.
+        self._openness: Animatable[float] = Animatable(
+            1.0 if owner.expanded else 0.0, motion=SPRING_STANDARD_FAST_SPATIAL
+        )
+        self._chevron: Optional[Icon] = None
+        self._plates: Tuple[Optional[Box], Optional[Box]] = (None, None)
+        # Held weakly: the owner holds this row.
+        super().__init__(label, on_click=weak_method_call(owner._toggle), **content)
+
+    def _validate_for(self, selection: Optional[ListSelection]) -> None:
+        """Nothing to check: the row takes no selection."""
+
+    def _adopt(self, style: ListStyle, selection: Optional[ListSelection]) -> None:
+        # The row is never selected: it draws no control and has no value.
+        super()._adopt(style, None)
+
+    def _sync_selected(self) -> None:
+        # No look-up in the list's selection: the row's missing value could be one of its values.
+        self._refresh()
+
+    def _build_row(self) -> Tuple[list[Widget], int, int]:
+        row, leading_pad, trailing_pad = super()._build_row()
+        style = self._style
+        width, height = style.expand_icon_container_size
+        height = min(height, self._item_height())
+        self._chevron = Icon("keyboard_arrow_down", size=style.icon_size)
+        closed = Box(width=width, height=height, corner_radius=width / 2.0)
+        opened = Box(width=width, height=height, corner_radius=width / 2.0)
+        self._plates = (closed, opened)
+        chevron = Stack(
+            [
+                closed,
+                opened.modifier(opacity(self._openness)),
+                self._chevron.modifier(rotate(self._openness.map(lambda turn: 180.0 * turn))),
+            ],
+            width=width,
+            height=height,
+            alignment="center",
+        )
+        row += [Spacer(width=style.between_space), chevron]
+        return row, leading_pad, trailing_pad
+
+    def _refresh(self) -> None:
+        super()._refresh()
+        style = self._style
+        chevron = self._chevron
+        if chevron is not None:
+            color = style.expand_icon_color
+            if self.disabled:
+                color = with_opacity(style.disabled_color, style.disabled_opacity)
+            chevron._style = IconStyle(color=color)
+            chevron.invalidate()
+        closed, opened = self._plates
+        if closed is not None and opened is not None:
+            closed.bgcolor = style.expand_icon_container_color
+            opened.bgcolor = style.expanded_icon_container_color
+
+    def _show(self, expanded: bool) -> None:
+        """Turn the chevron to the open or the closed state."""
+        target = 1.0 if expanded else 0.0
+        if self._placed:
+            self._openness.target = target
+        else:
+            self._openness.snap_to(target)
+        self.invalidate()
+
+    def _semantics(self) -> Optional[Semantics]:
+        owner = self._owner()
+        return Semantics(
+            role=SemanticsRole.BUTTON,
+            expanded=owner.expanded if owner is not None else False,
+            disabled=self.disabled,
+        )
+
+    def on_unmount(self) -> None:
+        owner = self._owner()
+        # A row that left mid-turn comes back settled.
+        self._openness.snap_to(1.0 if owner is not None and owner.expanded else 0.0)
+        super().on_unmount()
+
+
+class ExpandableListItem(Container):
+    """A row of a ``ListGroup`` that opens and closes to show the items it holds.
+
+    A click on the row, Space or Enter opens it; the same closes it. The items
+    appear below the row. The arrow keys skip the items of a closed row. When
+    the row closes while one of its items holds the focus, the focus moves to
+    the row. In a list with a selection the items are selected, the row never.
+
+    ``ListGroup.lazy`` does not take it.
+    """
+
+    def __init__(
+        self,
+        label: LabelLike,
+        items: Sequence[ListItem],
+        *,
+        overline: LabelLike | None = None,
+        supporting_text: LabelLike | None = None,
+        supporting_lines: Literal[1, 2] = 1,
+        leading_icon: IconLike | None = None,
+        leading_avatar: LabelLike | ListAvatar | None = None,
+        leading_image: ListImage | None = None,
+        expanded: bool | StateProtocol[bool] = False,
+        on_expanded_change: Callable[[bool], None] | None = None,
+        disabled: bool | ReadOnlyStateProtocol[bool] = False,
+        key: str | None = None,
+    ) -> None:
+        """Initialize ExpandableListItem.
+
+        Args:
+            label: The row's main text, one line.
+            items: The items the row shows while open, top to bottom.
+            overline: A short line above the label.
+            supporting_text: Text below the label.
+            supporting_lines: The lines ``supporting_text`` may take: 1 or 2.
+            leading_icon: An icon before the texts.
+            leading_avatar: An avatar before the texts: initials, or a
+                ``ListAvatar`` for a picture.
+            leading_image: A picture or video thumbnail before the texts.
+            expanded: Whether the row is open, or a State of it. A click
+                writes a writable State. A read-only State is never written;
+                the row shows what it holds.
+            on_expanded_change: Called with the new state when the user opens
+                or closes the row.
+            disabled: Whether the row ignores interaction, or a State of it.
+                A disabled row stays as it is, open or closed.
+            key: Stable widget identity for dev-bridge targeting and hot reload.
+
+        Raises:
+            TypeError: More than one of ``leading_icon``, ``leading_avatar``
+                and ``leading_image`` is given, or an entry of ``items`` is no
+                ``ListItem``.
+            ValueError: ``supporting_lines`` is neither 1 nor 2.
+        """
+        leading = _given(leading_icon=leading_icon, leading_avatar=leading_avatar, leading_image=leading_image)
+        if len(leading) > 1:
+            raise TypeError(f"ExpandableListItem takes one leading element, got {' and '.join(leading)}")
+        if supporting_lines not in (1, 2):
+            raise ValueError(f"ExpandableListItem.supporting_lines must be 1 or 2, got {supporting_lines!r}")
+        self._items: Tuple[ListItem, ...] = tuple(items)
+        for item in self._items:
+            if not isinstance(item, ListItem) or isinstance(item, _ExpandHeader):
+                raise TypeError(f"ExpandableListItem.items takes ListItem, got {type(item).__name__}")
+
+        # The caller's State, or one of the row's own for a plain bool.
+        self._expanded: StateBase[bool] = expanded if isinstance(expanded, StateBase) else State(bool(expanded))
+        self._on_expanded_change = on_expanded_change
+        self._style: ListStyle = ListStyle.default()
+        self._divider = False
+        self._header = _ExpandHeader(
+            self,
+            label,
+            overline=overline,
+            supporting_text=supporting_text,
+            supporting_lines=supporting_lines,
+            leading_icon=leading_icon,
+            leading_avatar=leading_avatar,
+            leading_image=leading_image,
+            disabled=disabled,
+        )
+        gap = ListStyle.default().expanded_gap
+        self._rows = Column(list(self._items), width=Sizing.weight(), gap=gap)
+        # The gap above the items opens and closes with them.
+        self._body = Container(self._rows, width=Sizing.weight(), padding=(0, gap, 0, 0))
+        collapsible = Collapsible(
+            self._body,
+            opened=self._expanded,
+            axis="vertical",
+            motion=SPRING_STANDARD_FAST_SPATIAL,
+        )
+        collapsible.width_sizing = Sizing.weight()
+        super().__init__(
+            child=Column([self._header, collapsible], width=Sizing.weight()),
+            width=Sizing.weight(),
+            key=key,
+        )
+        self._observe(self._expanded, self._on_expanded_changed)
+
+    @property
+    def expanded(self) -> bool:
+        """Whether the row is open.
+
+        Assigning opens or closes it without calling ``on_expanded_change``.
+        """
+        return bool(self._expanded.value)
+
+    @expanded.setter
+    def expanded(self, value: bool) -> None:
+        if not isinstance(self._expanded, MutableStateBase):
+            raise TypeError("ExpandableListItem was given a read-only State; change its source instead")
+        self._expanded.value = bool(value)
+
+    def _toggle(self) -> None:
+        """Open or close on the user's click: write a writable State and call ``on_expanded_change``."""
+        value = not self.expanded
+        if isinstance(self._expanded, MutableStateBase):
+            self.expanded = value
+        if self._on_expanded_change is not None:
+            invoke_event_handler(
+                self._on_expanded_change,
+                value,
+                error_key="expandable_list_item_on_expanded_change",
+                error_msg="ExpandableListItem on_expanded_change raised",
+                owner_name=type(self).__name__,
+            )
+
+    def _on_expanded_changed(self, expanded: bool) -> None:
+        self._header._show(bool(expanded))
+        if not expanded:
+            self._take_focus_from_items()
+        column = self.find_ancestor(_ListColumn)
+        if column is not None and not column.is_lazy:
+            # The rows the arrow keys reach change with the open state: a key in this frame meets the new ones.
+            column._place_rows()
+            column.mark_needs_layout()
+
+    def _take_focus_from_items(self) -> None:
+        """Move the focus an item holds to the row, or to the list when the row takes none."""
+        for item in self._items:
+            if item._focused_stop() is None:
+                continue
+            node = self._header.get_node(FocusNode)
+            group = self.find_ancestor(ListGroup)
+            if not self._header.disabled and isinstance(node, FocusNode):
+                # The focus stays the kind it was: a ring where the item showed one.
+                node.request_focus(FocusSource.KEYBOARD if item.should_show_focus_ring else FocusSource.POINTER)
+            elif group is not None:
+                group._keep_focus(self._header)
+            return
+
+    def _adopt_style(self, style: ListStyle) -> None:
+        """Take the list's style for the space around the items and for the divider."""
+        self._style = style
+        gap = style.expanded_gap
+        if self._rows.gap != gap:
+            self._rows.gap = gap
+            self._body.padding = (0, gap, 0, 0)
+        self._paint_outsets_changed()
+
+    def _set_divider(self, divider: bool) -> None:
+        """Take whether a divider runs below the item, under its last row."""
+        if divider != self._divider:
+            self._divider = divider
+            self._paint_outsets_changed()
+            self.invalidate()
+
+    def paint_outsets(self) -> Tuple[int, int, int, int]:
+        left, top, right, bottom = super().paint_outsets()
+        divider = self._divider and self._style.dividers != "none"
+        return (left, top, right, max(bottom, int(self._style.divider_height) if divider else 0))
+
+    @replay_safe
+    def paint(self, canvas: Any, x: int, y: int, width: int, height: int) -> None:
+        super().paint(canvas, x, y, width, height)
+        # Drawn here, not by the last item: the items are clipped while they open and close.
+        if self._divider:
+            _paint_divider(self, canvas, self._style, x, y, width, height)
+
+    def _shown(self) -> list[ListItem]:
+        """The rows on screen: the row itself, then its items while open."""
+        return [self._header, *(self._items if self.expanded else ())]
+
+    def _every_item(self) -> list[ListItem]:
+        return [self._header, *self._items]
+
+    def on_mount(self) -> None:
+        super().on_mount()
+        group = self.find_ancestor(ListGroup)
+        if group is None:
+            raise TypeError("ExpandableListItem must be placed in a ListGroup")
+        self._adopt_style(group._applied_style)
+
+
+ListEntry = Union[ListItem, ExpandableListItem]
+
+
+def _checked_item(item: object, selection: Optional[ListSelection]) -> ListEntry:
+    if isinstance(item, ExpandableListItem):
+        for child in item._items:
+            child._validate_for(selection)
+        return item
     if not isinstance(item, ListItem):
-        raise TypeError(f"ListGroup takes ListItem, got {type(item).__name__}")
+        raise TypeError(f"ListGroup takes ListItem or ExpandableListItem, got {type(item).__name__}")
     item._validate_for(selection)
     return item
 
 
-def _checked_builder(builder: BuilderFn, selection: Optional[ListSelection]) -> BuilderFn:
+def _checked_builder(builder: BuilderFn, selection: Optional[ListSelection], *, lazy: bool = False) -> BuilderFn:
     """Wrap ``builder`` so that each item it returns is checked against ``selection``."""
 
     def build(item: Any, index: int) -> Widget:
-        return _checked_item(builder(item, index), selection)
+        built = builder(item, index)
+        if lazy and isinstance(built, ExpandableListItem):
+            # A lazy list gives every item one height, and an opening row changes its own.
+            raise TypeError("ListGroup.lazy does not take ExpandableListItem: use ListGroup.builder")
+        return _checked_item(built, selection)
 
     return build
 
@@ -929,18 +1249,34 @@ class _ListColumn(Column):
         return self._lazy is not None
 
     @staticmethod
-    def _slots(children: Sequence[Widget]) -> list[Tuple[Widget, ListItem]]:
-        """Each child that holds an item, with the item: the child itself, or what a builder's fragment built."""
-        slots: list[Tuple[Widget, ListItem]] = []
+    def _slots(children: Sequence[Widget]) -> list[Tuple[Widget, ListEntry]]:
+        """Each child that holds an entry, with the entry: the child itself, or what a builder's fragment built."""
+        slots: list[Tuple[Widget, ListEntry]] = []
         for child in children:
-            item = child.built_child if isinstance(child, ComposableWidget) else child
-            if isinstance(item, ListItem):
-                slots.append((child, item))
+            entry = child.built_child if isinstance(child, ComposableWidget) else child
+            if isinstance(entry, (ListItem, ExpandableListItem)):
+                slots.append((child, entry))
         return slots
 
+    def _entries(self) -> list[ListEntry]:
+        return [entry for _slot, entry in self._slots(expand_layout_children(self.children_snapshot()))]
+
     def list_items(self) -> list[ListItem]:
-        """The items that have a widget, in order."""
-        return [item for _slot, item in self._slots(expand_layout_children(self.children_snapshot()))]
+        """The rows that have a widget, in order: each item, and the items of an open expandable item."""
+        rows: list[ListItem] = []
+        for entry in self._entries():
+            rows += entry._shown() if isinstance(entry, ExpandableListItem) else [entry]
+        return rows
+
+    def every_item(self) -> list[ListItem]:
+        """Every item that has a widget, the items of a closed expandable item included."""
+        items: list[ListItem] = []
+        for entry in self._entries():
+            items += entry._every_item() if isinstance(entry, ExpandableListItem) else [entry]
+        return items
+
+    def expandable_items(self) -> list[ExpandableListItem]:
+        return [entry for entry in self._entries() if isinstance(entry, ExpandableListItem)]
 
     def item_count(self) -> int:
         """The number of items, built or not."""
@@ -982,25 +1318,58 @@ class _ListColumn(Column):
 
     def layout(self, width: int, height: int) -> None:
         super().layout(width, height)
-        slots = self._slots(expand_layout_children(self.children_snapshot()))
-        places: dict[int, ListItem] = {}
         if self._lazy is None:
-            places = {index: item for index, (_slot, item) in enumerate(slots)}
+            self._place_rows()
         else:
-            # Every lazy item takes one pitch, so its position says its index.
-            pitch = self._pitch()
-            top = self.padding[1]
-            for slot, item in slots:
-                rect = slot.layout_rect
-                if rect is not None and pitch > 0:
-                    places[round((rect[1] - top) / pitch)] = item
-        last = self.item_count() - 1
-        for index, item in places.items():
-            item._set_place(index, index == 0, index == last)
-        self._by_index = places
+            self._place_lazy_items()
         group = self.find_ancestor(ListGroup)
         if group is not None:
             group._after_layout()
+
+    def _place_lazy_items(self) -> None:
+        # Every lazy item takes one pitch, so its position says its index.
+        pitch = self._pitch()
+        top = self.padding[1]
+        last = self.item_count() - 1
+        places: dict[int, ListItem] = {}
+        for slot, entry in self._slots(expand_layout_children(self.children_snapshot())):
+            rect = slot.layout_rect
+            if isinstance(entry, ListItem) and rect is not None and pitch > 0:
+                index = round((rect[1] - top) / pitch)
+                entry._set_place(index, index == 0, index == last, divider=index != last)
+                places[index] = entry
+        self._by_index = places
+
+    def _place_rows(self) -> None:
+        """Tell each row its index and its outer corners, and each entry its divider.
+
+        An open expandable item and its items stand as a list of their own:
+        outer corners at its two ends, no divider inside it.
+        """
+        entries = self._entries()
+        count = sum(len(entry._shown()) if isinstance(entry, ExpandableListItem) else 1 for entry in entries)
+        places: dict[int, ListItem] = {}
+        for position, entry in enumerate(entries):
+            divider = position != len(entries) - 1
+            if isinstance(entry, ListItem):
+                index = len(places)
+                entry._set_place(index, index == 0, index == count - 1, divider=divider)
+                places[index] = entry
+                continue
+            opened = entry.expanded
+            rows = entry._shown()
+            entry._set_divider(divider)
+            for at, row in enumerate(rows):
+                index = len(places)
+                row._set_place(
+                    index,
+                    index == 0 or (opened and at == 0),
+                    index == count - 1 or (opened and at == len(rows) - 1),
+                    divider=False,
+                    grouped=opened,
+                )
+                places[index] = row
+        self._by_index = places
 
 
 class _ListTraversalPolicy(FocusTraversalPolicy):
@@ -1032,7 +1401,7 @@ class _ListTraversalPolicy(FocusTraversalPolicy):
 
 
 class ListGroup(InteractionHostMixin, Container):
-    """A Material Design 3 expressive list: a column of ``ListItem``.
+    """A Material Design 3 expressive list: a column of ``ListItem`` and ``ExpandableListItem``.
 
     The list is one Tab stop. Tab enters at the selected item, else at the
     first item that takes input. The arrow keys move between the items and
@@ -1053,7 +1422,7 @@ class ListGroup(InteractionHostMixin, Container):
 
     def __init__(
         self,
-        items: Sequence[ListItem],
+        items: Sequence[ListItem | ExpandableListItem],
         *,
         selection: SingleSelection[Any] | MultiSelection[Any] | None = None,
         width: SizingLike = "wt",
@@ -1078,8 +1447,9 @@ class ListGroup(InteractionHostMixin, Container):
             key: Stable widget identity for dev-bridge targeting and hot reload.
 
         Raises:
-            TypeError: An entry is no ``ListItem``, or an item gives a
-                parameter a list with ``selection`` cannot take.
+            TypeError: An entry is neither a ``ListItem`` nor an
+                ``ExpandableListItem``, or an item gives a parameter a list
+                with ``selection`` cannot take.
         """
         checked = [_checked_item(item, selection) for item in items]
         self._selection: Optional[ListSelection] = selection
@@ -1122,7 +1492,7 @@ class ListGroup(InteractionHostMixin, Container):
             items: Source data: a collection, or a State of one -- the
                 items then follow its changes.
             builder: Called as ``builder(item, index)`` for each item; returns
-                the item's ``ListItem``.
+                the item's ``ListItem`` or ``ExpandableListItem``.
             key_fn: Called as ``key_fn(item, index)``; the result identifies
                 the item across changes of *items*, so an item that moves keeps
                 its widget. By index when omitted.
@@ -1183,7 +1553,9 @@ class ListGroup(InteractionHostMixin, Container):
         """
         group = cls((), selection=selection, width=width, height=height, padding=padding, style=style, key=key)
         group._set_column(
-            _ListColumn.lazy(items, _checked_builder(builder, selection), key_fn=key_fn, width=Sizing.weight())
+            _ListColumn.lazy(
+                items, _checked_builder(builder, selection, lazy=True), key_fn=key_fn, width=Sizing.weight()
+            )
         )
         return group
 
@@ -1220,7 +1592,7 @@ class ListGroup(InteractionHostMixin, Container):
             self._selection._toggle(value)
 
     def _on_selection_changed(self, _value: object) -> None:
-        for item in self._column.list_items():
+        for item in self._column.every_item():
             item._sync_selected()
 
     def _semantics(self) -> Optional[Semantics]:
@@ -1244,8 +1616,10 @@ class ListGroup(InteractionHostMixin, Container):
             return
         self._applied_style = style
         self._column.gap = style.item_gap()
-        for item in self._column.list_items():
+        for item in self._column.every_item():
             item._adopt(style, self._selection)
+        for expandable in self._column.expandable_items():
+            expandable._adopt_style(style)
 
     def on_mount(self) -> None:
         super().on_mount()
@@ -1380,6 +1754,7 @@ class ListGroup(InteractionHostMixin, Container):
 
 
 __all__ = [
+    "ExpandableListItem",
     "ListAvatar",
     "ListGroup",
     "ListImage",

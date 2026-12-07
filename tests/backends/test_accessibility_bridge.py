@@ -109,6 +109,21 @@ def test_a_group_with_children_stays_a_group() -> None:
     assert node.label is None
 
 
+def test_an_expandable_row_carries_its_open_state() -> None:
+    from nuiitivet.material.lists import ExpandableListItem, ListGroup, ListItem
+
+    parent = ExpandableListItem("Supplies", [ListItem("Board")])
+    window = _mounted(ListGroup([parent]))
+
+    tree = window.semantics_tree()
+    assert _nodes(tree_update(tree, 1.0))[_entry(tree, SemanticsRole.BUTTON).id].is_expanded is False
+
+    parent.expanded = True
+
+    tree = window.semantics_tree()
+    assert _nodes(tree_update(tree, 1.0))[_entry(tree, SemanticsRole.BUTTON).id].is_expanded is True
+
+
 def test_a_toggle_and_a_slider_carry_their_state() -> None:
     tree = _mounted(
         Column([Checkbox(indeterminate=True), HorizontalRangeSlider(value_start=20.0, value_end=80.0, max_value=100.0)])
