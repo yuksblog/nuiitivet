@@ -100,6 +100,9 @@ RULES: list[tuple[re.Pattern[str], str, str]] = [
     (re.compile(r"\bListTile\s*\("), "Flutter",
      "nv.ListItem(label, supporting_text=..., leading_icon=..., on_click=fn) inside "
      "nv.ListGroup([...]); no ListTile."),
+    (re.compile(r"\bExpansionTile\s*\("), "Flutter",
+     "nv.ExpandableListItem(label, [nv.ListItem(...)], expanded=obs) inside "
+     "nv.ListGroup([...]); no ExpansionTile."),
     (re.compile(r"\bMaterialPageRoute\b"), "Flutter",
      "nv.Navigator.of(self).push(Screen()) or Intent-based routing; no MaterialPageRoute."),
     (re.compile(r"\bshowDialog\s*\("), "Flutter",

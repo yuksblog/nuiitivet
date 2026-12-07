@@ -13,9 +13,22 @@ class ListDemo(nv.ComposableWidget):
         self.ringtone = nv.State[str | None]("chime")
         self.checked = nv.State(frozenset({"report.pdf"}))
         self.opened = nv.State("Nothing opened yet")
+        self.more_sounds = nv.State(True)
 
     def build(self) -> nv.Widget:
-        settings = nv.ListGroup(
+        return nv.Column(
+            [
+                nv.Row([self._settings(), self._ringtones(), self._files()], gap=24, width="wt"),
+                nv.Text(self.opened),
+            ],
+            gap=16,
+            padding=24,
+            width="wt",
+            height="wt",
+        ).modifier(nv.background(nv.ColorRole.SURFACE_CONTAINER))
+
+    def _settings(self) -> nv.Widget:
+        return nv.ListGroup(
             [
                 nv.ListItem(
                     "Wi-Fi",
@@ -36,31 +49,30 @@ class ListDemo(nv.ComposableWidget):
             ],
             style=nv.ListStyle.segmented(),
         )
-        ringtones = nv.ListGroup(
+
+    def _ringtones(self) -> nv.Widget:
+        return nv.ListGroup(
             [
                 nv.ListItem("Chime", value="chime"),
                 nv.ListItem("Marimba", value="marimba"),
                 nv.ListItem("Silent", value="silent", disabled=True),
+                nv.ExpandableListItem(
+                    "More sounds",
+                    [nv.ListItem("Bell", value="bell"), nv.ListItem("Harp", value="harp")],
+                    expanded=self.more_sounds,
+                ),
             ],
             selection=nv.SingleSelection(self.ringtone),
             style=nv.ListStyle.standard("inset"),
         )
-        files = nv.ListGroup.builder(
+
+    def _files(self) -> nv.Widget:
+        return nv.ListGroup.builder(
             FILES,
             lambda file, index: nv.ListItem(file[0], trailing_text=file[1], value=file[0]),
             # A wide file list keeps the checkbox near the name.
             selection=nv.MultiSelection(self.checked, side="leading"),
         )
-        return nv.Column(
-            [
-                nv.Row([settings, ringtones, files], gap=24, width="wt"),
-                nv.Text(self.opened),
-            ],
-            gap=16,
-            padding=24,
-            width="wt",
-            height="wt",
-        ).modifier(nv.background(nv.ColorRole.SURFACE_CONTAINER))
 
     def _open(self, name: str) -> None:
         self.opened.value = f"Opened: {name}"
@@ -71,7 +83,7 @@ def build_root() -> nv.Widget:
 
 
 def main(png_path: str = "") -> None:
-    app = nv.App(nv.Window(content=build_root, title="List", width=960, height=320))
+    app = nv.App(nv.Window(content=build_root, title="List", width=960, height=420))
     if png_path:
         app.render_to_png(png_path)
     else:

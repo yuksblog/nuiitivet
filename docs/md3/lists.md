@@ -13,6 +13,7 @@ Collected: 2026-05-25
 - The layout table on the page is the baseline variant's: 16dp leading padding, 24dp trailing padding and 16dp/24dp divider insets. The expressive variant takes the 16dp `leading-space` and `trailing-space` tokens for the item and for the divider. The 48dp minimum target holds for both.
 - An unselected expressive item has 4dp inner corners and 16dp outer corners; a selected one has 16dp on all four. The page's Shape morphing section gives the values.
 - The viewer labels the dragged colour group "baseline only", yet the page lists Dragged among the states of the expressive items, and the expressive dragged shape tokens exist.
+- `List - Expand` gives the open and closed colours and two shapes. The rest is read from the animated figures of the specs page (List interactions) and of the guidelines page (Behavior, Expand & collapse); the Measurements table holds the readings. The figures paint the open rows `surface-container` and the chevron's background `surface`, the reverse of the tokens.
 - The embedded payload also contains hidden `List - Reveal` and `List - Reorder` token-set records, but they are not selectable in the visible spec viewer, so this document follows the UI-visible sets only.
 
 ## Tokens & Specs
@@ -232,6 +233,12 @@ Collected: 2026-05-25
 | Layout        | Internal between-space                   | `12dp`                                                        | Common spacing token `md.comp.list.list-item.between-space`.                        |
 | Shape         | Unselected item corner radius            | `4dp` inner, `16dp` outer                                     | Shape morphing section. Inner: `list-item.container.expressive.shape`. Outer: `list.container.shape`, at the list's first and last edges. |
 | Shape         | Selected item corner radius              | `16dp`                                                        | Shape morphing section. `list-item.selected.container.expressive.shape`. |
+| Expand        | Gap between an open parent and its items | `2dp`                                                         | Figures: 3px at 1.5px per dp. The same gap between the items. |
+| Expand        | Open group corner radius                 | `16dp` outer, `4dp` inner                                     | Figures. The parent's top and the last item's bottom are the outer corners (`md.comp.list.expand.container.shape`). |
+| Expand        | Item container color inside an open parent | Same as the open parent                                     | Figures: `#F1ECF3` light, `#211E25` dark, on both the parent and its items. The token `expand.expanded.list-item.container.color` reads `surface`. |
+| Expand        | Chevron background                       | About `36 x 44dp`, fully rounded                              | Figures: 38 x 48dp in a 72dp row, 34 x 44dp in a 56dp row, 16dp from the trailing edge. Painted `#FEF7FF` light and `#1D1C23` dark while open; the token reads `surface-container`. No background shows while closed. |
+| Expand        | Standard style                           | The open group keeps its gaps and corners                     | Guidelines figure: a list without gaps between its items. |
+| Expand        | Item indent                              | None                                                          | Figures: an item's text starts where the parent's starts. |
 | Slots         | Leading avatar size                      | `40dp`                                                        | Common size token `md.comp.list.list-item.leading-avatar.size`.                     |
 | Slots         | Leading image size                       | `56 x 56dp`                                                   | Width and height tokens both resolve to 56dp.                                       |
 | Slots         | Leading video sizes                      | `100dp` default width, `100 x 56dp` small, `114 x 64dp` large | From the common size tokens surfaced in the live viewer.                            |

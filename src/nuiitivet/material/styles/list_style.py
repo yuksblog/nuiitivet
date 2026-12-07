@@ -30,6 +30,8 @@ class ListStyle:
         divider_height: Height of a divider, in pixels.
         container_color: Background of an item.
         selected_container_color: Background of a selected item.
+        expanded_container_color: Background of an open expandable item and of
+            the items it shows.
         label_color: Colour of the label text.
         supporting_text_color: Colour of the supporting text.
         overline_color: Colour of the overline.
@@ -38,6 +40,11 @@ class ListStyle:
         selected_content_color: Colour of the texts and icons of a selected item.
         selected_active_icon_color: Colour of the icons of a selected item
             while it is hovered, focused or pressed.
+        expand_icon_color: Colour of an expandable item's chevron.
+        expand_icon_container_color: Background of the chevron of a closed
+            expandable item.
+        expanded_icon_container_color: Background of the chevron of an open
+            expandable item.
         avatar_color: Background of an avatar that shows initials.
         avatar_label_color: Colour of an avatar's initials.
         disabled_color: Colour of a disabled item's content, and of the
@@ -54,8 +61,12 @@ class ListStyle:
         trailing_space: Space after the last element.
         top_space: Space above the content of a top-aligned item.
         between_space: Space between two elements.
+        expanded_gap: Space between an open expandable item and the items it
+            shows, and between those items.
         icon_size: Size of the leading and trailing icons.
         avatar_size: Diameter of the avatar.
+        expand_icon_container_size: Width and height of the chevron's
+            background, a fully rounded shape.
         image_size: Width and height of a leading image.
         video_size: Width and height of a leading video thumbnail.
         large_video_size: Width and height of a large leading video thumbnail.
@@ -77,6 +88,7 @@ class ListStyle:
 
     container_color: ColorSpec = ColorRole.SURFACE
     selected_container_color: ColorSpec = ColorRole.SECONDARY_CONTAINER
+    expanded_container_color: ColorSpec = ColorRole.SURFACE
     label_color: ColorSpec = ColorRole.ON_SURFACE
     supporting_text_color: ColorSpec = ColorRole.ON_SURFACE_VARIANT
     overline_color: ColorSpec = ColorRole.ON_SURFACE_VARIANT
@@ -84,6 +96,9 @@ class ListStyle:
     icon_color: ColorSpec = ColorRole.ON_SURFACE_VARIANT
     selected_content_color: ColorSpec = ColorRole.ON_SECONDARY_CONTAINER
     selected_active_icon_color: ColorSpec = ColorRole.ON_SURFACE
+    expand_icon_color: ColorSpec = ColorRole.ON_SURFACE
+    expand_icon_container_color: ColorSpec = ColorRole.SURFACE
+    expanded_icon_container_color: ColorSpec = ColorRole.SURFACE_CONTAINER
     avatar_color: ColorSpec = ColorRole.PRIMARY_CONTAINER
     avatar_label_color: ColorSpec = ColorRole.ON_PRIMARY_CONTAINER
     disabled_color: ColorSpec = ColorRole.ON_SURFACE
@@ -100,9 +115,11 @@ class ListStyle:
     trailing_space: int = 16
     top_space: int = 10
     between_space: int = 12
+    expanded_gap: int = 2
 
     icon_size: int = 20
     avatar_size: int = 40
+    expand_icon_container_size: tuple[int, int] = (36, 44)
     image_size: tuple[int, int] = (56, 56)
     video_size: tuple[int, int] = (100, 56)
     large_video_size: tuple[int, int] = (114, 64)

@@ -305,3 +305,63 @@ def test_unmount_stops_ticking_and_disposes(nuiitivet_mount) -> None:
         widget.unmount()
         # No active interval callbacks remain after unmount.
         assert clock.active == 0
+
+
+# ---------------------------------------------------------------------------
+# Hit testing
+# ---------------------------------------------------------------------------
+
+
+def test_a_closed_collapsible_takes_no_hit_for_the_child_behind_its_clip(nuiitivet_app) -> None:
+    from nuiitivet.material.buttons import Button
+
+    clicks: list[str] = []
+    above = Button("Above", on_click=lambda: clicks.append("above"))
+    hidden = Button("Hidden", on_click=lambda: clicks.append("hidden"))
+    opened = _StateValue(False)
+    app = nuiitivet_app(Column([above, Collapsible(hidden, opened=opened, axis="vertical")]), size=(300, 200))
+    rect = above.global_visual_rect
+    assert rect is not None
+    x, y, w, h = rect
+
+    # The hidden button is laid out at its natural size from the collapsible's top: the same spot as "Above".
+    app.click(x=x + w / 2, y=y + h / 2)
+
+    assert clicks == ["above"]
+
+
+def test_a_closing_collapsible_takes_no_hit_while_its_child_is_still_on_screen(nuiitivet_app) -> None:
+    from nuiitivet.material.buttons import Button
+
+    clicks: list[str] = []
+    shown = Button("Shown", on_click=lambda: clicks.append("shown"))
+    opened = _StateValue(True)
+    app = nuiitivet_app(Column([Collapsible(shown, opened=opened, axis="vertical")]), size=(300, 200))
+    rect = shown.global_visual_rect
+    assert rect is not None
+    x, y, w, h = rect
+
+    opened.value = False
+    app.click(x=x + w / 2, y=y + h / 2)
+
+    assert clicks == []
+
+
+def test_an_opening_collapsible_takes_no_hit_outside_the_area_it_has_opened(nuiitivet_app) -> None:
+    from nuiitivet.material.buttons import Button
+
+    clicks: list[str] = []
+    above = Button("Above", on_click=lambda: clicks.append("above"))
+    hidden = Button("Hidden", on_click=lambda: clicks.append("hidden"))
+    opened = _StateValue(False)
+    app = nuiitivet_app(Column([above, Collapsible(hidden, opened=opened, axis="vertical")]), size=(300, 200))
+    rect = above.global_visual_rect
+    assert rect is not None
+    x, y, w, h = rect
+
+    # Open, with no time passed: the animated area is still empty.
+    opened.value = True
+    app.settle()
+    app.click(x=x + w / 2, y=y + h / 2)
+
+    assert clicks == ["above"]

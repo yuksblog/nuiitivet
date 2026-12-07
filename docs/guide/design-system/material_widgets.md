@@ -211,14 +211,12 @@ API References: [HorizontalDivider](../../api/material.md#nuiitivet.material.Hor
 
 ## ListGroup
 
-A list of `ListItem` rows, for screens such as settings, contacts or files. A `ListItem` placed outside a `ListGroup` stays empty and logs a `TypeError`. A single row is `ListGroup([item])`.
-
-Pass `selection=nv.SingleSelection(state)` or `selection=nv.MultiSelection(state)`, and a click selects a row. Each row draws the selection's control on its trailing side. `nv.MultiSelection(state, side="leading")` suits a wide list such as a file list, where a trailing checkbox ends up far from the name it belongs to.
+A list of `ListItem` rows, such as settings, contacts or files. An `ExpandableListItem` row opens to show more rows. In a wide selection list such as a file list, pass `side="leading"` to the selection: a trailing checkbox ends up far from the name it belongs to.
 
 ![List](../../assets/material_widgets_list.png)
 
 API References: [ListGroup](../../api/material.md#nuiitivet.material.ListGroup) ・ [ListItem](../../api/material.md#nuiitivet.material.ListItem) ・ [SingleSelection](../../api/material.md#nuiitivet.material.SingleSelection) ・ [MultiSelection](../../api/material.md#nuiitivet.material.MultiSelection) ・
-[ListStyle](../../api/material.md#nuiitivet.material.ListStyle)
+[ExpandableListItem](../../api/material.md#nuiitivet.material.ExpandableListItem) ・ [ListStyle](../../api/material.md#nuiitivet.material.ListStyle)
 
 ---
 

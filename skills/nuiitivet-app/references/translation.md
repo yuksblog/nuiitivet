@@ -145,6 +145,7 @@ a widget, not widgets in their own right.** This kills Flutter's nesting hell.
 | `alignment="baseline"` / `"fill"` (CSS) | not supported — position with `start`/`center`/`end`, size with `width`/`height` |
 | `.map((e) => Widget(e)).toList()` for dynamic lists | `nv.Column.builder(items, lambda item, i: ...)` |
 | `ListView.builder(itemBuilder: ...)` | `nv.Column.builder(...)` / `Row.builder` / `Flow.builder` |
+| `ExpansionTile(title: ..., children: [...])` (Flutter) | `nv.ExpandableListItem("More", [nv.ListItem("Bell")], expanded=obs)` inside `nv.ListGroup([...])` |
 | `ListTile(leading: ..., title: ..., subtitle: ..., trailing: ...)` (Flutter) | `nv.ListItem("Wi-Fi", supporting_text="Home", leading_icon="wifi", trailing_icon="chevron_right", on_click=fn)` inside `nv.ListGroup([...])` |
 | `LayoutBuilder(builder: (ctx, constraints) => ...)` (Flutter) | `X.modifier(nv.on_size_changed(self._on_size))` on the widget being measured |
 | `MediaQuery.of(context).size` (Flutter) | `nv.Geometry.proxy(self).size` in `__init__`, bound — the root provider tracks the window |

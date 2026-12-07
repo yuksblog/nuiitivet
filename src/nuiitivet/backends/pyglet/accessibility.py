@@ -113,6 +113,8 @@ def _node(entry: SemanticsEntry) -> accesskit.Node:
         node.set_toggled(_TOGGLED[said.toggled])
     if said.selected is not None:
         node.set_selected(said.selected)
+    if said.expanded is not None:
+        node.set_expanded(said.expanded)
     if said.disabled:
         node.set_disabled()
     if said.numeric_value is not None:
