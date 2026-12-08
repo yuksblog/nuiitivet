@@ -23,9 +23,10 @@ fires on IME text the user has not confirmed yet.
 
 A read-only source — anything from `.map(...)`, `.compute(...)`, `combine(...)` —
 has no setter. A `TextField` can only display it; add `disabled=True` so it does
-not look editable. A `Checkbox`, `Switch`, `RadioGroup` or single-value slider
-given one writes nothing: it calls `on_toggle` / `on_change` with the requested
-value and moves only when the owner changes the source.
+not look editable. A `Checkbox`, `Switch`, `RadioButton` group or single-value
+slider given one writes nothing: it calls `on_toggle` / `on_select` /
+`on_change` with the requested value and moves only when the owner changes the
+source.
 
 A value that something else owns (a device, a model, a file) is edited with
 `nv.TextField.deferred(source.map(str), on_commit=apply)`. It shows `source`,

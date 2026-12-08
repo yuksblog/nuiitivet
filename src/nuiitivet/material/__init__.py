@@ -59,7 +59,7 @@ if TYPE_CHECKING:
     from .intents import LoadingIntent
     from .icon import Icon
     from .navigation_rail import NavigationRail, RailItem
-    from .selection_controls import Checkbox, RadioButton, RadioGroup, Switch
+    from .selection_controls import Checkbox, RadioButton, Switch
     from .slider import (
         HorizontalCenteredSlider,
         HorizontalRangeSlider,
@@ -171,7 +171,6 @@ __all__ = [
     "Symbol",
     "Checkbox",
     "RadioButton",
-    "RadioGroup",
     "Switch",
     "HorizontalSlider",
     "VerticalSlider",
@@ -326,7 +325,6 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "Symbol": ("symbols", "Symbol"),
     "Checkbox": ("selection_controls", "Checkbox"),
     "RadioButton": ("selection_controls", "RadioButton"),
-    "RadioGroup": ("selection_controls", "RadioGroup"),
     "Switch": ("selection_controls", "Switch"),
     "HorizontalSlider": ("slider", "HorizontalSlider"),
     "VerticalSlider": ("slider", "VerticalSlider"),

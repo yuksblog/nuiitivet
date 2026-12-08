@@ -144,7 +144,7 @@ catalog below), not a job for `Container` — its box is layout-only.
 | Search input | `SearchBar` | `nv.SearchBar(obs, placeholder="Search", width=440)` |
 | Search + dropdown panel | `DockedSearchBar` | `nv.DockedSearchBar(obs, placeholder="Search", content=panel_widget)` |
 | Boolean toggle | `Checkbox` / `Switch` | `nv.Switch(checked=obs)` |
-| Single choice | `RadioButton` / `RadioGroup` | `nv.RadioGroup(child, value=obs)` |
+| Single choice | `RadioButton`, one `State` shared as `group` | `nv.RadioButton("a", group=obs)` |
 | Numeric / range slider | `HorizontalSlider` / `HorizontalRangeSlider` (+ vertical/centered variants) | `nv.HorizontalSlider(value=obs)` |
 | Slider for a value something else owns | `HorizontalSlider.deferred` (+ vertical/centered variants) | `nv.HorizontalSlider.deferred(device.gain.map(float), on_commit=device.apply_gain)` |
 | Chips | `AssistChip` / `FilterChip` / `InputChip` / `SuggestionChip` | `nv.FilterChip("Tag", selected=obs)` |

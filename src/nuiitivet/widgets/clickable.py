@@ -134,8 +134,8 @@ class Clickable(InteractionHostMixin, FocusTraversalBlocker, Box):
         """Set whether the global Tab sequence stops on this widget.
 
         Membership of a focus traversal group is not always known when the widget
-        is built — a RadioButton only meets its RadioGroup once it is mounted — so
-        the flag can be flipped afterwards.
+        is built — a list item takes its actions out of the sequence when it
+        builds its row — so the flag can be flipped afterwards.
         """
         self._traversable = bool(traversable)
         node = self.get_node(FocusNode)

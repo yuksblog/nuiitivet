@@ -7,7 +7,8 @@ from typing import Any
 from nuiitivet.layout.column import Column
 from nuiitivet.layout.container import Container
 from nuiitivet.layout.scrollable import VerticalScrollable
-from nuiitivet.material.selection_controls import Checkbox, RadioButton, RadioGroup
+from nuiitivet.material.selection_controls import Checkbox, RadioButton
+from nuiitivet.observable import State
 from nuiitivet.widgeting.widget import Widget
 from nuiitivet.widgets.interaction import FocusNode, InteractionHostMixin
 from nuiitivet.widgets.text_field import TextFieldBase
@@ -157,8 +158,9 @@ def test_a_widget_focused_before_its_first_layout_is_revealed_after_it(nuiitivet
 
 
 def test_holding_an_arrow_key_in_a_roving_group_keeps_the_member_on_screen(nuiitivet_app: Any) -> None:
-    radios = [RadioButton(value=i, key=f"radio-{i}") for i in range(COUNT)]
-    scroller = _scroller(RadioGroup(Column(radios), value=0))
+    selected = State(0)
+    radios = [RadioButton(i, group=selected, key=f"radio-{i}") for i in range(COUNT)]
+    scroller = _scroller(Column(radios))
     app = nuiitivet_app(scroller, size=(VIEWPORT, VIEWPORT))
     app.key("tab")
 

@@ -6,8 +6,8 @@ widget.
 ## Overview
 
 Five groups of modules take part: the window, the nodes, the hosts that
-carry nodes, the hooks the Tab walk asks, and the widgets that own a focus
-scope.
+carry nodes, the hooks the Tab walk asks, and the widgets that rove the focus
+among their members.
 
 ### Structure
 
@@ -18,7 +18,7 @@ flowchart LR
     nodes[The Nodes]
     hosts[The Hosts]
     hooks[The Hooks]
-    owners[The Owners]
+    roving[The Roving Widgets]
 
     backend -- "pointer · key · text events" --> window
     window -- "the mouse cursor to show" --> backend
@@ -26,8 +26,8 @@ flowchart LR
     window -- "mouse_cursor, up from the hit target" --> hosts
     window -- "blocks_focus_traversal · focus_traversal_children · occluding_content_widget" --> hooks
     hosts -- "add_node · ensure_interaction_region" --> nodes
-    owners -- "FocusScope(policy) · request_focus" --> nodes
-    nodes -- "request_focus(node, source)" --> window
+    roving -- "FocusScope(policy) · FocusNode(stop_group) · request_focus" --> nodes
+    nodes -- "request_focus(node, source) · stop_group_members(stop_group)" --> window
     hosts -- "_sync_mouse_cursor()" --> window
 ```
 
@@ -38,7 +38,7 @@ flowchart LR
 | The Nodes | the nodes a host carries, the state they share, the scope and its policies |
 | The Hosts | the ways a widget becomes a host: a modifier wrapping it, or inheriting through `Clickable` |
 | The Hooks | what hides or narrows the Tab walk, and the shortcut layer that asks the same hooks |
-| The Owners | the widgets that traverse their own parts through a scope |
+| The Roving Widgets | the widgets that rove the focus: over their own parts through a scope, or over the radio buttons of one stop group |
 
 ### Promises
 
@@ -85,7 +85,7 @@ flowchart LR
 | Module | Role |
 | --- | --- |
 | the backend | delivers pointer, key, text and IME events, and the sink that shows a mouse cursor on the OS window; each frame path settles focus between its layout and its paint |
-| `Window` | dispatches the events, holds the focused node and the last input source, walks the tree from the traversal root for the stops, drops focus the walk no longer reaches, traps focus inside an open modal, scrolls a keyboard-focused widget on screen, resolves the mouse cursor |
+| `Window` | dispatches the events, holds the focused node and the last input source, walks the tree from the traversal root for the stops, keeps one stop per stop group, drops focus the walk no longer reaches, traps focus inside an open modal, scrolls a keyboard-focused widget on screen, resolves the mouse cursor |
 | `Widget` | answers the mouse cursor over itself, or answers nothing |
 | `PointerCaptureManager` | the widget that holds the pointer during a drag |
 | `FocusNode`, `FocusScope` | the nodes the window calls (The Nodes) |
@@ -109,7 +109,7 @@ sequenceDiagram
     alt the scope handled Tab
         Note over Sc: The Nodes, "A Tab press inside a scope"
     else the scope lets Tab escape, or there is none
-        W->>W: _collect_focus_nodes() from the traversal root
+        W->>W: _collect_focus_nodes() from the traversal root, one per stop group
         W->>W: the stop after (or before) the focused one, wrapping
         Note over W: a focused node that is no stop resumes from its scope owner's stop
         W->>W: request_focus(next, KEYBOARD)
@@ -198,8 +198,8 @@ sequenceDiagram
 
 ### Promises
 
-- One walk yields the reachable widgets. The stops and the reachability of
-  the focused node rest on it.
+- One walk yields the reachable widgets. The stops, the members of a stop
+  group and the reachability of the focused node rest on it.
 - Reachable means not hidden by a blocker, a narrowing container or an
   input-blocking overlay entry.
 - While an input-blocking overlay entry is open, the sequence starts at that
@@ -257,7 +257,7 @@ flowchart LR
     focus -- "focused" --> state
     pointer -- "request_focus_from_pointer()" --> mixin
     mixin -- "request_focus(POINTER)" --> focus
-    focus -- "request_focus(self, source)" --> window
+    focus -- "request_focus(self, source)<br>stop_group_members(stop_group)" --> window
     focus -- "the source of the last focus change" --> source
     focus -- "parent: the nearest ancestor host's FocusNode" --> focus
     scope -- "members · current_index · set_current · entry_index · on_boundary" --> policy
@@ -272,7 +272,7 @@ flowchart LR
 | `InteractionRegion` | the wrapper host a modifier puts around a widget, built once per widget by `ensure_interaction_region()` |
 | `InteractionState` | the one state the nodes write and the widget paints from |
 | `PointerInputNode` | hover, press, release, click; captures the pointer on a press |
-| `FocusNode` | holds focus, says whether it is a Tab stop, bubbles keys and text to the ancestor node |
+| `FocusNode` | holds focus, says whether it is a Tab stop and which stop group it shares, bubbles keys and text to the ancestor node |
 | `DraggableNode` | drag start, deltas and end, with long-press initiation |
 | `FocusScope` | marks a subtree as one group Tab enters and leaves |
 | `FocusTraversalPolicy`, `FocusNodePolicy`, `VirtualStopPolicy` | enumerates a scope's members and moves between them; over real child nodes, or over stops the owner keeps |
@@ -314,6 +314,9 @@ sequenceDiagram
   one `InteractionState`.
 - A node with `traversable=False` holds focus, receives keys and bubbles
   them. The Tab sequence never stops on it.
+- Traversable nodes that hold the same `stop_group` object are one Tab stop,
+  wherever they sit. The stop is the focused member, else, in tree order, the
+  first member whose `stop_preferred` answers True, else the first member.
 - A key the focused node's `on_key` returns `False` for bubbles to the
   nearest ancestor `FocusNode`.
 - A request for the node already focused re-announces the source. The source
@@ -429,10 +432,11 @@ flowchart LR
   is resolved on every call.
 - The shortcut layer's foreground test asks the same hooks as the walk.
 
-## The Owners
+## The Roving Widgets
 
 A widget that traverses its own parts owns a `FocusScope` and gives it a
-policy over its members.
+policy over its members. A radio button owns no scope. Its `FocusNode` joins
+the stop group of its `group` State. Its arrow keys rove the group's members.
 
 ### Structure
 
@@ -441,26 +445,27 @@ flowchart LR
     menu[Menu]
     group[_ButtonGroupBase]
     slider[_RangeSlider]
-    radio[RadioGroup]
+    radio[RadioButton]
     rail[NavigationRail]
     listgroup[ListGroup]
     menupolicy[_MenuTraversalPolicy]
-    radiopolicy[_RadioTraversalPolicy]
     railpolicy[_RailTraversalPolicy]
     listpolicy[_ListTraversalPolicy]
     nodep[FocusNodePolicy]
     virt[VirtualStopPolicy]
     scope[FocusScope]
+    node[FocusNode]
     window[Window]
     viewport["layout/<br>scroll_viewport.py"]
 
     menu -- "FocusScope(_MenuTraversalPolicy(self))" --> menupolicy
     group -- "FocusScope(FocusNodePolicy(items), tab_roves=False)" --> nodep
     slider -- "FocusScope(VirtualStopPolicy(handles))" --> virt
-    radio -- "FocusScope(_RadioTraversalPolicy(self), tab_roves=False)" --> radiopolicy
+    radio -- "FocusNode(stop_group=group)<br>stop_group_members()<br>request_focus(KEYBOARD)" --> node
+    radio -- "_select()" --> radio
     rail -- "FocusScope(_RailTraversalPolicy(self), tab_roves=False)" --> railpolicy
     listgroup -- "FocusScope(_ListTraversalPolicy(self), tab_roves=False)" --> listpolicy
-    menupolicy & nodep & virt & radiopolicy & railpolicy & listpolicy -- "the policy of" --> scope
+    menupolicy & nodep & virt & railpolicy & listpolicy -- "the policy of" --> scope
     menu -- "request_focus(_last_input_source) on open" --> window
     listgroup -- "request_focus(POINTER) on its own node" --> window
     listgroup -- "reveal_rect()" --> viewport
@@ -471,23 +476,23 @@ flowchart LR
 | `Menu`, `_MenuTraversalPolicy` | the enabled items as real focus nodes; the arrows rove and wrap, Tab roves without wrapping; past the last item a popup dismisses itself and an inline menu lets Tab escape |
 | `_ButtonGroupBase` | items as real focus nodes; Left and Right rove, stopping at the ends |
 | `_RangeSlider` | the two handles as virtual stops; Tab roves between them |
-| `RadioGroup`, `_RadioTraversalPolicy` | entered at the selected radio; the arrows rove, wrap, and move the selection |
+| `RadioButton` | one member of the stop group of its `group` State, preferred as the stop while selected; the arrows rove the members in tree order, wrap, and move the selection |
 | `NavigationRail`, `_RailTraversalPolicy` | entered at the selected item; Up and Down rove and wrap, moving focus only |
 | `ListGroup`, `_ListTraversalPolicy` | the rows by index, with a widget or not: each item, and the items of an open expandable item; entered at the selected item; the arrows rove and wrap, moving focus only, through an item and each of its actions |
-| `FocusScope`, `FocusNodePolicy`, `VirtualStopPolicy` | what the owners build on (The Nodes) |
+| `FocusScope`, `FocusNodePolicy`, `VirtualStopPolicy`, `FocusNode` | what the roving widgets build on (The Nodes) |
 | `Window` | hands a self-focusing widget its last input source (The Window) |
 | `layout/scroll_viewport.py` | scrolls the slot of a lazy item that has no widget on screen (The Window) |
 
 ### Promises
 
-- A group has one external Tab stop, its owner's. A popup menu has none.
+- A scope has one external Tab stop, its owner's. A popup menu has none.
 - Roving skips a disabled member.
 - Roving onto a list item that has no widget ends with that item built, on
   screen and focused.
 - A list whose focused item is unmounted takes the focus on its own node, as
   a pointer focus.
-- Whether roving wraps, and whether it moves the selection, are the policy's
-  decisions.
+- Whether roving wraps, and whether it moves the selection, are the roving
+  widget's decisions.
 - A widget that takes focus when it opens inherits the window's last input
   source.
 - A popup opened by the pointer focuses its surface with no item current. A

@@ -117,7 +117,9 @@ API References: [StandardButtonGroup](../../api/material.md#nuiitivet.material.S
 
 ## Selection Controls
 
-`Checkbox`, `RadioButton` (typically grouped via `RadioGroup`), and `Switch` for boolean / single-select input.
+`Checkbox`, `RadioButton` and `Switch` for boolean / single-select input.
+Radio buttons given the same `State` as `group` are one group, wherever they
+sit: `nv.RadioButton("small", group=size)`.
 
 ![Selection Controls](../../assets/material_widgets_selection_controls.png)
 

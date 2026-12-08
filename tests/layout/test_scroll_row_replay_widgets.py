@@ -29,7 +29,7 @@ from nuiitivet.material.progress_indicators import (
     IndeterminateLinearProgressIndicator,
     LinearProgressIndicator,
 )
-from nuiitivet.material.selection_controls import RadioButton, RadioGroup
+from nuiitivet.material.selection_controls import RadioButton
 from nuiitivet.material.text import Text
 from nuiitivet.material.theme.material_theme import MaterialThemeFactory
 from nuiitivet.modifiers.context_menu import context_menu
@@ -74,8 +74,8 @@ def _set(state: Any, value: Any) -> Callable[[], None]:
 def _radio() -> _Case:
     selected: State[object] = State(1)
     disabled = State(False)
-    group = RadioGroup(Row(children=[RadioButton(1), RadioButton(2, disabled=disabled)]), value=selected)
-    return _Case(group, (_set(selected, 2), _set(disabled, True)))
+    radios = Row(children=[RadioButton(1, group=selected), RadioButton(2, group=selected, disabled=disabled)])
+    return _Case(radios, (_set(selected, 2), _set(disabled, True)))
 
 
 def _icon() -> _Case:

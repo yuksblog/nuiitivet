@@ -22,7 +22,6 @@ from nuiitivet.material.fab_menu import FabMenu
 from nuiitivet.material.loading_indicator import LoadingIndicator
 from nuiitivet.material.menu import Menu, MenuItem
 from nuiitivet.material.navigation_rail import NavigationRail, RailItem
-from nuiitivet.material.selection_controls import RadioGroup
 from nuiitivet.material.sheet import SideSheet
 from nuiitivet.material.snackbar import Snackbar
 from nuiitivet.material.split_button import SplitButton
@@ -295,7 +294,6 @@ def test_scrollable_padding_insets_the_viewport() -> None:
         lambda **kw: SplitButton("Action", **kw),
         lambda **kw: StandardButtonGroup([GroupButton("A"), GroupButton("B")], **kw),
         lambda **kw: DockedToolbar([IconButton("add")], **kw),
-        lambda **kw: RadioGroup(Box(width=30, height=10), **kw),
         lambda **kw: Tooltip("Hint", **kw),
         lambda **kw: BasicDialog(title="Title", message="Body", **kw),
         lambda **kw: SideSheet(Box(width=30, height=10), headline="Sheet", **kw),
@@ -306,7 +304,6 @@ def test_scrollable_padding_insets_the_viewport() -> None:
         "SplitButton",
         "StandardButtonGroup",
         "DockedToolbar",
-        "RadioGroup",
         "Tooltip",
         "BasicDialog",
         "SideSheet",

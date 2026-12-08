@@ -6,6 +6,7 @@ import nuiitivet.material as nv
 
 
 def build_root() -> nv.Widget:
+    option = nv.State("a")
     content = nv.Container(
         padding=24,
         child=nv.Column(
@@ -24,30 +25,27 @@ def build_root() -> nv.Widget:
                     ],
                 ),
                 nv.Text("RadioButton"),
-                nv.RadioGroup(
-                    nv.Row(
-                        gap=16,
-                        cross_alignment="center",
-                        children=[
-                            nv.Row(
-                                gap=6,
-                                cross_alignment="center",
-                                children=[nv.RadioButton("a"), nv.Text("Option A")],
-                            ),
-                            nv.Row(
-                                gap=6,
-                                cross_alignment="center",
-                                children=[nv.RadioButton("b"), nv.Text("Option B")],
-                            ),
-                            nv.Row(
-                                gap=6,
-                                cross_alignment="center",
-                                children=[nv.RadioButton("c"), nv.Text("Option C")],
-                            ),
-                        ],
-                    ),
-                    value="a",
-                ),
+                nv.Row(
+                    gap=16,
+                    cross_alignment="center",
+                    children=[
+                        nv.Row(
+                            gap=6,
+                            cross_alignment="center",
+                            children=[nv.RadioButton("a", group=option), nv.Text("Option A")],
+                        ),
+                        nv.Row(
+                            gap=6,
+                            cross_alignment="center",
+                            children=[nv.RadioButton("b", group=option), nv.Text("Option B")],
+                        ),
+                        nv.Row(
+                            gap=6,
+                            cross_alignment="center",
+                            children=[nv.RadioButton("c", group=option), nv.Text("Option C")],
+                        ),
+                    ],
+                ).modifier(nv.semantics(role=nv.SemanticsRole.RADIO_GROUP)),
                 nv.Text("Switch"),
                 nv.Row(
                     gap=16,

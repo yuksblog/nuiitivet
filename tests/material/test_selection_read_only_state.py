@@ -5,7 +5,7 @@ from typing import Optional
 import pytest
 
 from nuiitivet.layout.column import Column
-from nuiitivet.material.selection_controls import Checkbox, RadioButton, RadioGroup, Switch
+from nuiitivet.material.selection_controls import Checkbox, RadioButton, Switch
 from nuiitivet.observable import State
 from nuiitivet.testing import AppHarness
 from nuiitivet.widgets.toggleable import Toggleable
@@ -88,37 +88,28 @@ def test_checkbox_with_read_only_indeterminate_writes_only_checked() -> None:
         assert checkbox.value is None
 
 
-def test_radio_group_with_read_only_state_calls_on_change_and_writes_nothing() -> None:
+def test_radio_with_a_read_only_group_calls_on_select_and_writes_nothing() -> None:
     source = State("a")
-    calls: list[object | None] = []
-    radio_b = RadioButton("b", key="b")
-    group = RadioGroup(
-        Column([RadioButton("a", key="a"), radio_b]),
-        value=source.map(lambda v: v),
-        on_change=calls.append,
-    )
+    group = source.map(lambda v: v)
+    calls: list[object] = []
+    radio_b = RadioButton("b", group=group, on_select=calls.append, key="b")
 
-    with AppHarness(group, size=SIZE) as app:
+    with AppHarness(Column([RadioButton("a", group=group, key="a"), radio_b]), size=SIZE) as app:
         app.click(key="b")
         app.settle()
 
         assert calls == ["b"]
         assert source.value == "a"
-        assert group.value == "a"
         assert radio_b.value is False
 
         source.value = "b"
         app.settle()
-        assert group.value == "b"
         assert radio_b.value is True
 
 
 def test_assigning_value_through_a_read_only_state_raises() -> None:
     source = State(False)
     toggle = Toggleable(source.map(lambda v: v))
-    group = RadioGroup(Column([]), value=source.map(lambda v: "a" if v else "b"))
 
     with pytest.raises(TypeError):
         toggle.value = True
-    with pytest.raises(TypeError):
-        group.value = "a"

@@ -14,6 +14,8 @@ on with Super+Alt+S, then Tab through the window):
     - The checkbox is read as "Agree, checkbox" from its label; "I agree"
       beside it is read as text of its own.
     - The cart row is read once, as "Cart, 3 items", not as two texts.
+    - The two size radios are read as "radio group", then "Small, radio
+      button" and "Large, radio button", each from its label.
     - The range slider is read as two sliders, "Lowest price" and
       "Highest price". VO+Shift+Down on one starts interacting with it; Up
       and Down then move its handle, and VO+Shift+Up stops. With Narrator or
@@ -34,6 +36,7 @@ class Screen(nv.ComposableWidget):
         super().__init__()
         self.saved = nv.State(0)
         self.agree = nv.State(False)
+        self.size = nv.State("small")
 
     def _save(self) -> None:
         self.saved.value += 1
@@ -72,6 +75,26 @@ class Screen(nv.ComposableWidget):
                     gap=8,
                     cross_alignment="center",
                 ).modifier(nv.semantics(label="Cart, 3 items")),  # the row is read once, in these words
+                nv.Column(
+                    children=[
+                        nv.Row(
+                            children=[
+                                nv.RadioButton("small", group=self.size).modifier(nv.semantics(label="Small")),
+                                nv.Text("Small"),
+                            ],
+                            gap=8,
+                            cross_alignment="center",
+                        ),
+                        nv.Row(
+                            children=[
+                                nv.RadioButton("large", group=self.size).modifier(nv.semantics(label="Large")),
+                                nv.Text("Large"),
+                            ],
+                            gap=8,
+                            cross_alignment="center",
+                        ),
+                    ],
+                ).modifier(nv.semantics(role=nv.SemanticsRole.RADIO_GROUP)),  # the radios are read as one group
                 nv.HorizontalRangeSlider(value_start=20, value_end=80, min_value=0, max_value=100).modifier(
                     nv.semantics(label=["Lowest price", "Highest price"])  # one label per handle
                 ),
@@ -83,7 +106,7 @@ class Screen(nv.ComposableWidget):
 
 
 def main(png: str = ""):
-    app = nv.App(nv.Window(content=Screen, title="screen_reader", width=520, height=360))
+    app = nv.App(nv.Window(content=Screen, title="screen_reader", width=520, height=460))
     if png:
         app.render_to_png(png)
         print(f"Rendered {png}")

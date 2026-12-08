@@ -319,11 +319,14 @@ def _paint_divider(widget: Widget, canvas: Any, style: ListStyle, x: int, y: int
     canvas.drawRect(rect, make_paint(color=color))
 
 
-class _ItemRadio(RadioButton):
+class _ItemRadio(RadioButton[None]):
     """The radio button of a single-select item: it shows what the item tells it."""
 
+    def __init__(self, *, disabled: bool) -> None:
+        # The list holds the selection; the radio's own group is never written.
+        super().__init__(None, group=State(None), disabled=disabled)
+
     def _selected(self) -> bool:
-        # No lookup of a RadioGroup above: the list holds the selection.
         return bool(self.value)
 
 
@@ -687,7 +690,7 @@ class ListItem(InteractiveWidget):
             return None
         control: Widget
         if kind == "radio":
-            control = _ItemRadio(None, disabled=self.disabled)
+            control = _ItemRadio(disabled=self.disabled)
             control.value = self._selected
         elif kind == "switch":
             control = Switch(self._selected, disabled=self.disabled)

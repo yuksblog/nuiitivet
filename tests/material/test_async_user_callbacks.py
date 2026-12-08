@@ -13,7 +13,7 @@ from nuiitivet.material.date_picker import DatePicker
 from nuiitivet.material.menu import Menu, MenuItem, SubMenuItem
 from nuiitivet.material.navigation_rail import NavigationRail, RailItem
 from nuiitivet.material.search import DockedSearchBar, SearchBar
-from nuiitivet.material.selection_controls import Checkbox, RadioButton, RadioGroup, Switch
+from nuiitivet.material.selection_controls import Checkbox, RadioButton, Switch
 from nuiitivet.material.sheet import StandardSideSheet
 from nuiitivet.material.slider import HorizontalRangeSlider, HorizontalSlider
 from nuiitivet.material.text import Text
@@ -34,6 +34,7 @@ def _recorder(calls: list[tuple[str, object]], name: str) -> Callable[[object], 
 @pytest.mark.asyncio
 async def test_async_value_change_callbacks_run() -> None:
     calls: list[tuple[str, object]] = []
+    size = State("a")
 
     def build() -> Widget:
         return Column(
@@ -47,10 +48,11 @@ async def test_async_value_change_callbacks_run() -> None:
                 ),
                 Checkbox(on_toggle=_recorder(calls, "local checkbox"), key="local"),
                 Switch(on_change=_recorder(calls, "switch"), key="switch"),
-                RadioGroup(
-                    Row([RadioButton("a"), RadioButton("b", key="radio-b")]),
-                    value=State("a"),
-                    on_change=_recorder(calls, "radio group"),
+                Row(
+                    [
+                        RadioButton("a", group=size),
+                        RadioButton("b", group=size, on_select=_recorder(calls, "radio"), key="radio-b"),
+                    ]
                 ),
             ]
         )
@@ -65,7 +67,7 @@ async def test_async_value_change_callbacks_run() -> None:
         ("split checkbox", True),
         ("local checkbox", True),
         ("switch", True),
-        ("radio group", "b"),
+        ("radio", "b"),
     ]
 
 

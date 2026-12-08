@@ -19,7 +19,7 @@ from nuiitivet.material.lists import (
     MultiSelection,
     SingleSelection,
 )
-from nuiitivet.material.selection_controls import Checkbox, RadioButton, RadioGroup, Switch
+from nuiitivet.material.selection_controls import Checkbox, RadioButton, Switch
 from nuiitivet.material.styles.list_style import ListStyle
 from nuiitivet.material.text import Text
 from nuiitivet.material.theme.color_role import ColorRole
@@ -495,16 +495,13 @@ def test_an_item_without_on_click_takes_no_input(nuiitivet_app: Any) -> None:
     assert version._corner_anim.target == (16.0, 16.0, 4.0, 4.0)
 
 
-def test_a_single_select_list_inside_a_radio_group_keeps_its_own_marks(nuiitivet_app: Any) -> None:
+def test_a_single_select_list_shows_its_selection_on_its_radios(nuiitivet_app: Any) -> None:
     items = [ListItem(name, value=name) for name in ("a", "b")]
     group = ListGroup(items, selection=SingleSelection("a"))
-    nuiitivet_app(RadioGroup(Column([RadioButton("x"), group]), value=None), size=SIZE)
+    nuiitivet_app(group, size=SIZE)
 
     marks = [item._control for item in items]
-    for mark in marks:
-        assert isinstance(mark, RadioButton)
-        mark._get_selection_progress()  # what a paint does: the radio syncs to its source first
-
+    assert all(isinstance(mark, RadioButton) for mark in marks)
     assert [mark.value for mark in marks] == [True, False]  # type: ignore[union-attr]
 
 

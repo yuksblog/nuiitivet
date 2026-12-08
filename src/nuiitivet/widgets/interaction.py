@@ -946,6 +946,24 @@ class FocusTraversalBlocker(ABC):
         """Whether Tab must skip this widget and its whole subtree right now."""
 
 
+def one_stop_per_group(nodes: Sequence["FocusNode"]) -> list["FocusNode"]:
+    """Return ``nodes`` with only the stop of each stop group left, in the same order."""
+    groups: dict[int, list[FocusNode]] = {}
+    for node in nodes:
+        if node.stop_group is not None:
+            groups.setdefault(id(node.stop_group), []).append(node)
+    if not groups:
+        return list(nodes)
+
+    stops: set[int] = set()
+    for members in groups.values():
+        stop = next((m for m in members if m.state.focused), None)
+        if stop is None:
+            stop = next((m for m in members if m.stop_preferred), members[0])
+        stops.add(id(stop))
+    return [node for node in nodes if node.stop_group is None or id(node) in stops]
+
+
 class FocusNode(InteractionNode):
     """Handles focus state, traversal, and key events.
 
@@ -954,12 +972,18 @@ class FocusNode(InteractionNode):
     node can still be focused programmatically (e.g. by the
     :class:`FocusTraversalPolicy` of an enclosing :class:`FocusScope`), still
     receives key events, and still bubbles them to its ancestors.
+
+    Traversable nodes given the same ``stop_group`` object share one Tab stop,
+    wherever they sit in the tree: the focused member, else the first member
+    whose ``stop_preferred`` answers True, else the first member.
     """
 
     def __init__(
         self,
         *,
         traversable: bool = True,
+        stop_group: object = None,
+        stop_preferred: Optional[Callable[[], bool]] = None,
         on_focus_change: Optional[FocusChangeCallback] = None,
         on_key: Optional[Callable[[str, int], bool]] = None,
         on_key_up: Optional[Callable[[str, int], bool]] = None,
@@ -972,6 +996,8 @@ class FocusNode(InteractionNode):
     ) -> None:
         super().__init__()
         self.traversable = bool(traversable)
+        self.stop_group = stop_group
+        self._stop_preferred = stop_preferred
         # A back action (Escape) goes to the first node on the focused chain
         # whose claims_back answers True, before the overlay and the navigator.
         self._claims_back = claims_back
@@ -994,6 +1020,28 @@ class FocusNode(InteractionNode):
             self.region._app.request_focus(self, source)
         else:
             self._set_focused(True, source)
+
+    @property
+    def stop_preferred(self) -> bool:
+        """Whether this node is the stop of its group while no member is focused."""
+        if self._stop_preferred is None:
+            return False
+        try:
+            return bool(self._stop_preferred())
+        except Exception:
+            exception_once(logger, "focus_node_stop_preferred_exc", "FocusNode stop_preferred raised")
+            return False
+
+    def stop_group_members(self) -> list["FocusNode"]:
+        """Return the members of this node's stop group that Tab reaches, in Tab order.
+
+        Only this node while it has no group or no window, such as under a test host.
+        """
+        window = getattr(self.region, "_app", None) if self.region is not None else None
+        members = getattr(window, "stop_group_members", None)
+        if self.stop_group is None or not callable(members):
+            return [self]
+        return list(members(self.stop_group))
 
     @property
     def parent(self) -> Optional["FocusNode"]:
@@ -1206,9 +1254,9 @@ class FocusTraversalPolicy:
         """Return the member Tab enters the scope at: the last one backwards, else the first.
 
         Which member the group hands the focus to is the policy's decision, not the
-        scope's: a radio group is entered at its *selected* radio (WAI-ARIA), while
-        a menu or a slider is entered at the end the user came from. Return -1 to
-        enter with no member current.
+        scope's: a navigation rail is entered at its *selected* item, while a menu
+        or a slider is entered at the end the user came from. Return -1 to enter
+        with no member current.
         """
         count = len(self.members())
         if count == 0:
@@ -1313,9 +1361,9 @@ class FocusScope(InteractionNode):
 
     ``tab_roves`` says whether Tab drives the roving too. A slider and a menu
     rove on Tab, so their scopes reach the boundary only past the last member.
-    A radio group, a button group and a navigation rail rove on the arrow keys
-    alone; their scopes set ``tab_roves=False``, so any Tab is a boundary and
-    leaves the group.
+    A button group and a navigation rail rove on the arrow keys alone; their
+    scopes set ``tab_roves=False``, so any Tab is a boundary and leaves the
+    group.
     """
 
     def __init__(self, policy: FocusTraversalPolicy, *, tab_roves: bool = True) -> None:
