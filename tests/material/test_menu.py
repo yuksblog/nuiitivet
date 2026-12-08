@@ -23,6 +23,7 @@ from nuiitivet.modifiers.popup import popup
 from nuiitivet.observable import State, runtime
 from nuiitivet.rendering.sizing import Sizing
 from nuiitivet.theme.theme import Theme
+from nuiitivet.theme.type_scale import TypeScale
 from nuiitivet.widgets.interaction import FocusNode
 
 # The assertions below are the MD3 baseline geometry.
@@ -69,7 +70,7 @@ def test_menu_style_copy_with() -> None:
 
 
 def test_menu_item_layout_with_trailing_text() -> None:
-    item = MenuItem("Save As...", trailing="Shift+Ctrl+S")
+    item = MenuItem("Save As...", trailing_text="Shift+Ctrl+S")
     container = item.children_snapshot()[0]
     assert isinstance(container, Container)
 
@@ -82,12 +83,51 @@ def test_menu_item_layout_with_trailing_text() -> None:
 
 
 def test_menu_item_layout_with_icon_trailing() -> None:
-    item = MenuItem("Open", trailing=Symbols.chevron_right)
+    item = MenuItem("Open", trailing_icon=Symbols.chevron_right)
     container = item.children_snapshot()[0]
     assert isinstance(container, Container)
     row = container.children_snapshot()[0]
     children = row.children_snapshot()
     assert any(isinstance(child, Icon) for child in children)
+
+
+def test_menu_item_trailing_icon_name_draws_the_icon() -> None:
+    item = MenuItem("Open", trailing_icon="chevron_right")
+    trailing = item._content_row.children_snapshot()[-1]  # type: ignore[union-attr]
+    assert isinstance(trailing, Icon)
+    assert trailing.name == "chevron_right"
+
+
+def test_menu_item_trailing_text_uses_the_md3_trailing_supporting_text_scale() -> None:
+    item = MenuItem("Save", trailing_text="Ctrl+S")
+    trailing = item._content_row.children_snapshot()[-1]  # type: ignore[union-attr]
+    assert isinstance(trailing, Text)
+    assert trailing.type_scale == TypeScale.LABEL_LARGE
+
+
+def test_menu_item_rejects_trailing_icon_with_trailing_text() -> None:
+    with pytest.raises(TypeError):
+        MenuItem("Save", trailing_icon="save", trailing_text="Ctrl+S")
+
+
+def test_menu_item_rejects_the_removed_trailing_parameter() -> None:
+    with pytest.raises(TypeError):
+        MenuItem("Save", trailing="Ctrl+S")  # type: ignore[call-arg]
+
+
+def test_menu_item_trailing_icon_state_follows_after_remount() -> None:
+    name: State[str] = State("chevron_right")
+    item = MenuItem("Open", trailing_icon=name)
+    item.mount(None)
+    item.unmount()
+    item.mount(None)
+    try:
+        name.value = "check"
+        icon = item._trailing_icon_widget
+        assert icon is not None
+        assert icon.name == "check"
+    finally:
+        item.unmount()
 
 
 def test_menu_materializes_divider_entries() -> None:

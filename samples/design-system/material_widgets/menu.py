@@ -11,8 +11,8 @@ def build_root() -> nv.Widget:
             nv.MenuItem("New", leading_icon="add"),
             nv.MenuItem("Open...", leading_icon="folder_open"),
             nv.MenuDivider(),
-            nv.MenuItem("Save", leading_icon="save", trailing="Ctrl+S"),
-            nv.MenuItem("Save As...", trailing="Shift+Ctrl+S", disabled=True),
+            nv.MenuItem("Save", leading_icon="save", trailing_text="Ctrl+S"),
+            nv.MenuItem("Save As...", trailing_text="Shift+Ctrl+S", disabled=True),
             nv.SubMenuItem(
                 "Export",
                 items=[nv.MenuItem("PNG"), nv.MenuItem("SVG")],

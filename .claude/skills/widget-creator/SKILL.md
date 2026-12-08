@@ -109,6 +109,13 @@ def __init__(
 ):
 ```
 
+A parameter takes one element. A `Union` lists ways to give the same element:
+`IconLike` is a `Symbol`, an icon name, or a State of either. Different
+elements get separate parameters named position then element, such as
+`leading_icon`, `trailing_icon` and `trailing_text`. One parameter for both
+hides that they differ in size, colour and layout, and its `str` comes to mean
+an icon name in one widget and text in another.
+
 ## Docstrings
 
 The class, `__init__`, and every public method and factory have one, Google
