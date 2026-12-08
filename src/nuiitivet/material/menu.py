@@ -11,14 +11,14 @@ from nuiitivet.layout.measure import preferred_size as measure_preferred_size
 from nuiitivet.layout.row import Row
 from nuiitivet.layout.spacer import Spacer
 from nuiitivet.material.divider import HorizontalDivider
-from nuiitivet.material.icon import Icon
+from nuiitivet.material.icon import Icon, IconLike
 from nuiitivet.material.interactive_widget import InteractiveWidget
 from nuiitivet.material.styles.divider_style import DividerStyle
 from nuiitivet.material.styles.icon_style import IconStyle
 from nuiitivet.material.styles.menu_style import MenuStyle
 from nuiitivet.material.theme.form_factor import density_shrink, form_factor_of
 from nuiitivet.material.styles.text_style import TextStyle
-from nuiitivet.theme.type_scale import TypeScaleToken
+from nuiitivet.theme.type_scale import TypeScale
 from nuiitivet.material.symbols import Symbols
 from nuiitivet.material.text import Text
 from nuiitivet.observable import runtime
@@ -36,7 +36,6 @@ from nuiitivet.widgeting.widget import Widget
 
 if TYPE_CHECKING:
     from nuiitivet.input.pointer import PointerEvent
-    from nuiitivet.material.symbols import Symbol
     from nuiitivet.overlay.overlay_handle import OverlayHandle
 
 
@@ -97,9 +96,10 @@ class MenuItem(InteractiveWidget):
         *,
         on_click: Callable[[], None] | None = None,
         disabled: bool = False,
-        leading_icon: Symbol | str | None = None,
+        leading_icon: IconLike | None = None,
         reserve_leading_icon: bool = False,
-        trailing: Symbol | str | None = None,
+        trailing_icon: IconLike | None = None,
+        trailing_text: str | None = None,
         padding: PaddingLike = 0,
         key: str | None = None,
     ) -> None:
@@ -117,14 +117,19 @@ class MenuItem(InteractiveWidget):
             reserve_leading_icon: Whether the item keeps the leading icon's
                 space when ``leading_icon`` is None. Its label then starts
                 where the label of an item with an icon starts.
-            trailing: Optional trailing icon (Symbol) or trailing text (str).
+            trailing_icon: Optional trailing icon, such as a submenu arrow.
+            trailing_text: Optional trailing text, such as a keyboard shortcut.
+                Giving it together with ``trailing_icon`` raises ``TypeError``.
             padding: Insets from the allocated rect to the item.
             key: Stable widget identity for dev-bridge targeting and hot reload.
         """
+        if trailing_icon is not None and trailing_text is not None:
+            raise TypeError("MenuItem takes trailing_icon or trailing_text, not both")
         self.label = label
         self.leading_icon = leading_icon
         self._reserve_leading_icon = reserve_leading_icon
-        self.trailing = trailing
+        self.trailing_icon = trailing_icon
+        self.trailing_text = trailing_text
         self._menu_style: MenuStyle = MenuStyle.standard()
         self._owner_menu: Menu | None = None
         self._selected = False
@@ -185,18 +190,16 @@ class MenuItem(InteractiveWidget):
         elif self._reserve_leading_icon:
             children.append(Spacer(width=style.icon_size))
 
-        self._label_widget = Text(self.label, type_scale=TypeScaleToken.from_size(14))
+        self._label_widget = Text(self.label, type_scale=TypeScale.LABEL_LARGE)
         children.append(self._label_widget)
         children.append(Spacer(width=Sizing.weight()))
 
-        trailing = self.trailing
-        if trailing is not None:
-            if isinstance(trailing, str):
-                self._trailing_text_widget = Text(trailing, type_scale=TypeScaleToken.from_size(12))
-                children.append(self._trailing_text_widget)
-            else:
-                self._trailing_icon_widget = Icon(trailing, size=style.icon_size)
-                children.append(self._trailing_icon_widget)
+        if self.trailing_icon is not None:
+            self._trailing_icon_widget = Icon(self.trailing_icon, size=style.icon_size)
+            children.append(self._trailing_icon_widget)
+        elif self.trailing_text is not None:
+            self._trailing_text_widget = Text(self.trailing_text, type_scale=TypeScale.LABEL_LARGE)
+            children.append(self._trailing_text_widget)
 
         self._content_row = Row(
             children=children,
@@ -355,7 +358,7 @@ class SubMenuItem(MenuItem):
         label: str,
         items: list[MenuItem | "SubMenuItem" | MenuDivider],
         *,
-        leading_icon: Symbol | str | None = None,
+        leading_icon: IconLike | None = None,
         reserve_leading_icon: bool = False,
         disabled: bool = False,
         padding: PaddingLike = 0,
@@ -388,7 +391,7 @@ class SubMenuItem(MenuItem):
             disabled=disabled,
             leading_icon=leading_icon,
             reserve_leading_icon=reserve_leading_icon,
-            trailing=Symbols.chevron_right,
+            trailing_icon=Symbols.chevron_right,
             padding=padding,
             key=key,
         )

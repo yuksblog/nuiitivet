@@ -315,7 +315,7 @@ class MenuBarWidget(ComposableWidget):
                         disabled=not item.resolved_enabled(),
                         leading_icon=Symbols.check if checked else None,
                         reserve_leading_icon=reserve_check,
-                        trailing=item.shortcut.display if item.shortcut is not None else None,
+                        trailing_text=item.shortcut.display if item.shortcut is not None else None,
                     )
                 )
         return entries

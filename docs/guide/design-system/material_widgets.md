@@ -254,7 +254,7 @@ API References: [DockedToolbar](../../api/material.md#nuiitivet.material.DockedT
 
 ## Menu
 
-Vertical list of `MenuItem`s. Supports leading icons, trailing shortcut/affordance text, dividers, and disabled items.
+Vertical list of `MenuItem`s. Supports leading icons, a trailing icon or shortcut text, dividers, and disabled items.
 
 ![Menu](../../assets/material_widgets_menu.png)
 
