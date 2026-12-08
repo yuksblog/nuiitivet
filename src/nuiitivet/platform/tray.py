@@ -8,7 +8,7 @@ or policy of its own. It never affects the App's exit policy; a resident app
 declares ``ExitPolicy.EXPLICIT`` itself.
 
 The menu reuses :class:`~nuiitivet.menubar.model.MenuEntry`, so State
-``label`` / ``enabled`` / ``checked`` propagate live to the native menu, the
+``label`` / ``enabled`` / check changes propagate live to the native menu, the
 same as the menu bar. Install success is queryable through
 :attr:`TrayIcon.installed`; a failure never takes the app down (the
 ``Desktop.notify`` policy: log once, stay up) — apps that treat the tray as
@@ -194,11 +194,10 @@ class TrayIcon:
     def _activate_item(self, item: MenuEntry) -> None:
         """Run a tray menu item's command; the bridges call this on the UI thread.
 
-        Mirrors ``MenuBarController.activate`` minus the window scope: toggle
-        ``checked``, route ``QUIT`` to ``app.exit()``, run ``on_select``.
+        Mirrors ``MenuBarController.activate`` minus the window scope: update
+        the check, route ``QUIT`` to ``app.exit()``, run ``on_select``.
         """
-        if item.checked is not None:
-            item.checked.value = not bool(item.checked.value)
+        item.apply_check()
         if item.role is MenuRole.QUIT:
             app = self._app_ref() if self._app_ref is not None else None
             if app is not None:

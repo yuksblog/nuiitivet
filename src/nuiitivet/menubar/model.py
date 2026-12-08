@@ -25,7 +25,7 @@ class MenuBar:
 
     Registered on a window (``Window(menu=nv.MenuBar([...]))``) and replaced
     wholesale via ``window.menu = ...``. Structure is not observable — entry
-    *properties* (label / enabled / checked) may be States, but adding
+    *properties* (label / enabled / the check) may be States, but adding
     or removing entries means assigning a new model.
     """
 

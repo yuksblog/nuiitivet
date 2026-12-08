@@ -17,7 +17,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from nuiitivet.input.codes import MOD_ALT, MOD_CTRL, MOD_META, MOD_SHIFT, resolve_modifiers
 from nuiitivet.input.shortcut import Shortcut
-from nuiitivet.observable import StateBase, runtime
+from nuiitivet.observable import runtime
 
 from .model import MenuEntry
 
@@ -93,7 +93,7 @@ class NSMenuBuilder:
 
     Owns everything a native menu needs beyond the model: the Objective-C
     action target, Python-side references keeping AppKit objects alive, and
-    the subscriptions syncing State ``label`` / ``enabled`` / ``checked``
+    the subscriptions syncing State ``label`` / ``enabled`` / check
     changes into the items. Shared by the global menu bar bridge and the tray
     icon so every native surface renders the model identically. ``activate``
     receives the :class:`MenuEntry` whose ``NSMenuItem`` fired, on the main
@@ -181,8 +181,8 @@ class NSMenuBuilder:
             ns_item.setTag_(len(self._actions))
             self._actions.append(entry)
             ns_item.setEnabled_(entry.resolved_enabled())
-            if entry.checked is not None:
-                ns_item.setState_(1 if bool(entry.checked.value) else 0)
+            if entry.is_checkable:
+                ns_item.setState_(1 if entry.resolved_checked() else 0)
             ns_menu.addItem_(ns_item)
             self._observe(entry, ns_item)
 
@@ -199,17 +199,16 @@ class NSMenuBuilder:
             try:
                 ns_item.setTitle_(get_NSString(entry.resolved_label()))
                 ns_item.setEnabled_(entry.resolved_enabled())
-                if entry.checked is not None:
-                    ns_item.setState_(1 if bool(entry.checked.value) else 0)
+                if entry.is_checkable:
+                    ns_item.setState_(1 if entry.resolved_checked() else 0)
             except Exception:
                 logger.debug("NSMenu item sync failed", exc_info=True)
 
         def on_change(_value: Any) -> None:
             runtime.clock.schedule_once(apply, 0.0)
 
-        for prop in (entry.label, entry.enabled, entry.checked):
-            if isinstance(prop, StateBase):
-                self._subscriptions.append(prop.subscribe(on_change))
+        for prop in entry.live_states():
+            self._subscriptions.append(prop.subscribe(on_change))
 
     def _ensure_target(self) -> Any:
         if self._target is None:

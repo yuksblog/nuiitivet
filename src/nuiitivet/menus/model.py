@@ -13,15 +13,20 @@ from __future__ import annotations
 
 import sys
 from enum import Enum
-from typing import Optional, Sequence, Tuple, Union
+from typing import Any, Optional, Sequence, Tuple, TypeVar, Union
 
 from nuiitivet.input.shortcut import Shortcut, ShortcutLike, to_shortcut
-from nuiitivet.observable import MutableStateBase, StateBase
+from nuiitivet.observable import MutableStateBase, ReadOnlyStateProtocol, StateBase
 from nuiitivet.widgeting.callbacks import VoidCallback
 
 #: A property that is either a plain value or a State of it.
 StrOrState = Union[str, StateBase[str]]
 BoolOrState = Union[bool, StateBase[bool]]
+
+_T = TypeVar("_T")
+
+# Typed Any so that ``option: _T`` takes it as a default; ``None`` is a valid option.
+_NO_OPTION: Any = object()
 
 
 def read_value(value):
@@ -62,10 +67,14 @@ class MenuEntry:
       ``minimize()``, ``maximize()``, ``restore()``, ``full_screen()`` —
       prebuilt entries whose activation calls a built-in App/Window method.
 
-    ``label`` and ``enabled`` may be States and propagate live to
-    whichever surface renders the model. ``checked`` (presence makes the entry
-    checkable) must be a *writable* State: activation toggles it before
-    ``on_select`` runs.
+    An action entry is checkable in one of two forms:
+
+    - **Check box**: ``MenuEntry("Word Wrap", checked=wrap, on_select=...)``
+    - **Radio**: ``MenuEntry("Small", group=size, option="small")``; the
+      entries given the same ``group`` State show exactly one check.
+
+    ``label``, ``enabled`` and the check propagate live to whichever surface
+    renders the model.
     """
 
     label: StrOrState
@@ -73,6 +82,8 @@ class MenuEntry:
     shortcut: Optional[Shortcut]
     enabled: BoolOrState
     checked: Optional[MutableStateBase[bool]]
+    group: Optional[ReadOnlyStateProtocol[Any]]
+    option: object
     submenu: Optional[Tuple["MenuEntry", ...]]
     role: MenuRole
     is_separator: bool
@@ -85,6 +96,8 @@ class MenuEntry:
         shortcut: Optional[ShortcutLike] = None,
         enabled: BoolOrState = True,
         checked: Optional[MutableStateBase[bool]] = None,
+        group: Optional[ReadOnlyStateProtocol[_T]] = None,
+        option: _T = _NO_OPTION,
         submenu: Optional[Sequence["MenuEntry"]] = None,
         _role: MenuRole = MenuRole.NONE,
         _separator: bool = False,
@@ -94,38 +107,59 @@ class MenuEntry:
         Args:
             label: Entry label; a plain string or a State.
             on_select: Called with no arguments when the entry is activated. May be
-                sync or async. Exactly one of ``on_select`` / ``submenu`` / a
-                standard-item role is required for a non-separator entry.
+                sync or async. A non-separator entry needs one of
+                ``on_select``, ``group``, ``submenu`` or a standard-item role.
             shortcut: Accelerator gesture, as a spec string (``"Accel+S"``) or a
                 :class:`~nuiitivet.input.shortcut.Shortcut`. The menu system both
                 displays it and registers it; do not register the same gesture
                 separately via ``key_shortcut()``.
             enabled: Whether the entry can be activated; a bool or a State.
             checked: Writable State holding the check state. Presence makes
-                the entry checkable; activation toggles the value, then calls
+                the entry a check box; activation toggles the value, then calls
                 ``on_select``.
+            group: The State holding the selected option, the same object for
+                every radio entry of the group. The entry is checked while
+                ``group.value`` equals ``option``. Activation writes
+                ``option`` to a writable State, then calls ``on_select``. A
+                read-only State is never written, and the entry then needs
+                ``on_select``.
+            option: The choice this radio entry stands for. Required with
+                ``group``. Reads ``None`` on an entry that is not a radio entry.
             submenu: Child entries. Mutually exclusive with ``on_select`` /
-                ``shortcut`` / ``checked``.
+                ``shortcut`` / ``checked`` / ``group``.
 
         Raises:
             ValueError: If the combination of arguments is invalid.
+            TypeError: If ``group`` is not a State.
         """
         self.label = label
         self.on_select = on_select
         self.shortcut = to_shortcut(shortcut) if shortcut is not None else None
         self.enabled = enabled
         self.checked = checked
+        if group is not None and not isinstance(group, StateBase):
+            raise TypeError(f"MenuEntry group must be a State, got {type(group).__name__}")
+        self.group = group
+        self.option = option
         self.submenu = tuple(submenu) if submenu is not None else None
         self.role = _role
         self.is_separator = bool(_separator)
         self._validate()
+        if self.group is None:
+            self.option = None
 
     def _validate(self) -> None:
+        if (self.group is None) != (self.option is _NO_OPTION):
+            raise ValueError("A radio MenuEntry takes both group and option.")
+        if self.checked is not None and self.group is not None:
+            raise ValueError("A MenuEntry is a check box or a radio entry, not both.")
+        if self.group is not None and not isinstance(self.group, MutableStateBase) and self.on_select is None:
+            raise ValueError("A radio MenuEntry with a read-only group needs on_select.")
         if self.is_separator:
             if (
                 self.on_select is not None
                 or self.shortcut is not None
-                or self.checked is not None
+                or self.is_checkable
                 or self.submenu is not None
                 or self.role is not MenuRole.NONE
             ):
@@ -133,9 +167,9 @@ class MenuEntry:
             return
 
         if self.submenu is not None:
-            if self.on_select is not None or self.shortcut is not None or self.checked is not None:
+            if self.on_select is not None or self.shortcut is not None or self.is_checkable:
                 raise ValueError(
-                    "A submenu MenuEntry cannot also have on_select, shortcut, or checked."
+                    "A submenu MenuEntry cannot also have on_select, shortcut, checked, or group."
                 )
             if self.role is not MenuRole.NONE:
                 raise ValueError("A submenu MenuEntry cannot be a standard item.")
@@ -144,10 +178,10 @@ class MenuEntry:
                     raise TypeError("submenu entries must be MenuEntry instances.")
             return
 
-        has_action = self.on_select is not None or self.role is not MenuRole.NONE
+        has_action = self.on_select is not None or self.group is not None or self.role is not MenuRole.NONE
         if not has_action:
             raise ValueError(
-                "A MenuEntry needs exactly one of on_select, submenu, or a standard-item role."
+                "A MenuEntry needs one of on_select, group, submenu, or a standard-item role."
             )
         if self.on_select is not None and self.role is not MenuRole.NONE:
             raise ValueError("A standard MenuEntry does not take on_select.")
@@ -161,6 +195,55 @@ class MenuEntry:
     def resolved_enabled(self) -> bool:
         """The current enabled state (reads the State if there is one)."""
         return bool(read_value(self.enabled))
+
+    @property
+    def is_checkable(self) -> bool:
+        """Whether the entry shows a check: a check box or a radio entry."""
+        return self.checked is not None or self.group is not None
+
+    def resolved_checked(self) -> bool:
+        """Whether the check shows now; ``False`` for an entry that is not checkable."""
+        if self.group is not None:
+            return bool(self.group.value == self.option)
+        if self.checked is not None:
+            return bool(self.checked.value)
+        return False
+
+    def live_states(self) -> Tuple[StateBase[Any], ...]:
+        """The States whose change alters how the entry renders: label, enabled, check."""
+        props = (self.label, self.enabled, self.checked, self.group)
+        return tuple(prop for prop in props if isinstance(prop, StateBase))
+
+    @staticmethod
+    def tree_live_states(entries: Sequence["MenuEntry"]) -> Tuple[StateBase[Any], ...]:
+        """Every entry's :meth:`live_states` under ``entries``, submenus included, each State once.
+
+        The radio entries of a group share one State; a surface that redraws
+        the whole menu on a change subscribes to it once.
+        """
+        found: dict[int, StateBase[Any]] = {}
+
+        def walk(level: Sequence["MenuEntry"]) -> None:
+            for entry in level:
+                for state in entry.live_states():
+                    found.setdefault(id(state), state)
+                if entry.submenu is not None:
+                    walk(entry.submenu)
+
+        walk(entries)
+        return tuple(found.values())
+
+    def apply_check(self) -> None:
+        """Update the check for an activation, before ``on_select`` runs.
+
+        A check box toggles ``checked``. A radio entry writes ``option`` to a
+        writable ``group``. Other entries are left alone.
+        """
+        if self.group is not None:
+            if isinstance(self.group, MutableStateBase):
+                self.group.value = self.option
+        elif self.checked is not None:
+            self.checked.value = not bool(self.checked.value)
 
     # ---- Separator ------------------------------------------------------
 

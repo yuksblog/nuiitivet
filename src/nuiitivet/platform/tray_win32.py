@@ -2,7 +2,7 @@
 
 A dedicated daemon thread owns a hidden window and its message loop, and the
 icon belongs to that window. The popup menu is built from the model on every
-right click, so State ``label`` / ``enabled`` / ``checked`` are current
+right click, so State ``label`` / ``enabled`` / check values are current
 without a sync step. Activations hop onto the UI thread through the runtime
 clock before they touch the model.
 

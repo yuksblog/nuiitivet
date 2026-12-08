@@ -39,9 +39,11 @@ nv.Window(
 ```
 
 A window-level model, never built in `build()`. `label` / `enabled` / `checked`
-take `State`s. `shortcut` also fires window-wide, so never duplicate it with
-`key_shortcut`. Replace the bar with `window.menu = ...`; `nv.MenuBarArea()`
-relocates it. A window opened without `menu=` draws a later `window.menu`
+take `State`s. One choice out of several is a radio group,
+`nv.MenuEntry("Small", group=size, option="small")` per option, never one
+`checked` State per entry rewritten in `on_select`. `shortcut` also fires
+window-wide, so never duplicate it with `key_shortcut`. Replace the bar with
+`window.menu = ...`; `nv.MenuBarArea()` relocates it. A window opened without `menu=` draws a later `window.menu`
 only inside a mounted `nv.MenuBarArea()`, on every platform but macOS.
 
 ## App icon

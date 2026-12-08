@@ -97,3 +97,46 @@ def test_main_menu_structure_matches_plan(nuiitivet_app) -> None:
     file_menu = main.itemAtIndex_(1).submenu()
     # Quit left File; the trailing separator went with it.
     assert int(file_menu.numberOfItems()) == 1
+
+
+def test_radio_entries_agree_with_the_in_app_bar(nuiitivet_app) -> None:
+    size = State("small")
+    model = MenuBar(
+        [
+            MenuEntry(
+                "View",
+                submenu=[
+                    MenuEntry("Small", group=size, option="small"),
+                    MenuEntry("Large", group=size, option="large"),
+                ],
+            )
+        ]
+    )
+    app = nuiitivet_app(Text("content"), size=(400, 300), menu=model)
+    controller = app.window._menubar_controller
+    entries = model.items[0].submenu
+    assert entries is not None
+    controller.install_platform_bridge()
+    assert controller.native
+
+    from pyglet.libs.darwin.cocoapy import ObjCClass, get_selector
+
+    builder = app.app._menubar_focus_coordinator._bridge._builder
+    ns_items = {}
+    for obj in builder._retained:
+        if hasattr(obj, "tag") and obj.action() is not None:
+            ns_items[builder._actions[int(obj.tag())].resolved_label()] = obj
+
+    def ns_checked() -> list[str]:
+        app.settle()
+        return [label for label, item in ns_items.items() if int(item.state()) == 1]
+
+    assert ns_checked() == ["Small"]
+    ns_app = ObjCClass("NSApplication").sharedApplication()
+    selector = get_selector("nuiitivetMenuAction:")
+    for pick in ["Large", "Large", "Small"]:
+        assert ns_app.sendAction_to_from_(selector, builder._target, ns_items[pick])
+        assert size.value == pick.lower()
+        # The in-app popup draws its check from the same read.
+        assert [entry.label for entry in entries if entry.resolved_checked()] == [pick]
+        assert ns_checked() == [pick]

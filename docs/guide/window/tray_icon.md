@@ -29,10 +29,9 @@ Runnable demos:
 
 ## The menu is the same model as the menu bar
 
-`menu=` takes the same `MenuEntry` entries as
-[the menu bar](menu_bar.md): actions, separators, nested submenus, checkable
-items, and `State` `label` / `enabled` / `checked` that update the native
-menu live. Two differences:
+`menu=` takes the same `MenuEntry` entries as [the menu bar](menu_bar.md): actions,
+separators, nested submenus, checkable items, and `State` `label` /
+`enabled` / check marks that update the native menu live. Two differences:
 
 - **Include `MenuEntry.quit()`.** For a resident app the tray menu is the
   only exit path while no window is visible; nothing is injected for you.

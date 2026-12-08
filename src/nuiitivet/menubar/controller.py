@@ -220,15 +220,14 @@ class MenuBarController:
     # ---- Activation ---------------------------------------------------------
 
     def activate(self, item: "MenuEntry") -> None:
-        """Run an action item's command: toggle ``checked``, then act.
+        """Run an action item's command: update the check, then act.
 
         The single activation path shared by every rendering surface — the
         in-app bar's popups and shortcuts, and the macOS ``NSMenu`` bridge —
-        so checkable toggling and standard-item dispatch behave identically
+        so the check and standard-item dispatch behave identically
         everywhere.
         """
-        if item.checked is not None:
-            item.checked.value = not bool(item.checked.value)
+        item.apply_check()
         if item.role is not MenuRole.NONE:
             self.dispatch_role(item.role)
         elif item.on_select is not None:

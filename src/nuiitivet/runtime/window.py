@@ -213,7 +213,7 @@ class Window:
         """The registered application menu bar model, or ``None``.
 
         Assigning replaces the model wholesale and rebuilds the rendered bar;
-        item *properties* (label / enabled / checked) may be States and
+        item *properties* (label / enabled / the check) may be States and
         propagate live without replacement.
 
         A window opened without a menu has no default bar. A model assigned
