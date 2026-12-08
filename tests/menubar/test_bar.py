@@ -162,6 +162,53 @@ def test_checked_item_toggles_before_on_select(nuiitivet_app) -> None:
     assert seen == [True]
 
 
+def _checked_labels(app) -> list[str]:
+    """The labels of the open popup that show a check."""
+    app.settle()
+    popup = _find_bar(app.window.root)._popup
+    assert isinstance(popup, Menu)
+    return [item.label for item in popup.items if isinstance(item, MenuItem) and item.leading_icon is not None]
+
+
+def test_radio_entries_keep_exactly_one_check(nuiitivet_app) -> None:
+    size = State("small")
+    app = nuiitivet_app(Text("content"), size=(800, 600), menu=_view_model(size))
+
+    for pick, expected in [("Large", "large"), ("Large", "large"), ("Small", "small"), ("Small", "small")]:
+        app.click(label="View")
+        app.click(label=pick)
+        assert size.value == expected
+        app.click(label="View")
+        assert _checked_labels(app) == [pick]
+        app.click(label="View")
+
+
+def test_radio_entry_runs_on_select_after_writing_the_group(nuiitivet_app) -> None:
+    size = State("small")
+    seen: List[str] = []
+    model = MenuBar(
+        [
+            MenuEntry(
+                "View",
+                submenu=[MenuEntry("Large", group=size, option="large", on_select=lambda: seen.append(size.value))],
+            )
+        ]
+    )
+    app = nuiitivet_app(Text("content"), size=(800, 600), menu=model)
+    app.click(label="View")
+    app.click(label="Large")
+    assert seen == ["large"]
+
+
+def test_open_popup_follows_the_group(nuiitivet_app) -> None:
+    size = State("small")
+    app = nuiitivet_app(Text("content"), size=(800, 600), menu=_view_model(size))
+    app.click(label="View")
+    assert _checked_labels(app) == ["Small"]
+    size.value = "large"
+    assert _checked_labels(app) == ["Large"]
+
+
 def test_menu_bar_area_takes_over_from_default_slot(nuiitivet_app) -> None:
     record: List[str] = []
     content = Column(children=[MenuBarArea(), Text("content")])
@@ -357,14 +404,14 @@ def _popup_label_lefts(app) -> dict[str, int]:
     return lefts
 
 
-def _view_model(small: State[bool], large: State[bool]) -> MenuBar:
+def _view_model(size: State[str]) -> MenuBar:
     return MenuBar(
         [
             MenuEntry(
                 "View",
                 submenu=[
-                    MenuEntry("Small", on_select=_noop, checked=small),
-                    MenuEntry("Large", on_select=_noop, checked=large),
+                    MenuEntry("Small", group=size, option="small"),
+                    MenuEntry("Large", group=size, option="large"),
                     MenuEntry.separator(),
                     MenuEntry("Reset", on_select=_noop),
                     MenuEntry("More", submenu=[MenuEntry("Zoom", on_select=_noop)]),
@@ -376,7 +423,7 @@ def _view_model(small: State[bool], large: State[bool]) -> MenuBar:
 
 
 def test_popup_labels_line_up_checked_or_not(nuiitivet_app) -> None:
-    model = _view_model(State(True), State(False))
+    model = _view_model(State("small"))
     app = nuiitivet_app(Text("content"), size=(800, 600), menu=model)
     app.click(label="View")
 
@@ -386,13 +433,12 @@ def test_popup_labels_line_up_checked_or_not(nuiitivet_app) -> None:
 
 
 def test_popup_labels_stay_put_when_the_check_moves(nuiitivet_app) -> None:
-    small, large = State(True), State(False)
-    app = nuiitivet_app(Text("content"), size=(800, 600), menu=_view_model(small, large))
+    size = State("small")
+    app = nuiitivet_app(Text("content"), size=(800, 600), menu=_view_model(size))
     app.click(label="View")
     before = _popup_label_lefts(app)
 
-    small.value = False
-    large.value = True
+    size.value = "large"
 
     assert _popup_label_lefts(app) == before
 
@@ -420,7 +466,7 @@ def test_popup_labels_stay_put_when_the_only_check_toggles(nuiitivet_app) -> Non
 
 
 def test_popup_without_a_checkable_entry_reserves_no_leading_space(nuiitivet_app) -> None:
-    app = nuiitivet_app(Text("content"), size=(800, 600), menu=_view_model(State(True), State(False)))
+    app = nuiitivet_app(Text("content"), size=(800, 600), menu=_view_model(State("small")))
     style = _find_bar(app.window.root).popup_style()
 
     app.click(label="File")
@@ -460,3 +506,20 @@ def test_each_popup_level_decides_its_own_leading_space(nuiitivet_app) -> None:
     edit = bar._build_popup_entries(edit_entries)
     assert reserved(edit) == {"Undo": False, "Mode": False}
     assert reserved(edit[1]._submenu_items) == {"Fast": True, "Slow": True}
+
+
+def test_a_group_change_rebuilds_the_open_popup_once(nuiitivet_app, monkeypatch: pytest.MonkeyPatch) -> None:
+    size = State("small")
+    app = nuiitivet_app(Text("content"), size=(800, 600), menu=_view_model(size))
+    app.click(label="View")
+    bar = _find_bar(app.window.root)
+    opened: List[int] = []
+    original = bar.open_menu
+
+    def counting_open_menu(index: int, **kwargs) -> None:
+        opened.append(index)
+        original(index, **kwargs)
+
+    monkeypatch.setattr(bar, "open_menu", counting_open_menu)
+    size.value = "large"
+    assert opened == [0]

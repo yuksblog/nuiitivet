@@ -3,7 +3,7 @@
 The menu is a declarative model registered on the window — not widgets in the
 tree. It renders as a bar below the chrome, popups included; items carry
 accelerators (displayed and registered from the same declaration), State-backed
-``enabled`` / ``checked``, nested submenus, and standard items like
+``enabled``, check marks, nested submenus, and standard items like
 ``MenuEntry.quit()``.
 
 Interactions:
@@ -11,6 +11,7 @@ Interactions:
     - "Save" is enabled only after "Open..." ran; Accel+S fires it without
       opening the menu.
     - View > Word Wrap is checkable; the readout follows it.
+    - View > Text Size keeps one of Small / Large checked.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ class AppState:
         self.log = nv.State("Pick something from the menu.")
         self.can_save = nv.State(False)
         self.word_wrap = nv.State(False)
+        self.text_size = nv.State("small")
 
     def open(self) -> None:
         self.can_save.value = True
@@ -76,6 +78,13 @@ def _menu(state: AppState) -> nv.MenuBar:
                         on_select=lambda: state.say(f"Word wrap: {state.word_wrap.value}"),
                         checked=state.word_wrap,
                     ),
+                    nv.MenuEntry(
+                        "Text Size",
+                        submenu=[
+                            nv.MenuEntry("Small", group=state.text_size, option="small"),
+                            nv.MenuEntry("Large", group=state.text_size, option="large"),
+                        ],
+                    ),
                     nv.MenuEntry.full_screen(),
                 ],
             ),
@@ -94,6 +103,7 @@ class Screen(nv.ComposableWidget):
                 nv.Text("Menu bar", type_scale=nv.TypeScale.TITLE_MEDIUM),
                 nv.Text(self.state.log, style=_MUTED),
                 nv.Text(self.state.word_wrap.map(lambda w: f"word wrap: {'on' if w else 'off'}"), style=_MUTED),
+                nv.Text(self.state.text_size.map(lambda s: f"text size: {s}"), style=_MUTED),
             ],
             gap=12,
             padding=24,

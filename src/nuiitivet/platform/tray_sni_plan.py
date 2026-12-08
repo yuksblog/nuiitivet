@@ -75,9 +75,10 @@ def _plan_level(
             properties["children-display"] = ("s", "submenu")
             nodes.append(MenuNode(item_id, properties, _plan_level(entry.submenu, commands, counter)))
             continue
-        if entry.checked is not None:
-            properties["toggle-type"] = ("s", "checkmark")
-            properties["toggle-state"] = ("i", 1 if entry.checked.value else 0)
+        if entry.is_checkable:
+            # The desktop draws a radio mark here; the other surfaces draw a check for both forms.
+            properties["toggle-type"] = ("s", "radio" if entry.group is not None else "checkmark")
+            properties["toggle-state"] = ("i", 1 if entry.resolved_checked() else 0)
         commands[item_id] = entry
         nodes.append(MenuNode(item_id, properties))
     return tuple(nodes)

@@ -98,9 +98,7 @@ Do not also register the same gesture with `key_shortcut()` — the menu item
 ## Reactive properties
 
 `label` and `enabled` accept a `State` and update the rendered menu
-live. `checked` makes the item checkable and must be a **writable**
-`State[bool]`: activating the item toggles the value first, then calls
-`on_select`, and the check mark follows the `State` from anywhere.
+live.
 
 Structure is not observable. To add or remove items, assign a whole new
 model — item properties keep updating live in between:
@@ -111,6 +109,32 @@ nv.Window.of(self).menu = nv.MenuBar([...])
 
 A window opened without `menu=` shows an assigned menu only in a mounted
 `MenuBarArea` (see [If a menu assigned later does not show](#if-a-menu-assigned-later-does-not-show)).
+
+## Check marks
+
+An item shows a check mark in one of two forms.
+
+=== "On or off"
+
+    Pass a `State[bool]` as `checked`, as Word Wrap does in the example
+    at the top of this page.
+
+=== "One of a group"
+
+    Give every item of the group the same `State` as `group`, and the
+    value it stands for as `option`. The item whose `option` the `State`
+    holds shows the check. The items need no `on_select`.
+
+    ```python
+    self.text_size = nv.State("small")  # in EditorState
+
+    nv.MenuEntry("Text Size", submenu=[
+        nv.MenuEntry("Small", group=state.text_size, option="small"),
+        nv.MenuEntry("Large", group=state.text_size, option="large"),
+    ])
+    ```
+
+The check mark also follows the `State` when your code writes it.
 
 ## Acting on the focused pane
 

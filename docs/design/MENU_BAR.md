@@ -46,7 +46,9 @@ flowchart LR
 
 - Every surface activates an entry through the controller.
 - Structure is replaced wholesale through `window.menu`. `label`, `enabled`
-  and `checked` move live on every surface.
+  and the check move live on every surface.
+- A checkable entry inside a menu shows the check `resolved_checked()`
+  returns, on every surface.
 - On each platform exactly one mechanism fires a menu shortcut: the in-app
   bar's bindings, or the native key equivalents.
 
@@ -80,7 +82,7 @@ flowchart LR
 
 | Module | Role |
 | --- | --- |
-| `menus/model.py` | `MenuEntry`, one entry: an action, a submenu, a separator or a standard item with a `MenuRole`; `label`, `enabled` and `checked` plain or `State` |
+| `menus/model.py` | `MenuEntry`, one entry: an action, a submenu, a separator or a standard item with a `MenuRole`; `label` and `enabled` plain or `State`; a check box (`checked`) or a radio entry (`group`, `option`) |
 | `menubar/model.py` | `MenuBar`, the root holding the top-level entries and a style |
 | `menubar/style.py` | `MenuBarStyle`, per-instance geometry and nullable colour overrides |
 | `menubar/theme_data.py` | `MenuBarThemeData`, the palette of the bar and of its popups, neutral literals by default |
@@ -125,7 +127,7 @@ flowchart LR
     builder -- "activate(entry)" --> controller
     controller -- "MenuBarFocusCoordinator.attach(window.app) · window_created · focus_changed · model_changed · window_closed" --> focus
     controller -- "NSMenuBridge.is_supported()" --> nsmenu
-    controller -- "checked.value = not checked.value · on_select()" --> entry
+    controller -- "apply_check() · on_select()" --> entry
     controller -- "close() · minimize() · maximize() · restore() · full_screen()" --> window
     controller -- "app.exit(), for QUIT" --> app
     controller -- "schedule_once(warn_if_unshown, 0)" --> clock
@@ -157,9 +159,7 @@ sequenceDiagram
     participant A as runtime/app.py
 
     S->>C: activate(item)
-    opt item.checked is a State
-        C->>E: checked.value = not checked.value
-    end
+    C->>E: apply_check()
     alt item.role is QUIT
         C->>A: exit()
     else another standard role
@@ -226,7 +226,7 @@ flowchart LR
     bar -- "Theme.of(self).extension(MenuBarThemeData)" --> theme
     bar -- "KeyShortcutModifier(binding).apply(bar), MOUNT" --> keysc
     bar -- "ClickableModifier(close_menu, any_button=True).apply(bar)" --> clickable
-    bar -- "resolved_label() · resolved_enabled() · shortcut.display · label, enabled, checked subscriptions while open" --> entry
+    bar -- "resolved_label() · resolved_enabled() · is_checkable · resolved_checked() · shortcut.display · tree_live_states() subscriptions while open" --> entry
     bar -- "Menu(entries, on_dismiss, style) · MenuItem · SubMenuItem · MenuDivider · focus_first_item()" --> menu
     bar -- "Overlay.of(self, root=True).show(popup, passthrough=False, dismiss_on_outside_tap=True, passthrough_rect=the bar's rect, position) · handle.close() · handle.done()" --> overlay
     menu -- "on_dismiss · on_click · popup_gone(popup) on unmount" --> bar
@@ -260,7 +260,7 @@ sequenceDiagram
     B->>B: close_menu(), the open popup if any
     B->>M: Menu(entries, on_dismiss=close_menu, style), from the entry's submenu
     B->>O: show(popup, passthrough=False, dismiss_on_outside_tap=True, passthrough_rect=the bar's rect, anchored under the title)
-    B->>E: subscribe to label, enabled and checked of the open entries
+    B->>E: subscribe to tree_live_states() of the open entries
     alt an item is clicked
         M->>B: activate(item)
         B->>B: close_menu(): handle.close(), dispose the subscriptions
@@ -319,7 +319,7 @@ flowchart LR
     nsmenu -- "NSMenuBuilder(controller.activate) · new_menu(title, entries) · dispose()" --> builder
     nsmenu -- "setMainMenu_(main_menu)" --> appkit
     builder -- "NSMenuItem · setTitle_ · setEnabled_ · setState_ · key equivalents" --> appkit
-    builder -- "label, enabled, checked subscriptions · key_equivalent(shortcut)" --> entry
+    builder -- "is_checkable · resolved_checked() · live_states() subscriptions · key_equivalent(shortcut)" --> entry
     builder -- "schedule_once(apply, 0)" --> clock
     appkit -- "nuiitivetMenuAction_(sender)" --> builder
     builder -- "activate(entry)" --> controller
@@ -372,7 +372,7 @@ sequenceDiagram
     participant K as observable/runtime.py
     participant A as AppKit
 
-    E->>B: a label, enabled or checked State fires, any thread
+    E->>B: a State of live_states() fires, any thread
     B->>K: schedule_once(apply, 0)
     K->>B: apply, on the UI thread
     B->>A: setTitle_ · setEnabled_ · setState_

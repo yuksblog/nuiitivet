@@ -69,7 +69,7 @@ def _plan_level(entries: Sequence[MenuEntry], commands: Dict[int, MenuEntry]) ->
             children = _plan_level(entry.submenu, commands)
             items.append(MenuItemPlan(label, flags | MF_POPUP, children=children))
             continue
-        if entry.checked is not None and entry.checked.value:
+        if entry.resolved_checked():
             flags |= MF_CHECKED
         command_id = _FIRST_COMMAND_ID + len(commands)
         commands[command_id] = entry

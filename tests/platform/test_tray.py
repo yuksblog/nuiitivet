@@ -131,6 +131,15 @@ def test_activate_toggles_checked(monkeypatch: pytest.MonkeyPatch) -> None:
     assert checked.value is True
 
 
+def test_activate_selects_a_radio_option(monkeypatch: pytest.MonkeyPatch) -> None:
+    tray = _installed_tray(monkeypatch, _app())
+    size = State("small")
+    large = MenuEntry("Large", group=size, option="large")
+    tray._activate_item(large)
+    tray._activate_item(large)
+    assert size.value == "large"
+
+
 def test_activate_runs_on_select(monkeypatch: pytest.MonkeyPatch) -> None:
     tray = _installed_tray(monkeypatch, _app())
     record: List[str] = []

@@ -1,8 +1,8 @@
 # Tray Icon
 
 `TrayIcon` is a model registered on the `App`, `App(window, tray=...)`. Its
-menu is the `MenuEntry` model the menu bar uses ([MENU_BAR.md](MENU_BAR.md)),
-with the same live sync of `label`, `enabled` and `checked`.
+menu is the `MenuEntry` model the menu bar uses ([MENU_BAR.md](MENU_BAR.md)), with the same
+live sync of `label`, `enabled` and the check.
 
 ## Overview
 
@@ -65,7 +65,7 @@ flowchart LR
     app -- "_install(app) · _uninstall() · _refresh_dock(visible_windows)" --> tray
     tray -- "constructs · install() · uninstall() · set_dock_visible(visible)" --> bridge
     bridge -- "schedule_once(hop, 0)" --> clock -- "_activate_item(entry) · _fire_activate()" --> tray
-    tray -- "checked · role · on_select" --> entry
+    tray -- "apply_check() · role · on_select" --> entry
     tray -- "exit() for MenuRole.QUIT" --> app
 ```
 
@@ -111,9 +111,7 @@ sequenceDiagram
 
     B->>C: schedule_once(hop, 0)
     C->>T: _activate_item(entry), or _fire_activate()
-    opt entry.checked is a State
-        T->>E: checked = not checked
-    end
+    T->>E: apply_check()
     alt entry.role is QUIT
         T->>T: app.exit()
     else a window-scoped role
@@ -251,7 +249,7 @@ sequenceDiagram
     participant S as tray_sni.py
     participant D as the session bus
 
-    T->>S: a label, enabled or checked changed, through its subscription
+    T->>S: a State of tree_live_states() changed, through its subscription
     S->>S: revision += 1
     S->>D: LayoutUpdated(revision, root)
     D->>S: GetLayout

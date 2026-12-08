@@ -16,7 +16,7 @@ import socket
 import sys
 import threading
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple
 
 if sys.platform != "linux":  # pragma: no cover - guards the Linux-only dependency
     raise ImportError("tray_sni is only available on Linux")
@@ -149,15 +149,8 @@ class TraySniBridge:
             self._revision += 1
             self._send(new_signal(_MENU, "LayoutUpdated", "ui", (self._revision, ROOT_ID)))
 
-        def walk(entries: Sequence[MenuEntry]) -> None:
-            for entry in entries:
-                for prop in (entry.label, entry.enabled, entry.checked):
-                    if isinstance(prop, StateBase):
-                        self._subscriptions.append(prop.subscribe(on_menu))
-                if entry.submenu is not None:
-                    walk(entry.submenu)
-
-        walk(self._tray.menu)
+        for state in MenuEntry.tree_live_states(self._tray.menu):
+            self._subscriptions.append(state.subscribe(on_menu))
 
     def _load_icon(self) -> Pixmap:
         path = self._tray.icon_path

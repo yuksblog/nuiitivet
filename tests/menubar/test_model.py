@@ -90,3 +90,106 @@ def test_menu_bar_validates_items_and_keeps_style() -> None:
     assert bar.style is style
     with pytest.raises(TypeError):
         MenuBar(["File"])  # type: ignore[list-item]
+
+
+def test_submenu_and_separator_reject_a_group() -> None:
+    child = MenuEntry("Child", on_select=lambda: None)
+    with pytest.raises(ValueError):
+        MenuEntry("File", submenu=[child], group=State("a"), option="a")
+    with pytest.raises(ValueError):
+        MenuEntry(group=State("a"), option="a", _separator=True)
+
+
+def test_radio_entry_takes_group_and_option_together() -> None:
+    with pytest.raises(ValueError):
+        MenuEntry("Small", group=State("small"))
+    with pytest.raises(ValueError):
+        MenuEntry("Small", on_select=lambda: None, option="small")
+
+
+def test_radio_entry_is_not_also_a_check_box() -> None:
+    with pytest.raises(ValueError):
+        MenuEntry("Small", group=State("small"), option="small", checked=State(False))
+
+
+def test_radio_group_must_be_a_state() -> None:
+    with pytest.raises(TypeError):
+        MenuEntry("Small", group="small", option="small")  # type: ignore[arg-type]
+
+
+def test_radio_entry_needs_no_on_select() -> None:
+    entry = MenuEntry("Small", group=State("small"), option="small")
+    assert entry.on_select is None
+    assert entry.is_checkable
+
+
+def test_radio_entry_is_checked_while_the_group_holds_its_option() -> None:
+    size = State("small")
+    small = MenuEntry("Small", group=size, option="small")
+    large = MenuEntry("Large", group=size, option="large")
+    assert (small.resolved_checked(), large.resolved_checked()) == (True, False)
+    size.value = "large"
+    assert (small.resolved_checked(), large.resolved_checked()) == (False, True)
+
+
+def test_radio_option_may_be_none() -> None:
+    size: State[str | None] = State(None)
+    auto = MenuEntry("Automatic", group=size, option=None)
+    assert auto.resolved_checked() is True
+
+
+def test_apply_check_writes_the_option_and_keeps_it() -> None:
+    size = State("small")
+    large = MenuEntry("Large", group=size, option="large")
+    large.apply_check()
+    assert size.value == "large"
+    large.apply_check()
+    assert size.value == "large"
+    assert large.resolved_checked() is True
+
+
+def test_apply_check_leaves_a_read_only_group_alone() -> None:
+    size = State("small")
+    is_large = MenuEntry("Large", group=size.map(lambda v: v), option="large", on_select=lambda: None)
+    is_large.apply_check()
+    assert size.value == "small"
+
+
+def test_apply_check_toggles_a_check_box() -> None:
+    wrap = State(False)
+    entry = MenuEntry("Wrap", on_select=lambda: None, checked=wrap)
+    entry.apply_check()
+    assert wrap.value is True
+    entry.apply_check()
+    assert wrap.value is False
+
+
+def test_live_states_list_the_states_that_change_rendering() -> None:
+    label = State("Small")
+    size = State("small")
+    radio = MenuEntry(label, group=size, option="small", enabled=True)
+    assert radio.live_states() == (label, size)
+    wrap = State(False)
+    check = MenuEntry("Wrap", on_select=lambda: None, checked=wrap)
+    assert check.live_states() == (wrap,)
+    assert MenuEntry("Open", on_select=lambda: None).is_checkable is False
+
+
+def test_radio_entry_on_a_read_only_group_needs_on_select() -> None:
+    size = State("small")
+    with pytest.raises(ValueError):
+        MenuEntry("Large", group=size.map(lambda v: v), option="large")
+
+
+def test_option_reads_none_off_a_radio_entry() -> None:
+    assert MenuEntry("Open", on_select=lambda: None).option is None
+
+
+def test_tree_live_states_lists_a_shared_group_once() -> None:
+    size = State("small")
+    label = State("More")
+    entries = [
+        MenuEntry("Small", group=size, option="small"),
+        MenuEntry(label, submenu=[MenuEntry("Large", group=size, option="large")]),
+    ]
+    assert MenuEntry.tree_live_states(entries) == (size, label)

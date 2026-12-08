@@ -80,6 +80,16 @@ def test_plan_reads_states_at_plan_time() -> None:
     assert (after.label, after.flags) == ("Ping (1)", MF_STRING | MF_GRAYED | MF_CHECKED)
 
 
+def test_plan_checks_the_selected_radio_entry() -> None:
+    size = State("large")
+    menu = [
+        MenuEntry("Small", group=size, option="small"),
+        MenuEntry("Large", group=size, option="large"),
+    ]
+    (small, large), _ = plan_menu(menu)
+    assert (small.flags, large.flags) == (MF_STRING, MF_STRING | MF_CHECKED)
+
+
 def test_plan_greys_a_disabled_submenu() -> None:
     (more,), _ = plan_menu(
         [MenuEntry("More", enabled=False, submenu=[MenuEntry("Child", on_select=lambda: None)])]

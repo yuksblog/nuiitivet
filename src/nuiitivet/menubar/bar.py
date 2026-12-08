@@ -268,15 +268,8 @@ class MenuBarWidget(ComposableWidget):
         def on_change(_value) -> None:
             self._refresh_open_menu()
 
-        def walk(entries: Sequence[MenuEntry]) -> None:
-            for entry in entries:
-                for prop in (entry.label, entry.enabled, entry.checked):
-                    if isinstance(prop, StateBase):
-                        self._open_subscriptions.append(prop.subscribe(on_change))
-                if entry.submenu is not None:
-                    walk(entry.submenu)
-
-        walk(items)
+        for state in MenuEntry.tree_live_states(items):
+            self._open_subscriptions.append(state.subscribe(on_change))
 
     def _dispose_open_subscriptions(self) -> None:
         subscriptions, self._open_subscriptions = self._open_subscriptions, []
@@ -299,7 +292,7 @@ class MenuBarWidget(ComposableWidget):
         """
         # One checkable entry indents every label of its popup, so no label
         # moves when a check appears or moves.
-        reserve_check = any(item.checked is not None for item in items)
+        reserve_check = any(item.is_checkable for item in items)
         entries: list = []
         for item in items:
             if item.is_separator:
@@ -314,7 +307,7 @@ class MenuBarWidget(ComposableWidget):
                     )
                 )
             else:
-                checked = item.checked is not None and bool(item.checked.value)
+                checked = item.resolved_checked()
                 entries.append(
                     MenuItem(
                         item.resolved_label(),

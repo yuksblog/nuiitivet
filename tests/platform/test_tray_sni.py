@@ -81,6 +81,17 @@ def test_plan_reads_states_at_plan_time_and_keeps_ids() -> None:
     }
 
 
+def test_plan_marks_radio_entries_as_radio() -> None:
+    size = State("large")
+    menu = [
+        MenuEntry("Small", group=size, option="small"),
+        MenuEntry("Large", group=size, option="large"),
+    ]
+    root, _ = plan_menu(menu)
+    toggles = [(n.properties["toggle-type"], n.properties["toggle-state"]) for n in root.children]
+    assert toggles == [(("s", "radio"), ("i", 0)), (("s", "radio"), ("i", 1))]
+
+
 def test_plan_escapes_underscore() -> None:
     root, _ = plan_menu([MenuEntry("snake_case", on_select=lambda: None)])
     assert root.children[0].properties["label"] == ("s", "snake__case")
