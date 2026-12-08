@@ -182,7 +182,9 @@ def _anim_subscribers(anim: Animatable[Any]) -> int:
         ),
         pytest.param(lambda: ExtendedFab("Compose", icon="edit"), ("_morph_anim",), id="extended-fab"),
         pytest.param(Checkbox, ("_state_layer_anim", "_selection_anim"), id="checkbox"),
-        pytest.param(lambda: RadioButton("a"), ("_state_layer_anim", "_selection_anim"), id="radio-button"),
+        pytest.param(
+            lambda: RadioButton("a", group=State(None)), ("_state_layer_anim", "_selection_anim"), id="radio-button"
+        ),
         pytest.param(Switch, ("_state_layer_anim", "_selection_anim"), id="switch"),
         pytest.param(
             lambda: HorizontalSlider(State(0.5)), ("_state_layer_anim", "_handle_width_anim"), id="slider"

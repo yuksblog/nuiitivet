@@ -149,7 +149,7 @@ def _row(nv: Any, i: int) -> Any:
     )
 
 
-def _mixed_row(nv: Any, i: int) -> Any:
+def _mixed_row(nv: Any, i: int, selected: Any) -> Any:
     return nv.Column(
         children=[
             nv.Row(
@@ -157,7 +157,7 @@ def _mixed_row(nv: Any, i: int) -> Any:
                 padding=8,
                 cross_alignment="center",
                 children=[
-                    nv.RadioButton(i),
+                    nv.RadioButton(i, group=selected),
                     nv.Icon("star").modifier(nv.stick(nv.SmallBadge())),
                     nv.Text(f"Download number {i}").modifier(nv.tooltip(nv.Text(f"Tip {i}"))),
                     nv.Spacer(width=24),
@@ -265,10 +265,11 @@ def measure_scroll(skia: Any, rows: int, frames: int, viewport: int, row: str = 
     from nuiitivet.testing import mount
 
     controller = ScrollController()
-    build = _mixed_row if row == "mixed" else _row
-    content = nv.Column(children=[build(nv, i) for i in range(rows)])
+    selected = nv.State(0)
     if row == "mixed":
-        content = nv.RadioGroup(content, value=0)
+        content = nv.Column(children=[_mixed_row(nv, i, selected) for i in range(rows)])
+    else:
+        content = nv.Column(children=[_row(nv, i) for i in range(rows)])
     tree = nv.VerticalScrollable(content, controller=controller, height=viewport)
     out: dict[str, float] = {}
 

@@ -1,6 +1,7 @@
 """Selection controls draw the standard focus ring around their state-layer circle."""
 
 from nuiitivet.material.selection_controls import Checkbox, RadioButton, Switch
+from nuiitivet.observable import State
 from nuiitivet.material.styles.checkbox_style import CheckboxStyle
 from nuiitivet.material.styles.radio_button_style import RadioButtonStyle
 from nuiitivet.material.styles.switch_style import SwitchStyle
@@ -34,7 +35,7 @@ def test_checkbox_focus_ring_hugs_state_layer_circle():
 
 
 def test_radio_button_focus_ring_hugs_state_layer_circle():
-    r = RadioButton("a", style=RadioButtonStyle())
+    r = RadioButton("a", group=State(None), style=RadioButtonStyle())
     calls = _record_focus_ring_calls(r)
 
     r.draw_focus_indicator(None, 0, 0, 48, 48)

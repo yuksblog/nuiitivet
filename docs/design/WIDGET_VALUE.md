@@ -79,7 +79,6 @@ flowchart LR
     editable[widgets/editable_text.py]
     textfield[material/text_fields.py]
     toggleable[widgets/toggleable.py]
-    radio[material/selection_controls.py]
     lists[material/lists.py]
     search[material/search.py]
     slider[material/slider.py]
@@ -87,7 +86,6 @@ flowchart LR
 
     app -- "value: str" --> editable & textfield & search
     app -- "value: bool | None" --> toggleable
-    app -- "value: object | None, the selected option" --> radio
     app -- "value: object | None, the selected item · value: frozenset, the selected items" --> lists
     app -- "value: float · value: tuple[float, float], a range" --> slider
 ```
@@ -97,7 +95,6 @@ flowchart LR
 | `widgets/editable_text.py` | the text being edited ([TEXT_EDITING.md](TEXT_EDITING.md)) |
 | `material/text_fields.py` | the field's text |
 | `widgets/toggleable.py` | the checked state, `None` for indeterminate |
-| `material/selection_controls.py` | `RadioGroup`, the selected option |
 | `material/lists.py` | `ListGroup`, what its selection holds |
 | `material/search.py` | the query |
 | `material/slider.py` | `Slider` and `RangeSlider` |

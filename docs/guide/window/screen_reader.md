@@ -22,6 +22,7 @@ The runnable demo is at [`samples/window/screen_reader.py`](https://github.com/y
 | A text | Its words |
 | An icon, an image | Nothing |
 | A layout | Nothing of its own; its children are read one by one |
+| Radio buttons of one group | One by one; nothing says they are one choice |
 
 ## Words for what has none
 
@@ -51,6 +52,27 @@ nv.Row(
     ],
     gap=8,
 )
+```
+
+### Radio buttons of one group
+
+Read one by one: the user does not hear that they are one choice. Put
+`nv.semantics(role=nv.SemanticsRole.RADIO_GROUP)` on the layout that holds
+them: "radio group", then each radio.
+
+```python
+nv.Column(
+    children=[
+        nv.Row(
+            children=[nv.RadioButton("small", group=size).modifier(nv.semantics(label="Small")), nv.Text("Small")],
+            gap=8,
+        ),
+        nv.Row(
+            children=[nv.RadioButton("large", group=size).modifier(nv.semantics(label="Large")), nv.Text("Large")],
+            gap=8,
+        ),
+    ],
+).modifier(nv.semantics(role=nv.SemanticsRole.RADIO_GROUP))
 ```
 
 ### An icon or an image on its own

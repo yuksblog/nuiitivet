@@ -9,6 +9,7 @@ from nuiitivet.material import (
     Text,
 )
 from nuiitivet.material.card import Card
+from nuiitivet.observable import State
 from nuiitivet.material.styles.card_style import CardStyle
 from nuiitivet.material.styles.text_field_style import TextFieldStyle
 from nuiitivet.material.theme.color_role import ColorRole
@@ -44,7 +45,7 @@ def test_material_checkbox_defaults_to_theme_checkbox_style() -> None:
 
 
 def test_material_radio_button_defaults_to_theme_radio_style() -> None:
-    r = RadioButton("a")
+    r = RadioButton("a", group=State(None))
     mat = light.extension(MaterialThemeData)
     assert mat is not None
     assert r.style == mat.radio_button_style

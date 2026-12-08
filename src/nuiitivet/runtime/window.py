@@ -45,6 +45,7 @@ from ..widgets.interaction import (
     FocusTraversalBlocker,
     InteractionHostMixin,
     ShortcutNode,
+    one_stop_per_group,
 )
 from nuiitivet.input.shortcut import ShortcutBinding, ShortcutScope, produces_text
 from nuiitivet.platform.ime import IMEManager
@@ -1861,8 +1862,16 @@ class Window:
 
         Nodes marked non-traversable are skipped: they can still hold focus and
         receive keys, but an enclosing :class:`FocusScope` decides when they do,
-        not the global Tab sequence.
+        not the global Tab sequence. Of the nodes that share a stop group, only
+        the group's stop is left.
         """
+        return one_stop_per_group(self._traversable_focus_nodes())
+
+    def stop_group_members(self, stop_group: object) -> list[FocusNode]:
+        """Return the traversable FocusNodes Tab reaches in ``stop_group``, in tree order."""
+        return [node for node in self._traversable_focus_nodes() if node.stop_group is stop_group]
+
+    def _traversable_focus_nodes(self) -> list[FocusNode]:
         res: list[FocusNode] = []
         root = self._focus_traversal_root()
         if root is None:

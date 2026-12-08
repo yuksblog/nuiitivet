@@ -9,7 +9,7 @@ from nuiitivet.layout.column import Column
 from nuiitivet.layout.container import Container
 from nuiitivet.material import Checkbox, Menu, MenuItem, Switch, Text, TextField
 from nuiitivet.material.buttons import Button, IconButton, ToggleButton
-from nuiitivet.material.selection_controls import RadioButton, RadioGroup
+from nuiitivet.material.selection_controls import RadioButton
 from nuiitivet.material.slider import HorizontalRangeSlider, HorizontalSlider
 from nuiitivet.modifiers.semantics import semantics
 from nuiitivet.modifiers.visible import visible
@@ -253,8 +253,9 @@ def test_the_focused_entry_follows_tab() -> None:
 
 
 def test_the_focused_entry_follows_the_members_of_a_radio_group() -> None:
-    first, second = RadioButton("a"), RadioButton("b")
-    group = RadioGroup(Column([first, second]), value="a")
+    selected = State("a")
+    first, second = RadioButton("a", group=selected), RadioButton("b", group=selected)
+    group = Column([first, second]).modifier(semantics(role=SemanticsRole.RADIO_GROUP))
     window = _mounted(Column([group]))
 
     window._dispatch_key_press("tab")

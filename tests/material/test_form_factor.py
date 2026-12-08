@@ -96,7 +96,7 @@ def test_desktop_puts_a_row_of_controls_at_40() -> None:
     assert _size(Button("Save"), "desktop")[1] == 40
     assert _size(ToggleButton("A"), "desktop")[1] == 40
     assert _size(Checkbox(), "desktop") == (40, 40)
-    assert _size(RadioButton("a"), "desktop") == (40, 40)
+    assert _size(RadioButton("a", group=State(None)), "desktop") == (40, 40)
 
 
 def test_a_desktop_switch_is_as_wide_as_its_track() -> None:
@@ -109,7 +109,7 @@ def test_mobile_keeps_the_md3_sizes() -> None:
     assert _size(Button("Save"), "mobile")[1] == 48
     assert _size(ToggleButton("A"), "mobile")[1] == 48
     assert _size(Checkbox(), "mobile") == (48, 48)
-    assert _size(RadioButton("a"), "mobile") == (48, 48)
+    assert _size(RadioButton("a", group=State(None)), "mobile") == (48, 48)
     assert _size(Switch(), "mobile") == (48, 48)
 
 

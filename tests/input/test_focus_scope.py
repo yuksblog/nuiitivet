@@ -5,6 +5,7 @@ from __future__ import annotations
 from nuiitivet.input.pointer import PointerEventType
 from nuiitivet.layout.column import Column
 from nuiitivet.layout.container import Container
+from nuiitivet.layout.row import Row
 from nuiitivet.material import Checkbox, Menu, MenuItem, SubMenuItem
 from nuiitivet.material.button_group import (
     ConnectedButtonGroup,
@@ -13,8 +14,9 @@ from nuiitivet.material.button_group import (
     StandardButtonGroup,
 )
 from nuiitivet.material.navigation_rail import NavigationRail, RailItem
-from nuiitivet.material.selection_controls import RadioButton, RadioGroup
+from nuiitivet.material.selection_controls import RadioButton
 from nuiitivet.material.slider import HorizontalRangeSlider, HorizontalSlider
+from nuiitivet.observable import State
 from nuiitivet.runtime.app import App
 from nuiitivet.runtime.window import Window
 from nuiitivet.widgets.clickable import Clickable
@@ -441,31 +443,38 @@ def test_single_handle_slider_is_a_pass_through_stop() -> None:
     assert app._focused_node is _focus_node(after)
 
 
-# --- RadioGroup ---------------------------------------------------------------
+# --- RadioButton group --------------------------------------------------------
 
 
-def _radio_group(value: object | None = None, disabled_second: bool = False) -> tuple[RadioGroup, list[RadioButton]]:
-    radios = [
-        RadioButton("a"),
-        RadioButton("b", disabled=disabled_second),
-        RadioButton("c"),
+def _radios(group: State, disabled_second: bool = False, **kwargs) -> list[RadioButton]:
+    return [
+        RadioButton("a", group=group, **kwargs),
+        RadioButton("b", group=group, disabled=disabled_second, **kwargs),
+        RadioButton("c", group=group, **kwargs),
     ]
-    return RadioGroup(child=Column(list(radios)), value=value), radios
 
 
-def test_a_radio_group_is_a_single_tab_stop() -> None:
+def test_radios_sharing_a_state_are_a_single_tab_stop() -> None:
     """WAI-ARIA: the group is one stop, not one stop per radio."""
     before = Checkbox()
-    group, _radios = _radio_group()
-    app = _mounted_app(Column([before, group]))
+    radios = _radios(State("b"))
+    app = _mounted_app(Column([before, Column(list(radios))]))
 
-    assert app._collect_focus_nodes() == [_focus_node(before), _focus_node(group)]
+    assert app._collect_focus_nodes() == [_focus_node(before), _focus_node(radios[1])]
+
+
+def test_radios_with_different_states_are_one_tab_stop_each() -> None:
+    first = RadioButton("a", group=State("a"))
+    second = RadioButton("a", group=State("a"))
+    app = _mounted_app(Column([first, second]))
+
+    assert app._collect_focus_nodes() == [_focus_node(first), _focus_node(second)]
 
 
 def test_tab_enters_a_radio_group_at_its_selected_radio() -> None:
     """The selected radio is the group's stop — not the first one."""
-    group, radios = _radio_group(value="c")
-    app = _mounted_app(Column([group]))
+    radios = _radios(State("c"))
+    app = _mounted_app(Column(list(radios)))
 
     app._dispatch_key_press("tab")
 
@@ -474,20 +483,62 @@ def test_tab_enters_a_radio_group_at_its_selected_radio() -> None:
 
 def test_tab_enters_an_unselected_radio_group_at_its_first_radio() -> None:
     """With nothing selected there is no selected radio to enter at."""
-    group, radios = _radio_group()
-    app = _mounted_app(Column([group]))
+    radios = _radios(State(None))
+    app = _mounted_app(Column(list(radios)))
 
     app._dispatch_key_press("tab")
 
     assert app._focused_node is _focus_node(radios[0])
 
 
+def test_a_disabled_selected_radio_hands_the_stop_to_the_first_enabled_one() -> None:
+    radios = _radios(State("b"), disabled_second=True)
+    app = _mounted_app(Column(list(radios)))
+
+    assert app._collect_focus_nodes() == [_focus_node(radios[0])]
+
+
+def test_radios_in_separate_rows_are_one_group() -> None:
+    """The group is the State, not an ancestor: other stops may sit between its radios."""
+    group = State("b")
+    radio_a, radio_b = RadioButton("a", group=group), RadioButton("b", group=group)
+    edit_a, edit_b = Checkbox(), Checkbox()
+    app = _mounted_app(Column([Row([radio_a, edit_a]), Row([radio_b, edit_b])]))
+
+    # The stop sits where the selected radio is.
+    assert app._collect_focus_nodes() == [_focus_node(edit_a), _focus_node(radio_b), _focus_node(edit_b)]
+
+    app._dispatch_key_press("tab")
+    app._dispatch_key_press("tab")
+    assert app._focused_node is _focus_node(radio_b)
+
+    app._dispatch_key_press("up")
+    assert app._focused_node is _focus_node(radio_a)
+    assert group.value == "a"
+
+
+def test_shift_tab_into_an_unselected_spread_group_does_not_loop() -> None:
+    """Entering at the first radio both ways keeps Shift+Tab walking backwards."""
+    group = State(None)
+    radio_a, radio_b = RadioButton("a", group=group), RadioButton("b", group=group)
+    edit_a, edit_b = Checkbox(), Checkbox()
+    app = _mounted_app(Column([Row([radio_a, edit_a]), Row([radio_b, edit_b])]))
+    app.request_focus(_focus_node(edit_b), FocusSource.KEYBOARD)
+
+    visited = []
+    for _ in range(4):
+        app._dispatch_key_press("tab", modifier_keys=SHIFT)
+        visited.append(app._focused_node)
+
+    assert visited == [_focus_node(edit_a), _focus_node(radio_a), _focus_node(edit_b), _focus_node(edit_a)]
+
+
 def test_radio_arrow_keys_rove_and_move_the_selection_with_the_focus() -> None:
     """Selection follows focus (WAI-ARIA), on both axes, wrapping at the ends."""
-    changed: list[object | None] = []
-    radios = [RadioButton("a"), RadioButton("b"), RadioButton("c")]
-    group = RadioGroup(child=Column(list(radios)), value="a", on_change=changed.append)
-    app = _mounted_app(Column([group]))
+    group = State("a")
+    selected: list[object] = []
+    radios = _radios(group, on_select=selected.append)
+    app = _mounted_app(Column(list(radios)))
     app._dispatch_key_press("tab")
 
     app._dispatch_key_press("down")
@@ -508,13 +559,31 @@ def test_radio_arrow_keys_rove_and_move_the_selection_with_the_focus() -> None:
     assert app._focused_node is _focus_node(radios[2])
     assert group.value == "c"
 
-    assert changed == ["b", "c", "a", "c"]
+    assert selected == ["b", "c", "a", "c"]
+
+
+def test_the_focused_radio_is_the_stop_when_the_selection_cannot_follow() -> None:
+    """A read-only group keeps its selection; Tab leaves from where the focus is."""
+    source = State("a")
+    group = source.map(lambda v: v)
+    radio_a, radio_b = RadioButton("a", group=group), RadioButton("b", group=group)
+    edit_a, edit_b = Checkbox(), Checkbox()
+    app = _mounted_app(Column([Row([radio_a, edit_a]), Row([radio_b, edit_b])]))
+    app._dispatch_key_press("tab")
+
+    app._dispatch_key_press("down")
+    assert app._focused_node is _focus_node(radio_b)
+    assert source.value == "a"
+
+    app._dispatch_key_press("tab")
+    assert app._focused_node is _focus_node(edit_b)
 
 
 def test_radio_arrow_keys_skip_a_disabled_radio() -> None:
     """A disabled radio is not selectable, so roving must not stop on it."""
-    group, radios = _radio_group(value="a", disabled_second=True)
-    app = _mounted_app(Column([group]))
+    group = State("a")
+    radios = _radios(group, disabled_second=True)
+    app = _mounted_app(Column(list(radios)))
     app._dispatch_key_press("tab")
 
     app._dispatch_key_press("down")
@@ -525,9 +594,9 @@ def test_radio_arrow_keys_skip_a_disabled_radio() -> None:
 
 def test_tab_leaves_a_radio_group_rather_than_roving_it() -> None:
     """Tab is how the group is left; the arrows are how it is roved."""
-    group, radios = _radio_group(value="a")
+    radios = _radios(State("a"))
     after = Checkbox()
-    app = _mounted_app(Column([group, after]))
+    app = _mounted_app(Column([Column(list(radios)), after]))
 
     app._dispatch_key_press("tab")
     assert app._focused_node is _focus_node(radios[0])
@@ -539,12 +608,22 @@ def test_tab_leaves_a_radio_group_rather_than_roving_it() -> None:
     assert app._focused_node is _focus_node(radios[0])
 
 
-def test_a_radio_outside_a_group_stays_an_ordinary_tab_stop() -> None:
-    """Only group membership takes a radio out of the global sequence."""
-    radio = RadioButton("a")
+def test_a_radio_alone_in_its_group_is_an_ordinary_tab_stop() -> None:
+    radio = RadioButton("a", group=State(None))
     app = _mounted_app(Column([radio]))
 
     assert app._collect_focus_nodes() == [_focus_node(radio)]
+
+
+def test_an_unmounted_radio_leaves_its_group() -> None:
+    group = State(None)
+    radios = _radios(group)
+    column = Column(list(radios))
+    app = _mounted_app(Column([column]))
+
+    column.remove_child(radios[0])
+
+    assert app._collect_focus_nodes() == [_focus_node(radios[1])]
 
 
 # --- NavigationRail -----------------------------------------------------------

@@ -9,6 +9,9 @@ while leaking.
 
 from __future__ import annotations
 
+import gc
+import weakref
+
 from nuiitivet.layout.deck import Deck
 from nuiitivet.material.selection_controls import Checkbox, RadioButton, Switch
 from nuiitivet.material.text_fields import TextField
@@ -22,9 +25,9 @@ def test_toggleable_releases_its_value_source_on_unmount():
     its value source forever.
 
     ``Checkbox`` and ``Switch`` take a ``State`` the app owns, which is the
-    outlives-the-widget case; ``RadioButton`` is driven by its group and only
-    ever subscribes to its own descriptor State, so it is covered by the
-    same fix through ``Toggleable`` and asserted separately below.
+    outlives-the-widget case; ``RadioButton`` shows its checked state through
+    its own descriptor State, so it is covered by the same fix through
+    ``Toggleable`` and asserted separately below.
     """
     for widget_type in (Checkbox, Switch):
         source = _StateValue(False)
@@ -36,12 +39,24 @@ def test_toggleable_releases_its_value_source_on_unmount():
 
 
 def test_radio_button_releases_its_internal_state_on_unmount():
-    radio = RadioButton(value="a")
+    radio = RadioButton("a", group=_StateValue("a"))
     with mount(radio) as host:
         host.layout(100, 100)
         state = radio._get_state_obj()
         assert state._subs
     assert state._subs == []
+
+
+def test_an_unmounted_radio_button_is_not_kept_alive_by_its_group():
+    group = _StateValue("a")
+    radio = RadioButton("a", group=group)
+    with mount(radio) as host:
+        host.layout(100, 100)
+    alive = weakref.ref(radio)
+    del radio, host
+    gc.collect()
+
+    assert alive() is None
 
 
 def test_toggleable_follows_the_state_again_after_remount():

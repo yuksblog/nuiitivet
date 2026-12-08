@@ -39,6 +39,7 @@ from nuiitivet.material.card import Card
 from nuiitivet.material.chip import AssistChip, FilterChip, InputChip, SuggestionChip
 from nuiitivet.material.menu import Menu, MenuItem
 from nuiitivet.material.selection_controls import Checkbox, RadioButton, Switch
+from nuiitivet.observable import State
 from nuiitivet.material.styles.button_group_style import (
     ConnectedButtonGroupStyle,
     StandardButtonGroupStyle,
@@ -754,7 +755,7 @@ def _material_widget_factories() -> list[tuple[str, Callable[[], Widget]]]:
         ("Button", lambda: Button("a")),
         ("IconButton", lambda: IconButton("star")),
         ("Checkbox", lambda: Checkbox()),
-        ("RadioButton", lambda: RadioButton(value="v")),
+        ("RadioButton", lambda: RadioButton("v", group=State(None))),
         ("Switch", lambda: Switch()),
         ("DockedToolbar", lambda: DockedToolbar([IconButton("add")])),
         ("HorizontalFloatingToolbar", lambda: HorizontalFloatingToolbar([IconButton("add")])),

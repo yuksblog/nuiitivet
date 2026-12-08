@@ -2,7 +2,7 @@
 
 This module contains the implementation of Material Design 3 selection controls:
 - Checkbox
-- RadioButton / RadioGroup
+- RadioButton
 - Switch
 """
 
@@ -11,13 +11,11 @@ from __future__ import annotations
 from nuiitivet.widgeting.paint_replay import replay_safe
 import logging
 import math
-from typing import TYPE_CHECKING, Any, NamedTuple, Optional, Tuple, Union, cast
+from typing import TYPE_CHECKING, Any, Generic, NamedTuple, Optional, Tuple, TypeVar, Union, cast
 
-from nuiitivet.rendering.padding import PaddingLike
 from nuiitivet.animation import Animatable
 from nuiitivet.common.logging_once import exception_once
-from nuiitivet.layout.container import Container
-from nuiitivet.observable import ReadOnlyStateProtocol, State
+from nuiitivet.observable import ReadOnlyStateProtocol
 from nuiitivet.observable.protocols import MutableStateBase, StateBase
 from nuiitivet.rendering.skia import (
     draw_oval,
@@ -32,9 +30,8 @@ from nuiitivet.rendering.skia import (
 )
 from nuiitivet.theme.dependency import ThemeKept
 from nuiitivet.widgeting.callbacks import BoolCallback, OptionalBoolCallback, ValueCallback, invoke_event_handler
-from nuiitivet.widgeting.widget import Widget
-from nuiitivet.widgets.interaction import FocusNode, FocusNodePolicy, FocusScope, InteractionHostMixin
-from nuiitivet.widgets.semantics import Semantics, SemanticsNode, SemanticsRole, attach_semantics
+from nuiitivet.widgets.interaction import FocusNode, FocusSource
+from nuiitivet.widgets.semantics import SemanticsRole
 from nuiitivet.widgets.toggleable import Toggleable
 from nuiitivet.material.interactive_widget import InteractiveWidget
 from nuiitivet.material.motion import EXPRESSIVE_DEFAULT_EFFECTS, EXPRESSIVE_DEFAULT_SPATIAL
@@ -50,6 +47,8 @@ if TYPE_CHECKING:
 _logger = logging.getLogger(__name__)
 
 RGBA = Tuple[int, int, int, int]
+
+_T = TypeVar("_T")
 
 
 def _scale_alpha(color: RGBA, factor: float) -> RGBA:
@@ -507,197 +506,28 @@ class Checkbox(Toggleable, InteractiveWidget):
         self.draw_focus_ring(canvas, ring_x, ring_y, diameter, diameter, [diameter / 2.0] * 4)
 
 
-class _RadioTraversalPolicy(FocusNodePolicy):
-    """Traversal over the enabled radios of a group, entered at the selected one.
+_ARROW_STEPS = {"down": 1, "right": 1, "up": -1, "left": -1}
 
-    WAI-ARIA makes the *selected* radio the group's stop in the Tab sequence, not
-    the first one: Tab into a group with the third option selected lands on the
-    third radio. Only an empty selection enters at an end.
+
+class RadioButton(Toggleable, InteractiveWidget, Generic[_T]):
+    """Material Design 3 RadioButton, one option of a group.
+
+    The radios given the same ``group`` State are one group, wherever they sit
+    in the tree. A radio is selected while ``group.value`` equals its
+    ``option``. Its ``value`` is whether it is selected. The group is one Tab
+    stop: the selected radio, or the first one while none is selected. The
+    arrow keys of either axis move the focus and the selection to the next
+    radio in Tab order. They wrap at the ends and skip a disabled radio.
     """
-
-    def __init__(self, group: "RadioGroup") -> None:
-        super().__init__(group._radio_focus_nodes)
-        self._group = group
-
-    def entry_index(self, backwards: bool) -> int:
-        radios = self._group.radios()
-        for index, radio in enumerate(radios):
-            if radio.option_value == self._group.value:
-                return index
-        return super().entry_index(backwards)
-
-
-class RadioGroup(InteractionHostMixin, Container):
-    """Container that manages a single selected value for descendant RadioButtons.
-
-    The group is one focus traversal group (WAI-ARIA): a single Tab stop, entered
-    at the selected radio, with the arrow keys roving between the radios. Roving
-    also moves the selection ("selection follows focus"), so the arrows are how the
-    keyboard picks an option; Space and Enter select the current one as well. The
-    arrows wrap at the ends, and either axis roves — a radio group may be laid out
-    as a Row or a Column, and the keys must work whichever it is.
-    """
-
-    def __init__(
-        self,
-        child: Widget,
-        *,
-        value: object | ReadOnlyStateProtocol[object | None] | None = None,
-        on_change: Optional[ValueCallback[object | None]] = None,
-        padding: PaddingLike = 0,
-        key: Optional[str] = None,
-    ) -> None:
-        """Initialize RadioGroup.
-
-        Args:
-            child: Root child subtree that contains radio options.
-            value: Selected value, or an external State of it. A selection
-                writes a writable State. A read-only State is never written;
-                the group shows what it holds.
-            on_change: Callback invoked with the value the user selects.
-            padding: Insets from the allocated rect to the group.
-            key: Stable widget identity for dev-bridge targeting and hot reload.
-        """
-        if not isinstance(child, Widget):
-            raise TypeError(f"child must be Widget, got {type(child)}")
-        super().__init__(child=child, padding=padding, key=key)
-
-        self._value_external: ReadOnlyStateProtocol[object | None] | None = None
-        if isinstance(value, StateBase):
-            self._value_external = value
-            initial_value = self._value_external.value
-        else:
-            initial_value = value
-
-        self._value_internal: State[object | None] = State(initial_value)
-        self._on_change = on_change
-
-        # The group is the Tab stop; the radios inside it are not (see
-        # RadioButton.on_mount). Tab lands here, the scope hands the focus to the
-        # selected radio, and the arrow keys take over from there.
-        self._focus_node = FocusNode(on_key=self.on_key_event)
-        self.add_node(self._focus_node)
-        self._focus_scope = FocusScope(_RadioTraversalPolicy(self), tab_roves=False)
-        self.add_node(self._focus_scope)
-        attach_semantics(self, SemanticsNode(lambda: Semantics(role=SemanticsRole.RADIO_GROUP)))
-
-    @property
-    def value(self) -> object | None:
-        """Current selected value."""
-        if self._value_external is not None:
-            return self._value_external.value
-        return self._value_internal.value
-
-    @value.setter
-    def value(self, new_value: object | None) -> None:
-        if self._value_external is not None and not isinstance(self._value_external, MutableStateBase):
-            raise TypeError("RadioGroup was given a read-only State; change its source instead")
-        self._set_value(new_value, emit=False)
-
-    def on_mount(self) -> None:
-        super().on_mount()
-        if self._value_external is not None:
-            self._observe(self._value_external, lambda _v: self._invalidate_descendant_radios())
-
-    def radios(self) -> list["RadioButton"]:
-        """Return the radios the keyboard can rove, in tree order.
-
-        Disabled radios are left out: they are not selectable, so the arrow keys
-        skip over them rather than roving onto a dead option.
-        """
-        found: list[RadioButton] = []
-
-        def _walk(node: Widget) -> None:
-            for child in node.children_snapshot():
-                if not isinstance(child, Widget):
-                    continue
-                if isinstance(child, RadioGroup):
-                    continue
-                if isinstance(child, RadioButton):
-                    if not child.disabled and isinstance(child.get_node(FocusNode), FocusNode):
-                        found.append(child)
-                _walk(child)
-
-        _walk(self)
-        return found
-
-    def _radio_focus_nodes(self) -> list[FocusNode]:
-        """Return the FocusNodes of :meth:`radios`, in the same order."""
-        return [cast(FocusNode, radio.get_node(FocusNode)) for radio in self.radios()]
-
-    def on_key_event(self, key: str, modifier_keys: int = 0) -> bool:
-        """Rove the radios with the arrow keys, moving the selection with the focus."""
-        key_name = str(key).lower()
-
-        if key_name in ("down", "right"):
-            return self._move_focus(1)
-
-        if key_name in ("up", "left"):
-            return self._move_focus(-1)
-
-        return False
-
-    def _move_focus(self, step: int) -> bool:
-        """Focus the next (+1) or previous (-1) radio, wrapping, and select it."""
-        if not self._focus_scope.move(step, wrap=True):
-            return False
-
-        for radio in self.radios():
-            if radio.state.focused:
-                self.select(radio.option_value)
-                break
-        return True
-
-    def select(self, new_value: object | None) -> None:
-        """Select a new value and notify listeners."""
-        self._set_value(new_value, emit=True)
-
-    def _set_value(self, new_value: object | None, *, emit: bool) -> None:
-        if self.value == new_value:
-            return
-
-        if self._value_external is None:
-            self._value_internal.value = new_value
-        elif isinstance(self._value_external, MutableStateBase):
-            self._value_external.value = new_value
-
-        self._invalidate_descendant_radios()
-
-        if emit and self._on_change is not None:
-            invoke_event_handler(
-                self._on_change,
-                new_value,
-                error_key="radio_group_on_change",
-                error_msg="RadioGroup on_change raised",
-                owner_name=type(self).__name__,
-            )
-
-    def _invalidate_descendant_radios(self) -> None:
-        self.invalidate()
-
-        def _walk(node: Widget) -> None:
-            for child in node.children_snapshot():
-                if not isinstance(child, Widget):
-                    continue
-                if isinstance(child, RadioGroup):
-                    continue
-                if isinstance(child, RadioButton):
-                    child._sync_selected_state()
-                    child.invalidate()
-                _walk(child)
-
-        _walk(self)
-
-
-class RadioButton(Toggleable, InteractiveWidget):
-    """Material Design 3 RadioButton controlled by nearest RadioGroup."""
 
     _semantics_role = SemanticsRole.RADIO_BUTTON
 
     def __init__(
         self,
-        value: object | None,
+        option: _T,
         *,
+        group: ReadOnlyStateProtocol[_T],
+        on_select: Optional[ValueCallback[_T]] = None,
         disabled: bool | ReadOnlyStateProtocol[bool] = False,
         padding: Optional[Union[int, Tuple[int, int], Tuple[int, int, int, int]]] = None,
         style: Optional["RadioButtonStyle"] = None,
@@ -706,13 +536,23 @@ class RadioButton(Toggleable, InteractiveWidget):
         """Initialize RadioButton.
 
         Args:
-            value: Option value represented by this radio button.
+            option: The choice this radio stands for.
+            group: The State holding the selected option, the same object for
+                every radio of the group. A selection writes a writable State.
+                A read-only State is never written; the radios show what it
+                holds.
+            on_select: Called with ``option`` when the user selects this radio,
+                by a click or an arrow key.
             disabled: Disable interaction when True.
             padding: Insets from the allocated rect to the touch target.
             style: Style override. Uses theme style when omitted.
             key: Stable widget identity for dev-bridge targeting and hot reload.
         """
-        self.option_value = value
+        if not isinstance(group, StateBase):
+            raise TypeError(f"RadioButton group must be a State, got {type(group).__name__}")
+        self._option = option
+        self._group: ReadOnlyStateProtocol[_T] = group
+        self._on_select = on_select
         self._style = style
 
         final_padding = padding if padding is not None else 0
@@ -732,6 +572,8 @@ class RadioButton(Toggleable, InteractiveWidget):
         self._selection_anim: Animatable[float] = Animatable(0.0, motion=EXPRESSIVE_DEFAULT_SPATIAL)
         self._selection_anim.subscribe(self._invalidate_on_value)
 
+        self._observe(group, self._on_group_change)
+
     @property
     def style(self) -> "RadioButtonStyle":
         """Resolved style for this RadioButton."""
@@ -747,35 +589,72 @@ class RadioButton(Toggleable, InteractiveWidget):
             return RadioButtonStyle()
         return theme.radio_button_style
 
+    @property
+    def option(self) -> _T:
+        """The choice this radio stands for."""
+        return self._option
+
+    def _create_focus_node(self) -> FocusNode:
+        # The radios of one group share one Tab stop, the selected radio while none is focused.
+        return FocusNode(
+            stop_group=self._group,
+            stop_preferred=self._selected,
+            on_focus_change=self._handle_focus_change,
+            on_key=self.on_key_event,
+        )
+
     def on_mount(self) -> None:
         super().on_mount()
-        # Inside a group the radio is no Tab stop of its own: the group is the stop
-        # and its FocusScope roves the radios (WAI-ARIA). A radio placed on its own
-        # stays an ordinary stop.
-        self.set_traversable(self.find_ancestor(RadioGroup) is None)
-
-        self._sync_selected_state()
         # A radio that appears selected shows its dot at once; only a change animates.
         self._selection_anim.snap_to(1.0 if self.value else 0.0)
 
+    def _on_group_change(self, _value: object) -> None:
+        self._sync_selected_state()
+
     def _selected(self) -> bool:
-        group = self.find_ancestor(RadioGroup)
-        if group is None:
-            return bool(self.value)
-        return group.value == self.option_value
+        return self._group.value == self._option
 
     def _sync_selected_state(self) -> None:
         self.value = self._selected()
 
+    def on_key_event(self, key: str, modifier_keys: int = 0) -> bool:
+        """Move the focus and the selection with the arrow keys; Space and Enter select."""
+        step = _ARROW_STEPS.get(str(key).lower())
+        if step is None or self.disabled:
+            return super().on_key_event(key, modifier_keys)
+
+        own = self.get_node(FocusNode)
+        if not isinstance(own, FocusNode):
+            return False
+        members = own.stop_group_members()
+        index = next((i for i, node in enumerate(members) if node is own), -1)
+        if index < 0 or len(members) < 2:
+            # A radio alone in its group leaves the arrows to an enclosing scroll view.
+            return False
+        target = members[(index + step) % len(members)]
+        target.request_focus(FocusSource.KEYBOARD)
+        if isinstance(target.owner, RadioButton):
+            target.owner._select()
+        return True
+
     def _handle_click(self) -> None:
-        if self.disabled:
-            return
+        if not self.disabled:
+            self._select()
 
-        group = self.find_ancestor(RadioGroup)
-        if group is None:
+    def _select(self) -> None:
+        """Take this radio as the user's choice: write a writable group and call ``on_select``."""
+        if self._selected():
             return
-
-        group.select(self.option_value)
+        if isinstance(self._group, MutableStateBase):
+            self._group.value = self._option
+        if self._on_select is not None:
+            invoke_event_handler(
+                self._on_select,
+                self._option,
+                error_key="radio_button_on_select",
+                error_msg="RadioButton on_select raised",
+                owner_name=type(self).__name__,
+            )
 
     def _get_state_layer_target_opacity(self) -> float:
         state = self.state
@@ -1209,4 +1088,4 @@ class Switch(Toggleable, InteractiveWidget):
         self.draw_focus_ring(canvas, track_x, track_y, track_w, track_h, [track_h / 2.0] * 4)
 
 
-__all__ = ["Checkbox", "RadioGroup", "RadioButton", "Switch"]
+__all__ = ["Checkbox", "RadioButton", "Switch"]
