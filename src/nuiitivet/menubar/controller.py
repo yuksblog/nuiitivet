@@ -2,7 +2,7 @@
 
 The :class:`MenuBarController` is created by ``Window`` and is the single place
 that knows which model is registered and which slot widget currently renders
-it. Slot widgets (the default one the App inserts below the chrome, and any
+it. Slot widgets (the default one the Window inserts below the chrome, and any
 user-placed :class:`~nuiitivet.menubar.MenuBarArea`) register themselves on
 mount; a mounted user area suppresses the default slot, so the model's pixels
 move without the model itself going anywhere.
@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 
 #: Window method per standard-item role. Activation goes through the owning
 #: window (the app-scoped ``QUIT`` role through its App) even where the OS
-#: could act directly (Stage 2: NSMenu), so app exit paths and window
+#: could act directly (NSMenu), so app exit paths and window
 #: management stay on the one code path.
 _ROLE_ACTIONS: dict[MenuRole, "Callable[[Window], None]"] = {
     MenuRole.QUIT: lambda window: window.app.exit(),
@@ -220,12 +220,13 @@ class MenuBarController:
     # ---- Activation ---------------------------------------------------------
 
     def activate(self, item: "MenuEntry") -> None:
-        """Run an action item's command: update the check, then act.
+        """Activate an action entry: write its check, then run its role or ``on_select``.
 
-        The single activation path shared by every rendering surface — the
-        in-app bar's popups and shortcuts, and the macOS ``NSMenu`` bridge —
-        so the check and standard-item dispatch behave identically
-        everywhere.
+        The caller checks that the entry is enabled. An exception from
+        ``on_select`` or from the role's method is logged, not raised.
+
+        Args:
+            item: The action entry the user chose.
         """
         item.apply_check()
         if item.role is not MenuRole.NONE:

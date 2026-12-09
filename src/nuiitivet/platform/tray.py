@@ -7,7 +7,7 @@ exits — the icon lives exactly as long as the app runs and has no lifecycle
 or policy of its own. It never affects the App's exit policy; a resident app
 declares ``ExitPolicy.EXPLICIT`` itself.
 
-The menu reuses :class:`~nuiitivet.menubar.model.MenuEntry`, so State
+The menu reuses :class:`~nuiitivet.menus.MenuEntry`, so State
 ``label`` / ``enabled`` / check changes propagate live to the native menu, the
 same as the menu bar. Install success is queryable through
 :attr:`TrayIcon.installed`; a failure never takes the app down (the

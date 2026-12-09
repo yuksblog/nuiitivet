@@ -88,13 +88,12 @@ def plan_menus(model: MenuBar, app_name: str) -> List[PlanMenu]:
 
 
 class NSMenuBridge:
-    """Installs the menu model as the macOS global menu bar.
+    """Installs a window's menu model as the macOS global menu bar.
 
-    Created by the :class:`~nuiitivet.menubar.controller.MenuBarController`
-    once the pyglet window exists; framework-internal. ``install()`` rebuilds
-    the whole ``NSMenu`` tree (structure is replaced wholesale, matching the
-    model contract), while State ``label`` / ``enabled`` / check
-    changes flow through targeted setters without a rebuild.
+    Created by :class:`~nuiitivet.menubar.focus.MenuBarFocusCoordinator` for
+    the window whose model the bar shows; framework-internal. ``install()``
+    rebuilds the whole ``NSMenu`` tree. A State ``label``, ``enabled`` or
+    check of an entry inside a menu updates its item without a rebuild.
     """
 
     @staticmethod
@@ -139,7 +138,11 @@ class NSMenuBridge:
         logger.debug("NSMenu bridge installed %d top-level menus", len(plans))
 
     def uninstall(self) -> None:
-        """Drop subscriptions and references; the menu itself stays until replaced."""
+        """Drop the subscriptions and the references that keep the menu's items alive.
+
+        Call it only after another bridge's menu has replaced this one's. The
+        installed menu is not removed.
+        """
         if self._builder is not None:
             self._builder.dispose()
             self._builder = None
