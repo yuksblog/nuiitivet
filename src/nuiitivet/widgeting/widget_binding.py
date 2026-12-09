@@ -201,7 +201,8 @@ class BindingHostMixin:
         again. Any other callable is called until the next unmount.
 
         ``dependency`` or ``scope_id`` names what a change invalidates. The call
-        made now invalidates nothing.
+        made now invalidates nothing. A change invalidates at the start of the
+        next frame, or at once on a widget with no app.
 
         Args:
             state: The State to follow.

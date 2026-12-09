@@ -208,6 +208,10 @@ class ScopeHandle:
         return self._scope
 
     def invalidate(self) -> None:
+        """Rebuild this scope at the start of the next frame.
+
+        On a host with no app, the scope rebuilds at once.
+        """
         if self._invalidate_cb is not None:
             try:
                 self._invalidate_cb(self._scope)
@@ -383,6 +387,7 @@ class BuilderHostMixin:
 
     @property
     def built_child(self) -> Optional["Widget"]:
+        """The subtree this host holds: what ``build()`` returned, or ``None``."""
         return self._built
 
     # --- Extension hooks ---------------------------------------------------
@@ -898,6 +903,14 @@ class BuilderHostMixin:
                 )
 
     def invalidate_scope_id(self, scope_id: str) -> None:
+        """Rebuild the scope ``scope_id`` names at the start of the next frame.
+
+        On a host with no app, the scope rebuilds at once. An id that names no
+        scope of this host invalidates the host alone.
+
+        Args:
+            scope_id: The scope's id, as ``handle.id`` gives it.
+        """
         if self._schedule_scope_recomposition(scope_id):
             return
         invalidate = getattr(self, "invalidate", None)

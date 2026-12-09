@@ -42,8 +42,18 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
 
 - The file in its directory, the chosen base class
 - `__init__` takes content and config, calls `super().__init__()`
+- An `on_mount` or `on_unmount` override calls `super()`: the chain builds
+  a `ComposableWidget`'s subtree and disposes the bindings
+- A child joins through `add_child` or `build()`, never by setting `_parent`
+- A `ComposableWidget`'s subtree is read as `built_child`, never `_built`
+- Rects and the layout flag change through `set_layout_rect`,
+  `set_last_rect`, `clear_last_rect`, `mark_needs_layout` and
+  `clear_needs_layout`, never by assignment
+- A part or a callback handed to an object the widget holds links back
+  weakly: `back_reference(self)`, `weak_method_call(self._x)`
+  (`common/back_reference.py`)
 - `paint(self, canvas, x, y, width, height)` when needed, side-effect free
-- `layout(self, constraints)` only for custom layout
+- `layout(self, width, height)` only for custom layout
 - A `State` or an animation the widget follows is subscribed in `__init__`,
   with a method of the widget. The widget holds it: called while mounted,
   attached again after a re-mount, never passed to `bind()`.
@@ -144,7 +154,7 @@ class MyWidget(Widget):
 
 - [ ] File in the right directory
 - [ ] The right base class
-- [ ] `__init__` handles its arguments and calls `super()`
+- [ ] `__init__` handles its arguments; `__init__` and each `on_mount` or `on_unmount` override call `super()`
 - [ ] Interactive: state layer and focus indicator drawn
 - [ ] A user-set value is published as `value`; a composite `value`'s shape was reviewed
 - [ ] Every `State` and animation the widget follows is subscribed with its own method; a test mounts, unmounts and mounts the widget, then changes the `State`
