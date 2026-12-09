@@ -86,7 +86,7 @@ module decided to have none.
 | `layout/lazy.py` | LAYOUT |  |
 | `layout/measure.py` | RENDERING_PIPELINE |  |
 | `layout/row.py` | LAYOUT |  |
-| `layout/scroll_viewport.py` | INTERACTION_ARCHITECTURE |  |
+| `layout/scroll_viewport.py` | LAYOUT |  |
 | `layout/stack.py` | LAYOUT |  |
 | `layout/uniform_flow.py` | LAYOUT |  |
 | `material/buttons.py` | BOX_MODEL |  |
@@ -102,7 +102,7 @@ module decided to have none.
 | `material/overlay_visual_state.py` | MATERIAL_INTERACTION | also claimed by OVERLAY |
 | `material/protocols.py` | OVERLAY |  |
 | `material/search.py` | WIDGET_VALUE |  |
-| `material/selection_controls.py` | LAYOUT |  |
+| `material/selection_controls.py` | MATERIAL_INTERACTION |  |
 | `material/slider.py` | WIDGET_VALUE |  |
 | `material/styles/` | STYLE_THEME |  |
 | `material/styles/text_style.py` | TYPOGRAPHY |  |
@@ -199,8 +199,10 @@ module decided to have none.
 | `rendering/skia/skia_module.py` | PAINT_CACHE |  |
 | `rendering/visual_bounds.py` | BOX_MODEL |  |
 | `runtime/app.py` | APP_WINDOW | also claimed by TRAY_ICON, UI_SCALE |
+| `runtime/app_events.py` | INTERACTION_ARCHITECTURE |  |
 | `runtime/chrome.py` | APP_WINDOW |  |
 | `runtime/gc_pacing.py` | RENDERING_PIPELINE |  |
+| `runtime/pointer.py` | INTERACTION_ARCHITECTURE |  |
 | `runtime/protocols.py` | APP_WINDOW |  |
 | `runtime/proxy.py` | APP_WINDOW |  |
 | `runtime/shortcut_dispatch.py` | KEYBOARD_SHORTCUTS |  |
@@ -231,7 +233,6 @@ module decided to have none.
 | `web/calls.py` | WEB_TARGET |  |
 | `web/server.py` | WEB_TARGET |  |
 | `web/stubs.py` | WEB_TARGET |  |
-| `widget_input.py/widget_input.py` | OBSERVABLE |  |
 | `widgeting/binding_probe.py` | WIDGET_ARCHITECTURE |  |
 | `widgeting/callbacks.py` | ERROR_HANDLING | also claimed by ASYNCIO_INTEGRATION, HOT_RELOAD |
 | `widgeting/children_store.py` | WIDGET_ARCHITECTURE |  |
@@ -249,15 +250,16 @@ module decided to have none.
 | `widgeting/widget_binding.py` | WIDGET_ARCHITECTURE |  |
 | `widgeting/widget_builder.py` | WIDGET_ARCHITECTURE |  |
 | `widgeting/widget_children.py` | WIDGET_ARCHITECTURE |  |
-| `widgeting/widget_input.py` | WIDGET_ARCHITECTURE |  |
+| `widgeting/widget_input.py` | INTERACTION_ARCHITECTURE |  |
 | `widgeting/widget_kernel.py` | WIDGET_ARCHITECTURE | also claimed by BOX_MODEL, GEOMETRY, HIT_TESTING, PAINT_CACHE |
 | `widgeting/widget_lifecycle.py` | WIDGET_ARCHITECTURE |  |
 | `widgeting/widget_size_change.py` | GEOMETRY |  |
 | `widgets/box.py` | BOX_MODEL |  |
+| `widgets/clickable.py` | INTERACTION_ARCHITECTURE |  |
 | `widgets/editable_text.py` | TEXT_EDITING |  |
 | `widgets/image.py` | LAYOUT |  |
 | `widgets/input_filter.py` | TEXT_EDITING |  |
-| `widgets/interaction.py` | TEXT_EDITING |  |
+| `widgets/interaction.py` | INTERACTION_ARCHITECTURE |  |
 | `widgets/raster_surface.py` | - | also claimed by GEOMETRY, UI_SCALE |
 | `widgets/text.py` | TYPOGRAPHY |  |
 | `widgets/text_editing.py` | TEXT_EDITING | also claimed by DEV_MODES |

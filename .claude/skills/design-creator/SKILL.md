@@ -15,16 +15,27 @@ doc carries these sections, in this order:
 
 | Section | Carries |
 | --- | --- |
-| Purpose | What the subject is for. One paragraph directly under the subject's heading, with no heading of its own |
-| Structure | The participants and their relations, as a diagram at the participants' level, then a table with a row per participant and its role |
+| Purpose | What the subject is for, in a sentence or two, directly under the subject's heading with no heading of its own. It explains no mechanism and defines no term |
+| Structure | The participants and their relations: the diagrams at the participants' level, then a table with a row per participant and its role |
+| Types | How the classes the reader subclasses or composes are built from each other: one `classDiagram`, then a table with a row per class and its role. Present only where the reader subclasses or composes them |
 | Platforms | Which module fills a role on each platform. Present only where a role has an implementation per platform |
-| Sequence | The orders across participants that the rules rest on: one `####` per case, named as the case, each a `sequenceDiagram`. Present only where the subject has such an order |
+| Sequence | The orders across participants that the rules rest on, one `sequenceDiagram` per case. Present only where the subject has such an order |
 | Rules | What a person editing these modules must keep, where no docstring on their way tells them |
 
 A page with several subjects nests the sections under each subject's heading.
 What the subjects share is a subject of its own, under its own heading
-before them, so the page's top level stays on one axis. On such a page the
-`#` title carries no paragraph: the overview's Purpose is the page's.
+before them, so the page's top level stays on one axis. The `#` title
+carries no paragraph on any page: the first subject's Purpose is the page's.
+
+**The text about a diagram stands right before it.** Each diagram has a
+`####` of its own, named as its story or its case. One sentence under the
+`####` says what the story is ("a pointer event, from the backend to the
+node that takes it"); the diagram follows. The sentence defines no term and
+retells no edge: the boxes are named for what they are, and the
+participants table says the rest. A section with one diagram takes no
+`####`: its sentence and its diagram stand under the `###`. No two headings
+on a page share a name, since their anchors would collide: a story and a
+Sequence case that tell the same thing are named apart.
 
 **A doc changes only when a participant, a relation or a rule appears or
 disappears.** A new argument, method or feature on an existing relation
@@ -43,22 +54,19 @@ over modules with one role each is drawn at the component level (C4 level
 whose classes talk to each other, is drawn at the class level (C4 level 4):
 a box is a class.
 
-**One diagram tells one thing.** Two views exist, each its own diagram:
-
-| View | Diagram | Box | Relation |
-| --- | --- | --- | --- |
-| Communication: what passes between the boxes | `flowchart` | a module, a package or a class, at the subject's level | what passes or why, in words |
-| Types: how the classes are built from each other | `classDiagram` | the classes the reader subclasses or composes | inheritance, holding, implementing |
-
-Communication is the default. A class diagram is added when the reader
-subclasses or composes the types; its boxes are the classes, whatever level
-the communication view is drawn at. A subject may carry both.
+**One diagram tells one thing.** Structure draws what passes between the
+boxes: a `flowchart` whose box is a module, a package or a class at the
+subject's level, and whose edge says what passes or why, in words. Types
+draws how the classes are built from each other: one `classDiagram` of the
+classes the reader subclasses or composes, with inheritance, holding and
+implementing. Its boxes are classes whatever level the Structure is drawn
+at, so it is a section of its own, after the Structure.
 
 **A communication view with several stories is one diagram per story.**
 How a mount spreads, how a change reaches the next frame, who links a child
 to its parent: each is a story the boxes take part in. Laid on one diagram,
 they cross each other and none of them can be followed. Each story gets its
-own diagram, under a line naming it, and keeps every edge it has. The size
+own diagram, under a `####` naming it, and keeps every edge it has. The size
 of a diagram is never a reason to drop an edge: a relation the design has
 is drawn.
 
@@ -71,9 +79,10 @@ shows it.
 is for ("window events", "activates an entry"), not the events or calls
 that make it up. A list of events in words is a call list renamed, and
 grows with each feature. Edges running the same way between the same two
-boxes are usually such a list split up ("runs the queues", "settles the
+boxes are often such a list split up ("runs the queues", "settles the
 focus", "clears the flags"): name what the relation is for once, and leave
-the steps to a Sequence case.
+the steps to a Sequence case. Two relations with different purposes stay two
+edges: "clears the focus a press left" and "asks for a frame".
 
 **An endpoint is a role too.** Modules whose home is elsewhere, and that
 play one part in this page's story, are one endpoint box: `runtime/window.py`,
@@ -87,16 +96,19 @@ page's story passes through it.
 rules the code already shows, such as the Skia wrapper in `rendering/skia/`,
 is drawn on no page as a box of its own; it appears only as an endpoint.
 
-A table follows each view, once after all its diagrams: Module then Role
-after the communication view, Class then Role after the type view, a row per
-box. A role is one sentence that stays true while features come and go:
-"the one path an entry is activated through", not the list of what the
-module does today. A class's defining hook may be named in its role ("a
-widget with a `build()`"). An endpoint's role says what it is, with a link
-to its page.
+The Module then Role table closes the Structure, a row per box of the
+communication view: the index a reader returns to once the stories have
+named the boxes. Where the Structure has `####`s, the table has its own,
+"The participants". The Class then Role table follows the class diagram
+in Types. A role is one sentence that stays true while
+features come and go: "the one path an entry is activated through", not the
+list of what the module does today. A class's defining hook may be named
+in its role ("a widget with a `build()`"). An endpoint's role says what it
+is, with a link to each page its modules have their home on.
 
 **The first subject is the whole, the rest are its parts.** A page whose
-subject fits one Structure has one `##`. A larger page opens with an
+subject fits one Structure has one `##`, named as the subject; "Overview"
+heads only the first subject of a page with parts. A larger page opens with an
 overview subject, with a table of its boxes' roles and the rules that bind
 them all. Each `##` after it is one box of the overview, drawn one level
 finer: the modules of a group, or the classes of a module. A box that is
@@ -117,14 +129,18 @@ that varies, a column per platform, the browser included; each cell names
 the module or the subject that fills the role there. A rule about how the
 implementations share the platforms follows the table. A rule inside one
 implementation stays in that implementation's subject. The section is part
-of the subject whose box varies, the overview on a larger page.
+of the subject whose box varies, the overview on a larger page. It covers
+the subject's own boxes only: an endpoint whose modules differ per platform
+names them in its row.
 
 **The subjects divide the participants.** A participant has one home
 Structure across all the design docs, where its parts and its relations are
 drawn; another Structure, on this page or another, names it only as the
 endpoint of an edge, by its bare name. `homes.md` beside this file names
 each module's home; a change that moves a home, or gives a module one,
-edits that table too (`tests/test_design_doc_homes.py`). A page that needs
+edits that table too (`tests/test_design_doc_homes.py`). A page rewritten to
+this skill checks the rows of the modules it draws against the code; a row
+that does not fit is reported, not followed. A page that needs
 one side of a module whose home is elsewhere draws that side as edges to the
 endpoint. A draft whose subjects (`##`) are phases, with one participant
 drawn out in two Structures, is divided by time, and is redrawn by module;
@@ -152,9 +168,12 @@ shows that it exists, the case when it happens.
 An order inside one module that another module relies on is a rule with no
 case: "a child is among its owner's children as its mount begins".
 
-Each participant is a box of the subject's Structure or an actor. The same
-module on another widget, such as a child's lifecycle, is a participant of
-its own. A message goes from one participant to another, in words, like an
+Each participant is a box of the subject's Structure or an actor. A module
+that calls itself on another widget, as a parent's lifecycle mounts its
+child, is a second participant for that widget, named with the widget in
+parentheses: `widget_lifecycle.py (child)`. A module called on several
+widgets by others stays one participant; the messages say which. A
+message goes from one participant to another, in words, like an
 edge. A self-message (`W->>W`) and a `Note` are what one module decides
 inside itself, and are not drawn. An `alt` draws the branch a rule names;
 in a process case, an `opt` draws a stage that runs only sometimes. A
@@ -200,8 +219,8 @@ a failure stops: each is broken without passing an API. These say where to
 look. A sentence is a rule by the question, never by its shape: a fact
 reworded to look like a rule is still the fact.
 
-A rule names the participants of the Structure, a term the Purpose defines,
-or the code's own names, private ones included (`_parent`).
+A rule names the participants of the Structure or the code's own names,
+private ones included (`_parent`).
 
 **A rule states what the code keeps.** Where the code keeps less than the
 design intends, the rule says what the code keeps, and the gap is reported
@@ -239,18 +258,19 @@ on the weak links that keep it. Where no outcome can be named, the order is
 the rule: "a frame reveals the focused widget after its layout and before
 its paint".
 
-**A rule lives on one page.** A rule whose participants have their home on
-another page is that page's; this page links to it and does not restate
-it.
+**A rule lives on one page: the page whose story it constrains.** A rule
+about one side of a module whose home is elsewhere, such as the focus the
+window holds, lives on the page that draws that side's story, not on the
+module's home. Every other page links to it and does not restate it.
 
 ## Writing
 
 **The outline comes first, and the headings are the outline.** Before any
 prose, write the page's tree in the reply: the overview subject with its
-modules, then each subject with its level, its sections, the Sequence cases
-by name, and under Structure its boxes. Each level divides its parent on
-one axis, with no gap and no overlap, on the whole page; `##` and `###` are
-the nodes and the prose only fills them.
+modules, then each subject with its level, its sections, its diagrams by
+name, and under Structure its boxes. Each level divides its parent on one
+axis, with no gap and no overlap, on the whole page; `##`, `###` and `####`
+are the nodes and the prose only fills them.
 
 **Short sentences, dense from the first line to the last.** Each sentence
 carries one fact the reader does not have. A fact is stated once; it is
@@ -295,7 +315,8 @@ diffs as text, and a tool that never renders it can still read it.
 - `classDiagram` for the type view: `<|--` for inheritance, `*--` for
   holding, `<|..` for implementing; a relation label only where the
   relation needs a word
-- `sequenceDiagram` for a Sequence case
+- `sequenceDiagram` for a Sequence case: a participant's label breaks after
+  its folder too (`participant L as widgeting/<br>widget_lifecycle.py`)
 - a `text` fence for a small spatial nesting (boxes inside boxes) when the
   drawing *is* the point
 
@@ -344,10 +365,11 @@ reviewed.
 ## Checklist
 
 - [ ] The change adds or removes a participant, a relation or a rule; a change with none of the three leaves the page alone
-- [ ] The outline was written in the reply before the edit; every heading in the diff is one of its nodes; `grep -n '^##' docs/design/<page>.md`, read top to bottom, shows each subject's Structure, its Platforms and its Sequence where it has them, and its Rules, and divides on one axis at each level
-- [ ] Each endpoint is a role, modules playing one part in the story merged into one box with its row naming them; an edge joins two endpoints only where the page's story passes through it; no two edges run the same way between the same two boxes
+- [ ] The outline was written in the reply before the edit; every heading in the diff is one of its nodes; `grep -n '^##' docs/design/<page>.md`, read top to bottom, shows each subject's Structure, its Types, its Platforms and its Sequence where it has them, and its Rules, and divides on one axis at each level
+- [ ] The `#` title has no paragraph; each Purpose is a sentence or two that explains no mechanism and defines no term; each diagram has its own `####` with one sentence before it saying what the story is, defining no term and retelling no edge, except the one diagram of a section, which stands under the `###`; the Module/Role table closes the Structure, under its own `####` where the Structure has them
+- [ ] Each endpoint is a role, modules playing one part in the story merged into one box with its row naming them and linking each of their home pages; an edge joins two endpoints only where the page's story passes through it; in each diagram, no relation is split into its steps across edges running the same way between two boxes
 - [ ] Each overview box is a role; modules that fill one role on different platforms are one box, with a `### Platforms` table naming them; an overview edge holds on every platform
-- [ ] Each subject's Structure is at one level, modules or packages, or the classes of one module; a `flowchart` for communication, one per story where several stories cross, no relation of the design left out; a `classDiagram` of the classes added only where the reader subclasses or composes them; every box has a row, its role one sentence
+- [ ] Each subject's Structure is at one level, modules or packages, or the classes of one module; a `flowchart` for communication, one per story where several stories cross, no relation of the design left out; a `### Types` with one `classDiagram` added only where the reader subclasses or composes the classes; every box has a row, its role one sentence
 - [ ] No function name, argument or private member on an edge or in a message: `grep -nE -- '-- "[^"]*(\(|[a-z]_[a-z]|\b_[a-z])' docs/design/<page>.md` prints nothing, and every message line of each `sequenceDiagram` is read; each edge label is one relation in a few words
 - [ ] No member in a class box: no `{` block and no `Class : member` line in a `classDiagram`
 - [ ] No self-message and no `Note`: `grep -nP '^\s*(\w+)-+>>[+-]?\1\s*:|^\s*Note ' docs/design/<page>.md` prints nothing; every case is an order a rule rests on, or a process through three or more modules or methods; every Sequence participant is a box of the Structure or an actor
@@ -355,7 +377,7 @@ reviewed.
 - [ ] Each rule that rests on an order across participants has that order as a `####` case under Sequence, and so does each process whose stages run through three or more modules or methods; the rule states what holds, not the steps
 - [ ] No reason, no alternative, no history: `grep -nwE 'because|since|so that' docs/design/<page>.md`, every hit read, every reason deleted
 - [ ] No link into `docs/guide/`, no issue number: `uv run pytest tests/test_design_docs_stand_alone.py`
-- [ ] `uv run pytest tests/test_docs_mermaid_diagrams.py` passes; every box label breaks after its folder: `grep -nE '\[[A-Za-z_.]+/[A-Za-z_./]+\]' docs/design/<page>.md` prints nothing
+- [ ] `uv run pytest tests/test_docs_mermaid_diagrams.py` passes; every box and participant label breaks after its folder: `grep -nE '\[[A-Za-z_.]+/[A-Za-z_./]+\]|participant \w+ as [A-Za-z_.]+/[A-Za-z_./]+' docs/design/<page>.md` prints nothing
 - [ ] One fact per sentence; no two that stand alone joined by "and" or a colon
 - [ ] Each pair of terms in one order on the whole page and in every text of the change: grep for each pair
 - [ ] Lines wrap by the rendered width, a link counted as its text: `uv run python scripts/docs/check_wrap.py docs/design/<page>.md` prints nothing
