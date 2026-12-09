@@ -2497,7 +2497,7 @@ class Window:
             exception_once(logger, "app_pointer_cancel_dispatch_exc", "dispatch_pointer_event(CANCEL) raised")
 
     def _render_frame(self, dt: float) -> None:
-        """Render a frame via the pyglet window using current draw callbacks."""
+        """Draw this window's frame on its OS window and flip it."""
         window = self._window
         if window is None or getattr(window, "has_exit", False):
             return

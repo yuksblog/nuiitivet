@@ -427,7 +427,11 @@ class WidgetKernel:
         return (cx, cy, cw, ch)
 
     def mark_needs_layout(self) -> None:
-        """Mark this widget as needing layout and propagate up the tree."""
+        """Mark this widget and every ancestor as needing layout.
+
+        The measurements of this widget and of every ancestor are dropped,
+        and those of no other widget.
+        """
         self._needs_layout = True
         self._replay_dirty = True
         self._replay_skip = False

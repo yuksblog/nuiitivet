@@ -16,10 +16,11 @@ _logger = logging.getLogger(__name__)
 def warn_child_without_rect(child: "WidgetKernel") -> None:
     """Warn that ``child`` has no layout rect at paint, and name the parent that never laid it out.
 
-    The widget named is the highest one without a rect, with its parent. A
-    pair of classes is named once. A parent whose layout is still to come is
-    not named: that layout gives the child a rect. With no parent the widget
-    is named alone.
+    Every paint that skips a child for its missing rect calls this. The
+    widget named is the highest one without a rect, with its parent. A pair
+    of classes is named once. A parent whose layout is still to come is not
+    named: that layout gives the child a rect. With no parent the widget is
+    named alone.
 
     Args:
         child: The child a paint skipped for its missing rect.

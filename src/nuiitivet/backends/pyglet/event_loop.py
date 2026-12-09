@@ -240,7 +240,7 @@ class ResponsiveEventLoop(pyglet.app.EventLoop):
             self._next_draw_deadline = time.perf_counter()
 
     def idle(self) -> Optional[float]:
-        """Tick the clock and draw when a frame is pending.
+        """Tick the clock, draw through the main loop's gate, and run what comes before a wait.
 
         Returns the seconds until the next wake, or ``None`` when nothing is
         pending or scheduled.
@@ -550,8 +550,9 @@ class ResponsiveEventLoop(pyglet.app.EventLoop):
     def _before_wait(self, now: float) -> Optional[float]:
         """The sleep timeout, idle work and the collector having run first when there is a wait ahead.
 
-        Idle work left over makes the timeout zero, so the loop comes straight
-        back for it.
+        A frame or a clock callback due now leaves both for a later wait. Idle
+        work left over makes the timeout zero, so the loop comes straight back
+        for it.
         """
         timeout = self._compute_sleep_timeout(now)
         if timeout is not None and timeout <= 0.0:

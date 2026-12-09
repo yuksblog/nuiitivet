@@ -53,7 +53,29 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
   weakly: `back_reference(self)`, `weak_method_call(self._x)`
   (`common/back_reference.py`)
 - `paint(self, canvas, x, y, width, height)` when needed, side-effect free
-- `layout(self, width, height)` only for custom layout
+  - What it draws beyond its rect is reported by `paint_outsets()`
+  - `paint_outsets()` changed without a layout: `self._paint_outsets_changed()`
+  - New content not ready yet: the last content is painted; a widget that
+    never had content paints nothing
+  - A child with no `layout_rect` is skipped with
+    `warn_child_without_rect(child)`
+  - A child painted in place, neither clipped nor moved, gets the paint
+    hints: `self._pass_paint_hints(child)`
+  - A pending child is painted from its last layout, through
+    `paint_children_at_layout_rects`, `paint_laid_out_children` or
+    `paint_pending_child`, never by `child.paint`
+- `preferred_size(self, max_width, max_height)`:
+  - Builds nothing and lays nothing out
+  - Writes no `State`
+  - The same size under any smaller maximum that size still fits
+- `layout(self, width, height)` only for custom layout:
+  - Draws nothing and writes no `State`
+  - Each child through `layout_child_if_needed(child, w, h, ...)`, then
+    `child.set_layout_rect(...)`
+  - Stopped at `layout_deadline()` with work left that shows:
+    `leave_pending(self)`
+- A change to anything `preferred_size()` or `layout()` reads calls
+  `mark_needs_layout()`
 - A `State` or an animation the widget follows is subscribed in `__init__`,
   with a method of the widget. The widget holds it: called while mounted,
   attached again after a re-mount, never passed to `bind()`.

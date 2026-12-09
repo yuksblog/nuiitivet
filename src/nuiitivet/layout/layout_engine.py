@@ -47,11 +47,10 @@ def _record_cache_event(event: str) -> None:
 
 
 class LayoutEngine:
-    """Encapsulate padding/border/align based layout calculations for a single-child container.
+    """The padding, border and placement arithmetic of one single-child container, cached.
 
-    This class intentionally keeps no heavy dependencies and operates on
-    primitive ints/tuples. The owner (Container) provides configuration
-    values (padding tuple, border_width, align).
+    The owner provides the padding, ``border_width`` and ``_align``. Each
+    cache is keyed on every value its arithmetic reads.
     """
 
     @property

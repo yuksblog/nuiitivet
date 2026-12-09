@@ -54,6 +54,7 @@ LAYOUT_SHARE = 0.5
 _deadline: Optional[float] = None
 
 # In the order the passes reached them: a parent before anything below it.
+# Held weakly: a child the tree drops is freed while it waits.
 _pending: Deque["weakref.ref[Widget]"] = deque()
 
 
@@ -112,7 +113,7 @@ def layout_child_if_needed(child: "Widget", width: int, height: int, *, sized_by
         sized_by_parent: The rect came from the parent, not from measuring the
             child. Past :func:`layout_deadline` such a child is left pending:
             it keeps the rect, nothing below it runs, it is painted from its
-            last layout, and the next frame lays it out.
+            last layout, and a later frame lays it out.
     """
 
     rect = getattr(child, "layout_rect", None)
@@ -141,11 +142,13 @@ def _lay_out(child: "Widget", width: int, height: int) -> None:
 
 
 def leave_pending(child: "Widget") -> None:
-    """Leave ``child`` pending: the next frame lays it out at its rect.
+    """Leave ``child`` pending: a later frame's layout lays it out at its rect.
 
-    Until then it is painted from its last layout. A widget whose own layout
-    stopped at :func:`layout_deadline` with work left that shows calls this
-    on itself.
+    Until then it is painted from its last layout. The state ends when a
+    layout reaches the child, or when the pass over the pending children
+    finds it out of the tree. No count of frames ends it. A widget whose own
+    layout stopped at :func:`layout_deadline` with work left that shows calls
+    this on itself.
     """
     if child._layout_pending:
         return
@@ -177,7 +180,11 @@ def has_pending_layout(app: Any = None) -> bool:
 
 
 def _layout_pending_subtrees() -> None:
-    """Lay the pending subtrees out, top-down, until the deadline of the layout under way."""
+    """Lay the pending subtrees out, top-down, until the deadline of the layout under way.
+
+    Each child is laid out at the rect it kept. Its parent and its siblings
+    stay where they are.
+    """
     while _pending and (_deadline is None or perf_counter() < _deadline):
         child = _pending.popleft()()
         if child is None or not child._layout_pending:
