@@ -88,6 +88,25 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
     before
   - A lambda, or anything that is not a subscription: `self.bind(...)` in
     `on_mount`, which ends it at the unmount
+- Input arrives through nodes on a host: inherit `Clickable` or
+  `InteractionHostMixin`, add one node per kind of input in `__init__`
+  - A focusable host adds its `FocusNode` there, disabled or not
+  - Hover, press, focus and disabled are painted from the host's one `state`
+  - Focus moves through `request_focus`, never `_set_focused` or
+    `state.focused`
+  - Taking the focus on its own, as a menu does when it opens: with the
+    window's `_last_input_source`
+  - A subtree hidden from Tab at times: the widget inherits
+    `FocusTraversalBlocker`
+  - A child kept mounted while not shown: `focus_traversal_children()`
+    returns only the shown ones, read anew on each call
+  - Parts the widget roves: a `FocusScope` with a policy; the parts' nodes
+    are `traversable=False`, the owner's `FocusNode` is the one Tab stop, a
+    disabled part is no member
+  - Separate widgets that are one Tab stop, as the radio buttons of a group
+    are: the same `stop_group` object on each `FocusNode`
+  - The host's own cursor answer changed: `self._mouse_cursor_changed()`;
+    the OS cursor is never set directly
 
 ### 3. Registration
 

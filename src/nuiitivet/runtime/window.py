@@ -1726,6 +1726,7 @@ class Window:
 
         A keyboard focus scrolls the widget on screen after the next layout,
         also when the node is already focused. A pointer focus does not scroll.
+        A request for the node already focused tells it the new source.
         """
         # A pointer focus leaves the content where it is: the clicked widget is under the cursor.
         keyboard = source is FocusSource.KEYBOARD
@@ -1997,7 +1998,7 @@ class Window:
         return None
 
     def _focus_traversal_target(self, node: FocusNode, go_back: bool) -> None:
-        """Focus ``node`` as a Tab traversal target, entering its scope if it owns one.
+        """Focus ``node`` as a Tab traversal target, then enter the innermost scope around it.
 
         A scope entered from the outside starts at its last member on Shift+Tab
         and at its first otherwise, so Shift+Tab into a range slider lands on the
@@ -2012,9 +2013,10 @@ class Window:
             exception_once(logger, "app_focus_scope_enter_exc", "Focus scope entry raised")
 
     def _dispatch_key_press(self, key, modifier_keys=0):
-        """Handle key presses for focus navigation and activation.
+        """Route a key press. Returns True if handled.
 
-        Accepts simple string names: 'tab', 'space', 'enter'. Returns True if handled.
+        Tab moves the focus. Any other key goes to the focused node, then to the
+        shortcut bindings.
 
         Escape is consumed here but *acts* on release: the press only latches
         intent, so it must not reach the focused node or Tab traversal, while
@@ -2389,7 +2391,7 @@ class Window:
             current = getattr(current, "_parent", None)
 
     def _dispatch_text(self, text: str) -> bool:
-        """Handle text input events."""
+        """Deliver text to the focused node. Returns True if handled."""
         if self._modal_blocked():
             return True
         if self._focused_node:

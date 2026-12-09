@@ -249,6 +249,10 @@ def _handler_hosts_focused_node(handler: Any, focused_node: Any) -> bool:
 
 
 def dispatch_mouse_press(app: Any, x: int, y: int, *, button: Optional[int] = None, modifier_keys: int = 0):
+    """Deliver a press to the widget under the pointer, then up its parents until one takes it.
+
+    The widget that takes the press owns the pointer: the moves and the release go to it.
+    """
     _dispatch_mouse_press(app, x, y, button=button, modifier_keys=modifier_keys)
     sync_mouse_cursor(app)
 
