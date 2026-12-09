@@ -122,12 +122,14 @@ of the subject whose box varies, the overview on a larger page.
 **The subjects divide the participants.** A participant has one home
 Structure across all the design docs, where its parts and its relations are
 drawn; another Structure, on this page or another, names it only as the
-endpoint of an edge, by its bare name. A page that needs one side of a
-module whose home is elsewhere draws that side as edges to the endpoint. A
-draft whose subjects (`##`) are phases, with one participant drawn out in
-two Structures, is divided by time, and is redrawn by module; the order the
-phases carried goes into Sequence cases. Diagrams per story inside one
-Structure are not subjects, and divide nothing.
+endpoint of an edge, by its bare name. `homes.md` beside this file names
+each module's home; a change that moves a home, or gives a module one,
+edits that table too (`tests/test_design_doc_homes.py`). A page that needs
+one side of a module whose home is elsewhere draws that side as edges to the
+endpoint. A draft whose subjects (`##`) are phases, with one participant
+drawn out in two Structures, is divided by time, and is redrawn by module;
+the order the phases carried goes into Sequence cases. Diagrams per story
+inside one Structure are not subjects, and divide nothing.
 
 An actor outside the code, the human or a thread, may stand beside the
 boxes.
