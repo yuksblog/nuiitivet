@@ -4,4 +4,13 @@
 set -e
 uv run mypy --no-incremental
 uv run flake8 src tests samples benchmarks --max-line-length=120 --extend-ignore=E203
-uv run pytest -n auto --dist worksteal
+# The progress dots run to a hundred lines: print them only on a failure.
+log=$(mktemp)
+if uv run pytest -n auto --dist worksteal -q > "$log" 2>&1; then
+    tail -n 1 "$log"
+    rm -f "$log"
+else
+    cat "$log"
+    rm -f "$log"
+    exit 1
+fi
