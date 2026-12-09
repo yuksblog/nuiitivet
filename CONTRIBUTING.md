@@ -109,7 +109,7 @@ says how to write that place.
 
 | Place | Carries | Skill (`.claude/skills/`) |
 | --- | --- | --- |
-| Design doc (`docs/design/`) | What the subject is for, the modules and the relations between them, and the promises that bind more than one module | `design-creator` |
+| Design doc (`docs/design/`) | What the subject is for, the modules and the relations between them, and the rules an editor breaks without passing any API that would tell them | `design-creator` |
 | Guide (`docs/guide/`) | How a user does something and what will surprise them | `guide-creator` |
 | MCP server text (`src/nuiitivet/dev/mcp_server.py`) | What the server drives, which question goes to which tool, what each tool returns, the skill names | `nuiitivet-skill-maintainer` |
 | Skill (`skills/`) | The agent's procedure and judgement: the order of steps, the choice between tools that could both answer, a rule for a mistake actually made. In `nuiitivet-app`, the Nuiitivet idiom beside the foreign habit it replaces | `nuiitivet-skill-maintainer` |

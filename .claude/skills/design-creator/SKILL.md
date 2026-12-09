@@ -1,6 +1,6 @@
 ---
 name: design-creator
-description: Create or update a design document in docs/design/: the sections a design doc carries, the sentence test that decides where a fact lives, the order a promise rests on, standing alone, diagrams, the review by a fresh reader, the checklist.
+description: Create or update a design document in docs/design/: the sections a design doc carries, the level its Structure is drawn at, platforms, the questions that place a constraint, when a doc changes, standing alone, diagrams, the review by a fresh reader, the checklist.
 ---
 
 # Design Creator
@@ -16,67 +16,81 @@ doc carries these sections, in this order:
 | Section | Carries |
 | --- | --- |
 | Purpose | What the subject is for. One paragraph directly under the subject's heading, with no heading of its own |
-| Structure | The participants and their relations, who calls whom, what passes between them, drawn as a communication diagram in `mermaid`: boxes of one granularity, each edge labelled with the call or the thing passed; then a table with a row per box, Module then Role: the box's name at the subject's level (a group, a package, a file, a class, a function) and what it does |
-| Sequence | The orders of steps the promises rest on, across threads or modules: one `####` per case, named as the case, each a `sequenceDiagram`. Present only where the subject has such an order |
-| Promises | The rules the implementation must keep across modules, stated as present-state constraints, with no reason attached. What the user sees as a result is not one |
+| Structure | The participants and their relations, as a diagram at the participants' level, then a table with a row per participant and its role |
+| Platforms | Which module fills a role on each platform. Present only where a role has an implementation per platform |
+| Sequence | The orders across participants that the rules rest on: one `####` per case, named as the case, each a `sequenceDiagram`. Present only where the subject has such an order |
+| Rules | What a person editing these modules must keep, where no docstring on their way tells them |
 
 A page with several subjects nests the sections under each subject's heading.
 What the subjects share is a subject of its own, under its own heading
-before them, so the page's top level stays on one axis.
+before them, so the page's top level stays on one axis. On such a page the
+`#` title carries no paragraph: the overview's Purpose is the page's.
 
-**One sentence test decides where a fact lives.** It is a rule the
-framework's implementation must keep, across more than one module: the
-design doc's promises. It is a surprise or a limit a user of the app meets:
-the guide. It is what a caller of one function can observe: the docstring.
-It is what a reader of one function can see: the code. The reason a rule was
-chosen over an alternative lives in the issue that decided it, in none of the
-four. One fact can yield two sentences, the rule for the design doc and the
-surprise for the guide: "alignment is written on the container" and "the
-alignment written is the container's, not the widget's".
+**A doc changes only when a participant, a relation or a rule appears or
+disappears.** A new argument, method or feature on an existing relation
+leaves the page as it was. A feature PR that finds nothing of the three
+leaves the design doc alone. A page rewritten to this skill is read
+against the code, not only against its old text: the rules the code keeps
+and the old page never stated are found there.
 
-A behaviour the reader would predict from the OS or the browser they already
-use is written nowhere: not in the guide, which carries only what surprises,
-and not in the design doc unless a module relation rests on it. Tab skipping
-a hidden panel, a modal that traps Tab and hands focus back, are such
-behaviours.
+## Structure
 
-A design doc that grows past its name has started carrying a fact the test
-sends elsewhere: what the user meets ("the selection stays until the next
-click"), what an argument does, a measurement, a reason. Move it to its
-place, not into a bigger doc.
+**The level follows how the subject's code is grouped.** A subject spread
+over modules with one role each is drawn at the component level (C4 level
+3): a box is a module or a package. A subject inside one module or package,
+whose classes talk to each other, is drawn at the class level (C4 level 4):
+a box is a class.
 
-**The order lives in a Sequence case, the invariant in the promise.** A
-promise is checked against the Structure diagram and its own sentence. When
-the check needs to know which step comes before which, that order is a case
-under Sequence, and the promise keeps only what holds: "A superseded result
-never lands", with the token check, the staging and the flush drawn above
-it. An order that closes inside one module is the function's reader's and is
-not drawn. A subject with more than three cases is two subjects.
+**The diagram follows the view the reader needs.** Both views draw the same
+boxes:
 
-**The outline comes first, and the headings are the outline.** Before any
-prose, write the page's tree in the reply: the overview subject with its
-modules, then each subject with its sections, the Sequence cases by name,
-and under Structure the boxes of that subject's granularity. Each level divides its parent on one
-axis, with no gap and no overlap, on the whole page; `##` and `###` are the
-nodes and the prose only fills them. Written from the code instead, a page
-ends up a docstring with reasons attached, and a structure hidden inside one
-long section passes the heading check untouched.
+| View | Diagram | Relation |
+| --- | --- | --- |
+| Communication: what passes between the boxes | `flowchart` | what passes or why, in words |
+| Types: how the classes are built from each other | `classDiagram` | inheritance, holding, implementing |
+
+Communication is the default. A class diagram is added when the reader
+subclasses or composes the types, and the type relations are what they must
+know. A subject may carry both.
+
+No diagram names a function, an argument or a private member. "registers
+the menu" survives a renamed method; `register_slot(slot)` does not. A class
+box lists no attribute and no method. A call graph is not drawn: the code
+shows it.
+
+**An edge carries one relation in a few words.** It names what the relation
+is for ("window events", "activates an entry"), not the events or calls
+that make it up. A list of events in words is a call list renamed, and
+grows with each feature.
+
+The table has a row per box, Module then Role, or Class then Role. A role is
+one sentence that stays true while features come and go: "the one path an
+entry is activated through", not the list of what the module does today. A
+class's defining hook may be named in its role ("a widget with a
+`build()`"). An endpoint's role says what it is, with a link to its page.
 
 **The first subject is the whole, the rest are its parts.** A page whose
 subject fits one Structure has one `##`. A larger page opens with an
-overview subject: a communication diagram whose boxes are the modules, a
-table of each module's role, and the promises that bind them all. Each `##`
-after it is one box of the overview, a module or a group of modules, drawn
-one level finer: the modules of a group, or the classes of a module when
-several of them talk to each other; never the functions of one class, whose
-names go on the edges. A box is a unit that exchanges messages, and a
-Sequence participant is a box of the subject's Structure or an actor; a
-box's functions are the messages. A group box carries its name alone; its
-modules are drawn in its own subject. An edge is labelled with the call, the
-thing passed, or the relation (`is a`). Where
-the parts share a mechanism (three modes on one glass), the
-first subject is what they share, and its Structure is the overview. An
-actor outside the code, the human or a thread, may stand beside the boxes.
+overview subject, with a table of its boxes' roles and the rules that bind
+them all. Each `##` after it is one box of the overview, drawn one level
+finer: the modules of a group, or the classes of a module. A box that is
+one module has no `##` of its own; the overview is its home. One subject is
+drawn at one level. A subject that needs a finer drawing than its own level
+is two subjects.
+
+**An overview box is a role, whatever modules fill it.** Modules that fill
+one role on different platforms are one box: the in-app bar of Windows and
+Linux and the global bar of macOS are one box, the surface. Each
+implementation is a `##` of its own below. An overview edge holds for the
+role on every platform; an edge only one implementation has is drawn in
+that implementation's subject.
+
+**Platforms says which module fills a role where.** A table, a row per role
+that varies, a column per platform, the browser included; each cell names
+the module or the subject that fills the role there. A rule about how the
+implementations share the platforms follows the table. A rule inside one
+implementation stays in that implementation's subject. The section is part
+of the subject whose box varies, the overview on a larger page.
 
 **The subjects divide the participants.** A participant has one home
 Structure, where its parts and its relations are drawn; another Structure
@@ -85,10 +99,100 @@ subjects are phases, with one participant drawn out in two Structures, is
 divided by time, and is redrawn by module; the order the phases carried goes
 into Sequence cases.
 
-**A promise is a constraint, not a decision.** "The tree is never mutated."
-is complete. "The tree is never mutated, since a mutated tree would drift
-from the code" carries the reason into the doc; the reader who wants it has
-the issue.
+An actor outside the code, the human or a thread, may stand beside the
+boxes.
+
+## Sequence
+
+**A Sequence case draws an order a rule rests on.** When a rule holds only
+because one step comes before another, across participants, that order is a
+case, and the rule keeps only what holds: "A superseded result never
+lands", with the token check, the staging and the flush drawn above it. A
+case no rule rests on is deleted. A rule is never written to keep a case.
+
+Each participant is a box of the subject's Structure or an actor. A message
+goes from one participant to another, in words, like an edge. A
+self-message (`W->>W`) and a `Note` are what one module decides inside
+itself, and are not drawn. An `alt` draws the branch a rule names. A subject
+with more than three cases is two subjects.
+
+## Rules
+
+**One question decides where a constraint is written.** Name the person
+who would break it, then ask in this order; the first yes is its place:
+
+1. Are they writing a new Widget or Modifier? The contract in
+   `widget-creator` or `modifier-creator`
+2. Do they meet it in the docstring of an API they call? That API's
+   docstring, as its contract. The caller may add a one-line comment that it
+   relies on it
+3. Otherwise they break it without passing any API: a rule of the design doc
+
+When two people would break it by different ways, and one of them passes no
+API, it is a rule: a docstring is never in front of that one. A rule is not
+repeated in a docstring, and a contract is not repeated in the design doc.
+The line that keeps a rule may carry a one-line comment saying why it is
+kept there (`# a top-level import cycles through material`). Only what
+lands in 3 is called a rule.
+
+- "`_parent` is written by the children store and the builder only": an
+  overlay that sets `child._parent` calls no API of the store. A rule
+- "`menus/` imports neither `menubar/` nor `material/`": an import passes no
+  API. A rule
+- "The overlay reports a popup's entry as settled only after it is
+  dismissed": the bar meets it in the docstring of the overlay call it
+  makes. That call's contract
+- "An entry's callback runs after its check is written": only the
+  controller's activation keeps this order, and its editor has it in front
+  of them. The activation's docstring
+
+Rules hide in who alone writes a thing, which way the imports go, which
+thread or phase runs a thing, which reference keeps a thing alive, and where
+a failure stops: each is broken without passing an API. These say where to
+look. A sentence is a rule by the question, never by its shape: a fact
+reworded to look like a rule is still the fact.
+
+A rule names the participants of the Structure, or a term the Purpose
+defines.
+
+**A rule states what the code keeps.** Where the code keeps less than the
+design intends, the rule says what the code keeps, and the gap is reported
+as a bug. The wording never stretches over the gap.
+
+**A sentence that is not a rule goes to its place.** What a caller of one
+function can observe: the docstring. A docstring that is to carry a
+sentence taken off the page is read; a stale one is fixed in the same
+change. What a reader of one function can see: the code. A surprise or a
+limit a user of the app meets: the guide. The reason a rule was chosen over
+an alternative: the issue that decided it, none of the four. One fact can yield two sentences, the rule for the design
+doc and the surprise for the guide: "alignment is written on the container"
+and "the alignment written is the container's, not the widget's".
+
+A behaviour the reader would predict from the OS or the browser they already
+use is written nowhere: not in the guide, which carries only what surprises,
+and not in the design doc unless a module relation rests on it. Tab skipping
+a hidden panel, a modal that traps Tab and hands focus back, are such
+behaviours.
+
+**A contract for another extension point is a rule when no API leads to
+it.** A new surface of the menu bar, a new traversal policy or a new
+backend is written by someone who has not yet chosen what to call. "Every
+activation goes through the controller" is a rule; "the caller checks that
+the entry is enabled" is the docstring of the activation it calls.
+
+**A rule is a constraint, not a decision.** "The tree is never mutated." is
+complete. "The tree is never mutated, since a mutated tree would drift from
+the code" carries the reason into the doc; the reader who wants it has the
+issue.
+
+## Writing
+
+**The outline comes first, and the headings are the outline.** Before any
+prose, write the page's tree in the reply: the overview subject with its
+modules, then each subject with its level, its sections, the Sequence cases
+by name, and under Structure its boxes. Each level divides its parent on
+one axis, with no gap and no overlap, on the whole page; `##` and `###` are
+the nodes and the prose only fills them.
 
 **Short sentences, dense from the first line to the last.** Each sentence
 carries one fact the reader does not have. A fact is stated once; it is
@@ -101,14 +205,12 @@ capture is a construction-time concern" makes the reader translate back to
 **A sentence carries one fact, whole.** Two facts that would each stand
 alone, joined by "and" or a colon, are two facts in a sentence that got
 shorter and harder. Give each its own sentence, or delete the one the reader
-does not need. An action joined to its result is one fact ("Press Import,
-and a snackbar appears for each file"). So is a statement with its examples
-after a colon.
+does not need. An action joined to its result is one fact. So is a
+statement with its examples after a colon.
 
 **A pair keeps one order.** Two terms named together (a file or a folder)
 appear in the same order in every sentence, the title's order when a title
-names them. A reader who meets the pair reversed stops to ask whether the
-order means something.
+names them.
 
 **Wrap by the rendered width.** A link counts as its text; the URL adds
 nothing. Counting the URL breaks a short sentence in two around its link.
@@ -121,26 +223,25 @@ Enforced by `tests/test_design_docs_stand_alone.py`.
 
 ## Diagrams
 
-Layers, the relations between modules, and an order of steps across threads
-or modules are drawn, as a `mermaid` fence. It renders on the site and on
-GitHub, diffs as text, and a tool that never renders it can still read it.
+Every diagram is a `mermaid` fence. It renders on the site and on GitHub,
+diffs as text, and a tool that never renders it can still read it.
 
-- `flowchart` for Structure, as a communication diagram: boxes of one
-  granularity, subgraphs for a layer or a group, the edge label naming the
-  call or what is passed. A box's label breaks after its folder
-  (`widget["widgeting/<br>widget.py"]`). An edge label puts one call or one
-  attribute per line, joined by `<br>`: `invalidate()`, `_app`, with no
-  argument, no purpose or condition, no assignment. A receiver other than
-  the widget itself stays (`built.mount()`). A narrow diagram stays legible
-  when the viewer scales it down. An endpoint whose home is another page is drawn
-  at that page's granularity (`observable/`); the table row names the file
-  an edge lands on. The subject's own boxes keep the theme's fill; every
-  other box, an actor included, takes `classDef endpoint fill:none`. A white
-  fill hides the label in the dark theme
-- `sequenceDiagram` for a Sequence case, its participants the boxes of the
-  subject's Structure, an `alt` for the branch the promise names
+- `flowchart` for the communication view: subgraphs for a layer or a group.
+  A box's label breaks after its folder (`widget["widgeting/<br>widget.py"]`).
+  A group box carries its name alone. An edge label is one relation in
+  words. An endpoint whose home is another page is
+  drawn at that page's granularity (`observable/`); the table row names the
+  file an edge lands on. The subject's own boxes keep the theme's fill;
+  every other box, an actor included, takes `classDef endpoint fill:none`. A
+  white fill hides the label in the dark theme
+- `classDiagram` for the type view: `<|--` for inheritance, `*--` for
+  holding, `<|..` for implementing; a relation label only where the
+  relation needs a word
+- `sequenceDiagram` for a Sequence case
 - a `text` fence for a small spatial nesting (boxes inside boxes) when the
   drawing *is* the point
+
+A narrow diagram stays legible when the viewer scales it down.
 
 `mkdocs build --strict` does not validate Mermaid syntax.
 `tests/test_docs_mermaid_diagrams.py` checks every diagram under `docs/` for
@@ -151,47 +252,51 @@ participant never declared. Name the node after the module (`mbstyle`,
 
 ## Review by a Fresh Reader
 
-The author's own reread misses what the author folded in: a promise that is
-one function's fact, a box with no row, a word that names a frame in one
-sentence and a line in the next. Before the draft reaches the user, hand it
-to a subagent that has no other context.
+The author's own reread misses what the author folded in: a rule its
+API's docstring should carry, a box with no row, a word that names a frame in
+one sentence and a line in the next. Before the draft reaches the user,
+hand it to a subagent that has no other context.
 
 Name the files it may read: this skill file, the page, the guide pages of
 the same subject, and the modules the page names. It reads the modules to
-check each promise, each row and each edge label against the code.
+check each rule, each row and each relation against the code.
 
 The agent reviews the whole page, not the lines the edit touched. An edit
 breaks a level it did not rewrite: a new section joins a set on another
 axis, a new sentence gives a step a second action. Do not tell the agent
-which lines changed, and do not ask it to report less on the older passages.
+which lines changed.
 
 Run the agent on Opus: pass `model: "opus"`. An agent given no model runs on
 the session's model, whichever that is.
 
-Tell it to hold every item of the checklist below against the page, to apply
-the sentence test to every promise, and to report each miss by heading and
+Tell it to hold every item of the checklist below against the page, to put
+the three questions to every rule, and to report each miss by heading and
 sentence. It skips the items that need a tool; those stay with the author.
 
-Fix what it finds inside the edit the user agreed to. A finding that changes
-the page's shape (a heading renamed, subjects reordered or split, a box
-added to another subject's Structure) is reported as a proposal, with the
-sentence that would change. A finding on a passage the user wrote changes
-the flagged words only: every point the user made is still there as a
-sentence afterwards.
+Fix what it finds inside the edit the user agreed to. A finding outside it
+is reported to the user, not applied: the PR that adds a box does not
+restyle the page around it. A finding that changes the page's shape (a
+heading renamed, subjects reordered or split) is reported as a proposal,
+with the sentence that would change. A finding on a passage the user wrote
+changes the flagged words only.
 
 A page the agent passes is not finished; a page it has not read is not
 reviewed.
 
 ## Checklist
 
-- [ ] The outline was written in the reply before the edit; every heading in the diff is one of its nodes; `grep -n '^##' docs/design/<page>.md`, read top to bottom, shows each subject's Structure, its Sequence where it has one, and its Promises, and divides on one axis at each level
-- [ ] Each promise is a rule the implementation must keep across more than one module; a surprise or a limit the user meets, or a fact of one function's caller or reader, is moved to its place; the guide and the docstrings open beside the draft
-- [ ] Each subject's Structure has the diagram of relations and the table; the boxes of one diagram are one granularity, groups in the overview and modules or classes below it, never one class's functions; every Sequence participant is a box of the Structure; every box has a row, Module then Role, the Role a description and not a second name
-- [ ] Each promise that rests on an order has that order as a `####` case under Sequence, or the order closes inside one module; the promise states what holds, not the steps
+- [ ] The change adds or removes a participant, a relation or a rule; a change with none of the three leaves the page alone
+- [ ] The outline was written in the reply before the edit; every heading in the diff is one of its nodes; `grep -n '^##' docs/design/<page>.md`, read top to bottom, shows each subject's Structure, its Platforms and its Sequence where it has them, and its Rules, and divides on one axis at each level
+- [ ] Each overview box is a role; modules that fill one role on different platforms are one box, with a `### Platforms` table naming them; an overview edge holds on every platform
+- [ ] Each subject's Structure is at one level, modules or packages, or the classes of one module; a `flowchart` for communication, a `classDiagram` added only where the type relations are what the reader must know, both on the same boxes; every box has a row, its role one sentence
+- [ ] No function name, argument or private member on an edge or in a message: `grep -nE -- '-- "[^"]*(\(|[a-z]_[a-z]|\b_[a-z])' docs/design/<page>.md` prints nothing, and every message line of each `sequenceDiagram` is read; each edge label is one relation in a few words
+- [ ] No member in a class box: no `{` block and no `Class : member` line in a `classDiagram`
+- [ ] No self-message and no `Note`: `grep -nP '^\s*(\w+)-+>>[+-]?\1\s*:|^\s*Note ' docs/design/<page>.md` prints nothing; every case has a rule that rests on it; every Sequence participant is a box of the Structure or an actor
+- [ ] Each rule was put to the three questions in order and landed in 3; each sentence that landed in 1 or 2 is moved there, and no case or fact was reworded to look like a rule; each rule states what the code keeps, each gap reported as a bug; each docstring that took a sentence was read and, if stale, fixed; the guide and the docstrings open beside the draft; a Widget or Modifier contract is in its skill
+- [ ] Each rule that rests on an order has that order as a `####` case under Sequence; the rule states what holds, not the steps
 - [ ] No reason, no alternative, no history: `grep -nwE 'because|since|so that' docs/design/<page>.md`, every hit read, every reason deleted
 - [ ] No link into `docs/guide/`, no issue number: `uv run pytest tests/test_design_docs_stand_alone.py`
-- [ ] Structure drawn as `mermaid`; `uv run pytest tests/test_docs_mermaid_diagrams.py` passes
-- [ ] Every box label breaks after its folder, `widget["widgeting/<br>widget.py"]`: `grep -nE '\[[A-Za-z_.]+/[A-Za-z_./]+\]' docs/design/<page>.md` prints nothing; every edge label is bare calls or attributes, one per line, joined by `<br>`: `grep -nE '"[^"]*( · |\([^)])' docs/design/<page>.md` prints nothing
+- [ ] `uv run pytest tests/test_docs_mermaid_diagrams.py` passes; every box label breaks after its folder: `grep -nE '\[[A-Za-z_.]+/[A-Za-z_./]+\]' docs/design/<page>.md` prints nothing
 - [ ] One fact per sentence; no two that stand alone joined by "and" or a colon
 - [ ] Each pair of terms in one order on the whole page and in every text of the change: grep for each pair
 - [ ] Lines wrap by the rendered width, a link counted as its text: `uv run python scripts/docs/check_wrap.py docs/design/<page>.md` prints nothing
