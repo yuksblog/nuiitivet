@@ -19,7 +19,7 @@ doc carries these sections, in this order:
 | Structure | The participants and their relations: the diagrams at the participants' level, then a table with a row per participant and its role |
 | Platforms | Which module fills a role on each platform. Present only where a role has an implementation per platform |
 | Sequence | The orders across participants that the rules rest on, one `sequenceDiagram` per case. Present only where the subject has such an order |
-| Rules | What a person editing these modules must keep, where no docstring on their way tells them |
+| Rules | What a person editing these modules must keep, where no docstring of an API they call, override or implement tells them. Present only where the subject has such a constraint |
 
 A page with several subjects nests the sections under each subject's heading.
 What the subjects share is a subject of its own, under its own heading
@@ -107,12 +107,14 @@ named the boxes. Where the Structure has `####`s, the table has its own,
 come and go: "the one path an entry is activated through", not the list of
 what the module does today. A class's defining hook may be named in its role
 ("a widget with a `build()`"). An endpoint's role says what it is, with a
-link to each page its modules have their home on. A box of several modules
-has one row naming them; a module gets a row of its own only where a story
-draws it as a box. The row of an endpoint or of a box of several modules is
-one sentence: the role, a colon, the modules, the links. A row that opens
-with a module's name is the row of that module's box, the subject's own or
-an endpoint drawn as the module; an endpoint's row ends with its link.
+link to each page its modules have their home on; a module with no home gets
+no link, and a box of another subject on this page is named in parentheses
+("(Overview)"). A box of several modules has one row naming every module it
+holds; a module gets a row of its own too only where a story draws it as a
+box. The row of an endpoint or of a box of several modules is one sentence:
+the role, a colon, the modules, the links. A row that opens with a module's
+name is the row of that module's box, the subject's own or an endpoint drawn
+as the module; an endpoint's row ends with its link.
 
 **The first subject is the whole, the rest are its parts.** A page whose
 subject fits one Structure has one `##`, named as the subject; "Overview"
@@ -206,13 +208,13 @@ subject with more than three cases is two subjects.
 **One question decides where a constraint is written.** Name the person
 who would break it, then ask in this order; the first yes is its place:
 
-1. Is it a contract every Widget or Modifier keeps? The contract in
-   `widget-creator` or `modifier-creator`, one line each, beside the lines
-   of its kind. Every contract a widget keeps goes there, not only the ones
-   broken before
+1. Is it a contract every Widget or Modifier of its kind keeps? The
+   contract in `widget-creator` or `modifier-creator`, one line each,
+   beside the lines of its kind. Every contract a widget keeps goes there,
+   not only the ones broken before
 2. Do they meet it in the docstring of an API they call, override or
-   implement? That API's docstring, as its contract. The caller may add a
-   one-line comment that it relies on it
+   implement, by name or by shape? That API's docstring, as its contract.
+   The caller may add a one-line comment that it relies on it
 3. Otherwise they break it without passing any API: a rule of the design doc
 
 When two people would break it by different ways, and one of them passes no
@@ -390,7 +392,7 @@ reviewed.
 ## Checklist
 
 - [ ] The change adds or removes a participant, a relation or a rule; a change with none of the three leaves the page alone
-- [ ] The outline was written in the reply before the edit; every heading in the diff is one of its nodes; `grep -n '^##' docs/design/<page>.md`, read top to bottom, shows each subject's Structure, its Platforms and its Sequence where it has them, and its Rules, and divides on one axis at each level
+- [ ] The outline was written in the reply before the edit; every heading in the diff is one of its nodes; `grep -n '^##' docs/design/<page>.md`, read top to bottom, shows each subject's Structure, then its Platforms, its Sequence and its Rules where it has them, and divides on one axis at each level
 - [ ] The `#` title has no paragraph; each Purpose is a sentence or two that explains no mechanism and defines no term; each diagram has its own `####` with one sentence before it saying what the story is, defining no term and retelling no edge, except the one diagram of a section, which stands under the `###`; the Module/Role table closes the Structure, under its own `####` where the Structure has them
 - [ ] Each endpoint is a role, modules playing one part in the story merged into one box with its row naming them and linking each of their home pages; an edge joins two endpoints only where the page's story passes through it; in each diagram, no relation is split into its steps across edges running the same way between two boxes; no `subgraph`: `grep -n subgraph docs/design/<page>.md` prints nothing; no two boxes of one diagram hold the same module
 - [ ] Each overview box is a role; modules that fill one role on different platforms are one box, with a `### Platforms` table naming them; an overview edge holds on every platform

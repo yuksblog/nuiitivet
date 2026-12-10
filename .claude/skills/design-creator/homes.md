@@ -98,37 +98,45 @@ as an endpoint when it is rewritten to the skill.
 | `layout/spacer.py` | - |  |
 | `layout/stack.py` | LAYOUT |  |
 | `layout/uniform_flow.py` | LAYOUT |  |
-| `material/buttons.py` | BOX_MODEL |  |
+| `material/app.py` | MATERIAL |  |
+| `material/button_group.py` | MATERIAL |  |
+| `material/buttons.py` | MATERIAL | also claimed by BOX_MODEL |
+| `material/chip.py` | MATERIAL |  |
+| `material/date_picker.py` | MATERIAL |  |
 | `material/dialogs.py` | - |  |
+| `material/fab_menu.py` | MATERIAL |  |
 | `material/icon.py` | TYPOGRAPHY |  |
 | `material/intents.py` | MATERIAL |  |
-| `material/interactive_widget.py` | MATERIAL_INTERACTION | also claimed by BOX_MODEL |
-| `material/lists.py` | - | also claimed by MATERIAL_INTERACTION, WIDGET_VALUE |
+| `material/interactive_widget.py` | MATERIAL | also claimed by BOX_MODEL |
+| `material/lists.py` | MATERIAL | also claimed by WIDGET_VALUE |
 | `material/loading_indicator.py` | - |  |
-| `material/menu.py` | MATERIAL_INTERACTION |  |
-| `material/motion.py` | MATERIAL_INTERACTION |  |
-| `material/navigation_rail.py` | MATERIAL_INTERACTION |  |
-| `material/navigation_visual_state.py` | MATERIAL_INTERACTION |  |
+| `material/menu.py` | MATERIAL |  |
+| `material/motion.py` | MATERIAL |  |
+| `material/navigation_rail.py` | MATERIAL |  |
+| `material/navigation_visual_state.py` | MATERIAL |  |
+| `material/navigator.py` | MATERIAL |  |
 | `material/overlay.py` | MATERIAL |  |
-| `material/overlay_visual_state.py` | MATERIAL_INTERACTION |  |
+| `material/overlay_visual_state.py` | MATERIAL |  |
+| `material/progress_indicators.py` | - |  |
 | `material/protocols.py` | MATERIAL |  |
-| `material/search.py` | WIDGET_VALUE |  |
-| `material/selection_controls.py` | MATERIAL_INTERACTION |  |
+| `material/search.py` | MATERIAL | also claimed by WIDGET_VALUE |
+| `material/selection_controls.py` | MATERIAL |  |
 | `material/sheet.py` | - |  |
-| `material/slider.py` | WIDGET_VALUE |  |
+| `material/slider.py` | MATERIAL | also claimed by WIDGET_VALUE |
 | `material/snackbar.py` | - |  |
+| `material/split_button.py` | MATERIAL |  |
 | `material/styles/` | STYLE_THEME |  |
 | `material/styles/text_style.py` | TYPOGRAPHY |  |
 | `material/text.py` | TYPOGRAPHY |  |
-| `material/text_fields.py` | WIDGET_VALUE |  |
+| `material/text_fields.py` | MATERIAL | also claimed by WIDGET_VALUE |
 | `material/theme/color_role.py` | STYLE_THEME |  |
 | `material/theme/form_factor.py` | STYLE_THEME |  |
 | `material/theme/material_theme.py` | STYLE_THEME |  |
 | `material/theme/palette.py` | STYLE_THEME |  |
 | `material/theme/theme_data.py` | STYLE_THEME |  |
-| `material/transition_spec.py` | MATERIAL_INTERACTION |  |
-| `material/transition_visual_spec.py` | MATERIAL_INTERACTION |  |
-| `material/transitions.py` | MATERIAL_INTERACTION |  |
+| `material/transition_spec.py` | MATERIAL |  |
+| `material/transition_visual_spec.py` | MATERIAL |  |
+| `material/transitions.py` | MATERIAL |  |
 | `material/window.py` | MATERIAL | also claimed by APP_WINDOW |
 | `matplotlib/theme_data.py` | STYLE_THEME |  |
 | `menubar/bar.py` | MENU_BAR |  |
@@ -160,8 +168,11 @@ as an endpoint when it is rewritten to the skill.
 | `modifiers/shadow.py` | BOX_MODEL |  |
 | `modifiers/size_changed.py` | GEOMETRY |  |
 | `modifiers/tooltip.py` | MODIFIER |  |
+| `modifiers/transform.py` | MODIFIER |  |
 | `modifiers/visible.py` | MODIFIER |  |
 | `modifiers/will_pop.py` | MODIFIER |  |
+| `navigation/layer_composer.py` | NAVIGATION |  |
+| `navigation/navigator.py` | NAVIGATION |  |
 | `nuiitivet/__init__.py` | PUBLIC_ROOT |  |
 | `nuiitivet/material/__init__.py` | PUBLIC_ROOT |  |
 | `observable/__init__.py` | - |  |
@@ -220,7 +231,7 @@ as an endpoint when it is rewritten to the skill.
 | `rendering/padding.py` | BOX_MODEL |  |
 | `rendering/shadow.py` | BOX_MODEL |  |
 | `rendering/sizing.py` | LAYOUT |  |
-| `rendering/skia/` | MATERIAL_INTERACTION |  |
+| `rendering/skia/` | - |  |
 | `rendering/skia/color.py` | - | also claimed by BOX_MODEL, THEME_CONSUMPTION |
 | `rendering/skia/font.py` | TYPOGRAPHY | also claimed by PUBLIC_ROOT |
 | `rendering/skia/paint_cache.py` | PAINT_CACHE |  |
