@@ -75,6 +75,8 @@ class GridItem(Container):
             height: Override height.
             padding: Padding around the child within the grid cell.
             alignment: Alignment within the grid cell. Defaults to "start".
+                The alignment stretches no child: a ``"wt"`` child fills the cell on
+                an axis, and so does one that prefers no size on it.
             key: Stable widget identity for dev-bridge targeting and hot reload.
         """
         super().__init__(
@@ -109,6 +111,8 @@ class GridItem(Container):
             height: Override height.
             padding: Padding around the child within the grid cell.
             alignment: Alignment within the grid cell. Defaults to "start".
+                The alignment stretches no child: a ``"wt"`` child fills the cell on
+                an axis, and so does one that prefers no size on it.
 
         Returns:
             GridItem: The wrapped widget with area information.
@@ -154,7 +158,7 @@ class Grid(Widget):
         Args:
             children: List of GridItems to display.
             rows: One track size per row: an ``int`` for fixed pixels, ``"auto"``
-                to fit the row's content, or a percentage such as ``"wt"`` to
+                to fit the row's content, or a weight such as ``"wt"`` to
                 share the leftover space.
                 Example: ``[60, "wt", "auto"]``.
             columns: One track size per column; same forms as ``rows``.

@@ -44,7 +44,8 @@ class LazyItems:
     keeps the ones that left the view until they lie a view's length away.
     Inside a frame a pass builds until the layout deadline. The rest of the
     view holds placeholders, and the container is left pending: the next
-    frame lays it out again and builds on.
+    frame lays it out again and builds on. The container attaches it at its
+    mount and detaches it at its unmount.
     """
 
     def __init__(self, provider: ForEach, axis: str, extent: Optional[int]) -> None:

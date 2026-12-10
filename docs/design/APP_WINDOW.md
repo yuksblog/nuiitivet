@@ -44,6 +44,8 @@ flowchart LR
     app["runtime/<br>app.py"]
     chrome["runtime/<br>chrome.py"]
     titlebar["runtime/<br>title_bar.py"]
+    winsizing["runtime/<br>window_sizing.py"]
+    alignment["layout/<br>alignment.py"]
     nodes[the interaction nodes]
     navigator[the navigator]
     overlay[the overlay]
@@ -56,6 +58,8 @@ flowchart LR
     dev[the dev runner]
 
     code -- "constructs, opens, operates and closes it" --> window
+    window -- "parses its size and its position" --> winsizing
+    winsizing -- "checks a position against the nine points" --> alignment
     window -- "joins the app made last, when it was given none" --> app
     window -- "registers while open" --> app
     window -- "reports a shown or hidden window" --> app
@@ -69,6 +73,7 @@ flowchart LR
     window -- "builds the overlay from its factory" --> overlay
     window -- "puts the root Geometry above the content" --> geometry
     window -- "mounts and unmounts the root" --> tree
+    window -- "measures the content of an auto side" --> tree
     window -- "stops the ViewModels of an unmounted root" --> viewmodels
     window -- "drives the window's menu bar" --> menubar
     app -- "the visible windows, for the Dock icon" --> tray
@@ -76,7 +81,7 @@ flowchart LR
     dev -- "rebuilds the content and commits it in place" --> window
 
     classDef endpoint fill:none
-    class code,nodes,navigator,overlay,geometry,tree,viewmodels,menubar,tray,badge,dev endpoint
+    class code,alignment,nodes,navigator,overlay,geometry,tree,viewmodels,menubar,tray,badge,dev endpoint
 ```
 
 #### A widget finds its app and its window
@@ -217,8 +222,10 @@ flowchart LR
 | `runtime/protocols.py` | `AppProtocol` and `WindowProtocol`, the surfaces a ViewModel is typed against |
 | `runtime/chrome.py` | `OSChrome` and `CustomChrome`, the decoration a window asks for |
 | `runtime/title_bar.py` | `WindowDragArea`, the custom header the user drags the OS window by |
+| `runtime/window_sizing.py` | `WindowSizing`, a window's size, fixed or its content's, and `WindowPosition`, its place on a screen |
 | `widgeting/context_lookup.py` | the walk up from a widget behind every `X.of()`, and `ContextProxy`, the base of every `X.proxy()` |
 | The Backend | the loop that realizes the open windows and runs their frames (Platforms) |
+| `layout/alignment.py` | the nine-point vocabulary a position is written in ([LAYOUT.md](LAYOUT.md)) |
 | the app's code | the app's own code: its entry point, its widgets and its ViewModels |
 | the dev runner | `dev/__main__.py`, `dev/session.py` and `dev/controller.py`, which run the app under hot reload ([HOT_RELOAD.md](HOT_RELOAD.md)) |
 | the interaction nodes | `widgets/interaction.py`, where `InteractionRegion` and `DraggableNode` live ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
@@ -461,7 +468,8 @@ flowchart LR
     window["runtime/<br>window.py"]
     chrome["runtime/<br>chrome.py"]
     scale[the UI scale]
-    placement[the window placement]
+    placement["backends/pyglet/<br>window_placement.py"]
+    alignment["layout/<br>alignment.py"]
     patches[the platform patches]
     a11y[assistive technology]
     pyglet[pyglet]
@@ -472,12 +480,14 @@ flowchart LR
     runner -- "resolves the window's scale" --> scale
     runner -- "creates and shows the OS window" --> pyglet
     runner -- "places the OS window" --> placement
+    placement -- "splits an alignment into its two axes" --> alignment
+    placement -- "moves the frame inside the work area" --> pyglet
     runner -- "patches the OS window's input" --> patches
     runner -- "hands the window to the OS's accessibility" --> a11y
     runner -- "attaches the OS window, the loop and the sinks" --> window
 
     classDef endpoint fill:none
-    class app,window,chrome,scale,placement,patches,a11y,pyglet endpoint
+    class app,window,chrome,scale,alignment,patches,a11y,pyglet endpoint
 ```
 
 #### The OS window's events
@@ -533,7 +543,8 @@ flowchart LR
 | the async work | `widgeting/callbacks.py`, the work a mount spawned for a loop to run ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
 | pyglet | the OS windows, their events and the platform loop |
 | the UI scale | `runtime/ui_scale.py` ([UI_SCALE.md](UI_SCALE.md)) |
-| the window placement | `backends/pyglet/window_placement.py` ([LAYOUT.md](LAYOUT.md)) |
+| `backends/pyglet/window_placement.py` | places the OS window's frame inside the screen's work area |
+| `layout/alignment.py` | the nine-point vocabulary (Overview) |
 | the platform patches | `backends/pyglet/ime/macos.py`, `ime/windows.py`, `ime/linux.py`, `text_commands_macos.py`, `first_mouse_macos.py` and `mouse_cursor_macos.py`: the input method, the caret keys, the first click and the cursors pyglet lacks ([TEXT_EDITING.md](TEXT_EDITING.md)) |
 | assistive technology | `backends/pyglet/accessibility.py` and the `accessibility_macos.py`, `accessibility_windows.py` and `accessibility_linux.py` beside it ([ACCESSIBILITY.md](ACCESSIBILITY.md)) |
 | the GPU frame | `backends/pyglet/gpu_frame.py` ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
@@ -583,6 +594,7 @@ sequenceDiagram
     participant R as backends/pyglet/<br>runner.py
     participant W as runtime/<br>window.py
     participant P as pyglet
+    participant Q as backends/pyglet/<br>window_placement.py
     participant X as the platform patches
     participant Y as assistive technology
 
@@ -595,7 +607,8 @@ sequenceDiagram
     R->>A: reads the icon
     R->>P: sets the icon
     R->>W: attaches the cursor sink, reports the OS window exists
-    R->>P: places the OS window
+    R->>Q: places the OS window
+    Q->>P: moves the frame inside the work area
     R->>X: patches the input method, the caret keys and the first click
     R->>Y: installs the bridge
     opt the window is not hidden

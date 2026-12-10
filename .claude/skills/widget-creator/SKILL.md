@@ -64,14 +64,34 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
   - A pending child is painted from its last layout, through
     `paint_children_at_layout_rects`, `paint_laid_out_children` or
     `paint_pending_child`, never by `child.paint`
+  - A child larger than its rect is painted unclipped; only a widget that
+    shows part of its child, as a scroll viewport does, that rounds its
+    corners, or that the app asked to clip, clips
+- A container of several children takes them as
+  `expand_layout_children(self.children_snapshot())`, never
+  `self.children`: a provider's children stand in its place
+- A child's sizing and alignment overrides are read through `width_sizing`,
+  `height_sizing`, `layout_align` and `cross_align`, never their private
+  fields
+- A widget that scrolls its content wraps it in a `ScrollViewport`: lazy
+  containers and `reveal_widget` find only that class
+- A widget in `layout/` imports nothing from `material/`, `runtime/` or
+  `backends/` at module top level
 - `preferred_size(self, max_width, max_height)`:
   - Builds nothing and lays nothing out
   - Writes no `State`
   - The same size under any smaller maximum that size still fits
 - `layout(self, width, height)` only for custom layout:
+  - Starts with `super().layout(width, height)`: it clears the layout flag
+    and the pending state, and keeps the position the parent gave
   - Draws nothing and writes no `State`
   - Each child through `layout_child_if_needed(child, w, h, ...)`, then
     `child.set_layout_rect(...)`
+  - A child whose rect comes from the container, not from its measure, is
+    placed unmeasured, with `sized_by_parent=True`; `sized_by_parent(child)`
+    says whether a child's sizing allows it
+  - A child's `weight` on an axis the container does not share out takes
+    the whole axis, except along the axis a viewport scrolls
   - Stopped at `layout_deadline()` with work left that shows:
     `leave_pending(self)`
 - A change to anything `preferred_size()` or `layout()` reads calls
@@ -125,6 +145,9 @@ An MD3 measurement is a component-box dimension; a widget carries internal
 padding, so it does not map 1:1 to Nuiitivet sizing. Verify empirically, never
 tune by feel.
 
+- **An axis MD3 leaves open is a parameter, an axis it fixes a style
+  token**: `width` or `height` for one open side, `length` for the side a
+  widget of either orientation runs along, `size` for a square.
 - **Padding order is `(left, top, right, bottom)`**, not CSS clockwise
   (`normalize_padding` in `src/nuiitivet/layout/metrics.py`). The wrong order
   silently swaps top and bottom.
@@ -137,7 +160,7 @@ tune by feel.
   - A 40dp circle plus an 8dp gap is the 48dp MD3 pitch; a grid box is `6*40 + 5*8 = 280`.
 - **Compose box to box**: set each section's padding so the box-to-box gaps
   equal the MD3 values and the blocks sum to the container height. With
-  content shorter than the container, `main_alignment="space_between"`
+  content shorter than the container, `main_alignment="space-between"`
   inflates every gap; use exact sums with `gap=0`.
 - **Probe before claiming a match**: monkeypatch `Widget.set_last_rect` to
   record rects, `app.render_to_png(...)`, print glyph and box positions
@@ -159,6 +182,9 @@ def __init__(
     color: Color = "blue",        # 4. Style/Appearance
 ):
 ```
+
+Spacing is `padding` inside the widget and `gap` between a container's
+children. No widget takes a `margin`.
 
 A parameter takes one element. A `Union` lists ways to give the same element:
 `IconLike` is a `Symbol`, an icon name, or a State of either. Different

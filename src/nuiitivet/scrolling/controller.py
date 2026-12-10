@@ -27,7 +27,10 @@ class ScrollAxisState:
     Layout must not write a State, so :meth:`set_metrics` records metrics
     in plain fields — read same-frame by paint, hit-testing and clamping — and
     :meth:`publish_metrics` writes the States between frames; subscribers
-    see metrics one frame after the layout that measured them.
+    see metrics one frame after the layout that measured them. The
+    controller's scroll calls clamp ``offset`` to ``0 .. max_extent``. An
+    initial offset is not clamped, and content that shrinks leaves
+    ``offset`` where it was.
     """
 
     offset = State(0.0)

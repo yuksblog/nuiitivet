@@ -80,6 +80,12 @@ def _placeholder() -> Widget:
 
 
 class ForEach(ComposableWidget):
+    """A container's children built from items, one widget per item, kept across changes by its key.
+
+    Never laid out or painted itself: its children take its place in the
+    container. A container's ``builder`` and ``lazy`` embed one.
+    """
+
     def __init__(
         self,
         items: ItemsLike,
