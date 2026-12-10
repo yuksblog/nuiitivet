@@ -335,7 +335,8 @@ class Window:
         Unlike :meth:`of` it can be called in ``__init__``, to hand the window
         to a ViewModel. Before ``context`` is mounted a call raises
         ``RuntimeError``. After it is unmounted, calls go to the window it was
-        mounted in. It holds ``context`` weakly.
+        mounted in. It holds ``context`` and that window weakly. Once the
+        window is gone, a call does nothing.
 
         Args:
             context: The widget to resolve from.
@@ -1137,8 +1138,6 @@ class Window:
 
         if app is not None:
             app._unregister_window(self)
-        # After unregistration, so the menu bar coordinator re-resolves
-        # against the open set without this window.
         self._menubar_controller.window_closed()
         self._notify_visibility_changed()
 

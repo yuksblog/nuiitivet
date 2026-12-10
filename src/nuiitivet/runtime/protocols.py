@@ -70,8 +70,9 @@ class WindowProtocol(Protocol):
                 self._window.hide()
 
     ``Window.of(context)`` returns an object satisfying it, and a fake needs
-    only these members. Every method is a no-op when the OS window does not
-    exist (not realized yet, or already closed).
+    only these members. The window operations, :meth:`minimize` to
+    :meth:`resize`, do nothing while the OS window does not exist: before the
+    loop realizes it, after it is closed, and in the browser.
     """
 
     def close(self) -> None:
@@ -121,7 +122,7 @@ class WindowProtocol(Protocol):
 
     @property
     def is_visible(self) -> "StateBase[bool]":
-        """State visibility: ``False`` while hidden or minimized."""
+        """State visibility: ``False`` from :meth:`hide` to :meth:`show`."""
         ...
 
     @property
