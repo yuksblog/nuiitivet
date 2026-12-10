@@ -74,6 +74,7 @@ as an endpoint when it is rewritten to the skill.
 | `dev/toolbar.py` | DEV_MODES |  |
 | `dev/watcher.py` | HOT_RELOAD |  |
 | `input/codes.py` | KEYBOARD_SHORTCUTS |  |
+| `input/pointer.py` | - |  |
 | `input/shortcut.py` | KEYBOARD_SHORTCUTS |  |
 | `layout/alignment.py` | LAYOUT |  |
 | `layout/collapsible.py` | - |  |
@@ -98,20 +99,24 @@ as an endpoint when it is rewritten to the skill.
 | `layout/stack.py` | LAYOUT |  |
 | `layout/uniform_flow.py` | LAYOUT |  |
 | `material/buttons.py` | BOX_MODEL |  |
+| `material/dialogs.py` | - |  |
 | `material/icon.py` | TYPOGRAPHY |  |
-| `material/intents.py` | OVERLAY |  |
+| `material/intents.py` | MATERIAL |  |
 | `material/interactive_widget.py` | MATERIAL_INTERACTION | also claimed by BOX_MODEL |
 | `material/lists.py` | - | also claimed by MATERIAL_INTERACTION, WIDGET_VALUE |
+| `material/loading_indicator.py` | - |  |
 | `material/menu.py` | MATERIAL_INTERACTION |  |
 | `material/motion.py` | MATERIAL_INTERACTION |  |
 | `material/navigation_rail.py` | MATERIAL_INTERACTION |  |
 | `material/navigation_visual_state.py` | MATERIAL_INTERACTION |  |
-| `material/overlay.py` | OVERLAY |  |
-| `material/overlay_visual_state.py` | MATERIAL_INTERACTION | also claimed by OVERLAY |
-| `material/protocols.py` | OVERLAY |  |
+| `material/overlay.py` | MATERIAL |  |
+| `material/overlay_visual_state.py` | MATERIAL_INTERACTION |  |
+| `material/protocols.py` | MATERIAL |  |
 | `material/search.py` | WIDGET_VALUE |  |
 | `material/selection_controls.py` | MATERIAL_INTERACTION |  |
+| `material/sheet.py` | - |  |
 | `material/slider.py` | WIDGET_VALUE |  |
+| `material/snackbar.py` | - |  |
 | `material/styles/` | STYLE_THEME |  |
 | `material/styles/text_style.py` | TYPOGRAPHY |  |
 | `material/text.py` | TYPOGRAPHY |  |
@@ -124,6 +129,7 @@ as an endpoint when it is rewritten to the skill.
 | `material/transition_spec.py` | MATERIAL_INTERACTION |  |
 | `material/transition_visual_spec.py` | MATERIAL_INTERACTION |  |
 | `material/transitions.py` | MATERIAL_INTERACTION |  |
+| `material/window.py` | MATERIAL | also claimed by APP_WINDOW |
 | `matplotlib/theme_data.py` | STYLE_THEME |  |
 | `menubar/bar.py` | MENU_BAR |  |
 | `menubar/controller.py` | MENU_BAR |  |
@@ -141,6 +147,7 @@ as an endpoint when it is rewritten to the skill.
 | `modifiers/border.py` | BOX_MODEL |  |
 | `modifiers/clickable.py` | MODIFIER |  |
 | `modifiers/clip.py` | MODIFIER |  |
+| `modifiers/context_menu.py` | MODIFIER |  |
 | `modifiers/corner_radius.py` | MODIFIER | also claimed by BOX_MODEL |
 | `modifiers/defer_pointer.py` | HIT_TESTING |  |
 | `modifiers/drop_target.py` | MODIFIER |  |
@@ -149,9 +156,12 @@ as an endpoint when it is rewritten to the skill.
 | `modifiers/key_shortcut.py` | KEYBOARD_SHORTCUTS |  |
 | `modifiers/passthrough_pointer.py` | HIT_TESTING |  |
 | `modifiers/pointer_input.py` | MODIFIER |  |
+| `modifiers/popup.py` | MODIFIER |  |
 | `modifiers/shadow.py` | BOX_MODEL |  |
 | `modifiers/size_changed.py` | GEOMETRY |  |
+| `modifiers/tooltip.py` | MODIFIER |  |
 | `modifiers/visible.py` | MODIFIER |  |
+| `modifiers/will_pop.py` | MODIFIER |  |
 | `nuiitivet/__init__.py` | PUBLIC_ROOT |  |
 | `nuiitivet/material/__init__.py` | PUBLIC_ROOT |  |
 | `observable/__init__.py` | - |  |
@@ -172,9 +182,9 @@ as an endpoint when it is rewritten to the skill.
 | `observable/topic.py` | OBSERVABLE |  |
 | `observable/value.py` | OBSERVABLE | also claimed by CONCURRENCY_MODEL, VIEW_MODEL |
 | `observable/wrapper.py` | OBSERVABLE |  |
-| `overlay/dialogs.py` | OVERLAY |  |
+| `overlay/dialogs.py` | - |  |
 | `overlay/intent_resolver.py` | OVERLAY |  |
-| `overlay/intents.py` | OVERLAY |  |
+| `overlay/intents.py` | - |  |
 | `overlay/layer_composer.py` | OVERLAY |  |
 | `overlay/overlay.py` | OVERLAY |  |
 | `overlay/overlay_aware.py` | OVERLAY |  |
@@ -184,7 +194,7 @@ as an endpoint when it is rewritten to the skill.
 | `overlay/protocols.py` | OVERLAY |  |
 | `overlay/proxy.py` | OVERLAY |  |
 | `overlay/result.py` | OVERLAY |  |
-| `overlay/toast.py` | OVERLAY |  |
+| `overlay/toast.py` | - |  |
 | `platform/desktop.py` | PUBLIC_ROOT |  |
 | `platform/file_dialog.py` | PUBLIC_ROOT |  |
 | `platform/file_dialog_browser.py` | WEB_TARGET |  |
@@ -235,6 +245,7 @@ as an endpoint when it is rewritten to the skill.
 | `testing/_support.py` | VIEW_MODEL |  |
 | `testing/_tasks.py` | CONCURRENCY_MODEL | also claimed by ERROR_HANDLING |
 | `testing/clock.py` | CONCURRENCY_MODEL |  |
+| `testing/harness.py` | CONCURRENCY_MODEL |  |
 | `testing/plugin.py` | CONCURRENCY_MODEL |  |
 | `tests/test_public_imports.py` | PUBLIC_ROOT |  |
 | `theme/dependency.py` | THEME_CONSUMPTION |  |
@@ -252,7 +263,7 @@ as an endpoint when it is rewritten to the skill.
 | `web/calls.py` | WEB_TARGET |  |
 | `web/server.py` | WEB_TARGET |  |
 | `web/stubs.py` | WEB_TARGET |  |
-| `widgeting/binding_probe.py` | WIDGET_ARCHITECTURE |  |
+| `widgeting/binding_probe.py` | - |  |
 | `widgeting/callbacks.py` | ERROR_HANDLING | also claimed by ASYNCIO_INTEGRATION, HOT_RELOAD |
 | `widgeting/children_store.py` | WIDGET_ARCHITECTURE |  |
 | `widgeting/context_lookup.py` | APP_WINDOW | also claimed by GEOMETRY |
