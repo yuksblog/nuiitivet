@@ -22,7 +22,7 @@ module decided to have none.
 | `backends/pyglet/ime/windows.py` | TEXT_EDITING | also claimed by UI_SCALE |
 | `backends/pyglet/runner.py` | APP_WINDOW | also claimed by DEV_MODES, TRAY_ICON, UI_SCALE |
 | `backends/pyglet/text_commands_macos.py` | TEXT_EDITING |  |
-| `backends/pyglet/window_placement.py` | LAYOUT |  |
+| `backends/pyglet/window_placement.py` | APP_WINDOW |  |
 | `backends/web/clock.py` | WEB_TARGET |  |
 | `backends/web/input.py` | WEB_TARGET |  |
 | `backends/web/runner.py` | WEB_TARGET | also claimed by UI_SCALE |
@@ -74,23 +74,29 @@ module decided to have none.
 | `input/codes.py` | KEYBOARD_SHORTCUTS |  |
 | `input/shortcut.py` | KEYBOARD_SHORTCUTS |  |
 | `layout/alignment.py` | LAYOUT |  |
+| `layout/collapsible.py` | - |  |
 | `layout/column.py` | LAYOUT |  |
 | `layout/container.py` | LAYOUT |  |
+| `layout/cross_aligned.py` | - |  |
 | `layout/deck.py` | LAYOUT |  |
 | `layout/flow.py` | LAYOUT |  |
 | `layout/for_each.py` | LAYOUT |  |
+| `layout/gap.py` | - |  |
 | `layout/geometry.py` | GEOMETRY |  |
 | `layout/grid.py` | LAYOUT |  |
 | `layout/layout_engine.py` | RENDERING_PIPELINE |  |
 | `layout/layout_utils.py` | RENDERING_PIPELINE |  |
 | `layout/lazy.py` | LAYOUT |  |
 | `layout/measure.py` | RENDERING_PIPELINE |  |
+| `layout/metrics.py` | - |  |
 | `layout/row.py` | LAYOUT |  |
 | `layout/scroll_viewport.py` | LAYOUT |  |
+| `layout/scrollable.py` | LAYOUT |  |
+| `layout/spacer.py` | - |  |
 | `layout/stack.py` | LAYOUT |  |
 | `layout/uniform_flow.py` | LAYOUT |  |
 | `material/buttons.py` | BOX_MODEL |  |
-| `material/icon.py` | TYPOGRAPHY | also claimed by LAYOUT |
+| `material/icon.py` | TYPOGRAPHY |  |
 | `material/intents.py` | OVERLAY |  |
 | `material/interactive_widget.py` | MATERIAL_INTERACTION | also claimed by BOX_MODEL |
 | `material/lists.py` | - | also claimed by MATERIAL_INTERACTION, WIDGET_VALUE |
@@ -187,7 +193,7 @@ module decided to have none.
 | `remote/threads.py` | CONCURRENCY_MODEL | also claimed by WEB_TARGET |
 | `remote/worker.py` | CONCURRENCY_MODEL | also claimed by WEB_TARGET |
 | `remote/writer.py` | WEB_TARGET |  |
-| `rendering/fit.py` | LAYOUT |  |
+| `rendering/fit.py` | - |  |
 | `rendering/fonts.py` | TYPOGRAPHY |  |
 | `rendering/padding.py` | BOX_MODEL |  |
 | `rendering/shadow.py` | BOX_MODEL |  |
@@ -210,7 +216,7 @@ module decided to have none.
 | `runtime/title_bar.py` | APP_WINDOW |  |
 | `runtime/ui_scale.py` | UI_SCALE |  |
 | `runtime/window.py` | APP_WINDOW | also claimed by DEV_BRIDGE, DEV_MODES, GEOMETRY, KEYBOARD_SHORTCUTS, PAINT_CACHE, TEXT_EDITING, TRAY_ICON, UI_SCALE |
-| `runtime/window_sizing.py` | LAYOUT |  |
+| `runtime/window_sizing.py` | APP_WINDOW |  |
 | `scrolling/controller.py` | LAYOUT | also claimed by GEOMETRY |
 | `scrolling/scrollbar_theme_data.py` | STYLE_THEME |  |
 | `testing/_leaks.py` | VIEW_MODEL |  |
@@ -247,7 +253,7 @@ module decided to have none.
 | `widgeting/paint_replay.py` | PAINT_CACHE |  |
 | `widgeting/unlaid_child.py` | RENDERING_PIPELINE |  |
 | `widgeting/view_model.py` | VIEW_MODEL |  |
-| `widgeting/widget.py` | WIDGET_ARCHITECTURE | also claimed by BOX_MODEL, LAYOUT |
+| `widgeting/widget.py` | WIDGET_ARCHITECTURE | also claimed by BOX_MODEL |
 | `widgeting/widget_binding.py` | WIDGET_ARCHITECTURE |  |
 | `widgeting/widget_builder.py` | WIDGET_ARCHITECTURE |  |
 | `widgeting/widget_children.py` | WIDGET_ARCHITECTURE |  |
@@ -258,10 +264,11 @@ module decided to have none.
 | `widgets/box.py` | BOX_MODEL |  |
 | `widgets/clickable.py` | INTERACTION_ARCHITECTURE |  |
 | `widgets/editable_text.py` | TEXT_EDITING |  |
-| `widgets/image.py` | LAYOUT |  |
+| `widgets/image.py` | - |  |
 | `widgets/input_filter.py` | TEXT_EDITING |  |
 | `widgets/interaction.py` | INTERACTION_ARCHITECTURE |  |
 | `widgets/raster_surface.py` | - | also claimed by GEOMETRY, UI_SCALE |
+| `widgets/scrollbar.py` | LAYOUT |  |
 | `widgets/text.py` | TYPOGRAPHY |  |
 | `widgets/text_editing.py` | TEXT_EDITING | also claimed by DEV_MODES |
 | `widgets/text_field.py` | TEXT_EDITING |  |

@@ -67,7 +67,9 @@ to its parent: each is a story the boxes take part in. Laid on one diagram,
 they cross each other and none of them can be followed. Each story gets its
 own diagram, under a `####` naming it, and keeps every edge it has. The size
 of a diagram is never a reason to drop an edge: a relation the design has
-is drawn.
+is drawn. A story is something that happens between the boxes. A kind of
+box is not a story: what each kind does is its role in the table, and its
+classes go into Types.
 
 No diagram names a function, an argument or a private member. "registers
 the menu" survives a renamed method; `register_slot(slot)` does not. A class
@@ -103,7 +105,10 @@ in Types. A role is one sentence that stays true while
 features come and go: "the one path an entry is activated through", not the
 list of what the module does today. A class's defining hook may be named
 in its role ("a widget with a `build()`"). An endpoint's role says what it
-is, with a link to each page its modules have their home on.
+is, with a link to each page its modules have their home on. A box of
+several modules has one row naming them; a module gets a row of its own
+only where a story draws it as a box. A row that names modules is still one
+sentence: the role, a colon, the modules.
 
 **The first subject is the whole, the rest are its parts.** A page whose
 subject fits one Structure has one `##`, named as the subject; "Overview"
@@ -141,7 +146,7 @@ names them in its row.
 **The subjects divide the participants.** A participant has one home
 Structure across all the design docs, where its parts and its relations are
 drawn; another Structure, on this page or another, names it only as the
-endpoint of an edge, by its bare name. `homes.md` beside this file names
+endpoint of an edge. `homes.md` beside this file names
 each module's home; a change that moves a home, or gives a module one,
 edits that table too (`tests/test_design_doc_homes.py`). A page rewritten to
 this skill checks the rows of the modules it draws against the code; a row
@@ -165,7 +170,9 @@ and the flush drawn above it. A process whose stages run through three or
 more modules or methods, such as a mount or a frame, is a case too, though
 no rule rests on it: its order is spread over as many docstrings, and only
 the case shows it whole. A message of such a case names the stage, not the
-function. Any other case is deleted. A rule is never written to keep a case.
+function. A process one function runs in order is no case: that function's
+code shows the order. Any other case is deleted. A rule is never written to
+keep a case.
 
 A case and a Structure diagram may draw the same relation: the diagram
 shows that it exists, the case when it happens.
@@ -181,7 +188,8 @@ widgets by others stays one participant; the messages say which. A
 message goes from one participant to another, in words, like an
 edge. A self-message (`W->>W`) and a `Note` are what one module decides
 inside itself, and are not drawn. An `alt` draws the branch a rule names;
-in a process case, an `opt` draws a stage that runs only sometimes. A
+in a process case, an `opt` draws a stage that runs only sometimes, and
+an `alt` the stages that replace each other. A
 subject with more than three cases is two subjects.
 
 ## Rules
@@ -189,9 +197,9 @@ subject with more than three cases is two subjects.
 **One question decides where a constraint is written.** Name the person
 who would break it, then ask in this order; the first yes is its place:
 
-1. Are they writing a new Widget or Modifier? The contract in
+1. Are they writing or updating a Widget or Modifier? The contract in
    `widget-creator` or `modifier-creator`, one line each. Every contract a
-   new widget keeps goes there, not only the ones broken before
+   widget keeps goes there, not only the ones broken before
 2. Do they meet it in the docstring of an API they call? That API's
    docstring, as its contract. The caller may add a one-line comment that it
    relies on it
@@ -199,9 +207,9 @@ who would break it, then ask in this order; the first yes is its place:
 
 When two people would break it by different ways, and one of them passes no
 API, it is a rule: a docstring is never in front of that one. A constraint a
-new widget's author breaks and framework code breaks without an API lands in
-1 and in 3, and is written in both: a skill stands alone. Otherwise a rule
-is not repeated in a docstring, and a contract is not repeated in the
+widget's author breaks and code that is no widget breaks without an API
+lands in 1 and in 3, and is written in both: a skill stands alone. Otherwise
+a rule is not repeated in a docstring, and a contract is not repeated in the
 design doc.
 The line that keeps a rule may carry a one-line comment saying why it is
 kept there (`# a top-level import cycles through material`). Only what
@@ -227,10 +235,10 @@ reworded to look like a rule is still the fact.
 A rule names the participants of the Structure or the code's own names,
 private ones included (`_parent`).
 
-**A rule states what the code keeps.** Where the code keeps less than the
-design intends, the rule says what the code keeps, and the gap is reported
-as a bug. The wording never stretches over the gap. Where an open issue
-already tracks the gap, the rule keeps the design's intent.
+**A rule or an edge states what the code keeps.** Where the code keeps less
+than the design intends, the rule or the edge says what the code keeps, and
+the gap is reported as a bug. The wording never stretches over the gap.
+Where an open issue already tracks the gap, it keeps the design's intent.
 
 **A sentence that is not a rule goes to its place.** What a caller of one
 function can observe: the docstring. A docstring that is to carry a
@@ -239,8 +247,7 @@ change. What a reader of one function can see: the code. A surprise or a
 limit a user of the app meets: the guide. The reason a rule was chosen over
 an alternative: the issue that decided it, none of the four. One fact can
 yield two sentences, the rule for the design doc and the surprise for the
-guide: "alignment is written on the container" and "the alignment written
-is the container's, not the widget's".
+guide.
 
 A behaviour the reader would predict from the OS or the browser they already
 use is written nowhere: not in the guide, which carries only what surprises,
@@ -309,14 +316,18 @@ Enforced by `tests/test_design_docs_stand_alone.py`.
 Every diagram is a `mermaid` fence. It renders on the site and on GitHub,
 diffs as text, and a tool that never renders it can still read it.
 
-- `flowchart` for the communication view: subgraphs for a layer or a group.
-  A box's label breaks after its folder (`widget["widgeting/<br>widget.py"]`).
-  A group box carries its name alone. An edge label is one relation in
-  words. An endpoint whose home is another page is drawn as its role, or at
-  that page's granularity (`observable/`); the table row names the files an
-  edge lands on. The subject's own boxes keep the theme's fill;
-  every other box, an actor included, takes `classDef endpoint fill:none`. A
-  white fill hides the label in the dark theme
+- `flowchart` for the communication view, with no `subgraph`. The wish to
+  group boxes says the diagram tells more than one story, or that its
+  modules play one part. Split it by story; modules that play one part in a
+  story are one box, its row naming them. A module is drawn on its own in
+  the story where it has an edge the others lack. A box's label breaks
+  after its folder (`widget["widgeting/<br>widget.py"]`). A group box
+  carries its name alone. An edge label is one relation in words. An
+  endpoint whose home is another page is drawn as its role, or at that
+  page's granularity (`observable/`); the table row names the files an edge
+  lands on. The subject's own boxes keep the theme's fill; every other box,
+  an actor included, takes `classDef endpoint fill:none`. A white fill hides
+  the label in the dark theme
 - `classDiagram` for the type view: `<|--` for inheritance, `*--` for
   holding, `<|..` for implementing; a relation label only where the
   relation needs a word
@@ -372,14 +383,14 @@ reviewed.
 - [ ] The change adds or removes a participant, a relation or a rule; a change with none of the three leaves the page alone
 - [ ] The outline was written in the reply before the edit; every heading in the diff is one of its nodes; `grep -n '^##' docs/design/<page>.md`, read top to bottom, shows each subject's Structure, its Types, its Platforms and its Sequence where it has them, and its Rules, and divides on one axis at each level
 - [ ] The `#` title has no paragraph; each Purpose is a sentence or two that explains no mechanism and defines no term; each diagram has its own `####` with one sentence before it saying what the story is, defining no term and retelling no edge, except the one diagram of a section, which stands under the `###`; the Module/Role table closes the Structure, under its own `####` where the Structure has them
-- [ ] Each endpoint is a role, modules playing one part in the story merged into one box with its row naming them and linking each of their home pages; an edge joins two endpoints only where the page's story passes through it; in each diagram, no relation is split into its steps across edges running the same way between two boxes
+- [ ] Each endpoint is a role, modules playing one part in the story merged into one box with its row naming them and linking each of their home pages; an edge joins two endpoints only where the page's story passes through it; in each diagram, no relation is split into its steps across edges running the same way between two boxes; no `subgraph`: `grep -n subgraph docs/design/<page>.md` prints nothing
 - [ ] Each overview box is a role; modules that fill one role on different platforms are one box, with a `### Platforms` table naming them; an overview edge holds on every platform
 - [ ] Each subject's Structure is at one level, modules or packages, or the classes of one module; a `flowchart` for communication, one per story where several stories cross, no relation of the design left out; a `### Types` with one `classDiagram` added only where the reader subclasses or composes the classes; every box has a row, its role one sentence
 - [ ] No function name, argument or private member on an edge or in a message: `grep -nE -- '-- "[^"]*(\(|[a-z]_[a-z]|\b_[a-z])' docs/design/<page>.md` prints nothing, and every message line of each `sequenceDiagram` is read; each edge label is one relation in a few words
 - [ ] No member in a class box: no `{` block and no `Class : member` line in a `classDiagram`
-- [ ] No self-message and no `Note`: `grep -nP '^\s*(\w+)-+>>[+-]?\1\s*:|^\s*Note ' docs/design/<page>.md` prints nothing; every case is an order a rule rests on, or a process through three or more modules or methods; every Sequence participant is a box of the Structure or an actor
-- [ ] Each rule was put to the three questions in order and landed in 3; each sentence that landed in 1 or 2 is moved there, and no case or fact was reworded to look like a rule; each rule states what the code keeps, each gap reported as a bug; each docstring that took a sentence was read and, if stale, fixed; the guide and the docstrings open beside the draft; a Widget or Modifier contract is in its skill
-- [ ] Each rule that rests on an order across participants has that order as a `####` case under Sequence, and so does each process whose stages run through three or more modules or methods; the rule states what holds, not the steps
+- [ ] No self-message and no `Note`: `grep -nP '^\s*(\w+)-+>>[+-]?\1\s*:|^\s*Note ' docs/design/<page>.md` prints nothing; every case is an order a rule rests on, or a process through three or more modules or methods that no one function runs in order; every Sequence participant is a box of the Structure or an actor
+- [ ] Each rule was put to the three questions in order and landed in 3; each sentence that landed in 1 or 2 is moved there, and no case or fact was reworded to look like a rule; each rule and each edge states what the code keeps, each gap reported as a bug; each docstring that took a sentence was read and, if stale, fixed; the guide and the docstrings open beside the draft; a Widget or Modifier contract is in its skill
+- [ ] Each rule that rests on an order across participants has that order as a `####` case under Sequence, and so does each process whose stages run through three or more modules or methods that no one function runs in order; the rule states what holds, not the steps
 - [ ] No reason, no alternative, no history: `grep -nwE 'because|since|so that' docs/design/<page>.md`, every hit read, every reason deleted
 - [ ] No link into `docs/guide/`, no issue number: `uv run pytest tests/test_design_docs_stand_alone.py`
 - [ ] `uv run pytest tests/test_docs_mermaid_diagrams.py` passes; every box and participant label breaks after its folder: `grep -nE '\[[A-Za-z_.]+/[A-Za-z_./]+\]|participant \w+ as [A-Za-z_./]+/[A-Za-z_.]+\.py *$' docs/design/<page>.md` prints nothing
