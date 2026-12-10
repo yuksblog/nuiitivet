@@ -2,7 +2,9 @@
 
 The design doc each module is drawn in as a box of its own. A module not
 listed has no home: other pages draw it only as an endpoint. `-` is a
-module decided to have none.
+module decided to have none. "also claimed by" names the pages still in
+the older form that draw the module as a box of their own; each redraws it
+as an endpoint when it is rewritten to the skill.
 
 | Module | Home | Note |
 | --- | --- | --- |
@@ -152,14 +154,24 @@ module decided to have none.
 | `modifiers/visible.py` | MODIFIER |  |
 | `nuiitivet/__init__.py` | PUBLIC_ROOT |  |
 | `nuiitivet/material/__init__.py` | PUBLIC_ROOT |  |
-| `observable/_notify.py` | VIEW_MODEL |  |
-| `observable/batching.py` | CONCURRENCY_MODEL |  |
+| `observable/__init__.py` | - |  |
+| `observable/_notify.py` | OBSERVABLE |  |
+| `observable/_sentinel.py` | - |  |
+| `observable/batching.py` | OBSERVABLE | also claimed by CONCURRENCY_MODEL |
+| `observable/clocks.py` | - | also claimed by PUBLIC_ROOT |
+| `observable/combine.py` | OBSERVABLE |  |
 | `observable/computed.py` | OBSERVABLE | also claimed by CONCURRENCY_MODEL, VIEW_MODEL |
-| `observable/contexts.py` | VIEW_MODEL |  |
-| `observable/equality.py` | VIEW_MODEL |  |
+| `observable/contexts.py` | - |  |
+| `observable/equality.py` | OBSERVABLE |  |
+| `observable/filtered.py` | OBSERVABLE |  |
+| `observable/protocols.py` | OBSERVABLE |  |
 | `observable/runtime.py` | OBSERVABLE | also claimed by DEV_BRIDGE, PUBLIC_ROOT |
-| `observable/topic.py` | VIEW_MODEL |  |
+| `observable/scanned.py` | OBSERVABLE |  |
+| `observable/switched.py` | OBSERVABLE | also claimed by CONCURRENCY_MODEL |
+| `observable/timed.py` | OBSERVABLE |  |
+| `observable/topic.py` | OBSERVABLE |  |
 | `observable/value.py` | OBSERVABLE | also claimed by CONCURRENCY_MODEL, VIEW_MODEL |
+| `observable/wrapper.py` | OBSERVABLE |  |
 | `overlay/dialogs.py` | OVERLAY |  |
 | `overlay/intent_resolver.py` | OVERLAY |  |
 | `overlay/intents.py` | OVERLAY |  |
@@ -219,7 +231,7 @@ module decided to have none.
 | `runtime/window_sizing.py` | APP_WINDOW |  |
 | `scrolling/controller.py` | LAYOUT | also claimed by GEOMETRY |
 | `scrolling/scrollbar_theme_data.py` | STYLE_THEME |  |
-| `testing/_leaks.py` | VIEW_MODEL |  |
+| `testing/_leaks.py` | CONCURRENCY_MODEL |  |
 | `testing/_support.py` | VIEW_MODEL |  |
 | `testing/_tasks.py` | CONCURRENCY_MODEL | also claimed by ERROR_HANDLING |
 | `testing/clock.py` | CONCURRENCY_MODEL |  |

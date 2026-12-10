@@ -49,9 +49,9 @@ rule.
 
 **The level follows how the subject's code is grouped.** A subject spread
 over modules with one role each is drawn at the component level (C4 level
-3): a box is a module or a package. A subject inside one module or package,
-whose classes talk to each other, is drawn at the class level (C4 level 4):
-a box is a class.
+3): a box is a module or a package. A subject inside one module, whose
+classes talk to each other, is drawn at the class level (C4 level 4): a box
+is a class.
 
 **One diagram tells one thing.** Structure draws what passes between the
 boxes: a `flowchart` whose box is a module, a package or a class at the
@@ -73,7 +73,8 @@ classes go into Types.
 
 No diagram names a function, an argument or a private member. "registers
 the menu" survives a renamed method; `register_slot(slot)` does not. A class
-box lists no attribute and no method. A call graph is not drawn: the code
+box lists no attribute and no method. A private class is a Types box only
+when public classes are built from it. A call graph is not drawn: the code
 shows it.
 
 **An edge carries one relation in a few words.** It names what the relation
@@ -107,8 +108,9 @@ list of what the module does today. A class's defining hook may be named
 in its role ("a widget with a `build()`"). An endpoint's role says what it
 is, with a link to each page its modules have their home on. A box of
 several modules has one row naming them; a module gets a row of its own
-only where a story draws it as a box. A row that names modules is still one
-sentence: the role, a colon, the modules.
+only where a story draws it as a box. The row of an endpoint or of a box of
+several modules is one sentence: the role, a colon, the modules, the links.
+A row that opens with a module's name is the row of that module's own box.
 
 **The first subject is the whole, the rest are its parts.** A page whose
 subject fits one Structure has one `##`, named as the subject; "Overview"
@@ -146,8 +148,9 @@ names them in its row.
 **The subjects divide the participants.** A participant has one home
 Structure across all the design docs, where its parts and its relations are
 drawn; another Structure, on this page or another, names it only as the
-endpoint of an edge. `homes.md` beside this file names
-each module's home; a change that moves a home, or gives a module one,
+endpoint of an edge. A module named only in the row of one of the
+subject's own boxes has its home there too. `homes.md` beside this file
+names each module's home; a change that moves a home, or gives a module one,
 edits that table too (`tests/test_design_doc_homes.py`). A page rewritten to
 this skill checks the rows of the modules it draws against the code; a row
 that does not fit is reported, not followed. A page that needs
@@ -165,8 +168,9 @@ boxes.
 **A Sequence case draws an order a rule rests on, or the stages of a
 process.** When a rule holds only because one step comes before another,
 across participants, that order is a case, and the rule keeps only what
-holds: "A superseded result never lands", with the token check, the staging
-and the flush drawn above it. A process whose stages run through three or
+holds: "A Tab press reaches the innermost `FocusScope` before the Tab
+stops are collected", with the window, the scope and the traversal drawn
+above it. A process whose stages run through three or
 more modules or methods, such as a mount or a frame, is a case too, though
 no rule rests on it: its order is spread over as many docstrings, and only
 the case shows it whole. A message of such a case names the stage, not the
@@ -198,11 +202,12 @@ subject with more than three cases is two subjects.
 who would break it, then ask in this order; the first yes is its place:
 
 1. Are they writing or updating a Widget or Modifier? The contract in
-   `widget-creator` or `modifier-creator`, one line each. Every contract a
-   widget keeps goes there, not only the ones broken before
-2. Do they meet it in the docstring of an API they call? That API's
-   docstring, as its contract. The caller may add a one-line comment that it
-   relies on it
+   `widget-creator` or `modifier-creator`, one line each, beside the lines
+   of its kind. Every contract a widget keeps goes there, not only the ones
+   broken before
+2. Do they meet it in the docstring of an API they call, override or
+   implement? That API's docstring, as its contract. The caller may add a
+   one-line comment that it relies on it
 3. Otherwise they break it without passing any API: a rule of the design doc
 
 When two people would break it by different ways, and one of them passes no
@@ -320,7 +325,9 @@ diffs as text, and a tool that never renders it can still read it.
   group boxes says the diagram tells more than one story, or that its
   modules play one part. Split it by story; modules that play one part in a
   story are one box, its row naming them. A module is drawn on its own in
-  the story where it has an edge the others lack. A box's label breaks
+  the story where it has an edge the others lack. No two boxes of one
+  diagram hold the same module: beside a module drawn on its own, the group
+  box is the others. A box's label breaks
   after its folder (`widget["widgeting/<br>widget.py"]`). A group box
   carries its name alone. An edge label is one relation in words. An
   endpoint whose home is another page is drawn as its role, or at that
@@ -383,7 +390,7 @@ reviewed.
 - [ ] The change adds or removes a participant, a relation or a rule; a change with none of the three leaves the page alone
 - [ ] The outline was written in the reply before the edit; every heading in the diff is one of its nodes; `grep -n '^##' docs/design/<page>.md`, read top to bottom, shows each subject's Structure, its Types, its Platforms and its Sequence where it has them, and its Rules, and divides on one axis at each level
 - [ ] The `#` title has no paragraph; each Purpose is a sentence or two that explains no mechanism and defines no term; each diagram has its own `####` with one sentence before it saying what the story is, defining no term and retelling no edge, except the one diagram of a section, which stands under the `###`; the Module/Role table closes the Structure, under its own `####` where the Structure has them
-- [ ] Each endpoint is a role, modules playing one part in the story merged into one box with its row naming them and linking each of their home pages; an edge joins two endpoints only where the page's story passes through it; in each diagram, no relation is split into its steps across edges running the same way between two boxes; no `subgraph`: `grep -n subgraph docs/design/<page>.md` prints nothing
+- [ ] Each endpoint is a role, modules playing one part in the story merged into one box with its row naming them and linking each of their home pages; an edge joins two endpoints only where the page's story passes through it; in each diagram, no relation is split into its steps across edges running the same way between two boxes; no `subgraph`: `grep -n subgraph docs/design/<page>.md` prints nothing; no two boxes of one diagram hold the same module
 - [ ] Each overview box is a role; modules that fill one role on different platforms are one box, with a `### Platforms` table naming them; an overview edge holds on every platform
 - [ ] Each subject's Structure is at one level, modules or packages, or the classes of one module; a `flowchart` for communication, one per story where several stories cross, no relation of the design left out; a `### Types` with one `classDiagram` added only where the reader subclasses or composes the classes; every box has a row, its role one sentence
 - [ ] No function name, argument or private member on an edge or in a message: `grep -nE -- '-- "[^"]*(\(|[a-z]_[a-z]|\b_[a-z])' docs/design/<page>.md` prints nothing, and every message line of each `sequenceDiagram` is read; each edge label is one relation in a few words
