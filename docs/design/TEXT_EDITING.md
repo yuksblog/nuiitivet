@@ -110,7 +110,7 @@ flowchart LR
 | --- | --- |
 | `widgets/editable_text.py` | `EditableText`: the internal `State[TextEditingValue]`, the mirror to the bound `State[str]`, the handlers for text, keys, motions and compositions, the caret |
 | `widgets/text_field.py` | `TextFieldBase`, the decorated field around one editable |
-| `material/text_fields.py` | the MD3 `TextField` and its `deferred` constructor ([MATERIAL_INTERACTION.md](MATERIAL_INTERACTION.md)) |
+| `material/text_fields.py` | the MD3 `TextField` and its `deferred` constructor ([MATERIAL.md](MATERIAL.md)) |
 | `widgets/text_editing.py` | the edits (The Value) |
 | `widgets/text_lines.py` | breaks text into lines for a width; the caret's line and x |
 | `widgets/interaction.py` | the focus node the handlers hang on ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |

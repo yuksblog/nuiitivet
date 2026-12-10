@@ -34,7 +34,7 @@ flowchart LR
 | The Theme | the design-agnostic container, the color resolver and the manager |
 | The Material Theme | the palette from a seed, the form factor and the per-variant style overrides |
 | The Styles | one dataclass per widget |
-| the Material widgets | read a style ([MATERIAL_INTERACTION.md](MATERIAL_INTERACTION.md)) |
+| the Material widgets | read a style ([MATERIAL.md](MATERIAL.md)) |
 | the generic widgets | the widgets of no design system, each colored by a palette extension of its own or by a style of color specs (The generic widgets) |
 | the app | builds a theme and installs it |
 

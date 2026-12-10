@@ -148,8 +148,8 @@ flowchart LR
 | `runtime/window.py` | inserts the default slot below the chrome ([APP_WINDOW.md](APP_WINDOW.md)) |
 | `menubar/controller.py` | picks the active slot and runs the activation |
 | The Model | the entries, the style and the palette drawn |
-| `material/interactive_widget.py` | the clickable base each title is built on ([MATERIAL_INTERACTION.md](MATERIAL_INTERACTION.md)) |
-| `material/menu.py` | the popup, with its keyboard traversal and its submenus ([MATERIAL_INTERACTION.md](MATERIAL_INTERACTION.md)) |
+| `material/interactive_widget.py` | the clickable base each title is built on ([MATERIAL.md](MATERIAL.md)) |
+| `material/menu.py` | the popup, with its keyboard traversal and its submenus ([MATERIAL.md](MATERIAL.md)) |
 | `overlay/overlay.py` | anchors the popup under its title ([OVERLAY.md](OVERLAY.md)) |
 | `modifiers/key_shortcut.py` | fires an entry's shortcut while the bar is mounted ([KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
 | `modifiers/clickable.py` | takes a click on the bar that no title takes ([MODIFIER.md](MODIFIER.md)) |

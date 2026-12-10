@@ -26,8 +26,8 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
   - controls and base: `src/nuiitivet/widgets/<name>.py`
   - layouts: `src/nuiitivet/layout/<name>.py`
   - Material: `src/nuiitivet/material/<name>.py`
-- **Material**: `/material-interaction` carries the rules, the design is
-  `docs/design/MATERIAL_INTERACTION.md`.
+- **Material**: a control keeps the `InteractiveWidget` lines under
+  Implementation; the design is `docs/design/MATERIAL.md`.
 - **Value surface**, when the widget holds something the user sets: read
   `docs/design/WIDGET_VALUE.md`. The value is a public `value` property; that
   is the name the dev tools read, and `describe_state` is no substitute. A
@@ -132,6 +132,22 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
     are: the same `stop_group` object on each `FocusNode`
   - The host's own cursor answer changed: `self._mouse_cursor_changed()`;
     the OS cursor is never set directly
+- A Material control is an `InteractiveWidget`, whose `paint()` draws the
+  state layer and the focus ring
+  - An override of `paint()` that does not call `super().paint()` draws
+    both: the layer at `_get_active_state_layer_opacity()`, the ring
+    through `draw_focus_indicator()`, or a ring of its own shape, while
+    `should_show_focus_ring`
+  - The ring, and a focus state layer where the control has one, follow
+    `should_show_focus_ring`, never `state.focused`
+  - `_focus_from_pointer` is written by `_handle_focus_change` alone after
+    `__init__`
+  - A control with its own `FocusNode`: Space and Enter activate it
+    through `on_key_event`; an override hands the keys it does not take to
+    `super()`
+  - An override of `_create_focus_node` wires
+    `on_focus_change=self._handle_focus_change` and
+    `on_key=self.on_key_event`
 
 ### 3. Registration
 

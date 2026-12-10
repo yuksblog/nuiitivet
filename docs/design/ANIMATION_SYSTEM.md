@@ -40,7 +40,7 @@ flowchart LR
 | `observable/runtime.py` | the clock a tick is scheduled on ([OBSERVABLE.md](OBSERVABLE.md)) |
 | the widgets | assign targets and bind values |
 | `navigation/navigator.py · overlay/overlay.py` | the two stacks the kernel serves ([NAVIGATION.md](NAVIGATION.md), [OVERLAY.md](OVERLAY.md)) |
-| `material/` | the MD3 definitions and the visual resolution ([MATERIAL_INTERACTION.md](MATERIAL_INTERACTION.md)) |
+| `material/` | the MD3 definitions and the visual resolution ([MATERIAL.md](MATERIAL.md)) |
 
 ### Promises
 
@@ -137,7 +137,7 @@ flowchart LR
 | --- | --- |
 | `animation/motion.py` | `MotionState`, vectors of one dimension; `LinearMotion` and `BezierMotion`, time-based; `SpringMotion`, physics |
 | `animation/animatable.py` | the caller (The Animatable) |
-| `material/motion.py` | the MD3 curves ([MATERIAL_INTERACTION.md](MATERIAL_INTERACTION.md)) |
+| `material/motion.py` | the MD3 curves ([MATERIAL.md](MATERIAL.md)) |
 
 ### Promises
 
@@ -181,7 +181,7 @@ flowchart LR
 | `animation/animatable.py` | the value the engine drives (The Animatable) |
 | `animation/transition_definition.py` | where a spec's motion comes from (The Definitions) |
 | `navigation/navigator.py · overlay/overlay.py` | the hosts, which render and animate ([NAVIGATION.md](NAVIGATION.md), [OVERLAY.md](OVERLAY.md)) |
-| `material/` | resolves the visuals from the state ([MATERIAL_INTERACTION.md](MATERIAL_INTERACTION.md)) |
+| `material/` | resolves the visuals from the state ([MATERIAL.md](MATERIAL.md)) |
 
 ### Sequence
 
@@ -238,7 +238,7 @@ flowchart LR
 | `animation/transition_pattern.py` | the patterns, each resolving a progress into `TransitionVisuals`; the merge of two |
 | `animation/interpolate.py` | the interpolation arithmetic |
 | `animation/motion.py` | the motion a definition carries (The Motions) |
-| `material/` | builds the MD3 definitions ([MATERIAL_INTERACTION.md](MATERIAL_INTERACTION.md)) |
+| `material/` | builds the MD3 definitions ([MATERIAL.md](MATERIAL.md)) |
 
 ### Promises
 

@@ -33,7 +33,7 @@ flowchart LR
 | The Text | the widget |
 | The Style | the colour and the font family |
 | The Font Path | the typeface, the measurements and the shaped text |
-| the Material components | own their typography ([MATERIAL_INTERACTION.md](MATERIAL_INTERACTION.md)) |
+| the Material components | own their typography ([MATERIAL.md](MATERIAL.md)) |
 | the app | constructs a `Text` |
 
 ### Promises
