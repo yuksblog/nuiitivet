@@ -207,7 +207,7 @@ flowchart LR
 | the hit test | `Widget.hit_test` in `widgeting/widget_kernel.py` and `widgeting/hit_participation.py`: the widget under a point ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [HIT_TESTING.md](HIT_TESTING.md)) |
 | `widgeting/widget_lifecycle.py` | the unmount of a widget ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | the scrollable | `layout/scrollable.py`, which takes its pointer events in its own handler, without nodes |
-| `observable/` | `observable/batching.py`, which defers what a State write notifies until the batch ends ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
+| `observable/` | `observable/batching.py`, which defers what a State write notifies until the batch ends ([OBSERVABLE.md](OBSERVABLE.md)) |
 | the interaction modifiers | the modifiers that give a widget input, such as `focusable()`, `clickable()` and `cursor()`: `modifiers/focus.py`, `modifiers/clickable.py`, `modifiers/hover.py`, `modifiers/pointer_input.py`, `modifiers/drop_target.py`, `modifiers/cursor.py`, `modifiers/key_shortcut.py`, `modifiers/context_menu.py` and `modifiers/tooltip.py` ([MODIFIER.md](MODIFIER.md), [KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
 | the host widgets | the widgets that inherit `InteractionHostMixin` directly: `widgets/editable_text.py`, `widgets/text_field.py`, `widgets/scrollbar.py`, `material/lists.py`, `material/navigation_rail.py`, `material/button_group.py` and `matplotlib/figure.py` ([TEXT_EDITING.md](TEXT_EDITING.md), [MATERIAL_INTERACTION.md](MATERIAL_INTERACTION.md)) |
 | `runtime/shortcut_dispatch.py` | says whether a widget is in the foreground, for a shortcut binding ([KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |

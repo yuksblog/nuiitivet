@@ -23,10 +23,10 @@ T_co = TypeVar("T_co", covariant=True)
 # (``testing/_leaks.py``), which is the only place that can do anything with a
 # subscription: a widget that forgets to dispose one keeps mutating an unmounted
 # tree, and this is the one point every subscription passes through. Every
-# ``subscribe`` implementation in the package -- ``value.py``, ``computed.py``,
-# and both in ``timed.py`` -- returns a ``Disposable`` built here, and
-# ``Animatable.subscribe`` delegates to the first, so watching this constructor
-# watches all of them without patching any.
+# node's ``_attach``, every owner's ``_hold_subscription`` and
+# ``Topic.subscribe`` return a ``Disposable`` built here, and
+# ``Animatable._attach`` delegates to a ``State``'s, so watching this
+# constructor watches all of them without patching any.
 _subscription_tracker: Optional[Callable[["Disposable"], None]] = None
 
 
@@ -55,6 +55,9 @@ def mark_internal_subscription(callback: _C) -> _C:
     drifted once: it left ``ComputedState``'s dependency edges classified as
     app subscriptions while ``debounce``'s were exempt, though the leak check
     documented both as exempt.
+
+    An exception in a marked callback passes through ``notify_all()``. A
+    marked callback that runs app code catches what that code raises.
     """
     setattr(callback, _INTERNAL_SUBSCRIPTION_ATTR, True)
     return callback
@@ -134,6 +137,8 @@ class StateBase(Generic[T]):
         Args:
             cb: Receives each new value.
 
+        A node does not override this. It adds a callback in :meth:`_attach`.
+
         Returns:
             A ``Disposable`` that ends the subscription.
         """
@@ -154,7 +159,12 @@ class StateBase(Generic[T]):
         raise NotImplementedError
 
     def _flush_depth(self) -> int:
-        """How many derivations deep this node is, the order of a batch flush."""
+        """How many derivations deep this node is, the order of a batch flush.
+
+        0 for a node no other node feeds. A derivation answers one more than
+        the deepest node its last run read. A node that notifies while another
+        node notifies answers at least that node's depth.
+        """
         return 0
 
 
@@ -198,6 +208,8 @@ class Listener:
     skips the value otherwise, and the subscription stays. A widget is a
     ``Listener`` that listens while mounted: one that left the tree lives until
     the cycle collector runs, and a publish must not reach it meanwhile.
+
+    The ``Topic`` asks on the thread that calls the method.
 
     A concrete base for the reason :class:`StateBase` is one.
     """

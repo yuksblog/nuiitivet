@@ -84,6 +84,8 @@ class Topic(Generic[T]):
 
         A subscriber that raises is logged, and the others still run.
 
+        A ``batch()`` does not hold a publish back.
+
         Args:
             value: The event.
         """

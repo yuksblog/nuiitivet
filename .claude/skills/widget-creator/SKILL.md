@@ -108,6 +108,7 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
     before
   - A lambda, or anything that is not a subscription: `self.bind(...)` in
     `on_mount`, which ends it at the unmount
+- A parameter takes a value or a `State`, never a `Topic`
 - Input arrives through nodes on a host: inherit `Clickable` or
   `InteractionHostMixin`, add one node per kind of input in `__init__`
   - A focusable host adds its `FocusNode` there, disabled or not

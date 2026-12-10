@@ -114,6 +114,9 @@ class SourceSubscribingState(StateBase[TOut], Generic[TIn, TOut]):
     what updates the value this wrapper reports. Any clock callbacks they arm go
     in :meth:`_clock_callbacks` so teardown can disarm them.
 
+    A wrapper emits on the thread its source notified on. What it emits from
+    a timer or a run, it emits on the clock's thread.
+
     ``TIn`` is what the source publishes, ``TOut`` what this State does.
     Operators that hand values on unchanged subclass :class:`ShapingState`
     instead, which fixes the two together.
@@ -274,12 +277,15 @@ class SourceSubscribingState(StateBase[TOut], Generic[TIn, TOut]):
     # chain does not run out of operators partway through. Deliberately not
     # factored into a shared mixin: those two propagate the ``dispatch=False``
     # opt-out into what they build and a wrapper has no opt-out to propagate
-    # (§4.4 -- it emits inside a notification its source already marshalled), so
+    # (it emits inside a notification its source already marshalled), so
     # the bodies only look alike. ``tests/observable/test_operator_parity.py``
     # asserts the three surfaces stay equal instead.
 
     def map(self, fn: Callable[[TOut], Any], *, compare: Optional[CompareFunc[Any]] = None) -> "ComputedState[Any]":
         """State of ``fn`` applied to this one's value.
+
+        A change of the derived State from another thread is delivered on the
+        UI thread.
 
         Args:
             fn: Computes the derived value from this State's value.

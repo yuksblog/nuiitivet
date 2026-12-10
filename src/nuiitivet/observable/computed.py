@@ -188,7 +188,7 @@ class ComputedState(StateBase[T]):
         """What a subscriber is handed, read afresh for each one.
 
         ``_value`` is ``Optional[T]`` only because a derivation that raised at
-        construction never produced one (§7); every read of it makes the same
+        construction never produced one; every read of it makes the same
         claim, which :attr:`value` already states the same way.
         """
         return self._value  # type: ignore[return-value]
@@ -219,6 +219,8 @@ class ComputedState(StateBase[T]):
 
     def map(self, fn: Callable[[T], Any], *, compare: Optional[CompareFunc[Any]] = None) -> "ComputedState[Any]":
         """State of ``fn`` applied to this one's value.
+
+        The derived State keeps this one's ``dispatch``.
 
         Args:
             fn: Computes the derived value from this State's value.

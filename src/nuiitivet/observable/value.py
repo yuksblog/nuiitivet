@@ -186,6 +186,8 @@ class _StateValue(MutableStateBase[T]):
     def map(self, fn: Callable[[T], Any], *, compare: Optional[CompareFunc[Any]] = None) -> "ComputedState[Any]":
         """State of ``fn`` applied to this one's value.
 
+        The derived State keeps this one's ``dispatch``.
+
         Args:
             fn: Computes the derived value from this State's value.
             compare: ``compare(old, new)`` returning whether two results of

@@ -116,6 +116,9 @@ class SwitchMappedState(SourceSubscribingState[TIn, TOut]):
 
         results = query.debounce(0.3).switch_map(search, initial=SearchOutcome())
 
+    A run's result never lands once a newer source value has arrived, whether
+    the run answered before it or after.
+
     ``initial`` is required and keyword-only for the same reason as
     ``filter``'s: this State has no value derivable from its
     source, so the caller states what the UI shows meanwhile. Unlike ``filter``,
@@ -125,8 +128,8 @@ class SwitchMappedState(SourceSubscribingState[TIn, TOut]):
 
     A plain ``fn`` takes ``(value, CancelToken)`` and never runs on the UI
     thread. It may read States, but must not touch widgets or anything
-    else the UI thread owns, the same constraint §2 already places on compute
-    functions. Results are marshalled back before they are published, so
+    else the UI thread owns, the same constraint a compute function
+    keeps. Results are marshalled back before they are published, so
     subscribers and bindings still run on the UI thread.
 
     A coroutine ``fn`` takes ``(value)`` and runs as a task on the event loop;
@@ -249,7 +252,7 @@ class SwitchMappedState(SourceSubscribingState[TIn, TOut]):
 
         # Always through the clock, never straight to subscribers: ``_run`` is
         # on a worker by construction, so this is the same marshalling every
-        # other off-thread write goes through (§4.4), and the same one-tick delay.
+        # other off-thread write goes through, and the same one-tick delay.
         runtime.clock.schedule_once(self._flush, 0)
 
     def _flush(self, dt: float) -> None:
