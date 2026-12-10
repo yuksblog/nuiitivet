@@ -33,8 +33,7 @@ carries no paragraph on any page: the first subject's Purpose is the page's.
 node that takes it"); the diagram follows. The sentence defines no term and
 retells no edge: the boxes are named for what they are, and the
 participants table says the rest. A section with one diagram takes no
-`####`: its sentence and its diagram stand under the `###`. No two headings
-on a page share a name, since their anchors would collide: a story and a
+`####`: its sentence and its diagram stand under the `###`. A story and a
 Sequence case that tell the same thing are named apart.
 
 **A doc changes only when a participant, a relation or a rule appears or
@@ -108,19 +107,25 @@ is, with a link to each page its modules have their home on.
 
 **The first subject is the whole, the rest are its parts.** A page whose
 subject fits one Structure has one `##`, named as the subject; "Overview"
-heads only the first subject of a page with parts. A larger page opens with an
-overview subject, with a table of its boxes' roles and the rules that bind
-them all. Each `##` after it is one box of the overview, drawn one level
-finer: the modules of a group, or the classes of a module. A box that is
-one module has a `##` only when its classes talk to each other and are drawn
-at the class level; otherwise the overview is its home. One subject is
-drawn at one level. A subject that needs a finer drawing than its own level
-is two subjects.
+heads only the first subject of a page with parts. A larger page opens with
+an overview subject, with a table of its boxes' roles and the rules that
+bind them all. Each `##` after it is one box of the overview, for one of two
+reasons:
+
+- A zoom: the box drawn one level finer, the modules of a group or the
+  classes of a module. A box that is one module is zoomed only when its
+  classes talk to each other; otherwise the overview is its home
+- An implementation: the module that fills a role on one platform, where it
+  has edges or rules of its own. It is drawn at the overview's level
+
+One subject is drawn at one level. A subject that needs a finer drawing
+than its own level is two subjects.
 
 **An overview box is a role, whatever modules fill it.** Modules that fill
 one role on different platforms are one box: the in-app bar of Windows and
-Linux and the global bar of macOS are one box, the surface. Each
-implementation is a `##` of its own below. An overview edge holds for the
+Linux and the global bar of macOS are one box, the surface. An
+implementation whose home is this page is a `##` of its own below. An
+overview edge holds for the
 role on every platform; an edge only one implementation has is drawn in
 that implementation's subject.
 
@@ -377,7 +382,7 @@ reviewed.
 - [ ] Each rule that rests on an order across participants has that order as a `####` case under Sequence, and so does each process whose stages run through three or more modules or methods; the rule states what holds, not the steps
 - [ ] No reason, no alternative, no history: `grep -nwE 'because|since|so that' docs/design/<page>.md`, every hit read, every reason deleted
 - [ ] No link into `docs/guide/`, no issue number: `uv run pytest tests/test_design_docs_stand_alone.py`
-- [ ] `uv run pytest tests/test_docs_mermaid_diagrams.py` passes; every box and participant label breaks after its folder: `grep -nE '\[[A-Za-z_.]+/[A-Za-z_./]+\]|participant \w+ as [A-Za-z_.]+/[A-Za-z_./]+' docs/design/<page>.md` prints nothing
+- [ ] `uv run pytest tests/test_docs_mermaid_diagrams.py` passes; every box and participant label breaks after its folder: `grep -nE '\[[A-Za-z_.]+/[A-Za-z_./]+\]|participant \w+ as [A-Za-z_./]+/[A-Za-z_.]+\.py *$' docs/design/<page>.md` prints nothing
 - [ ] One fact per sentence; no two that stand alone joined by "and" or a colon
 - [ ] Each pair of terms in one order on the whole page and in every text of the change: grep for each pair
 - [ ] Lines wrap by the rendered width, a link counted as its text: `uv run python scripts/docs/check_wrap.py docs/design/<page>.md` prints nothing

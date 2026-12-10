@@ -14,7 +14,7 @@ module decided to have none.
 | `animation/motion.py` | ANIMATION_SYSTEM |  |
 | `animation/transition_definition.py` | ANIMATION_SYSTEM |  |
 | `animation/transition_pattern.py` | ANIMATION_SYSTEM |  |
-| `backends/pyglet/accessibility.py` | UI_SCALE |  |
+| `backends/pyglet/accessibility.py` | ACCESSIBILITY |  |
 | `backends/pyglet/event_loop.py` | RENDERING_PIPELINE | also claimed by ASYNCIO_INTEGRATION |
 | `backends/pyglet/gpu_frame.py` | RENDERING_PIPELINE | also claimed by DEV_MODES, PAINT_CACHE, UI_SCALE |
 | `backends/pyglet/ime/linux.py` | TEXT_EDITING |  |
@@ -207,6 +207,7 @@ module decided to have none.
 | `runtime/proxy.py` | APP_WINDOW |  |
 | `runtime/shortcut_dispatch.py` | KEYBOARD_SHORTCUTS |  |
 | `runtime/threading.py` | CONCURRENCY_MODEL |  |
+| `runtime/title_bar.py` | APP_WINDOW |  |
 | `runtime/ui_scale.py` | UI_SCALE |  |
 | `runtime/window.py` | APP_WINDOW | also claimed by DEV_BRIDGE, DEV_MODES, GEOMETRY, KEYBOARD_SHORTCUTS, PAINT_CACHE, TEXT_EDITING, TRAY_ICON, UI_SCALE |
 | `runtime/window_sizing.py` | LAYOUT |  |
