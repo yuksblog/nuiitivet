@@ -85,7 +85,7 @@ class OverlayHandle(Generic[T]):
         self._outcome = _Outcome()
 
     def close(self, value: T | None = None) -> None:
-        """Close this entry.
+        """Close this entry. It does not ask ``will_pop``.
 
         Args:
             value: The value its result carries.
@@ -97,7 +97,8 @@ class OverlayHandle(Generic[T]):
 
         If a ``will_pop`` callback returns ``False`` (sync or async), the close
         is aborted and the entry stays open. With no ``will_pop`` present this
-        behaves like :meth:`close`. Used by the framework for unified dismissal
+        behaves like :meth:`close`. A ``will_pop`` that raises is logged, and
+        the close goes through. Used by the framework for unified dismissal
         paths (Close button, ESC, scrim tap).
 
         Args:

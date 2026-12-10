@@ -75,7 +75,11 @@ class OverlayEntry:
         return self._widget
 
     def dispose(self) -> None:
-        """Clean up resources associated with this entry."""
+        """Call ``on_dispose``, then unmount the widget this entry built.
+
+        The second call does nothing. An ``on_dispose`` that raises is logged,
+        and the widget still unmounts.
+        """
         if self._is_disposed:
             return
         self._is_disposed = True

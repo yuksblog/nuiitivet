@@ -52,6 +52,12 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
 - A part or a callback handed to an object the widget holds links back
   weakly: `back_reference(self)`, `weak_method_call(self._x)`
   (`common/back_reference.py`)
+- An overlay entry the widget shows is closed through its handle in
+  `on_unmount`
+- A widget shown on the overlay closes its own entry through
+  `overlay_handle` (`OverlayAware`) or `close(target=self)`, never a bare
+  `close()`
+- An `OverlayAware` widget keeps its handle only in `_overlay_handle`
 - `paint(self, canvas, x, y, width, height)` when needed, side-effect free
   - What it draws beyond its rect is reported by `paint_outsets()`
   - `paint_outsets()` changed without a layout: `self._paint_outsets_changed()`
@@ -75,8 +81,6 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
   fields
 - A widget that scrolls its content wraps it in a `ScrollViewport`: lazy
   containers and `reveal_widget` find only that class
-- A widget in `layout/` imports nothing from `material/`, `runtime/` or
-  `backends/` at module top level
 - `preferred_size(self, max_width, max_height)`:
   - Builds nothing and lays nothing out
   - Writes no `State`

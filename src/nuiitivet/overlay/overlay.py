@@ -358,6 +358,10 @@ class Overlay(ComposableWidget):
 
     Show a layer with :meth:`show`; it returns a handle that closes the layer
     and can be awaited for its result.
+
+    Unmounting the overlay removes every entry at once, with no exit motion.
+    Their handles complete with ``DISPOSED``, except the entries a reload
+    carries (see :meth:`snapshot_stack`).
     """
 
     def __init__(self, *, layer_composer: OverlayLayerComposer | None = None, key: str | None = None) -> None:
@@ -417,7 +421,8 @@ class Overlay(ComposableWidget):
         """Return the content of the topmost entry shown with ``passthrough=False``.
 
         ``None`` means nothing blocks, and the content behind the overlay is
-        still reachable from the keyboard.
+        still reachable from the keyboard. An entry counts until its exit
+        motion ends.
         """
         for layer in reversed(self._layer_stack.layers):
             if layer._passthrough:
@@ -544,13 +549,15 @@ class Overlay(ComposableWidget):
                 ``False`` (the default) installs a full-screen blocking layer and
                 occludes everything below, for both pointer and keyboard.
             dismiss_on_outside_tap: Whether tapping outside the content dismisses
-                the entry. Requires ``passthrough=False``.
+                the entry. Requires ``passthrough=False``. The tap asks the
+                content's ``will_pop`` first.
             passthrough_rect: Returns a window-coordinate rect the blocking layer
                 leaves alone. A tap inside it reaches the content behind and does
                 not dismiss. Read on every hit, so it can follow a moving anchor.
             backdrop: Whether a backdrop is painted behind the content. Visual
                 only; ``passthrough`` decides input.
             timeout: Seconds after which the entry auto-dismisses, or ``None``.
+                The timeout does not ask ``will_pop``.
             position: Where to place the content. Defaults to centered.
             transition: Enter/exit animation for the entry. Defaults to
                 none: the entry appears and disappears at once.
@@ -565,6 +572,9 @@ class Overlay(ComposableWidget):
         Notes:
             - `await handle` returns an OverlayResult.
             - Awaiting requires a running async runtime.
+            - On a mounted overlay, the content mounts once, as it is shown. It
+              unmounts once, after its exit motion. The other entries stay
+              mounted through a show or a close.
         """
         if timeout is not None and float(timeout) < 0:
             raise ValueError("timeout must be >= 0 or None")
@@ -690,6 +700,10 @@ class Overlay(ComposableWidget):
         self._layer_stack.push(layer)
 
     def remove_entry(self, entry: OverlayEntry) -> None:
+        """Remove ``entry``, after its exit motion if it has one.
+
+        Its handle completes with ``DISPOSED``, unless it has already ended.
+        """
         layer = self._entry_to_layer.pop(entry, None)
         if layer is None:
             return
@@ -721,7 +735,11 @@ class Overlay(ComposableWidget):
         intent: Any,
         replay: Callable[[Any, Any], OverlayHandle[Any]],
     ) -> None:
-        """Mark the entry behind ``handle`` as restorable by calling ``replay(overlay, intent)``."""
+        """Mark the entry behind ``handle`` as restorable by calling ``replay(overlay, intent)``.
+
+        ``replay`` must pickle: a function at module or class level, or a
+        ``partial`` of one. A restart writes it into its snapshot.
+        """
         self._entry_to_record[handle._entry] = _ShowRecord(intent=intent, replay=replay, handle=handle)
 
     def _intent_records(self) -> list[_ShowRecord]:

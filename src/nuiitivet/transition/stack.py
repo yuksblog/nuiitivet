@@ -94,6 +94,13 @@ class StackRuntime(Generic[T]):
         return None
 
     def complete_exit(self, element: T) -> bool:
+        """Drop ``element`` from the stack and dispose it.
+
+        The one path an element leaves by: :meth:`remove` ends here too.
+
+        Returns:
+            Whether ``element`` was in the stack.
+        """
         entry = self._find_entry(element)
         if entry is None:
             return False
