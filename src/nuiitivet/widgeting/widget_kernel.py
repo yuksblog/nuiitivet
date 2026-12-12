@@ -477,6 +477,9 @@ class WidgetKernel:
         Resolves the internal S x C hit-participation model: descends into
         children first, then falls back to this widget's own surface via the
         ``auto`` policy (see :meth:`_hit_self_opaque`).
+
+        An active ``HitParticipationBox`` around this widget that descends
+        calls :meth:`_hit_test_children` in place of this method.
         """
 
         return self._resolve_hit(x, y, child_hit=self._hit_test_children(x, y))

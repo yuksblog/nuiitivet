@@ -1,221 +1,100 @@
 # Hit Testing
 
-Hit testing names the widget under a point. Two axes decide it for every
-widget. One is whether the widget's own rectangle catches. The other is
-whether the test descends into its children.
+## The Hit Test
 
-## Overview
-
-Three groups of modules take part, with the pointer dispatch and the overlay
-at their edges.
+The hit test finds the widget under a point. The code above a subtree can
+change which of its widgets take that point.
 
 ### Structure
 
-```mermaid
-flowchart LR
-    resolution[The Resolution]
-    box[The Participation Box]
-    postures[The Postures]
-    window[runtime/window.py]
-    overlay[overlay/overlay.py]
-    app[the app]
+#### A subtree is given a posture
 
-    window -- "root.hit_test(x, y)" --> resolution
-    box -- "_hit_test_children(x, y) · _resolve_hit(x, y, child_hit, self_opaque)" --> resolution
-    postures -- "HitParticipationBox(child, condition, descend_children, self_opaque)" --> box
-    overlay -- "HitParticipationBox(child, condition, descend_children, self_opaque)" --> box
-    app -- "defer_pointer() · block_pointer() · absorb_pointer() · passthrough_pointer()" --> postures
-```
-
-| Module | Role |
-| --- | --- |
-| The Resolution | the descent into the children and the widget's own surface |
-| The Participation Box | one wrapper that fixes both axes while a condition holds |
-| The Postures | the four modifiers, each a setting of the box |
-| `runtime/window.py` | asks for the target of a pointer event ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
-| `overlay/overlay.py` | builds its blocking and click-through layers from the box ([OVERLAY.md](OVERLAY.md)) |
-| the app | picks a posture |
-
-### Promises
-
-- The hit region is the rectangle, never the painted shape.
-- The two axes are not public. A posture is named, never spelled as flags.
-- Every widget's hit resolves through `_resolve_hit`.
-
-## The Resolution
-
-`WidgetKernel.hit_test` combines the children's answer with the widget's own
-surface.
-
-### Structure
+A posture, from the code that picks it to the box that wraps the subtree.
 
 ```mermaid
 flowchart LR
-    kernel[widgeting/widget_kernel.py]
-    input[widgeting/widget_input.py]
-    box[widgets/box.py]
-    iw[material/interactive_widget.py]
-    deck[layout/deck.py]
-    position[overlay/overlay_position.py]
-    window[runtime/window.py]
-    children[the child widgets]
+    code[the app's code]
+    users[the pass-through users]
+    overlay["overlay/<br>overlay.py"]
+    postures[the other posture modifiers]
+    passthrough["modifiers/<br>passthrough_pointer.py"]
+    hitpart["widgeting/<br>hit_participation.py"]
 
-    window -- "root.hit_test(x, y)" --> kernel
-    kernel -- "hit_test(x - rx, y - ry), topmost first" --> children
-    kernel -- "_hit_is_interactive()" --> input
-    box -- "is a · _hit_self_opaque(): a painted surface" --> kernel
-    iw -- "is a · _in_local_bounds(x, y): the content rect" --> box
-    deck & position -- "_resolve_hit(x, y, child_hit, self_opaque=False)" --> kernel
+    code -- "gives a subtree a posture" --> postures & passthrough
+    users -- "let a point through a subtree" --> passthrough
+    overlay -- "wraps its backdrop and its blocking layer" --> hitpart
+
+    classDef endpoint fill:none
+    class code,users,overlay endpoint
 ```
 
-| Module | Role |
-| --- | --- |
-| `widgeting/widget_kernel.py` | the descent, the own-surface policy and the bounds test |
-| `widgeting/widget_input.py` | answers whether the widget handles pointer or scroll input ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
-| `widgets/box.py` | catches on its own surface when it paints a background, a border or a shadow ([BOX.md](BOX.md)) |
-| `material/interactive_widget.py` | bounds the hit to its content rect ([MATERIAL.md](MATERIAL.md)) |
-| `layout/deck.py` | a pure pass-through wrapper ([LAYOUT.md](LAYOUT.md)) |
-| `overlay/overlay_position.py` | a pure pass-through wrapper ([OVERLAY.md](OVERLAY.md)) |
-| `runtime/window.py` | asks for the target (Overview) |
-| the child widgets | each a kernel of its own |
+#### A box turns on and off
 
-### Sequence
+A box's condition, from its `State` to the box and to the code that asks
+whether its subtree takes a point.
+
+```mermaid
+flowchart LR
+    hitpart["widgeting/<br>hit_participation.py"]
+    base[the widget base]
+    observable[observable/]
+    shortcuts["runtime/<br>shortcut_dispatch.py"]
+
+    hitpart -- "reads the condition at its construction" --> observable
+    hitpart -- "follows the condition while mounted" --> base
+    base -- "subscribes to the condition" --> observable
+    observable -- "each new value" --> base
+    base -- "delivers each new value of the condition" --> hitpart
+    hitpart -- "asks for a frame when it turns on or off" --> base
+    shortcuts -- "asks whether no widget of the subtree takes a point" --> hitpart
+
+    classDef endpoint fill:none
+    class base,observable,shortcuts endpoint
+```
 
 #### A point is resolved
 
-```mermaid
-sequenceDiagram
-    participant W as runtime/window.py
-    participant K as widgeting/widget_kernel.py
-    participant C as the child widgets
-
-    W->>K: hit_test(x, y)
-    loop each child, topmost first
-        alt the child has a rect with area
-            K->>K: skip the child when the point is outside its rect
-            K->>C: hit_test(x - rx, y - ry)
-        else
-            K->>C: hit_test(x, y), untranslated
-        end
-    end
-    alt a child caught
-        K-->>W: that widget
-    else the widget handles input or paints a surface, and the point is in its bounds
-        K-->>W: the widget
-    else
-        K-->>W: None
-    end
-```
-
-### Promises
-
-- A widget that handles pointer or scroll input catches its rect. A widget
-  that paints a surface catches its rect. Any other widget defers to its
-  children.
-- A size-less provider such as `ForEach` is no bounds gate for the subtree
-  it lifts into its parent.
-- A pure pass-through wrapper passes `self_opaque=False`. No wrapper keeps an
-  `is self` check of its own.
-
-## The Participation Box
-
-`HitParticipationBox` overrides a subtree's two axes while its condition
-holds.
-
-### Structure
+A point, from the code that asks for the widget under it to the widget that
+takes it.
 
 ```mermaid
 flowchart LR
-    box[widgeting/hit_participation.py]
-    kernel[widgeting/widget_kernel.py]
-    binding[widgeting/widget_binding.py]
-    observable[observable/value.py]
-    shortcuts[runtime/shortcut_dispatch.py]
-    modifiers[the postures]
-    overlay[overlay/overlay.py]
+    askers[the askers]
+    base[the widget base]
+    surfaces[the input widgets]
+    boxw["widgets/<br>box.py"]
+    narrowing[the narrowing containers]
+    hitpart["widgeting/<br>hit_participation.py"]
 
-    modifiers & overlay -- "HitParticipationBox(child, condition, descend_children, self_opaque)" --> box
-    box -- "child._hit_test_children(x, y) · _resolve_hit(x, y, child_hit, self_opaque)" --> kernel
-    box -- "_observe(condition, _set_active)" --> binding
-    binding -- "subscribe" --> observable
-    shortcuts -- "is_inert" --> box
+    askers -- "ask the root for the widget under a point" --> base
+    base -- "asks a child for the widget under the point" --> narrowing & boxw & hitpart
+    base -- "asks whether a widget's own rect takes the point" --> surfaces & boxw
+    narrowing & boxw -- "resolve the point among the children they show" --> base
+    hitpart -- "resolves the point by its posture" --> base
+
+    classDef endpoint fill:none
+    class askers,base,surfaces,boxw,narrowing endpoint
 ```
+
+#### The participants
 
 | Module | Role |
 | --- | --- |
-| `widgeting/hit_participation.py` | overrides a subtree's two axes while its condition holds; reports whether the subtree is inert |
-| `widgeting/widget_kernel.py` | the resolution the box drives (The Resolution) |
-| `widgeting/widget_binding.py` | the subscription to a `State` condition ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
-| `observable/value.py` | a `State[bool]` condition ([OBSERVABLE.md](OBSERVABLE.md)) |
-| `runtime/shortcut_dispatch.py` | reads whether a subtree is inert ([KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
-| the postures | the four modifiers that configure the box (The Postures) |
-| `overlay/overlay.py` | the backdrop and the blocker ([OVERLAY.md](OVERLAY.md)) |
+| `widgeting/hit_participation.py` | `HitParticipationBox`, which fixes whether a point descends into the subtree it wraps and whether the box's own rect takes it, while its condition holds |
+| `modifiers/passthrough_pointer.py` | `passthrough_pointer`, the posture that lets a point through the whole subtree, in a `HitParticipationBox` subclass with both axes off |
+| the other posture modifiers | the postures that keep the descent or the box's own rect, each in a `HitParticipationBox` subclass with its axes fixed: `modifiers/defer_pointer.py`, `modifiers/block_pointer.py` and `modifiers/absorb_pointer.py` |
+| the app's code | the app's own code: its widgets, its handlers and its ViewModels |
+| the pass-through users | the framework's code that lets a point through a subtree: `modifiers/visible.py` for a hidden widget, and a design system's list items for their selection control ([MODIFIER.md](MODIFIER.md), [MATERIAL.md](MATERIAL.md)) |
+| `overlay/overlay.py` | the overlay, the entries a window shows above its content ([OVERLAY.md](OVERLAY.md)) |
+| the widget base | the descent into the children, the own-surface policy and the `State` a widget follows: `widgeting/widget.py`, `widgeting/widget_kernel.py`, `widgeting/widget_builder.py`, `widgeting/widget_binding.py`, `widgeting/widget_lifecycle.py` and `widgeting/held_subscription.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| `observable/` | the `State` a condition may be, read and subscribed through `StateBase` in `observable/protocols.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
+| `runtime/shortcut_dispatch.py` | the test that decides whether a shortcut's widget is in the foreground ([KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
+| the askers | the code that asks for the widget under a point: `runtime/app_events.py` for a pointer event, and `dev/interaction.py` and `_interaction/perception.py` for the dev bridge ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md), [DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| the input widgets | the widgets whose own rect takes a point: `widgeting/widget_input.py` for a widget that handles pointer or scroll input, `widgets/interaction.py` for a host of interaction nodes, and a design system's controls inside their content rect ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md), [MATERIAL.md](MATERIAL.md)) |
+| `widgets/box.py` | `Box`, which resolves a point inside its clip among its child and its painted surface ([BOX.md](BOX.md)) |
+| the narrowing containers | the containers that hit-test only the children they show, or where they show them, such as `layout/deck.py`, `layout/scroll_viewport.py`, `layout/collapsible.py`, `navigation/navigator.py` and `overlay/overlay.py` ([LAYOUT.md](LAYOUT.md), [NAVIGATION.md](NAVIGATION.md), [OVERLAY.md](OVERLAY.md)) |
 
-### Promises
+### Rules
 
-- An inactive box resolves as the wrapped widget would alone.
-- The condition is read at construction, never at the first hit.
-- The box descends into the wrapped widget's children, not into the widget.
-  The wrapped widget's own surface is governed by the box.
-- `widgeting/hit_participation.py` imports no modifier.
-
-## The Postures
-
-Four modifiers name one setting of the box each.
-
-### Structure
-
-```mermaid
-flowchart LR
-    defer[modifiers/defer_pointer.py]
-    block[modifiers/block_pointer.py]
-    absorb[modifiers/absorb_pointer.py]
-    passthrough[modifiers/passthrough_pointer.py]
-    visible[modifiers/visible.py]
-    box[widgeting/hit_participation.py]
-    app[the app]
-
-    app -- "defer_pointer(condition) · block_pointer(condition) · absorb_pointer(condition) · passthrough_pointer(condition)" --> defer & block & absorb & passthrough
-    defer -- "descend_children=True, self_opaque=False" --> box
-    block -- "descend_children=True, self_opaque=True" --> box
-    absorb -- "descend_children=False, self_opaque=True" --> box
-    passthrough -- "descend_children=False, self_opaque=False" --> box
-    visible -- "passthrough_pointer(not condition)" --> passthrough
-```
-
-| Module | Role |
-| --- | --- |
-| `modifiers/defer_pointer.py` | self never catches, the children do |
-| `modifiers/block_pointer.py` | self catches its whole rect, the children still work |
-| `modifiers/absorb_pointer.py` | self catches its whole rect, nothing below it is asked |
-| `modifiers/passthrough_pointer.py` | the whole subtree is click-through |
-| `modifiers/visible.py` | composes the click-through posture into a hidden widget ([MODIFIER.md](MODIFIER.md)) |
-| `widgeting/hit_participation.py` | the wrapper each posture configures (The Participation Box) |
-| the app | picks a posture, with a `bool` or a `State[bool]` |
-
-### Sequence
-
-#### Two stacked postures resolve a point
-
-```mermaid
-sequenceDiagram
-    participant O as hit_participation.py, the outer box
-    participant I as hit_participation.py, the inner box
-    participant K as widgeting/widget_kernel.py
-
-    O->>O: hit_test(x, y)
-    alt the outer box descends
-        O->>I: hit_test(x, y), through the wrapped widget's children
-        I->>K: _resolve_hit(x, y, child_hit, self_opaque of the inner)
-        I-->>O: the inner answer
-    else
-        Note over I: never asked
-    end
-    O->>K: _resolve_hit(x, y, child_hit, self_opaque of the outer)
-```
-
-### Promises
-
-- Stacked postures are nested boxes, the later in `a | b` outermost. The
-  outermost box decides whether descent happens. Where two disagree on the
-  widget's own surface, the outermost wins.
+- `nuiitivet/__init__.py` and `nuiitivet/material/__init__.py` export no
+  posture's box class, `HitParticipationBox` included.

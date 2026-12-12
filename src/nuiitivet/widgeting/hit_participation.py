@@ -49,9 +49,12 @@ class HitParticipationBox(Widget):
 
     While *condition* is truthy the box resolves hits through the shared
     :meth:`WidgetKernel._resolve_hit` helper using the fixed ``descend_children``
-    (C) and ``self_opaque`` (S) axes. While falsy it defers to the ``auto``
-    default. Layout, painting, focus traversal and keyboard handling are
-    unaffected.
+    (C) and ``self_opaque`` (S) axes. It descends through the wrapped widget's
+    ``_hit_test_children``, never its ``hit_test``. A point its own rect takes
+    hits the box itself, not the wrapped widget, so a handler on the wrapped
+    widget never sees it. While falsy it defers to the ``auto`` default. A
+    ``State`` condition whose read raises at construction counts as truthy.
+    Layout, painting and focus traversal are unaffected.
     """
 
     def __init__(

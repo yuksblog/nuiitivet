@@ -303,7 +303,7 @@ as an endpoint when it is rewritten to the skill.
 | `widgeting/widget_builder.py` | WIDGET_ARCHITECTURE |  |
 | `widgeting/widget_children.py` | WIDGET_ARCHITECTURE |  |
 | `widgeting/widget_input.py` | INTERACTION_ARCHITECTURE |  |
-| `widgeting/widget_kernel.py` | WIDGET_ARCHITECTURE | also claimed by GEOMETRY, HIT_TESTING, PAINT_CACHE |
+| `widgeting/widget_kernel.py` | WIDGET_ARCHITECTURE | also claimed by GEOMETRY, PAINT_CACHE |
 | `widgeting/widget_lifecycle.py` | WIDGET_ARCHITECTURE |  |
 | `widgeting/widget_size_change.py` | GEOMETRY |  |
 | `widgets/box.py` | BOX |  |

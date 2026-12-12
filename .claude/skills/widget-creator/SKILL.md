@@ -97,6 +97,9 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
   containers and `reveal_widget` find only that class
 - `hit_test`, and any check of where a widget is, reads `layout_rect` or
   `global_visual_rect`, never `last_rect` or a rect a paint kept
+- `hit_test` returns the widget itself only through `_resolve_hit`
+- A hit region narrower than the rect, as a Material control's content
+  rect, is a rectangle `_in_local_bounds` answers, never the painted shape
 - `preferred_size(self, max_width, max_height)`:
   - Includes the `padding`
   - Builds nothing and lays nothing out
