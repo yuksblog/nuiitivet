@@ -101,14 +101,14 @@ as an endpoint when it is rewritten to the skill.
 | `material/app.py` | MATERIAL |  |
 | `material/badge.py` | - |  |
 | `material/button_group.py` | MATERIAL |  |
-| `material/buttons.py` | MATERIAL | also claimed by BOX_MODEL |
+| `material/buttons.py` | MATERIAL |  |
 | `material/chip.py` | MATERIAL |  |
 | `material/date_picker.py` | MATERIAL |  |
 | `material/dialogs.py` | - |  |
 | `material/fab_menu.py` | MATERIAL |  |
 | `material/icon.py` | TYPOGRAPHY |  |
 | `material/intents.py` | MATERIAL |  |
-| `material/interactive_widget.py` | MATERIAL | also claimed by BOX_MODEL |
+| `material/interactive_widget.py` | MATERIAL |  |
 | `material/lists.py` | MATERIAL | also claimed by WIDGET_VALUE |
 | `material/loading_indicator.py` | - |  |
 | `material/menu.py` | MATERIAL |  |
@@ -131,6 +131,7 @@ as an endpoint when it is rewritten to the skill.
 | `material/text.py` | TYPOGRAPHY |  |
 | `material/text_fields.py` | MATERIAL | also claimed by WIDGET_VALUE |
 | `material/theme/color_role.py` | STYLE_THEME |  |
+| `material/theme/elevation.py` | STYLE_THEME |  |
 | `material/theme/form_factor.py` | STYLE_THEME |  |
 | `material/theme/material_theme.py` | STYLE_THEME |  |
 | `material/theme/palette.py` | STYLE_THEME |  |
@@ -151,14 +152,14 @@ as an endpoint when it is rewritten to the skill.
 | `menus/model.py` | MENU_BAR |  |
 | `menus/nsmenu.py` | MENU_BAR |  |
 | `modifiers/absorb_pointer.py` | HIT_TESTING |  |
-| `modifiers/background.py` | MODIFIER | also claimed by BOX_MODEL |
+| `modifiers/background.py` | MODIFIER |  |
 | `modifiers/block_focus_traversal.py` | MODIFIER |  |
 | `modifiers/block_pointer.py` | HIT_TESTING |  |
-| `modifiers/border.py` | MODIFIER | also claimed by BOX_MODEL |
+| `modifiers/border.py` | MODIFIER |  |
 | `modifiers/clickable.py` | MODIFIER |  |
-| `modifiers/clip.py` | MODIFIER | also claimed by BOX_MODEL |
+| `modifiers/clip.py` | MODIFIER |  |
 | `modifiers/context_menu.py` | MODIFIER |  |
-| `modifiers/corner_radius.py` | MODIFIER | also claimed by BOX_MODEL |
+| `modifiers/corner_radius.py` | MODIFIER |  |
 | `modifiers/cursor.py` | MODIFIER |  |
 | `modifiers/defer_pointer.py` | HIT_TESTING |  |
 | `modifiers/drop_target.py` | MODIFIER |  |
@@ -170,7 +171,7 @@ as an endpoint when it is rewritten to the skill.
 | `modifiers/pointer_input.py` | MODIFIER |  |
 | `modifiers/popup.py` | MODIFIER |  |
 | `modifiers/semantics.py` | ACCESSIBILITY |  |
-| `modifiers/shadow.py` | MODIFIER | also claimed by BOX_MODEL |
+| `modifiers/shadow.py` | MODIFIER |  |
 | `modifiers/size_changed.py` | GEOMETRY |  |
 | `modifiers/stick.py` | MODIFIER |  |
 | `modifiers/tooltip.py` | MODIFIER |  |
@@ -232,17 +233,20 @@ as an endpoint when it is rewritten to the skill.
 | `remote/threads.py` | CONCURRENCY_MODEL | also claimed by WEB_TARGET |
 | `remote/worker.py` | CONCURRENCY_MODEL | also claimed by WEB_TARGET |
 | `remote/writer.py` | WEB_TARGET |  |
+| `rendering/background_renderer.py` | BOX |  |
 | `rendering/fit.py` | - |  |
 | `rendering/fonts.py` | TYPOGRAPHY |  |
-| `rendering/padding.py` | BOX_MODEL |  |
-| `rendering/shadow.py` | BOX_MODEL |  |
+| `rendering/padding.py` | - |  |
+| `rendering/shadow.py` | BOX |  |
 | `rendering/sizing.py` | LAYOUT |  |
 | `rendering/skia/` | - |  |
-| `rendering/skia/color.py` | - | also claimed by BOX_MODEL, THEME_CONSUMPTION |
+| `rendering/skia/color.py` | - | also claimed by THEME_CONSUMPTION |
+| `rendering/skia/effects.py` | - |  |
 | `rendering/skia/font.py` | TYPOGRAPHY | also claimed by PUBLIC_ROOT |
+| `rendering/skia/geometry.py` | - |  |
 | `rendering/skia/paint_cache.py` | PAINT_CACHE |  |
 | `rendering/skia/skia_module.py` | PAINT_CACHE |  |
-| `rendering/visual_bounds.py` | BOX_MODEL |  |
+| `rendering/visual_bounds.py` | WIDGET_ARCHITECTURE |  |
 | `runtime/app.py` | APP_WINDOW | also claimed by TRAY_ICON, UI_SCALE |
 | `runtime/app_events.py` | INTERACTION_ARCHITECTURE |  |
 | `runtime/chrome.py` | APP_WINDOW |  |
@@ -290,19 +294,19 @@ as an endpoint when it is rewritten to the skill.
 | `widgeting/hit_participation.py` | HIT_TESTING |  |
 | `widgeting/idle_work.py` | RENDERING_PIPELINE |  |
 | `widgeting/modifier.py` | MODIFIER |  |
-| `widgeting/paint_reach.py` | BOX_MODEL |  |
+| `widgeting/paint_reach.py` | WIDGET_ARCHITECTURE |  |
 | `widgeting/paint_replay.py` | PAINT_CACHE |  |
 | `widgeting/unlaid_child.py` | RENDERING_PIPELINE |  |
 | `widgeting/view_model.py` | VIEW_MODEL |  |
-| `widgeting/widget.py` | WIDGET_ARCHITECTURE | also claimed by BOX_MODEL |
+| `widgeting/widget.py` | WIDGET_ARCHITECTURE |  |
 | `widgeting/widget_binding.py` | WIDGET_ARCHITECTURE |  |
 | `widgeting/widget_builder.py` | WIDGET_ARCHITECTURE |  |
 | `widgeting/widget_children.py` | WIDGET_ARCHITECTURE |  |
 | `widgeting/widget_input.py` | INTERACTION_ARCHITECTURE |  |
-| `widgeting/widget_kernel.py` | WIDGET_ARCHITECTURE | also claimed by BOX_MODEL, GEOMETRY, HIT_TESTING, PAINT_CACHE |
+| `widgeting/widget_kernel.py` | WIDGET_ARCHITECTURE | also claimed by GEOMETRY, HIT_TESTING, PAINT_CACHE |
 | `widgeting/widget_lifecycle.py` | WIDGET_ARCHITECTURE |  |
 | `widgeting/widget_size_change.py` | GEOMETRY |  |
-| `widgets/box.py` | BOX_MODEL |  |
+| `widgets/box.py` | BOX |  |
 | `widgets/clickable.py` | INTERACTION_ARCHITECTURE |  |
 | `widgets/editable_text.py` | TEXT_EDITING |  |
 | `widgets/image.py` | - |  |

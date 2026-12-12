@@ -18,7 +18,7 @@ doc carries these sections, in this order:
 | Purpose | What the subject is for, in a sentence or two, directly under the subject's heading with no heading of its own. It explains no mechanism and defines no term |
 | Structure | The participants and their relations: the diagrams at the participants' level, then a table with a row per participant and its role |
 | Platforms | Which module fills a role on each platform. Present only where a role has an implementation per platform |
-| Sequence | The orders across participants that the rules rest on, one `sequenceDiagram` per case. Present only where the subject has such an order |
+| Sequence | The orders across participants that the rules rest on, and the stages of a process that runs through three or more modules or methods, one `sequenceDiagram` per case. Present only where the subject has such an order or process |
 | Rules | What a person editing these modules must keep, where no docstring of an API they call, override or implement tells them. Present only where the subject has such a constraint |
 
 A page with several subjects nests the sections under each subject's heading.
@@ -99,23 +99,27 @@ is drawn on no page as a box of its own; it appears only as an endpoint.
 there (`MATERIAL.md`). A core page draws a design system only as an
 endpoint named by its role ("the design system's overlay"), never by a
 design system's name. Its row names no module, and links the design
-system's page.
+system's page. An endpoint that also holds core modules names the design
+system's part by its role in its row ("a design system's widgets").
 
 The Module then Role table closes the Structure, a row per box of the
 communication view: the index a reader returns to once the stories have
 named the boxes. Where the Structure has `####`s, the table has its own,
-"The participants". A role is one sentence that stays true while features
-come and go: "the one path an entry is activated through", not the list of
-what the module does today. A class's defining hook may be named in its role
-("a widget with a `build()`"). An endpoint's role says what it is, with a
-link to each page its modules have their home on; a module with no home gets
-no link, and a box of another subject on this page is named in parentheses
+"The participants". A subject drawn at the classes of one module heads it
+Class then Role. A role is one sentence that stays true while features come
+and go: "the one path an entry is activated through", not the list of what
+the module does today. A class's defining hook may be named in its role ("a
+widget with a `build()`"). An endpoint's role says what it is, with a link
+to each page its modules have their home on; a module with no home gets no
+link, and a box of another subject on this page is named in parentheses
 ("(Overview)"). A box of several modules has one row naming every module it
-holds; a module gets a row of its own too only where a story draws it as a
-box. The row of an endpoint or of a box of several modules is one sentence:
-the role, a colon, the modules, the links. A row that opens with a module's
-name is the row of that module's box, the subject's own or an endpoint drawn
-as the module; an endpoint's row ends with its link.
+holds. An endpoint whose modules have no closed list, such as the code that
+climbs the parent links, names a few with "such as". A module gets a row of
+its own too only where a story draws it as a box. The row of an endpoint or
+of a box of several modules is one sentence: the role, a colon, the modules,
+the links. A row that opens with a module's name is the row of that module's
+box, the subject's own or an endpoint drawn as the module; an endpoint's row
+ends with its link.
 
 **The first subject is the whole, the rest are its parts.** A page whose
 subject fits one Structure has one `##`, named as the subject; "Overview"
@@ -251,10 +255,12 @@ reworded to look like a rule is still the fact.
 A rule names the participants of the Structure or the code's own names,
 private ones included (`_parent`).
 
-**A rule or an edge states what the code keeps.** Where the code keeps less
-than the design intends, the rule or the edge says what the code keeps, and
+**A rule, an edge or a contract states what the code keeps.** Where the
+code keeps less than the design intends, it says what the code keeps, and
 the gap is reported as a bug. The wording never stretches over the gap.
-Where an open issue already tracks the gap, it keeps the design's intent.
+Where an open issue already tracks the gap, it keeps the design's intent. A
+contract written into `widget-creator` or `modifier-creator` is held to the
+same test.
 
 **A sentence that is not a rule goes to its place.** What a caller of one
 function can observe: the docstring. A docstring that is to carry a
@@ -340,7 +346,9 @@ diffs as text, and a tool that never renders it can still read it.
   diagram hold the same module: beside a module drawn on its own, the group
   box is the others. A package and one of its modules are never both boxes
   of one Structure: the package becomes a group box, its row naming its
-  modules. A box's label breaks
+  modules. No edge runs from a box to itself: a module's act on another
+  widget of its kind rides on the edge that hands it that widget, or goes
+  into a Sequence case. A box's label breaks
   after its folder (`widget["widgeting/<br>widget.py"]`). A group box
   carries its name alone. An edge label is one relation in words. An
   endpoint whose home is another page is drawn as its role, or at that
@@ -405,8 +413,8 @@ reviewed.
 - [ ] Each subject's Structure is at one level, modules or packages, or the classes of one module; a `flowchart` for communication, one per story where several stories cross, no relation of the design left out; no `classDiagram`; every box has a row, its role one sentence
 - [ ] No function name, argument or private member on an edge or in a message: `grep -nE -- '-- "[^"]*(\(|[a-z]_[a-z]|\b_[a-z])' docs/design/<page>.md` prints nothing, and every message line of each `sequenceDiagram` is read; each edge label is one relation in a few words
 - [ ] No self-message and no `Note`: `grep -nP '^\s*(\w+)-+>>[+-]?\1\s*:|^\s*Note ' docs/design/<page>.md` prints nothing; every case is an order a rule rests on, or a process through three or more modules or methods that no one function runs in order; every Sequence participant is a box of the Structure or an actor
-- [ ] Each rule was put to the three questions in order and landed in 3, or is a contract code which is no widget breaks too, or a rule of one package; each sentence that landed in 1 or 2 is moved there, and no case or fact was reworded to look like a rule; each rule and each edge states what the code keeps, each gap reported as a bug; each docstring that took a sentence was read and, if stale, fixed; the guide and the docstrings open beside the draft; a Widget or Modifier contract is in its skill
-- [ ] Each rule that rests on an order across participants has that order as a `####` case under Sequence, and so does each process whose stages run through three or more modules or methods that no one function runs in order; the rule states what holds, not the steps
+- [ ] Each rule was put to the three questions in order and landed in 3, or is a contract code which is no widget breaks too, or a rule of one package; each sentence that landed in 1 or 2 is moved there, and no case or fact was reworded to look like a rule; each rule, each edge and each contract written states what the code keeps, each gap reported as a bug; each docstring that took a sentence was read and, if stale, fixed; the guide and the docstrings open beside the draft; a Widget or Modifier contract is in its skill
+- [ ] Each rule that rests on an order across participants has that order as a case under Sequence, and so does each process whose stages run through three or more modules or methods that no one function runs in order; the rule states what holds, not the steps
 - [ ] No reason, no alternative, no history: `grep -nwE 'because|since|so that' docs/design/<page>.md`, every hit read, every reason deleted
 - [ ] No link into `docs/guide/`, no issue number: `uv run pytest tests/test_design_docs_stand_alone.py`
 - [ ] `uv run pytest tests/test_docs_mermaid_diagrams.py` passes; every box and participant label breaks after its folder: `grep -nE '\[[A-Za-z_.]+/[A-Za-z_./]+\]|participant \w+ as [A-Za-z_./]+/[A-Za-z_.]+\.py *$' docs/design/<page>.md` prints nothing
