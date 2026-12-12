@@ -98,7 +98,8 @@ is drawn on no page as a box of its own; it appears only as an endpoint.
 **A design system is drawn on its own page.** Its modules have their home
 there (`MATERIAL.md`). A core page draws a design system only as an
 endpoint named by its role ("the design system's overlay"), never by a
-design system's name, and links the design system's page.
+design system's name. Its row names no module, and links the design
+system's page.
 
 The Module then Role table closes the Structure, a row per box of the
 communication view: the index a reader returns to once the stories have
@@ -200,13 +201,16 @@ message goes from one participant to another, in words, like an
 edge. A self-message (`W->>W`) and a `Note` are what one module decides
 inside itself, and are not drawn. An `alt` draws the branch a rule names;
 in a process case, an `opt` draws a stage that runs only sometimes, and
-an `alt` the stages that replace each other. A
-subject with more than three cases is two subjects.
+an `alt` the stages that replace each other, a `par` the stages that run
+at once, and a `loop` a stage that repeats. A subject with more than three
+cases is two subjects.
 
 ## Rules
 
 **One question decides where a constraint is written.** Name the person
-who would break it, then ask in this order; the first yes is its place:
+who would break it, then ask in this order; the first yes is its place.
+Two kinds are also a rule on the page, below: a contract that code which
+is no widget breaks too, and a rule of one package.
 
 1. Is it a contract every Widget or Modifier of its kind keeps? The
    contract in `widget-creator` or `modifier-creator`, one line each,
@@ -334,7 +338,9 @@ diffs as text, and a tool that never renders it can still read it.
   story are one box, its row naming them. A module is drawn on its own in
   the story where it has an edge the others lack. No two boxes of one
   diagram hold the same module: beside a module drawn on its own, the group
-  box is the others. A box's label breaks
+  box is the others. A package and one of its modules are never both boxes
+  of one Structure: the package becomes a group box, its row naming its
+  modules. A box's label breaks
   after its folder (`widget["widgeting/<br>widget.py"]`). A group box
   carries its name alone. An edge label is one relation in words. An
   endpoint whose home is another page is drawn as its role, or at that
@@ -394,12 +400,12 @@ reviewed.
 - [ ] The change adds or removes a participant, a relation or a rule; a change with none of the three leaves the page alone
 - [ ] The outline was written in the reply before the edit; every heading in the diff is one of its nodes; `grep -n '^##' docs/design/<page>.md`, read top to bottom, shows each subject's Structure, then its Platforms, its Sequence and its Rules where it has them, and divides on one axis at each level
 - [ ] The `#` title has no paragraph; each Purpose is a sentence or two that explains no mechanism and defines no term; each diagram has its own `####` with one sentence before it saying what the story is, defining no term and retelling no edge, except the one diagram of a section, which stands under the `###`; the Module/Role table closes the Structure, under its own `####` where the Structure has them
-- [ ] Each endpoint is a role, modules playing one part in the story merged into one box with its row naming them and linking each of their home pages; an edge joins two endpoints only where the page's story passes through it; in each diagram, no relation is split into its steps across edges running the same way between two boxes; no `subgraph`: `grep -n subgraph docs/design/<page>.md` prints nothing; no two boxes of one diagram hold the same module
+- [ ] Each endpoint is a role, modules playing one part in the story merged into one box with its row naming them and linking each of their home pages; an edge joins two endpoints only where the page's story passes through it; in each diagram, no relation is split into its steps across edges running the same way between two boxes; no `subgraph`: `grep -n subgraph docs/design/<page>.md` prints nothing; no two boxes of one diagram hold the same module; no package box beside a box of one of its modules; a design system's endpoint row on a core page names no module
 - [ ] Each overview box is a role; modules that fill one role on different platforms are one box, with a `### Platforms` table naming them; an overview edge holds on every platform
 - [ ] Each subject's Structure is at one level, modules or packages, or the classes of one module; a `flowchart` for communication, one per story where several stories cross, no relation of the design left out; no `classDiagram`; every box has a row, its role one sentence
 - [ ] No function name, argument or private member on an edge or in a message: `grep -nE -- '-- "[^"]*(\(|[a-z]_[a-z]|\b_[a-z])' docs/design/<page>.md` prints nothing, and every message line of each `sequenceDiagram` is read; each edge label is one relation in a few words
 - [ ] No self-message and no `Note`: `grep -nP '^\s*(\w+)-+>>[+-]?\1\s*:|^\s*Note ' docs/design/<page>.md` prints nothing; every case is an order a rule rests on, or a process through three or more modules or methods that no one function runs in order; every Sequence participant is a box of the Structure or an actor
-- [ ] Each rule was put to the three questions in order and landed in 3; each sentence that landed in 1 or 2 is moved there, and no case or fact was reworded to look like a rule; each rule and each edge states what the code keeps, each gap reported as a bug; each docstring that took a sentence was read and, if stale, fixed; the guide and the docstrings open beside the draft; a Widget or Modifier contract is in its skill
+- [ ] Each rule was put to the three questions in order and landed in 3, or is a contract code which is no widget breaks too, or a rule of one package; each sentence that landed in 1 or 2 is moved there, and no case or fact was reworded to look like a rule; each rule and each edge states what the code keeps, each gap reported as a bug; each docstring that took a sentence was read and, if stale, fixed; the guide and the docstrings open beside the draft; a Widget or Modifier contract is in its skill
 - [ ] Each rule that rests on an order across participants has that order as a `####` case under Sequence, and so does each process whose stages run through three or more modules or methods that no one function runs in order; the rule states what holds, not the steps
 - [ ] No reason, no alternative, no history: `grep -nwE 'because|since|so that' docs/design/<page>.md`, every hit read, every reason deleted
 - [ ] No link into `docs/guide/`, no issue number: `uv run pytest tests/test_design_docs_stand_alone.py`

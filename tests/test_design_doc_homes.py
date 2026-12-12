@@ -6,10 +6,12 @@ as an endpoint, styled with ``classDef endpoint``. Two pages that both draw
 a module as their own describe it twice, and the two drift apart. A module
 whose home is a page is drawn there, as an own box or named in the row of
 one; a rewrite that stops drawing it leaves a home that describes nothing.
+A module named in the row of an own box is that box's part, so its home
+is that page too.
 
-Only the pages written to the current skill are checked: a page with a
-``### Rules`` section and no ``### Promises``. The pages still in the older
-form style no endpoints, so their own boxes cannot be told apart.
+Only the pages written to the current skill are checked: a page that styles
+its endpoints and has no ``### Promises``. The pages still in the older form
+style no endpoints, so their own boxes cannot be told apart.
 """
 
 from __future__ import annotations
@@ -37,7 +39,7 @@ def _migrated_pages() -> list[Path]:
     pages = []
     for path in sorted(DESIGN_ROOT.glob("*.md")):
         text = path.read_text(encoding="utf-8")
-        if "\n### Rules\n" in text and "\n### Promises\n" not in text:
+        if "classDef endpoint" in text and "\n### Promises\n" not in text:
             pages.append(path)
     return pages
 
@@ -93,6 +95,8 @@ def _drawn_modules(text: str) -> set[str]:
     drawn = set(own)
     for first, rest in _ROW.findall(text):
         cell = first.strip()
+        if "|" in rest:
+            continue  # a Platforms row, whose cells name other pages' modules
         if cell in roles or cell.strip("`") in own:
             drawn.update(_CODE.findall(rest))
     return drawn
@@ -111,6 +115,17 @@ def test_each_own_box_is_drawn_on_its_home() -> None:
             home = homes.get(module)
             if home != page.stem:
                 wrong.append(f"{page.name}: {module} is drawn as its own box; its home is {home or 'none'}")
+    assert not wrong, "\n".join(wrong)
+
+
+def test_each_module_in_an_own_row_is_homed_there() -> None:
+    homes = _homes()
+    wrong: list[str] = []
+    for page in _migrated_pages():
+        for module in sorted(_drawn_modules(page.read_text(encoding="utf-8"))):
+            home = homes.get(module)
+            if home != page.stem:
+                wrong.append(f"{page.name}: {module} is named in the row of an own box; its home is {home or 'none'}")
     assert not wrong, "\n".join(wrong)
 
 

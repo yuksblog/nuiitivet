@@ -99,6 +99,7 @@ as an endpoint when it is rewritten to the skill.
 | `layout/stack.py` | LAYOUT |  |
 | `layout/uniform_flow.py` | LAYOUT |  |
 | `material/app.py` | MATERIAL |  |
+| `material/badge.py` | - |  |
 | `material/button_group.py` | MATERIAL |  |
 | `material/buttons.py` | MATERIAL | also claimed by BOX_MODEL |
 | `material/chip.py` | MATERIAL |  |
@@ -150,23 +151,28 @@ as an endpoint when it is rewritten to the skill.
 | `menus/model.py` | MENU_BAR |  |
 | `menus/nsmenu.py` | MENU_BAR |  |
 | `modifiers/absorb_pointer.py` | HIT_TESTING |  |
-| `modifiers/background.py` | MODIFIER |  |
+| `modifiers/background.py` | MODIFIER | also claimed by BOX_MODEL |
+| `modifiers/block_focus_traversal.py` | MODIFIER |  |
 | `modifiers/block_pointer.py` | HIT_TESTING |  |
-| `modifiers/border.py` | BOX_MODEL |  |
+| `modifiers/border.py` | MODIFIER | also claimed by BOX_MODEL |
 | `modifiers/clickable.py` | MODIFIER |  |
-| `modifiers/clip.py` | MODIFIER |  |
+| `modifiers/clip.py` | MODIFIER | also claimed by BOX_MODEL |
 | `modifiers/context_menu.py` | MODIFIER |  |
 | `modifiers/corner_radius.py` | MODIFIER | also claimed by BOX_MODEL |
+| `modifiers/cursor.py` | MODIFIER |  |
 | `modifiers/defer_pointer.py` | HIT_TESTING |  |
 | `modifiers/drop_target.py` | MODIFIER |  |
 | `modifiers/focus.py` | MODIFIER |  |
 | `modifiers/hover.py` | MODIFIER |  |
 | `modifiers/key_shortcut.py` | KEYBOARD_SHORTCUTS |  |
+| `modifiers/lifecycle.py` | MODIFIER |  |
 | `modifiers/passthrough_pointer.py` | HIT_TESTING |  |
 | `modifiers/pointer_input.py` | MODIFIER |  |
 | `modifiers/popup.py` | MODIFIER |  |
-| `modifiers/shadow.py` | BOX_MODEL |  |
+| `modifiers/semantics.py` | ACCESSIBILITY |  |
+| `modifiers/shadow.py` | MODIFIER | also claimed by BOX_MODEL |
 | `modifiers/size_changed.py` | GEOMETRY |  |
+| `modifiers/stick.py` | MODIFIER |  |
 | `modifiers/tooltip.py` | MODIFIER |  |
 | `modifiers/transform.py` | MODIFIER |  |
 | `modifiers/visible.py` | MODIFIER |  |
@@ -244,6 +250,7 @@ as an endpoint when it is rewritten to the skill.
 | `runtime/pointer.py` | INTERACTION_ARCHITECTURE |  |
 | `runtime/protocols.py` | APP_WINDOW |  |
 | `runtime/proxy.py` | APP_WINDOW |  |
+| `runtime/semantics_tree.py` | ACCESSIBILITY |  |
 | `runtime/shortcut_dispatch.py` | KEYBOARD_SHORTCUTS |  |
 | `runtime/threading.py` | CONCURRENCY_MODEL |  |
 | `runtime/title_bar.py` | APP_WINDOW |  |
