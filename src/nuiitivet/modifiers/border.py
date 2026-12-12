@@ -44,4 +44,16 @@ class BorderModifier(ModifierElement):
 
 
 def border(color: Optional[ColorSpec], width: float = 0.0) -> BorderModifier:
+    """Draw a border inside the edge of the widget's box.
+
+    A ``Box`` takes the border itself; any other widget is wrapped in a box
+    with its sizing. The width insets the box's child on every side.
+
+    Args:
+        color: The border colour, or ``None`` for no border.
+        width: The border width in pixels.
+
+    Returns:
+        The modifier to apply.
+    """
     return BorderModifier(color=color, width=width)

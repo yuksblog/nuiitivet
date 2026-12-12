@@ -402,7 +402,8 @@ def visible(
     ignores pointer / hit events, and is skipped by Tab traversal; when ``True``
     it is fully opaque and interactive. The widget continues to occupy its
     normal layout space in both states (use a layout-aware Widget if you need
-    the layout to collapse).
+    the layout to collapse). Pointer input and Tab stop as the condition turns
+    ``False``, before an exit transition starts.
 
     Args:
         condition: Static ``bool`` or a ``State[bool]`` driving visibility.

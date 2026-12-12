@@ -40,4 +40,15 @@ class BackgroundModifier(ModifierElement):
 
 
 def background(color: ColorSpec) -> BackgroundModifier:
+    """Fill the widget's box with ``color``.
+
+    A ``Box`` takes the colour itself; any other widget is wrapped in a box
+    with its sizing.
+
+    Args:
+        color: The fill colour, or a theme token that resolves to one.
+
+    Returns:
+        The modifier to apply.
+    """
     return BackgroundModifier(color)

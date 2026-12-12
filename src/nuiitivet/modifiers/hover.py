@@ -19,4 +19,12 @@ class HoverModifier(ModifierElement):
 
 
 def hoverable(on_hover_change: Optional[Callable[[bool], None]] = None) -> HoverModifier:
+    """Report when the pointer enters and leaves the widget.
+
+    Args:
+        on_hover_change: Called with ``True`` on enter and ``False`` on leave.
+
+    Returns:
+        The modifier to apply.
+    """
     return HoverModifier(on_hover_change=on_hover_change)

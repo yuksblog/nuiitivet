@@ -414,11 +414,11 @@ class Box(CachedPaintMixin, Widget):
 
 
 class ModifierBox(Box):
-    """A specialized Box used by Modifiers to allow property merging.
+    """The Box a decoration modifier wraps a widget in.
 
-    If a Modifier is applied to a ModifierBox, it can safely merge its properties
-    instead of wrapping it in a new Box, because ModifierBox is known to be
-    a purely decorative wrapper created by the framework, not a user-defined widget.
+    A later decoration sets its property on it in place, as on any ``Box``.
+    It hands a back event to its child, and copies the child's
+    ``cross_align`` when it is made.
     """
 
     def __init__(self, *args, modifier: Optional[Modifier] = None, **kwargs):
