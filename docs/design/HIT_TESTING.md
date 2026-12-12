@@ -72,8 +72,8 @@ flowchart LR
 | --- | --- |
 | `widgeting/widget_kernel.py` | the descent, the own-surface policy and the bounds test |
 | `widgeting/widget_input.py` | answers whether the widget handles pointer or scroll input ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
-| `widgets/box.py` | catches on its own surface when it paints a background, a border or a shadow ([BOX_MODEL.md](BOX_MODEL.md)) |
-| `material/interactive_widget.py` | bounds the hit to its content rect ([BOX_MODEL.md](BOX_MODEL.md)) |
+| `widgets/box.py` | catches on its own surface when it paints a background, a border or a shadow ([BOX.md](BOX.md)) |
+| `material/interactive_widget.py` | bounds the hit to its content rect ([MATERIAL.md](MATERIAL.md)) |
 | `layout/deck.py` | a pure pass-through wrapper ([LAYOUT.md](LAYOUT.md)) |
 | `overlay/overlay_position.py` | a pure pass-through wrapper ([OVERLAY.md](OVERLAY.md)) |
 | `runtime/window.py` | asks for the target (Overview) |

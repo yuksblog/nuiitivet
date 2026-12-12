@@ -382,8 +382,8 @@ flowchart LR
 | the window | `runtime/window.py`, with `backends/pyglet/runner.py` and pyglet on the desktop ([APP_WINDOW.md](APP_WINDOW.md)) |
 | `widgeting/frame_clock.py` | whether a frame is under way and how long a frame is (Overview) |
 | the containers | the containers of `layout/`, the lazy provider among them ([LAYOUT.md](LAYOUT.md)) |
-| the single-child painters | the widgets that paint one child, such as `Box`, `Geometry` and a `ComposableWidget` ([BOX_MODEL.md](BOX_MODEL.md), [GEOMETRY.md](GEOMETRY.md), [WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
-| the widgets whose outsets move | the widgets whose `paint_outsets()` change without a layout, such as `TransformBox` and `Box` with its shadows ([MODIFIER.md](MODIFIER.md), [BOX_MODEL.md](BOX_MODEL.md)) |
+| the single-child painters | the widgets that paint one child, such as `Box`, `Geometry` and a `ComposableWidget` ([BOX.md](BOX.md), [GEOMETRY.md](GEOMETRY.md), [WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| the widgets whose outsets move | the widgets whose `paint_outsets()` change without a layout, such as `TransformBox` and `Box` with its shadows ([MODIFIER.md](MODIFIER.md), [BOX.md](BOX.md)) |
 | the Skia canvas | the canvas and its clip, through `rendering/skia/` |
 | `widgeting/paint_replay.py` | `replay_safe`, the declaration that a draw may be replayed ([PAINT_CACHE.md](PAINT_CACHE.md)) |
 
@@ -494,7 +494,7 @@ flowchart LR
 | `layout/measure.py` | the one path a child's measurement is kept and reused through |
 | `layout/layout_engine.py` | `LayoutEngine`, one per single-child container |
 | the containers | the containers of `layout/`, the lazy provider among them ([LAYOUT.md](LAYOUT.md)) |
-| `widgets/box.py` | `Box` ([BOX_MODEL.md](BOX_MODEL.md)) |
+| `widgets/box.py` | `Box` ([BOX.md](BOX.md)) |
 | `widgeting/widget_kernel.py` | `WidgetKernel`, the base every widget measures on ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | `widgeting/widget.py` | `Widget`, which holds the layout cache token ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | `rendering/sizing.py` | `Sizing` ([LAYOUT.md](LAYOUT.md)) |

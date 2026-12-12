@@ -233,13 +233,13 @@ flowchart LR
 | the dev runner | the runner of an app under hot reload, which shows its error banner and carries the recorded entries: `dev/error_overlay.py`, `dev/controller.py`, `dev/overlay_snapshot.py` and `dev/restart.py` ([HOT_RELOAD.md](HOT_RELOAD.md)) |
 | the transition kernel | which layers enter, stay and exit, and the motion of each: `transition/stack.py`, `transition/engine.py`, `transition/state.py` and `transition/spec.py` ([ANIMATION_SYSTEM.md](ANIMATION_SYSTEM.md)) |
 | `layout/stack.py` | `Stack`, which paints its children in order and hit-tests them the last first ([LAYOUT.md](LAYOUT.md)) |
-| `widgets/box.py` | `Box`, which paints the backdrop of the overlay's own composer ([BOX_MODEL.md](BOX_MODEL.md)) |
+| `widgets/box.py` | `Box`, which paints the backdrop of the overlay's own composer ([BOX.md](BOX.md)) |
 | the pointer events | the event a pointer callback receives: `input/pointer.py` |
 | `layout/alignment.py` | the nine-point vocabulary an anchor is read in ([LAYOUT.md](LAYOUT.md)) |
 | `layout/measure.py` | the measure of a widget's preferred size ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
 | `widgeting/hit_participation.py` | `HitParticipationBox`, which decides whether a hit descends to its child and whether the box catches it ([HIT_TESTING.md](HIT_TESTING.md)) |
 | the interaction nodes | the region that turns a press into a click: `widgets/interaction.py` ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
-| the will_pop scopes | the widgets that may refuse a dismissal: `modifiers/will_pop.py`, and `widgets/box.py` and `widgeting/widget_builder.py`, which hand the question down to it ([MODIFIER.md](MODIFIER.md), [BOX_MODEL.md](BOX_MODEL.md), [WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| the will_pop scopes | the widgets that may refuse a dismissal: `modifiers/will_pop.py`, and `widgets/box.py` and `widgeting/widget_builder.py`, which hand the question down to it ([MODIFIER.md](MODIFIER.md), [BOX.md](BOX.md), [WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | the async work | the tasks the framework runs a coroutine as: `widgeting/callbacks.py` ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
 | the clock | the installed clock every timer runs on: `observable/runtime.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
 | the pointer dispatch | the path a pointer event takes to the widget under it: `runtime/app_events.py` ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |

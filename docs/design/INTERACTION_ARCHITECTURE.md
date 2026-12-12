@@ -263,7 +263,7 @@ classDiagram
 | `FocusTraversalPolicy` | a scope's members, the current one, where Tab enters and what Tab does past the last |
 | `FocusNodePolicy` | a policy whose members are real focus nodes |
 | `VirtualStopPolicy` | a policy whose members are stops the host keeps itself |
-| `Widget`, `Box` | the bases ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [BOX_MODEL.md](BOX_MODEL.md)) |
+| `Widget`, `Box` | the bases ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [BOX.md](BOX.md)) |
 
 ### Sequence
 

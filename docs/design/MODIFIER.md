@@ -187,11 +187,11 @@ flowchart LR
 | the widget | the method that hands a widget to the modifier it is given: `Widget.modifier` in `widgeting/widget.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | the design system's badge | the badge that places itself on a widget for its spec ([MATERIAL.md](MATERIAL.md)) |
 | the design system's toolbar | the toolbar that styles the buttons among its children ([MATERIAL.md](MATERIAL.md)) |
-| the box | the box that paints a background, a border, corners and shadows around one aligned child, and the one a modifier made: `Box` and `ModifierBox` in `widgets/box.py` ([BOX_MODEL.md](BOX_MODEL.md)) |
+| the box | the box that paints a background, a border, corners and shadows around one aligned child, and the one a modifier made: `Box` and `ModifierBox` in `widgets/box.py` ([BOX.md](BOX.md)) |
 | `widgets/interaction.py` | the regions and the nodes a widget takes input through ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
 | `observable/` | the `State` a modifier follows ([OBSERVABLE.md](OBSERVABLE.md)) |
 | `layout/alignment.py` | the nine-point vocabulary an origin or an anchor is read in ([LAYOUT.md](LAYOUT.md)) |
-| the overflow | how far a widget paints past its rect, and the opacity layer cut to it: `rendering/visual_bounds.py`, `widgeting/paint_reach.py` and `rendering/skia/color.py` ([BOX_MODEL.md](BOX_MODEL.md)) |
+| the overflow | how far a widget paints past its rect, and the opacity layer cut to it: `rendering/visual_bounds.py`, `widgeting/paint_reach.py` and `rendering/skia/color.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | the measure | the preferred size of a widget: `layout/measure.py` ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
 | the hit-participation modifiers | the click-through posture of a subtree: `modifiers/passthrough_pointer.py` and `widgeting/hit_participation.py` ([HIT_TESTING.md](HIT_TESTING.md)) |
 | the focus readers | the walks that skip a blocking subtree: `runtime/window.py` for Tab and the focus, `runtime/shortcut_dispatch.py` for a shortcut and `runtime/semantics_tree.py` for assistive technology ([APP_WINDOW.md](APP_WINDOW.md), [KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md), [ACCESSIBILITY.md](ACCESSIBILITY.md)) |
@@ -199,7 +199,7 @@ flowchart LR
 | the overlay | the entries a window shows above its content, each placed by its position, ended through its handle, and asked before a dismissal: `overlay/overlay.py`, `overlay/overlay_position.py` and `overlay/overlay_handle.py` ([OVERLAY.md](OVERLAY.md)) |
 | the clock | the installed clock every timer runs on: `observable/runtime.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
 | the navigator | the routes of a window, which asks the top route before a pop: `navigation/navigator.py` ([NAVIGATION.md](NAVIGATION.md)) |
-| the back forwarders | the wrappers that hand a back action to their child: `ModifierBox` in `widgets/box.py`, and `BuilderHostMixin`, the base of `ComposableWidget`, in `widgeting/widget_builder.py` ([BOX_MODEL.md](BOX_MODEL.md), [WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| the back forwarders | the wrappers that hand a back action to their child: `ModifierBox` in `widgets/box.py`, and `BuilderHostMixin`, the base of `ComposableWidget`, in `widgeting/widget_builder.py` ([BOX.md](BOX.md), [WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | `widgeting/widget_lifecycle.py` | the mount and the unmount of a widget, with the callbacks registered on it ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 
 ### Sequence

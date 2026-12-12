@@ -37,6 +37,8 @@ def _get_scoped_fragment_class():
     from .widget import ComposableWidget, Widget
 
     class ScopedFragment(ComposableWidget):
+        """The widget that holds one scope's subtree and rebuilds it from the scope's factory."""
+
         def __init__(self, *, scope_id: str, factory: Callable[[], "Widget"]) -> None:
             super().__init__()
             self._scope_id = scope_id
@@ -288,7 +290,11 @@ if TYPE_CHECKING:  # pragma: no cover - typing helpers only
 
 @runtime_checkable
 class BuildContext(Protocol):  # pragma: no cover - extension hook marker
-    """Placeholder for future diff-build context."""
+    """The return type ``create_build_context`` declares.
+
+    The context it returns is a ``BuildScopeContext``, which has no
+    ``invalidate``.
+    """
 
     def invalidate(self) -> None: ...
 
@@ -324,6 +330,7 @@ def set_recomposition_probe(probe: Optional[Callable[[Any, int], None]]) -> None
 
 
 def flush_scope_recompositions() -> None:
+    """Rebuild the scopes queued on each host. A host gone since its queueing is skipped."""
     if not _pending_scope_recompositions:
         return
     pending = list(_pending_scope_recompositions.items())
@@ -391,8 +398,8 @@ class BuilderHostMixin:
         return self._built
 
     # --- Extension hooks ---------------------------------------------------
-    def create_build_context(self) -> Optional[BuildContext]:  # pragma: no cover - forward-looking hook
-        """Reserved for future diff-build infrastructure."""
+    def create_build_context(self) -> Optional[BuildContext]:
+        """Open a new scope tree for one build and return its context."""
 
         self._scope_registry = {}
         self._active_scope_ids.clear()
@@ -422,6 +429,16 @@ class BuilderHostMixin:
         return self.build
 
     def evaluate_build(self) -> "Widget":
+        """Run ``build()`` once and return its subtree.
+
+        The host neither holds nor links the result: the caller adopts it at
+        once.
+
+        Raises:
+            NotImplementedError: When the host defines no ``build()``.
+            TypeError: When ``build()`` raises, returns ``None`` or returns no
+                ``Widget``; the exception it raised is logged.
+        """
         from nuiitivet.theme.dependency import pop_theme_reader, push_theme_reader
 
         outer_ctx = self._build_ctx

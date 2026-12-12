@@ -59,6 +59,10 @@ def _queue_binding_invalidation(widget: Any, dependency: Optional[str], scope_id
 
 
 def flush_binding_invalidations() -> None:
+    """Hand each queued widget what its changes invalidated, then flush the queued recompositions.
+
+    A widget gone since its change is skipped.
+    """
     if not _pending_invalidation:
         return
     pending = list(_pending_invalidation.items())

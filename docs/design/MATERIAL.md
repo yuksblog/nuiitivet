@@ -366,7 +366,7 @@ flowchart LR
 | the core overlay | the entries a window shows above its content, each with its layer: `overlay/overlay.py` and `overlay/layer_composer.py` ([OVERLAY.md](OVERLAY.md)) |
 | the transition state | the phase and the progress of a layer's transition: `transition/state.py` and `transition/spec.py` ([ANIMATION_SYSTEM.md](ANIMATION_SYSTEM.md)) |
 | the modifiers | the opacity, scale, translation and background a layer is wrapped in: `modifiers/transform.py` and `modifiers/background.py` ([MODIFIER.md](MODIFIER.md)) |
-| the canvas | the opacity layer a fading page is painted on, and the reach that bounds it: `rendering/skia/color.py` and `widgeting/paint_reach.py` ([BOX_MODEL.md](BOX_MODEL.md)) |
+| the canvas | the opacity layer a fading page is painted on, and the reach that bounds it: `rendering/skia/color.py` and `widgeting/paint_reach.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 
 ### Rules
 

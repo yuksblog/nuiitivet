@@ -61,6 +61,20 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
 - `paint(self, canvas, x, y, width, height)` when needed, side-effect free
   - What it draws beyond its rect is reported by `paint_outsets()`
   - `paint_outsets()` changed without a layout: `self._paint_outsets_changed()`
+  - What it draws beyond its rect by an amount known only once painted,
+    such as glyph ink: each paint keeps it in a `DrawnReach`, and
+    `_drawn_outsets()` answers through `drawn_outsets`
+  - A widget painted past the rect that is not among its children, as a
+    rail item paints its badge: `_drawn_outsets()` takes in its
+    `subtree_paint_bounds`
+  - While it paints itself or a child away from the layout rect, unclipped:
+    `_drawn_outsets()` answers `None`
+  - A subtree faded on a layer: the layer is cut to `subtree_paint_bounds`
+    of that subtree
+  - Children painted displaced from their layout rects that take input
+    where they are painted: the widget answers `visual_offset()`
+  - Children clipped: the widget answers `visual_clip_rect()`, and its
+    `hit_test` drops a point outside the clip
   - New content not ready yet: the last content is painted; a widget that
     never had content paints nothing
   - A child with no `layout_rect` is skipped with
@@ -81,13 +95,17 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
   fields
 - A widget that scrolls its content wraps it in a `ScrollViewport`: lazy
   containers and `reveal_widget` find only that class
+- `hit_test`, and any check of where a widget is, reads `layout_rect` or
+  `global_visual_rect`, never `last_rect` or a rect a paint kept
 - `preferred_size(self, max_width, max_height)`:
+  - Includes the `padding`
   - Builds nothing and lays nothing out
   - Writes no `State`
   - The same size under any smaller maximum that size still fits
 - `layout(self, width, height)` only for custom layout:
   - Starts with `super().layout(width, height)`: it clears the layout flag
     and the pending state, and keeps the position the parent gave
+  - Each child inside `content_rect`, the rect the `padding` insets
   - Draws nothing and writes no `State`
   - Each child through `layout_child_if_needed(child, w, h, ...)`, then
     `child.set_layout_rect(...)`
@@ -134,6 +152,10 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
     the OS cursor is never set directly
 - A Material control is an `InteractiveWidget`, whose `paint()` draws the
   state layer and the focus ring
+  - The container, the state layer, the border and the ring are drawn on
+    the content rect; the `padding` band is transparent and takes no hit
+  - Spacing inside the container is a style token, such as
+    `content_insets`, never `padding`
   - An override of `paint()` that does not call `super().paint()` draws
     both: the layer at `_get_active_state_layer_opacity()`, the ring
     through `draw_focus_indicator()`, or a ring of its own shape, while

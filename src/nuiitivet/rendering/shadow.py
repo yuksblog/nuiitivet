@@ -1,10 +1,9 @@
 """Renderer-level shadow values.
 
-This module belongs to the rendering layer and has no knowledge of any
-design system (e.g. Material Design 3). It describes *what* to draw in the
-CSS ``box-shadow`` vocabulary — blur-radius and spread-radius — and leaves
-the translation to Skia primitives (blur-radius is twice the Gaussian
-sigma) to the renderer that draws it.
+The values say *what* to draw in the CSS ``box-shadow`` vocabulary --
+blur-radius and spread-radius -- and leave the translation to Skia
+primitives (blur-radius is twice the Gaussian sigma) to the renderer that
+draws it.
 """
 
 from __future__ import annotations
@@ -92,8 +91,8 @@ def shadow_outsets(layers: Shadows, *, min_blur_pad: float = 4.0) -> Tuple[float
 
     Args:
         layers: The shadow layers to measure.
-        min_blur_pad: Floor applied to a blurred layer's padding, matching
-            the padding the renderer reserves around its blur pass.
+        min_blur_pad: The least reach of a blurred layer's blur, before its
+            spread and offset are added.
 
     Returns:
         ``(left, top, right, bottom)`` in pixels, each non-negative.

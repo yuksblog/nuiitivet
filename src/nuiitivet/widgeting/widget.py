@@ -112,6 +112,11 @@ class Widget(
             self.invalidate()
 
     def invalidate(self, immediate: bool = False) -> None:
+        """Mark this widget and its ancestors changed, and request a frame from the window.
+
+        Args:
+            immediate: Ask the window to skip its frame-rate throttle for the next frame.
+        """
         self._mark_replay_dirty()
         app = getattr(self, "_app", None)
         if app is None:
@@ -261,7 +266,8 @@ class Widget(
     def _drawn_outsets(self) -> Optional[Tuple[int, int, int, int]]:
         """How far this widget's own pixels reach past its layout rect; ``None`` when it cannot say.
 
-        ``None`` also when it paints a child away from the child's layout rect.
+        ``None`` also when it paints itself or a child away from the layout
+        rect without clipping it to its own.
         """
         return self.paint_outsets()
 

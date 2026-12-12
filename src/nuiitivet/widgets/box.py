@@ -31,6 +31,9 @@ class Box(CachedPaintMixin, Widget):
         to implement those modifiers.
 
     A widget that draws a box with optional background, border, and shadow.
+    The border lies inside the rect and insets the child with the padding.
+    With ``clip_content`` the child is painted only inside the rounded rect,
+    and hit only inside the rect.
     """
 
     _theme_state_ready = False
