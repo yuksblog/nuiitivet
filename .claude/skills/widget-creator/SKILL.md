@@ -28,13 +28,11 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
   - Material: `src/nuiitivet/material/<name>.py`
 - **Material**: a control keeps the `InteractiveWidget` lines under
   Implementation; the design is `docs/design/MATERIAL.md`.
-- **Value surface**, when the widget holds something the user sets: read
-  `docs/design/WIDGET_VALUE.md`. The value is a public `value` property; that
-  is the name the dev tools read, and `describe_state` is no substitute. A
-  composite value (several parts in one `value`) has no default shape: decide
-  it by the two questions in that document (is the shape self-describing, does
-  the widget already declare it) and put the decision in the API review. Never
-  copy a sibling's shape because it fit there.
+- **Value surface**, when the widget holds something the user sets: a public
+  `value`, typed as the widget's primary input, never its whole state; the
+  dev tools read that name, and `describe_state` is no substitute; a value of
+  several parts takes the shape the widget already declares, such as its
+  `on_change` signature, and its setter orders the parts
 - **API review**: present the class name, the base class, the `__init__`
   parameters and the `value` shape to the user, and wait for approval.
 

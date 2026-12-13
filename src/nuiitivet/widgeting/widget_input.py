@@ -34,6 +34,10 @@ class InputHubMixin:
 
     # --- Pointer delivery --------------------------------------------------
     def dispatch_pointer_event(self, event: PointerEvent) -> bool:
+        """Offer ``event`` to this widget's hooks, then to its own handler; return whether it was taken.
+
+        The State writes the event causes notify once it is handled.
+        """
         with batch():
             handled = False
             if event.type == PointerEventType.SCROLL:

@@ -478,6 +478,7 @@ class EditableText(InteractionHostMixin, Widget):
 
     @property
     def value(self) -> str:
+        """The text being edited."""
         return self._state_internal.value.text
 
     @value.setter

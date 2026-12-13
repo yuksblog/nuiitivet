@@ -9,7 +9,7 @@ as an endpoint when it is rewritten to the skill.
 | Module | Home | Note |
 | --- | --- | --- |
 | `_interaction/action.py` | DEV_BRIDGE |  |
-| `_interaction/perception.py` | DEV_BRIDGE | also claimed by WIDGET_VALUE |
+| `_interaction/perception.py` | DEV_BRIDGE |  |
 | `animation/animatable.py` | ANIMATION_SYSTEM |  |
 | `animation/converter.py` | ANIMATION_SYSTEM |  |
 | `animation/interpolate.py` | ANIMATION_SYSTEM |  |
@@ -321,4 +321,4 @@ as an endpoint when it is rewritten to the skill.
 | `widgets/text_field.py` | TEXT_EDITING |  |
 | `widgets/text_lines.py` | TEXT_EDITING |  |
 | `widgets/text_style.py` | TYPOGRAPHY |  |
-| `widgets/toggleable.py` | WIDGET_VALUE |  |
+| `widgets/toggleable.py` | - |  |

@@ -1,4 +1,4 @@
-"""Event helper functions extracted from App to improve testability."""
+"""The window's pointer dispatch: the widget each pointer event and file drop goes to, and the cursor over it."""
 
 from __future__ import annotations
 
@@ -136,6 +136,7 @@ def _hit_target(app: Any, x: int, y: int) -> Any:
 
 
 def dispatch_mouse_motion(app: Any, x: int, y: int, *, buttons: int = 0, modifier_keys: int = 0):
+    """Deliver a move to the pointer's owner, or as a hover, an enter and a leave while it has none."""
     _dispatch_mouse_motion(app, x, y, buttons=buttons, modifier_keys=modifier_keys)
     sync_mouse_cursor(app)
 
@@ -332,6 +333,10 @@ def _dispatch_mouse_press(app: Any, x: int, y: int, *, button: Optional[int] = N
 
 
 def dispatch_mouse_release(app: Any, x: int, y: int, *, button: Optional[int] = None, modifier_keys: int = 0):
+    """Deliver a release to the pointer's owner, else to the widget under the pointer and up its parents.
+
+    The owner's capture ends with the release.
+    """
     manager = _pointer_manager(app)
     dragged = manager is not None and manager.owner_of(_primary_pointer_id(app)) is not None
     _dispatch_mouse_release(app, x, y, button=button, modifier_keys=modifier_keys)

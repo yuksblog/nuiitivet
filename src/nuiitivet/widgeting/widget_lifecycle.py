@@ -177,7 +177,7 @@ class LifecycleHostMixin(SubscriptionOwner):
             )
 
     def unmount(self) -> None:
-        """Unmount the widget, then its children, and drop its app.
+        """Unmount the widget, then its children, cancel its pointer captures, and drop its app.
 
         A second unmount with no mount between returns at once.
 

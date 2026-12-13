@@ -41,7 +41,10 @@ class PointerCapture:
 
 
 class PointerCaptureManager:
-    """Tracks pointer ownership so releases/cancels reach the right widget."""
+    """Tracks pointer ownership so releases/cancels reach the right widget.
+
+    Holds each widget weakly.
+    """
 
     def __init__(self) -> None:
         self._captures: Dict[int, PointerCapture] = {}

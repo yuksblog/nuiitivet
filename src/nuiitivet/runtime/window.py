@@ -1846,6 +1846,7 @@ class Window:
         ``visible()``), so the walk does not descend into it at all. A container
         that keeps content mounted off screen narrows the walk more finely,
         through :meth:`~nuiitivet.widgeting.widget.Widget.focus_traversal_children`.
+        Each call asks the blockers and the containers anew; nothing is cached.
         """
         try:
             if isinstance(widget, FocusTraversalBlocker) and widget.blocks_focus_traversal:
