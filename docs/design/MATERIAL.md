@@ -1085,7 +1085,7 @@ flowchart LR
 | the clock | the installed clock every timer runs on: `observable/runtime.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
 | the animation kernel | the definitions, the patterns and the motions a transition is built from: `animation/transition_definition.py`, `animation/transition_pattern.py` and `animation/motion.py` ([ANIMATION_SYSTEM.md](ANIMATION_SYSTEM.md)) |
 | the colour library | the MD3 dynamic colour algorithm: `materialyoucolor` |
-| the generic palettes | the palette extension of each widget that belongs to no design system, such as `scrolling/scrollbar_theme_data.py` and `menubar/theme_data.py` ([THEME.md](THEME.md), [MENU_BAR.md](MENU_BAR.md)) |
+| the generic palettes | the palette extension of each widget that belongs to no design system, such as `scrolling/scrollbar_theme_data.py` and `menubar/theme_data.py` ([THEME.md](THEME.md)) |
 | `rendering/shadow.py` | `Shadow`, one shadow layer in CSS `box-shadow` terms ([BOX.md](BOX.md)) |
 | the box | the box that draws a widget's container, border and shadows, and the modifier that gives a widget's box its layers: `widgets/box.py` and `modifiers/shadow.py` ([BOX.md](BOX.md), [MODIFIER.md](MODIFIER.md)) |
 | the tooltip modifier | the box a tooltip wraps its widget in: `modifiers/tooltip.py` ([MODIFIER.md](MODIFIER.md)) |
@@ -1259,7 +1259,7 @@ flowchart LR
 | the scheme variants | the algorithms a scheme is derived from a seed by, and the default contrast: `material/theme/scheme_variant.py` |
 | the colour utilities | the parsing of a literal colour: `colors/utils.py` |
 | the colour library | the MD3 dynamic colour algorithm: `materialyoucolor` |
-| the generic palettes | the palette extension of each widget that belongs to no design system, such as `scrolling/scrollbar_theme_data.py` and `menubar/theme_data.py` ([THEME.md](THEME.md), [MENU_BAR.md](MENU_BAR.md)) |
+| the generic palettes | the palette extension of each widget that belongs to no design system, such as `scrolling/scrollbar_theme_data.py` and `menubar/theme_data.py` ([THEME.md](THEME.md)) |
 | the core theme | the container of the extensions, the colour token and its resolution, and the theme above a widget: `theme/theme.py`, `theme/types.py` and `theme/resolver.py` ([THEME.md](THEME.md)) |
 | the role users | the code that names a colour by its role, such as the Material styles, `material/interactive_widget.py` and `material/window.py` (Overview) |
 | the sized controls | the controls whose height or touch target follows the form factor, such as `material/buttons.py`, `material/chip.py` and `material/menu.py` (Overview) |

@@ -128,7 +128,7 @@ as an endpoint when it is rewritten to the skill.
 | `menubar/nsmenu.py` | MENU_BAR |  |
 | `menubar/slots.py` | MENU_BAR |  |
 | `menubar/style.py` | MENU_BAR |  |
-| `menubar/theme_data.py` | MENU_BAR |  |
+| `menubar/theme_data.py` | THEME |  |
 | `menus/model.py` | MENU_BAR |  |
 | `menus/nsmenu.py` | MENU_BAR |  |
 | `modifiers/absorb_pointer.py` | HIT_TESTING |  |

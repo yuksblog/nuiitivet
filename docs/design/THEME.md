@@ -18,20 +18,19 @@ flowchart LR
     dstheme[a design system's theme]
     theme["theme/<br>theme.py"]
     palettes[the generic palettes]
-    mbpalette[the menu bar's palette]
     provider[the provider]
     manager["theme/<br>manager.py"]
 
     code -- "builds a theme" --> plain & dstheme
     code -- "builds a theme with extensions of its own" --> theme
     plain & dstheme -- "fill a theme with their extensions" --> theme
-    plain & dstheme -- "fill each generic palette with their tokens" --> palettes & mbpalette
+    plain & dstheme -- "fill each generic palette with their tokens" --> palettes
     code -- "installs a theme" --> provider
     provider -- "makes a plain theme when given none or an unknown name" --> plain
     provider -- "keeps the current theme" --> manager
 
     classDef endpoint fill:none
-    class code,dstheme,mbpalette,provider endpoint
+    class code,dstheme,provider endpoint
 ```
 
 #### A widget reads the theme
@@ -119,15 +118,14 @@ flowchart LR
     generic[the generic widgets]
     theme["theme/<br>theme.py"]
     palettes[the generic palettes]
-    mbpalette[the menu bar's palette]
     specs[the colour specs]
 
     generic -- "find their palette among the extensions" --> theme
-    generic -- "take their colours from their palette" --> palettes & mbpalette
+    generic -- "take their colours from their palette" --> palettes
     generic -- "resolve each colour in the theme" --> specs
 
     classDef endpoint fill:none
-    class generic,mbpalette endpoint
+    class generic endpoint
 ```
 
 #### A theme change reaches the readers
@@ -149,7 +147,7 @@ flowchart LR
     manager -- "tells the provider of the change" --> provider
     provider -- "invalidates the readers under each root" --> dependency
     dependency -- "refreshes each marked reader" --> readers
-    provider -- "redraws each window in the new theme" --> window
+    provider -- "has each window show the new theme" --> window
 
     classDef endpoint fill:none
     class code,provider,readers,window endpoint
@@ -164,16 +162,15 @@ flowchart LR
 | `theme/dependency.py` | the mark on each widget that read the theme, the refresh of the marked widgets at each change, and `ThemeKept`, a value a leaf keeps until the next change |
 | `theme/plain_theme.py` | `PlainTheme`, the framework's own light and dark themes, with the tokens of `PlainColorRole` |
 | the colour specs | a colour as a widget names it, a literal, a token or either with an alpha, and its RGBA in a theme: `theme/types.py`, beside the `ThemeExtension` protocol, and `theme/resolver.py` |
-| the generic palettes | the colours a generic widget takes from the theme, each a frozen dataclass of colour specs with neutral defaults: `scrolling/scrollbar_theme_data.py` for the scrollbar and `matplotlib/theme_data.py` for the matplotlib figure |
+| the generic palettes | the colours a generic widget takes from the theme, each a frozen dataclass of colour specs with neutral defaults, such as `scrolling/scrollbar_theme_data.py` for the scrollbar, `matplotlib/theme_data.py` for the matplotlib figure and `menubar/theme_data.py` for the menu bar |
 | the app's code | the app's own code: its widgets, its handlers and its ViewModels |
 | a design system's theme | the theme a design system builds, with its own extension and tokens, and each generic palette filled: [MATERIAL.md](MATERIAL.md) |
-| the menu bar's palette | the generic palette of the menu bar: `menubar/theme_data.py` ([MENU_BAR.md](MENU_BAR.md)) |
 | the provider | the owner of a theme manager, with the `AppScope` of each tree it serves: `runtime/app.py`, and `testing/mount.py` in a widget test ([APP_WINDOW.md](APP_WINDOW.md)) |
 | the theme readers | the widgets that read the theme or name its tokens, such as `widgets/text.py`, `widgets/icon.py`, `widgets/editable_text.py`, `rendering/background_renderer.py` for a box, `overlay/dialogs.py`, the generic widgets and a design system's widgets ([TYPOGRAPHY.md](TYPOGRAPHY.md), [TEXT_EDITING.md](TEXT_EDITING.md), [BOX.md](BOX.md), [MATERIAL.md](MATERIAL.md)) |
 | `widgeting/widget_builder.py` | the builder, which runs a host's `build()` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | `widgeting/context_lookup.py` | the walk up from a widget to the nearest `AppScope`, remembered on the widget ([APP_WINDOW.md](APP_WINDOW.md)) |
 | the window | the window, whose background and frame border are resolved outside the widget tree: `runtime/window.py` and `backends/pyglet/gpu_frame.py` ([APP_WINDOW.md](APP_WINDOW.md), [RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
-| the generic widgets | the widgets that take their colours from a palette in the theme, each with the style that overrides its palette: `widgets/scrollbar.py` with `scrolling/scrollbar_style.py`, `menubar/bar.py` with `menubar/style.py`, and `matplotlib/figure.py` ([LAYOUT.md](LAYOUT.md), [MENU_BAR.md](MENU_BAR.md)) |
+| the generic widgets | the widgets that take their colours from a palette in the theme, and the styles that override a palette where a widget has one: `widgets/scrollbar.py` with `scrolling/scrollbar_style.py`, `menubar/bar.py` with `menubar/style.py`, and `matplotlib/figure.py` ([LAYOUT.md](LAYOUT.md), [MENU_BAR.md](MENU_BAR.md)) |
 
 ### Sequence
 
@@ -211,8 +208,9 @@ sequenceDiagram
 
 ### Rules
 
-- A colour kept outside the widget tree is resolved again by the provider
-  at each change, as a window's token background is.
+- The provider's change handler has the owner of each colour kept outside
+  the widget tree resolve it again, as a window resolves its token
+  background.
 - Nothing in `theme/` holds a reader but `_reader_stack`, while the
   reader's `build()` runs.
 - `PlainTheme` and each design system's theme put every generic palette

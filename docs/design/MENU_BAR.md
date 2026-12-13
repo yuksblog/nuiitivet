@@ -195,7 +195,7 @@ that draws it.
 ```mermaid
 flowchart LR
     themes[the themes]
-    themedata["menubar/<br>theme_data.py"]
+    themedata[the palette]
     theme[the theme]
     bar["menubar/<br>bar.py"]
     mbstyle["menubar/<br>style.py"]
@@ -210,7 +210,7 @@ flowchart LR
     widgets -- "resolve the colours, their own roles where the bar passes none" --> theme
 
     classDef endpoint fill:none
-    class themes,theme,widgets endpoint
+    class themes,themedata,theme,widgets endpoint
 ```
 
 #### An entry is chosen in the bar
@@ -245,7 +245,7 @@ flowchart LR
 | `menubar/slots.py` | `DefaultMenuBarSlot` and `MenuBarArea`: a widget that marks where the bar renders, and builds it while it is the active slot |
 | `menubar/bar.py` | `MenuBarWidget`: the row of titles, the open popup and the shortcut bindings of a window's menu |
 | `menubar/style.py` | `MenuBarStyle`, held by the model's root: the bar's geometry and its per-instance colour overrides |
-| `menubar/theme_data.py` | `MenuBarThemeData`, the palette of the bar and its popups, put in a theme by each theme |
+| the palette | the colours of the bar and its popups, which each theme puts among its extensions: `menubar/theme_data.py` ([THEME.md](THEME.md)) |
 | the window | the window that inserts the default slot, and the lookup that finds it from a widget: `runtime/window.py` and `widgeting/context_lookup.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
 | `menubar/controller.py` | picks the active slot and runs the activation (Overview) |
 | The Model | the entries the bar shows (Overview) |
