@@ -46,7 +46,6 @@ flowchart LR
     text["widgets/<br>text.py"]
     token["theme/<br>type_scale.py"]
     tstyle["widgets/<br>text_style.py"]
-    dswidgets[the design system's text components]
     breaks[the line break table]
     font["rendering/skia/<br>font.py"]
     theme[the theme]
@@ -57,7 +56,6 @@ flowchart LR
     frame -- "paints it, or replays its recording" --> text
     text -- "reads its role's metrics" --> token
     text -- "reads the colour and the family of its style" --> tstyle
-    text -- "asks for the default style of a text given none" --> dswidgets
     text -- "reads where a line may not break" --> breaks
     text -- "measures and shapes its lines in a typeface" --> font
     text -- "resolves its colour in its theme" --> theme
@@ -66,7 +64,7 @@ flowchart LR
     text -- "records how far its glyphs reach past its rect" --> reach
 
     classDef endpoint fill:none
-    class frame,dswidgets,breaks,theme,canvas,reach endpoint
+    class frame,breaks,theme,canvas,reach endpoint
 ```
 
 #### A text follows its label
@@ -118,7 +116,6 @@ flowchart LR
     code[the app's code]
     fonts["rendering/<br>fonts.py"]
     text["widgets/<br>text.py"]
-    icon[the design system's icon]
     drawers[the other text drawers]
     font["rendering/skia/<br>font.py"]
     os[the operating system]
@@ -126,13 +123,12 @@ flowchart LR
 
     code -- "configures the fonts at startup" --> fonts
     fonts -- "hands on the default family and the font files" --> font
-    text & icon & drawers -- "take their typefaces, measures and blobs" --> font
-    icon -- "hands its typeface cache to the tests' reset" --> font
+    text & drawers -- "take their typefaces, measures and blobs" --> font
     font -- "reads the UI language" --> os
     font -- "makes the typefaces, fonts and blobs it hands out" --> skia
 
     classDef endpoint fill:none
-    class code,icon,drawers,os,skia endpoint
+    class code,drawers,os,skia endpoint
 ```
 
 #### The participants
@@ -158,8 +154,7 @@ flowchart LR
 | `observable/` | the `State` a label may be, subscribed through `ReadOnlyStateProtocol` in `observable/protocols.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
 | the dev profiler | the count of the `State` values delivered to each widget: `widgeting/binding_probe.py` |
 | the semantics | what assistive technology is told of each widget: `runtime/semantics_tree.py`, which asks a widget for its node, and `widgets/semantics.py`, the node ([ACCESSIBILITY.md](ACCESSIBILITY.md)) |
-| the design system's icon | the design system's icon, a glyph of an icon font it ships: [MATERIAL.md](MATERIAL.md) |
-| the other text drawers | the code that draws text without a `TextBase`: `widgets/editable_text.py`, the dev tools' text on the glass in `dev/hud.py`, `dev/comment_overlay.py`, `dev/inline_field.py`, `dev/layout_edit_overlay.py` and `dev/action_overlay.py`, and a design system's text fields, search bars, date pickers and sliders ([TEXT_EDITING.md](TEXT_EDITING.md), [DEV_MODES.md](DEV_MODES.md), [MATERIAL.md](MATERIAL.md)) |
+| the other text drawers | the code that draws text without a `TextBase`: `widgets/editable_text.py`, the dev tools' text on the glass in `dev/hud.py`, `dev/comment_overlay.py`, `dev/inline_field.py`, `dev/layout_edit_overlay.py` and `dev/action_overlay.py`, and a design system's icon font glyph, text fields, search bars, date pickers and sliders ([TEXT_EDITING.md](TEXT_EDITING.md), [DEV_MODES.md](DEV_MODES.md), [MATERIAL.md](MATERIAL.md)) |
 | the operating system | the user's UI language |
 | the Skia binding | the typefaces, the fonts and the text blobs: skia-python on the desktop and `backends/web/skia.py` in the browser, reached through `rendering/skia/skia_module.py` ([WEB_TARGET.md](WEB_TARGET.md), [PAINT_CACHE.md](PAINT_CACHE.md)) |
 
@@ -179,3 +174,5 @@ flowchart LR
   `preferred_size` counts, each its role's `line_height` tall.
 - A typeface that `get_typeface`, `typeface_from_file` or
   `typeface_from_bytes` returns stays alive until the process ends.
+- A typeface cache outside `rendering/skia/font.py` hands its clearer to
+  `register_typeface_cache_clearer`.
