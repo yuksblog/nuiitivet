@@ -95,8 +95,8 @@ flowchart LR
 | `menubar/style.py` | `MenuBarStyle`, the in-app bar's geometry and its per-instance colour overrides |
 | `menubar/theme_data.py` | `MenuBarThemeData`, the palette of the in-app bar and its popups, registered by a theme |
 | `input/shortcut.py` | the gesture and its display form ([KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
-| `material/theme/material_theme.py` | registers the Material palette ([STYLE_THEME.md](STYLE_THEME.md)) |
-| `theme/plain_theme.py` | registers the plain palette ([STYLE_THEME.md](STYLE_THEME.md)) |
+| `material/theme/material_theme.py` | registers the Material palette ([MATERIAL.md](MATERIAL.md)) |
+| `theme/plain_theme.py` | registers the plain palette ([THEME.md](THEME.md)) |
 
 ### Rules
 
@@ -153,7 +153,7 @@ flowchart LR
 | `overlay/overlay.py` | anchors the popup under its title ([OVERLAY.md](OVERLAY.md)) |
 | `modifiers/key_shortcut.py` | fires an entry's shortcut while the bar is mounted ([KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
 | `modifiers/clickable.py` | takes a click on the bar that no title takes ([MODIFIER.md](MODIFIER.md)) |
-| `theme/theme.py` | the theme the palette is read from ([STYLE_THEME.md](STYLE_THEME.md)) |
+| `theme/theme.py` | the theme the palette is read from ([THEME.md](THEME.md)) |
 
 ### Rules
 

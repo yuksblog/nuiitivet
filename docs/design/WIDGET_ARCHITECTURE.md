@@ -539,7 +539,7 @@ flowchart LR
 | `widgeting/widget_kernel.py` | holds the parent link (Overview) |
 | `widgeting/widget_lifecycle.py` | mounts and unmounts a widget (Overview) |
 | `runtime/window.py` | the window ([APP_WINDOW.md](APP_WINDOW.md)) |
-| `theme/dependency.py` | the record of which host read the theme ([THEME_CONSUMPTION.md](THEME_CONSUMPTION.md)) |
+| `theme/dependency.py` | the record of which host read the theme ([THEME.md](THEME.md)) |
 
 ### Sequence
 

@@ -292,7 +292,7 @@ flowchart LR
 | the app's code | the app's own code: its widgets and the `ScrollController` it hands a scrollable |
 | the pointer input | `widgeting/widget_input.py`, every widget's entry for a pointer event and its pointer capture ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
 | the interaction nodes | `widgets/interaction.py`, the nodes a host takes its input through ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
-| the scrollbar theme | `scrolling/scrollbar_theme_data.py`, the bar's colours in the theme ([STYLE_THEME.md](STYLE_THEME.md)) |
+| the scrollbar theme | `scrolling/scrollbar_theme_data.py`, the bar's colours in the theme ([THEME.md](THEME.md)) |
 | the lazy containers | `Row`, `Column` and `UniformFlow` built by `lazy()`: `layout/row.py`, `layout/column.py` and `layout/uniform_flow.py` (Overview) |
 | the Material lists | `material/lists.py`, whose lazy list moves the focus onto items not built yet |
 | `layout/for_each.py` | `ForEach`, the provider a lazy container holds its items through (Overview) |

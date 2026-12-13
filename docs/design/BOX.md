@@ -139,7 +139,7 @@ flowchart LR
 | `layout/layout_engine.py` | `LayoutEngine`, the padding, border and placement arithmetic of one single-child container ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
 | `layout/alignment.py` | the nine-point vocabulary a child's place is read in ([LAYOUT.md](LAYOUT.md)) |
 | `rendering/skia/paint_cache.py` | `CachedPaintMixin`, the recording a box draws its shadows and background into ([PAINT_CACHE.md](PAINT_CACHE.md)) |
-| the theme | the colour a decoration names, resolved in the widget's theme, and the refresh of the widgets that read it: `theme/theme.py`, `theme/resolver.py` and `theme/dependency.py` ([STYLE_THEME.md](STYLE_THEME.md), [THEME_CONSUMPTION.md](THEME_CONSUMPTION.md)) |
+| the theme | the colour a decoration names, resolved in the widget's theme, and the refresh of the widgets that read it: `theme/theme.py`, `theme/resolver.py` and `theme/dependency.py` ([THEME.md](THEME.md)) |
 | the canvas | the Skia canvas, with the paints, the shapes and the blur drawn on it: `rendering/skia/color.py`, `rendering/skia/geometry.py` and `rendering/skia/effects.py` |
 | the dev bridge | the reading of where a widget is on screen: `_interaction/perception.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 | the back askers | the surfaces that ask before a pop or a dismissal: `navigation/navigator.py` and `overlay/overlay.py` ([NAVIGATION.md](NAVIGATION.md), [OVERLAY.md](OVERLAY.md)) |

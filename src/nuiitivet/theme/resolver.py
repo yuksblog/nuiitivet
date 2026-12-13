@@ -1,10 +1,7 @@
-"""Resolve ColorLike / ColorRole into primitive RGBA values.
+"""Resolve a ``ColorSpec`` into RGBA in a theme.
 
-This module belongs to the theme layer — it knows how to convert
-ColorRole values (via the theme manager) into concrete hex strings and
-ultimately into RGBA tuples. It uses pure utilities from
-`nuiitivet.colors.utils` and keeps any import of `nuiitivet.theme` lazy
-so that rendering modules don't create import cycles.
+A ``ColorToken`` asks the theme it is given for its colour. The literals are
+normalized by the pure helpers of ``nuiitivet.colors.utils``.
 """
 
 from __future__ import annotations

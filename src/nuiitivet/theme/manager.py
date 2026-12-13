@@ -4,13 +4,13 @@ Responsibilities:
 - Keep track of the active ``Theme`` instance and tell its owner when it
     changes.
 
-Theme construction and color algorithms belong in ``material_theme.py``.
+Building a theme belongs to the theme factories, such as ``PlainTheme``.
 
 There is deliberately **no subscriber registry** here. Widgets do not subscribe
 to the theme; they read it, and the read registers a dependency that the
 framework invalidates (``nuiitivet/theme/dependency.py``). The single
 :attr:`on_change` hook belongs to the provider that owns this manager -- the
-``AppScope`` -- and is what drives that invalidation.
+``App``, or a test host -- and is what drives that invalidation.
 """
 
 from __future__ import annotations
@@ -25,7 +25,12 @@ logger = logging.getLogger(__name__)
 
 
 class ThemeManager:
-    """Holds the current Theme and notifies its owner on changes."""
+    """Holds the current Theme and notifies its owner on changes.
+
+    The owner sets :attr:`on_change`. Its hook hands every change to
+    ``invalidate_theme_readers``, once for the root of each tree whose
+    ``AppScope`` holds this manager.
+    """
 
     def __init__(
         self,
@@ -39,6 +44,7 @@ class ThemeManager:
 
     @property
     def current(self) -> Theme:
+        """The theme in effect."""
         # No lock: this is one reference read on every paint of every leaf, and
         # ``set_theme`` swaps the reference atomically.
         return self._current

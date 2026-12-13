@@ -140,7 +140,7 @@ as an endpoint when it is rewritten to the skill.
 | `material/transition_visual_spec.py` | MATERIAL |  |
 | `material/transitions.py` | MATERIAL |  |
 | `material/window.py` | MATERIAL | also claimed by APP_WINDOW |
-| `matplotlib/theme_data.py` | STYLE_THEME |  |
+| `matplotlib/theme_data.py` | THEME |  |
 | `menubar/bar.py` | MENU_BAR |  |
 | `menubar/controller.py` | MENU_BAR |  |
 | `menubar/focus.py` | MENU_BAR |  |
@@ -240,7 +240,7 @@ as an endpoint when it is rewritten to the skill.
 | `rendering/shadow.py` | BOX |  |
 | `rendering/sizing.py` | LAYOUT |  |
 | `rendering/skia/` | - |  |
-| `rendering/skia/color.py` | - | also claimed by THEME_CONSUMPTION |
+| `rendering/skia/color.py` | - |  |
 | `rendering/skia/effects.py` | - |  |
 | `rendering/skia/font.py` | TYPOGRAPHY | also claimed by PUBLIC_ROOT |
 | `rendering/skia/geometry.py` | - |  |
@@ -262,7 +262,7 @@ as an endpoint when it is rewritten to the skill.
 | `runtime/window.py` | APP_WINDOW | also claimed by DEV_BRIDGE, DEV_MODES, GEOMETRY, KEYBOARD_SHORTCUTS, PAINT_CACHE, TEXT_EDITING, TRAY_ICON, UI_SCALE |
 | `runtime/window_sizing.py` | APP_WINDOW |  |
 | `scrolling/controller.py` | LAYOUT | also claimed by GEOMETRY |
-| `scrolling/scrollbar_theme_data.py` | STYLE_THEME |  |
+| `scrolling/scrollbar_theme_data.py` | THEME |  |
 | `testing/_leaks.py` | CONCURRENCY_MODEL |  |
 | `testing/_support.py` | VIEW_MODEL |  |
 | `testing/_tasks.py` | CONCURRENCY_MODEL | also claimed by ERROR_HANDLING |
@@ -270,12 +270,13 @@ as an endpoint when it is rewritten to the skill.
 | `testing/harness.py` | CONCURRENCY_MODEL |  |
 | `testing/plugin.py` | CONCURRENCY_MODEL |  |
 | `tests/test_public_imports.py` | PUBLIC_ROOT |  |
-| `theme/dependency.py` | THEME_CONSUMPTION |  |
-| `theme/manager.py` | STYLE_THEME |  |
-| `theme/resolver.py` | STYLE_THEME |  |
-| `theme/theme.py` | STYLE_THEME |  |
+| `theme/dependency.py` | THEME |  |
+| `theme/manager.py` | THEME |  |
+| `theme/plain_theme.py` | THEME |  |
+| `theme/resolver.py` | THEME |  |
+| `theme/theme.py` | THEME |  |
 | `theme/type_scale.py` | TYPOGRAPHY |  |
-| `theme/types.py` | STYLE_THEME |  |
+| `theme/types.py` | THEME |  |
 | `transition/engine.py` | ANIMATION_SYSTEM |  |
 | `transition/spec.py` | ANIMATION_SYSTEM |  |
 | `transition/stack.py` | ANIMATION_SYSTEM |  |

@@ -129,6 +129,9 @@ class ThemeKept(Generic[T]):
 
     A widget with no ``AppScope`` above it is told of no theme change, so
     nothing is kept for it: every :meth:`get` resolves.
+
+    It keeps colours, never a Skia paint. A paint comes from ``shared_paint``
+    by what it draws.
     """
 
     __slots__ = ("_generation", "_key", "_value")

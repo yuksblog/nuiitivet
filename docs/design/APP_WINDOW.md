@@ -237,9 +237,9 @@ flowchart LR
 | the menu bar | `menubar/controller.py`, the menu bar of a window ([MENU_BAR.md](MENU_BAR.md)) |
 | the tray | `platform/tray.py` ([TRAY_ICON.md](TRAY_ICON.md)) |
 | the badge | `platform/badge.py`, the badge on the app's Dock or taskbar icon |
-| the other lookups | `Overlay.of`, `Navigator.of`, `Theme.of` and the stand-ins of the first two, and the widgets that find their window: `overlay/`, `navigation/`, `theme/theme.py`, `theme/dependency.py`, `menubar/`, `widgets/editable_text.py`, `widgets/interaction.py` and `widgets/raster_surface.py` ([OVERLAY.md](OVERLAY.md), [NAVIGATION.md](NAVIGATION.md), [STYLE_THEME.md](STYLE_THEME.md), [THEME_CONSUMPTION.md](THEME_CONSUMPTION.md), [MENU_BAR.md](MENU_BAR.md), [TEXT_EDITING.md](TEXT_EDITING.md), [INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
-| the theme | `theme/manager.py`, which holds the app's current theme ([STYLE_THEME.md](STYLE_THEME.md)) |
-| the theme readers | `theme/dependency.py`, which invalidates the widgets that read the theme ([THEME_CONSUMPTION.md](THEME_CONSUMPTION.md)) |
+| the other lookups | `Overlay.of`, `Navigator.of`, `Theme.of` and the stand-ins of the first two, and the widgets that find their window: `overlay/`, `navigation/`, `theme/theme.py`, `theme/dependency.py`, `menubar/`, `widgets/editable_text.py`, `widgets/interaction.py` and `widgets/raster_surface.py` ([OVERLAY.md](OVERLAY.md), [NAVIGATION.md](NAVIGATION.md), [THEME.md](THEME.md), [MENU_BAR.md](MENU_BAR.md), [TEXT_EDITING.md](TEXT_EDITING.md), [INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
+| the theme | `theme/manager.py`, which holds the app's current theme ([THEME.md](THEME.md)) |
+| the theme readers | `theme/dependency.py`, which invalidates the widgets that read the theme ([THEME.md](THEME.md)) |
 | the dev bridge | `dev/bridge.py`, which renders a window for an agent ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 | the frame-start queues | `widgeting/widget_size_change.py`, `widgeting/widget_binding.py`, `widgeting/widget_builder.py` and `widgeting/view_model.py`: the size callbacks, the rebuilds and the ViewModel stops a frame runs first ([GEOMETRY.md](GEOMETRY.md), [WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [VIEW_MODEL.md](VIEW_MODEL.md)) |
 | the layout pass | `layout/layout_utils.py` ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |

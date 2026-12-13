@@ -134,6 +134,16 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
   - A lambda, or anything that is not a subscription: `self.bind(...)` in
     `on_mount`, which ends it at the unmount
 - A parameter takes a value or a `State`, never a `Topic`
+- The theme is read through `Theme.of(self)` in `build()`, or in `paint()` or
+  `preferred_size()` for a widget with no `build()`; never in `__init__` or
+  `on_mount`
+- A theme-resolved value kept on a field is a `ThemeKept`, or is resolved
+  again when `theme_generation(self)` moves; it keeps colours, never a Skia
+  paint
+- A widget of no design system takes its colours from a palette extension of
+  its own, with neutral defaults, put in `PlainTheme` and in each design
+  system's theme; a per-instance colour is a nullable `ColorSpec` field of its
+  style
 - Input arrives through nodes on a host: inherit `Clickable` or
   `InteractionHostMixin`, add one node per kind of input in `__init__`
   - A focusable host adds its `FocusNode` there, disabled or not
