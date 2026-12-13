@@ -195,6 +195,7 @@ as an endpoint when it is rewritten to the skill.
 | `platform/notification.py` | PUBLIC_ROOT |  |
 | `platform/notification_win32.py` | TRAY_ICON |  |
 | `platform/shell_open.py` | PUBLIC_ROOT |  |
+| `platform/tray.py` | TRAY_ICON |  |
 | `platform/tray_cocoa.py` | TRAY_ICON |  |
 | `platform/tray_sni.py` | TRAY_ICON |  |
 | `platform/tray_sni_plan.py` | TRAY_ICON |  |

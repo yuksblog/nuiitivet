@@ -41,7 +41,7 @@ class MenuBarSlotBase(ComposableWidget):
 
     def build(self) -> Widget:
         if self._active and self._model is not None:
-            # A top-level import cycles through material: runtime.app imports this package.
+            # A top-level import cycles: the root package imports this one, and material reads the root.
             from .bar import MenuBarWidget
 
             return MenuBarWidget(self._model)

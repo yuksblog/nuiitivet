@@ -1,4 +1,4 @@
-"""The in-app menu bar widget (Windows/Linux rendering of the menu model).
+"""The in-app menu bar widget (the menu model's rendering everywhere but macOS).
 
 Internal: apps register a model via ``Window(menu=...)`` and this widget is
 created by the active slot (see ``slots.py``). Popups reuse the Material
