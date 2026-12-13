@@ -140,7 +140,7 @@ flowchart LR
 | The Scrolling | the view onto part of a larger widget, a long container's items built as they come into view (The Scrolling) |
 | the app's code | the app's own code: its entry point and its widgets |
 | the widget tree | the widgets a container holds: `widgeting/widget_kernel.py` keeps each widget's sizings, alignment overrides and rect, `widgeting/widget.py` derives a `ComposableWidget`'s undeclared ones from its built child, and `layout/cross_aligned.py` sets a child's cross-axis override ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
-| the Material components | the MD3 widgets with a length the app sets, such as `material/slider.py` and `material/icon.py` ([WIDGET_VALUE.md](WIDGET_VALUE.md), [TYPOGRAPHY.md](TYPOGRAPHY.md)) |
+| the Material components | the MD3 widgets with a length the app sets, such as `material/slider.py` and `material/icon.py` ([MATERIAL.md](MATERIAL.md)) |
 | the other anchors | `widgets/box.py`, `widgets/image.py`, `layout/collapsible.py`, `modifiers/stick.py`, `modifiers/transform.py` and `overlay/overlay_position.py`, which place a child, a picture or an overlay by the nine points ([BOX.md](BOX.md), [MODIFIER.md](MODIFIER.md), [OVERLAY.md](OVERLAY.md)) |
 | the dev tools | `dev/align.py`, which snaps a widget dragged in the app to its container's alignment ([DEV_MODES.md](DEV_MODES.md)) |
 | the window size and place | `runtime/window_sizing.py` and `backends/pyglet/window_placement.py`, a window's size and its place on a screen ([APP_WINDOW.md](APP_WINDOW.md)) |

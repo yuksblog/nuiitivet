@@ -42,6 +42,7 @@ class TextStyle:
     font_family: str | None = None
 
     def copy_with(self, **changes: Any) -> "TextStyle":
+        """Return a new style with the given fields replaced."""
         return replace(self, **changes)
 
 

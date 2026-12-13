@@ -307,6 +307,7 @@ as an endpoint when it is rewritten to the skill.
 | `widgeting/widget_kernel.py` | WIDGET_ARCHITECTURE | also claimed by GEOMETRY, PAINT_CACHE |
 | `widgeting/widget_lifecycle.py` | WIDGET_ARCHITECTURE |  |
 | `widgeting/widget_size_change.py` | GEOMETRY |  |
+| `widgets/_line_break_data.py` | - |  |
 | `widgets/box.py` | BOX |  |
 | `widgets/clickable.py` | INTERACTION_ARCHITECTURE |  |
 | `widgets/editable_text.py` | TEXT_EDITING |  |

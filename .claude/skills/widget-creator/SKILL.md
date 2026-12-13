@@ -202,8 +202,9 @@ padding, so it does not map 1:1 to Nuiitivet sizing. Verify empirically, never
 tune by feel.
 
 - **An axis MD3 leaves open is a parameter, an axis it fixes a style
-  token**: `width` or `height` for one open side, `length` for the side a
-  widget of either orientation runs along, `size` for a square.
+  token, and a text role it fixes the style's type-scale role**: `width` or
+  `height` for one open side, `length` for the side a widget of either
+  orientation runs along, `size` for a square.
 - **Padding order is `(left, top, right, bottom)`**, not CSS clockwise
   (`normalize_padding` in `src/nuiitivet/layout/metrics.py`). The wrong order
   silently swaps top and bottom.

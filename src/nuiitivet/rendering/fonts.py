@@ -23,7 +23,8 @@ class Fonts:
         """Set the application-wide default font family.
 
         The family is prioritized over locale-based defaults wherever no
-        explicit ``font_family`` is given.
+        explicit ``font_family`` is given. Call at application startup. A
+        widget already rendered is not refreshed.
 
         Args:
             family_name: Font family to use, or ``None`` to reset to automatic
@@ -36,10 +37,11 @@ class Fonts:
         """Register a font file under a custom family name.
 
         Call at application startup, before any widget is rendered. Once
-        registered, the family name can be used wherever a ``font_family`` is
+        registered, the family name can be used wherever a font family is
         accepted (e.g. ``TextStyle(font_family=...)``,
-        ``Icon(..., font_family=...)``). The file is loaded lazily on first
-        use and cached.
+        ``IconStyle(custom_font_family=...)``). The file is loaded lazily on
+        first use and cached. A relative path is resolved against the working
+        directory at that use.
 
         Args:
             path: Absolute or relative path to a ``.ttf`` or ``.otf`` file.

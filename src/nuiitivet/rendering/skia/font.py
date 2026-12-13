@@ -1,4 +1,4 @@
-"""Typeface loading helpers for the Skia backend."""
+"""The font path for the Skia backend: typefaces, text measures and text blobs."""
 
 from __future__ import annotations
 
@@ -56,7 +56,7 @@ def _make_font_style(skia, weight: int):
 
 
 def set_default_font_family(family_name: Optional[str]) -> None:
-    """Set the system-wide default font family.
+    """Set the process-wide default font family.
 
     This font will be prioritized over locale-based defaults.
     Pass None to reset to automatic locale detection.
@@ -70,10 +70,11 @@ def register_font(path: str, family_name: str) -> None:
     """Register a font file under a custom family name.
 
     Call this at application startup before any rendering. Once registered,
-    the family name can be used wherever a ``font_family`` is accepted (e.g.
-    ``TextStyle(font_family=...)``, ``Icon(..., font_family=...)``).
+    the family name can be used wherever a font family is accepted (e.g.
+    ``TextStyle(font_family=...)``, ``IconStyle(custom_font_family=...)``).
 
-    Fonts are loaded lazily on first use and cached for subsequent calls.
+    Fonts are loaded lazily on first use and cached for subsequent calls. A
+    relative path is resolved against the working directory at that use.
 
     Args:
         path: Absolute or relative path to a ``.ttf`` or ``.otf`` font file.
@@ -163,8 +164,8 @@ def _platform_font_fallbacks(prefer_cjk: bool) -> Tuple[str, ...]:
 def get_default_font_fallbacks() -> Tuple[str, ...]:
     """Get the default font fallback list for this platform and UI language.
 
-    The list is cached for the life of the process; calling this per
-    measure/paint is free.
+    The list is computed once and kept until :func:`set_default_font_family`
+    is called; calling this per measure/paint is free.
     """
     global _DEFAULT_FALLBACKS_CACHE
     if _DEFAULT_FALLBACKS_CACHE is None:
@@ -309,6 +310,9 @@ def measure_text_ink_bounds(
 
     ``tracking`` (letter-spacing px) widens the inter-glyph advances so the
     reported right edge matches the tracked paint path.
+
+    The cache keys the typeface by its id: pass one that lives until the
+    process ends, such as one :func:`get_typeface` returns.
     """
 
     if typeface is None:
@@ -327,6 +331,9 @@ def measure_text_width(
 
     ``tracking`` (letter-spacing px, may be negative) is added once per glyph so
     measurement stays consistent with the tracked paint path.
+
+    The cache keys the typeface by its id: pass one that lives until the
+    process ends, such as one :func:`get_typeface` returns.
     """
 
     if typeface is None:
@@ -714,6 +721,10 @@ def make_text_blob(text: str, font, tracking: float = 0.0) -> Optional[object]:
     positioned blob can be built, glyphs are laid out with the extra spacing;
     otherwise a plain string blob is returned. Returns None when skia is not
     installed.
+
+    Glyph ``i`` moves right by ``i * tracking``, as
+    :func:`measure_text_ink_bounds` counts it; :func:`measure_text_width`
+    adds one more ``tracking`` after the last glyph.
     """
 
     skia = get_skia(raise_if_missing=False)

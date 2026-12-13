@@ -36,7 +36,8 @@ class TypeScaleToken:
     Attributes:
         font_size: Glyph size in px.
         line_height: Absolute line height in px (faithful to MD3 tokens, not a
-            multiplier). Only affects multi-line layout.
+            multiplier). Each line of a text, a single one included, is this
+            tall.
         weight: Font weight (100-900); MD3 roles use 400 (Regular) or 500
             (Medium).
         tracking: Letter spacing in px; may be negative (e.g. Display Large).
