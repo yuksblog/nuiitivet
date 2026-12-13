@@ -1,7 +1,11 @@
-"""Log helpers that emit at most once per process.
+"""Log helpers that emit a record once per key.
 
-These helpers are intended for backend and integration code paths where
-fallbacks may happen repeatedly and log spam should be avoided.
+These helpers log the failures and fallbacks the framework carries on past,
+which may repeat every frame.
+
+A key names the category and the site of a record, never its message: a
+message with a value in it would be a new key each time. Only the newest
+1024 keys are remembered, so a key pushed out logs again. No helper raises.
 """
 
 from __future__ import annotations
@@ -21,8 +25,8 @@ _LOCK = threading.Lock()
 # every ``*_once`` call emits, regardless of how many times its key was seen.
 #
 # The dev runner flips this off to run the runtime log in *verbose* mode: the
-# dev bridge captures framework log output through a ``logging.Handler``, and a
-# suppressed record never reaches any handler, so disabling the de-dup is exactly
+# dev bridge captures framework log records through a log record factory, and a
+# suppressed record is never created, so disabling the de-dup is exactly
 # how "show me every occurrence, not just the first" is expressed. Left on by
 # default so ordinary runs (and production) keep the anti-spam behaviour. A plain
 # module global -- a torn read/write of a bool is harmless for a debug toggle, so

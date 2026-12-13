@@ -13,9 +13,8 @@ from nuiitivet.observable import detach_batch
 
 logger = logging.getLogger(__name__)
 
-#: Observers notified of every task :func:`spawn_task` creates. Installed by the
-#: test harness and empty in production; a *set*, because one test may drive more
-#: than one harness and each keeps its own registry.
+#: Observers notified of every task :func:`spawn_task` creates. A *set*: one test
+#: may drive more than one harness, and each keeps its own registry.
 _task_observers: Set[Callable[["asyncio.Task[Any]"], None]] = set()
 
 # ``None`` in a plain run; a dev session sets it to tell an event handler's writes from other code's.
@@ -65,8 +64,7 @@ class ContainedError:
 
 
 #: Sinks notified of every exception the framework contains on behalf of user
-#: code. Installed by the test harness and empty in production, exactly like
-#: :data:`_task_observers`; a *set*, for the same reason.
+#: code. A *set*, for the same reason as :data:`_task_observers`.
 _error_sinks: Set[Callable[[ContainedError], None]] = set()
 
 
@@ -80,8 +78,8 @@ def report_contained(exc: BaseException, *, owner: str, site: str) -> None:
     ``on_click`` that raised read as an ``on_click`` that worked. Production
     pays one iteration over an empty set.
 
-    A sink must not raise; it is called mid-containment, where an exception
-    would take out the very frame the containment exists to protect.
+    A sink must not raise. One that does is logged once, and its report is
+    dropped.
     """
     if not _error_sinks:
         return
@@ -303,11 +301,10 @@ def invoke_event_handler(
 ) -> "asyncio.Task[None] | PendingTask | None":
     """Invoke an event handler, scheduling it as a task if it is async.
 
-    This helper handles:
-    1. Synchronous execution.
-    2. Asynchronous execution (scheduling as task).
-    3. Detaching from the current batch context for async tasks.
-    4. Error logging.
+    An exception the handler raises never reaches the caller. It is logged once
+    per distinct failure and handed to :func:`report_contained`. An async
+    handler runs outside the caller's batch. Its exception is logged in its
+    task. While a test harness observes, it also ends the task.
 
     Args:
         cb: The handler.

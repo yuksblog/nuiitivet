@@ -1,174 +1,110 @@
 # Error Handling
 
-An exception is caught once, at a boundary. Inside the boundary it
-propagates.
+## The Containment and the Log
 
-## Overview
-
-Three groups of modules take part, with the internal modules and the app's
-callbacks at their edges.
+Containment lets the app carry on past a handler, a hook or a callback that
+raises. The log still hears of each distinct failure or fallback once.
 
 ### Structure
 
-```mermaid
-flowchart LR
-    boundaries[The Boundaries]
-    log[The Log]
-    report[The Report]
-    internal[the internal modules]
-    app[the app's callbacks]
+#### A handler runs
 
-    internal -- "an exception, propagated" --> boundaries
-    app -- "an exception, from a callback" --> boundaries
-    boundaries -- "exception_once(logger, key, msg) · exception_once_per_exc(logger, prefix, msg)" --> log
-    boundaries -- "report_contained(exc, owner, site)" --> report
-```
-
-| Module | Role |
-| --- | --- |
-| The Boundaries | the entry points from the OS, the backend and the app's callbacks, where an exception is finalised |
-| The Log | emits a record once per key |
-| The Report | hands a contained exception to whoever is listening |
-| the internal modules | `widgeting`, `layout`, `rendering`, `observable` and the rest, which propagate |
-| the app's callbacks | user code the framework calls |
-
-### Promises
-
-- A boundary logs and continues, or it raises. An internal catch adds
-  context and re-raises.
-- `logger.exception` is called at a boundary only.
-- `RendererError` passes every boundary.
-
-## The Boundaries
-
-Each entry point catches what the code below it propagated.
-
-### Structure
+An app's event handler, from the code that hands it over to the call or the
+task that runs it, and the dev tools that watch it.
 
 ```mermaid
 flowchart LR
-    runner[backends/pyglet/runner.py]
-    loop[backends/pyglet/event_loop.py]
-    events[runtime/app_events.py]
-    lifecycle[widgeting/widget_lifecycle.py]
-    callbacks[widgeting/callbacks.py]
-    notify[observable/_notify.py]
-    once[common/logging_once.py]
-    internal[the internal modules]
-    app[the app's callbacks]
+    callers[the handler callers]
+    callbacks["widgeting/<br>callbacks.py"]
+    code[the app's code]
+    aio[the asyncio loop]
+    observable[observable/]
+    probe["common/<br>call_probe.py"]
+    restart["dev/<br>restart.py"]
 
-    runner -- "_dispatch_mouse_press · _dispatch_key_press · ..., in a try" --> events
-    loop -- "_draw_callback(dt), in a try" --> internal
-    events -- "hit_test · the handler chain, in a try" --> callbacks
-    lifecycle -- "on_mount() · on_unmount() · child.mount(), in _call_contained" --> app
-    callbacks -- "cb(args), in invoke_event_handler" --> app
-    notify -- "callback(value), each subscriber in a try" --> app
-    runner & loop & events & lifecycle & callbacks & notify -- "exception_once(logger, key, msg) · exception_once_per_exc(logger, prefix, msg)" --> once
+    callers -- "hand over an app's handler" --> callbacks
+    callbacks -- "calls the handler" --> code
+    callbacks -- "runs an async handler as a task" --> aio
+    callbacks -- "runs an async handler outside the caller's batch" --> observable
+    callbacks -- "times the handler in a dev session" --> probe
+    restart -- "installs its handler task listener" --> callbacks
+    callbacks -- "tells the listener of each async handler's task" --> restart
+
+    classDef endpoint fill:none
+    class callers,code,aio,observable,probe,restart endpoint
 ```
 
-| Module | Role |
-| --- | --- |
-| `backends/pyglet/runner.py` | the window's event handlers, each dispatch in its own try ([APP_WINDOW.md](APP_WINDOW.md)) |
-| `backends/pyglet/event_loop.py` | the draw callback in a try ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
-| `runtime/app_events.py` | pointer delivery, each step in a try ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
-| `widgeting/widget_lifecycle.py` | the lifecycle hooks and the children's mounts, contained ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
-| `widgeting/callbacks.py` | `invoke_event_handler`, containing a handler ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
-| `observable/_notify.py` | notifies each subscriber, surviving one that raises ([OBSERVABLE.md](OBSERVABLE.md)) |
-| `common/logging_once.py` | the record (The Log) |
-| the internal modules | propagate |
-| the app's callbacks | may raise |
+#### A failure is contained
 
-### Sequence
-
-#### A click handler raises
-
-```mermaid
-sequenceDiagram
-    participant R as backends/pyglet/runner.py
-    participant E as runtime/app_events.py
-    participant C as widgeting/callbacks.py
-    participant A as the app's callbacks
-    participant L as common/logging_once.py
-
-    R->>E: _dispatch_mouse_press(x, y)
-    E->>C: invoke_event_handler(on_click, ...)
-    C->>A: on_click()
-    A-->>C: raises
-    C->>L: exception_once_per_exc(logger, prefix, msg)
-    C->>C: report_contained(exc, owner, site)
-    C-->>E: None
-    Note over E: the dispatch continues
-    Note over R: the frame continues
-```
-
-### Promises
-
-- A callback's exception never unwinds the dispatch it was called from.
-- `CancelledError` passes through a task boundary.
-- A failure in `run_app` before the loop starts raises.
-
-## The Log
-
-`exception_once` and its siblings de-duplicate by a key the call site
-chooses.
-
-### Structure
+An exception out of the app's code, from the site that catches it to the log
+and the test that hear of it.
 
 ```mermaid
 flowchart LR
-    once[common/logging_once.py]
-    logging[logging]
-    capture[dev/runtime_capture.py]
-    sites[the boundaries]
+    sites[the containment sites]
+    callbacks["widgeting/<br>callbacks.py"]
+    once["common/<br>logging_once.py"]
+    code[the app's code]
+    harness[the test harness]
 
-    sites -- "debug_once · warning_once · exception_once(logger, key, msg) · exception_once_per_exc(logger, prefix, msg)" --> once
-    once -- "logger.debug · warning · exception" --> logging
-    capture -- "set_log_once_enabled(enabled)" --> once
+    sites -- "call the app's hooks and callbacks" --> code
+    callbacks -- "calls the handler" --> code
+    sites & callbacks -- "log the failure once" --> once
+    sites -- "report the failure" --> callbacks
+    harness -- "adds and removes its error sink" --> callbacks
+    callbacks -- "hands each report to the sinks" --> harness
+
+    classDef endpoint fill:none
+    class sites,code,harness endpoint
 ```
 
-| Module | Role |
-| --- | --- |
-| `common/logging_once.py` | the keys seen, the per-exception signature and the kill switch |
-| `logging` | the standard library's logger, `nuiitivet` and its children |
-| `dev/runtime_capture.py` | switches the de-duplication off for a verbose runtime log ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
-| the boundaries | the call sites (The Boundaries) |
+#### A record is logged once
 
-### Promises
-
-- The key is a category and a site, chosen by the call site. It is never the
-  message.
-- A different failure at the same site is logged again.
-- The framework adds no logging handler. It calls no `basicConfig`.
-- Logging never raises.
-
-## The Report
-
-`report_contained` tells a listening harness that user code raised.
-
-### Structure
+A record, from the code that logs it to the standard library's logging, and
+the code that sets or reads whether a seen key logs again.
 
 ```mermaid
 flowchart LR
-    callbacks[widgeting/callbacks.py]
-    contained[testing/_contained.py]
-    tasks[testing/_tasks.py]
-    sites[the boundaries]
+    logsites[the log sites]
+    once["common/<br>logging_once.py"]
+    logging[the standard library's logging]
+    capture["dev/<br>runtime_capture.py"]
+    slowcalls["dev/<br>slow_calls.py"]
+    plugin["testing/<br>plugin.py"]
 
-    sites -- "report_contained(exc, owner, site)" --> callbacks
-    callbacks -- "sink(ContainedError)" --> contained
-    contained -- "the error, claimed once" --> tasks
+    logsites -- "log a failure or a fallback once per key" --> once
+    once -- "emits the record" --> logging
+    capture -- "turns the de-duplication off and on for a verbose log" --> once
+    slowcalls -- "asks whether the de-duplication is off" --> once
+    plugin -- "resets the de-duplication around each test" --> once
+
+    classDef endpoint fill:none
+    class logsites,logging,capture,slowcalls,plugin endpoint
 ```
+
+#### The participants
 
 | Module | Role |
 | --- | --- |
-| `widgeting/callbacks.py` | `report_contained` and the sink set |
-| `testing/_contained.py` | the harness's sink; claims an error and reports it at teardown ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
-| `testing/_tasks.py` | holds the failure until the test reads it |
-| the boundaries | the containment sites (The Boundaries) |
+| `widgeting/callbacks.py` | containment's own code: the run of an app's event handler, and the report of a contained failure to a test's sinks |
+| `common/logging_once.py` | logs a record once per key its call site names, unless a dev session turns the de-duplication off |
+| the handler callers | the code that hands an app's event handler over to run, such as `widgets/interaction.py`, `menubar/controller.py` and a design system's widgets ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md), [MENU_BAR.md](MENU_BAR.md), [MATERIAL.md](MATERIAL.md)) |
+| the app's code | the app's own code: its event handlers, its lifecycle hooks and its callbacks |
+| the asyncio loop | asyncio's event loop on the UI thread, where an async handler runs as a task ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
+| `observable/` | the batch an async handler runs outside of: `observable/batching.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
+| `common/call_probe.py` | the slot a dev session's slow-call reporter sits in, `None` in production ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| `dev/restart.py` | the restart carry, which keeps the value each `State` held before a running event handler's task wrote it ([HOT_RELOAD.md](HOT_RELOAD.md)) |
+| the containment sites | the code of `widgeting/` that catches an exception out of the app's hooks and callbacks and carries on: `widgeting/widget_lifecycle.py`, `widgeting/widget_binding.py`, `widgeting/widget_builder.py`, `widgeting/view_model.py` and `widgeting/widget_size_change.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [VIEW_MODEL.md](VIEW_MODEL.md), [GEOMETRY.md](GEOMETRY.md)) |
+| the test harness | the code that raises a contained failure in the test that caused it: `testing/_support.py` and `testing/_contained.py` ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
+| the log sites | the framework's code that logs a failure or a fallback it carries on past, such as `backends/pyglet/runner.py`, `observable/_notify.py` and `widgets/raster_surface.py` ([APP_WINDOW.md](APP_WINDOW.md), [OBSERVABLE.md](OBSERVABLE.md)) |
+| the standard library's logging | the loggers named after each framework module, under `nuiitivet` |
+| `dev/runtime_capture.py` | the dev bridge's capture of the runtime log, with its verbose switch ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| `dev/slow_calls.py` | the dev bridge's report of a slow call ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| `testing/plugin.py` | the pytest plugin, which isolates each test ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
 
-### Promises
+### Rules
 
-- A containment site reports.
-- A sink never raises.
-- A contained exception keeps its type when it reaches a test.
-- One containment is one record.
+- A containment site hands each exception it contains to
+  `report_contained()`.
+- A site that contains the app's code lets `UnschedulableAsyncWork` through.
+- No module of the framework adds a handler to a logger.

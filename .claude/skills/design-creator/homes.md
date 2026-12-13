@@ -241,7 +241,7 @@ as an endpoint when it is rewritten to the skill.
 | `testing/_contained.py` | CONCURRENCY_MODEL |  |
 | `testing/_leaks.py` | CONCURRENCY_MODEL |  |
 | `testing/_support.py` | CONCURRENCY_MODEL |  |
-| `testing/_tasks.py` | CONCURRENCY_MODEL | also claimed by ERROR_HANDLING |
+| `testing/_tasks.py` | CONCURRENCY_MODEL |  |
 | `testing/clock.py` | CONCURRENCY_MODEL |  |
 | `testing/harness.py` | CONCURRENCY_MODEL |  |
 | `testing/mount.py` | CONCURRENCY_MODEL |  |
