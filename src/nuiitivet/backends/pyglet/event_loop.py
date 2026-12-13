@@ -272,6 +272,10 @@ class ResponsiveEventLoop(pyglet.app.EventLoop):
 
         Defaults to the asyncio-driven loop. To force the synchronous loop (e.g. for debugging),
         set `NUIITIVET_PYGLET_SYNC=1`.
+
+        Under the synchronous loop no async handler runs: work spawned before
+        it is dropped as it starts, and work spawned during it is dropped when
+        the runner's loop ends.
         """
         raw = os.environ.get("NUIITIVET_PYGLET_SYNC", "").strip().lower()
         use_sync = raw in {"1", "true", "yes", "on", "enable", "enabled"}

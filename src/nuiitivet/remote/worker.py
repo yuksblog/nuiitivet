@@ -181,7 +181,8 @@ def warm_pool() -> None:
     """Start the Pythons the functions marked ``warm`` ask for. ``App.run()`` calls it.
 
     In the browser every such function warms the page's workers; on the
-    desktop only one marked ``process`` has Pythons to warm.
+    desktop only one marked ``process`` has Pythons to warm. Runs on the UI
+    thread, which handles the pools' events.
     """
     functions = _worker_functions() if is_web() else _in_processes()
     count = max((function.parallel or 0 for function in functions if function.warm), default=0)
@@ -190,7 +191,10 @@ def warm_pool() -> None:
 
 
 def retire_pool() -> None:
-    """End the desktop pools' workers, an idle one now and a busy one after its call; the next call starts afresh."""
+    """End the desktop pools' workers, an idle one now and a busy one after its call; the next call starts afresh.
+
+    Runs on the UI thread, which handles the pools' events.
+    """
     for pool in (_process_pool, _thread_pool):
         if pool is not None:
             pool.retire()

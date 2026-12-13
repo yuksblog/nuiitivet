@@ -72,7 +72,7 @@ flowchart LR
 | `backends/pyglet/event_loop.py` | the draw callback in a try ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
 | `runtime/app_events.py` | pointer delivery, each step in a try ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
 | `widgeting/widget_lifecycle.py` | the lifecycle hooks and the children's mounts, contained ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
-| `widgeting/callbacks.py` | `invoke_event_handler`, containing a handler ([ASYNCIO_INTEGRATION.md](ASYNCIO_INTEGRATION.md)) |
+| `widgeting/callbacks.py` | `invoke_event_handler`, containing a handler ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
 | `observable/_notify.py` | notifies each subscriber, surviving one that raises ([OBSERVABLE.md](OBSERVABLE.md)) |
 | `common/logging_once.py` | the record (The Log) |
 | the internal modules | propagate |

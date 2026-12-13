@@ -1,4 +1,4 @@
-"""The desktop's workers for the ``@worker`` functions marked ``parallel``: child processes, and the child's side."""
+"""The desktop's workers for the ``@worker`` functions marked ``process``: child processes, and the child's side."""
 
 from __future__ import annotations
 

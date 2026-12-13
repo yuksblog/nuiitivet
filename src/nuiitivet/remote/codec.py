@@ -1,4 +1,4 @@
-"""The values a server function exchanges with its caller, and their JSON form.
+"""The values a worker or server function exchanges with its caller, and their JSON form.
 
 A codec is built from a type annotation, never from the data. The receiving
 side constructs only the types the function declares, so a message cannot

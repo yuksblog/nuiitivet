@@ -1,9 +1,10 @@
-"""The pool of Pythons that run the ``@worker`` functions marked ``parallel``, and the rule that hands them calls.
+"""The pool of Pythons that run pooled ``@worker`` calls, and the rule that hands them calls.
 
-One pool serves every such function on a target. What starts a Python differs,
-a child process on the desktop and a Web Worker in the browser; the rule does
-not: the number on a function is the ceiling on its concurrent calls, the pool
-is everyone's, and ``warm`` is everyone's pre-start.
+One pool serves every function of one kind: the page's Web Workers in the
+browser, and on the desktop the child processes or the capped threads. What
+starts a Python differs; the rule does not: the number on a function is the
+ceiling on its concurrent calls, the pool is everyone's, and ``warm`` is
+everyone's pre-start.
 """
 
 from __future__ import annotations
@@ -37,7 +38,7 @@ class Transport(Protocol):
         """How many workers the machine runs at once; the pool never grows past it."""
 
     def start(self, slot: Slot) -> Worker:
-        """Start one worker that reports to *slot*.
+        """Start one worker that reports to *slot*. The worker ends with the app's process.
 
         Raises:
             Exception: If no worker can be started. The pool then fails every

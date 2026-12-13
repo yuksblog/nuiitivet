@@ -17,7 +17,7 @@ as an endpoint when it is rewritten to the skill.
 | `animation/transition_definition.py` | ANIMATION_SYSTEM |  |
 | `animation/transition_pattern.py` | ANIMATION_SYSTEM |  |
 | `backends/pyglet/accessibility.py` | ACCESSIBILITY |  |
-| `backends/pyglet/event_loop.py` | RENDERING_PIPELINE | also claimed by ASYNCIO_INTEGRATION |
+| `backends/pyglet/event_loop.py` | RENDERING_PIPELINE |  |
 | `backends/pyglet/gpu_frame.py` | RENDERING_PIPELINE | also claimed by DEV_MODES, PAINT_CACHE, UI_SCALE |
 | `backends/pyglet/ime/linux.py` | TEXT_EDITING |  |
 | `backends/pyglet/ime/macos.py` | TEXT_EDITING | also claimed by UI_SCALE |
@@ -185,20 +185,20 @@ as an endpoint when it is rewritten to the skill.
 | `observable/__init__.py` | - |  |
 | `observable/_notify.py` | OBSERVABLE |  |
 | `observable/_sentinel.py` | - |  |
-| `observable/batching.py` | OBSERVABLE | also claimed by CONCURRENCY_MODEL |
+| `observable/batching.py` | OBSERVABLE |  |
 | `observable/clocks.py` | - | also claimed by PUBLIC_ROOT |
 | `observable/combine.py` | OBSERVABLE |  |
-| `observable/computed.py` | OBSERVABLE | also claimed by CONCURRENCY_MODEL, VIEW_MODEL |
+| `observable/computed.py` | OBSERVABLE | also claimed by VIEW_MODEL |
 | `observable/contexts.py` | - |  |
 | `observable/equality.py` | OBSERVABLE |  |
 | `observable/filtered.py` | OBSERVABLE |  |
 | `observable/protocols.py` | OBSERVABLE |  |
 | `observable/runtime.py` | OBSERVABLE | also claimed by DEV_BRIDGE, PUBLIC_ROOT |
 | `observable/scanned.py` | OBSERVABLE |  |
-| `observable/switched.py` | OBSERVABLE | also claimed by CONCURRENCY_MODEL |
+| `observable/switched.py` | OBSERVABLE |  |
 | `observable/timed.py` | OBSERVABLE |  |
 | `observable/topic.py` | OBSERVABLE |  |
-| `observable/value.py` | OBSERVABLE | also claimed by CONCURRENCY_MODEL, VIEW_MODEL |
+| `observable/value.py` | OBSERVABLE | also claimed by VIEW_MODEL |
 | `observable/wrapper.py` | OBSERVABLE |  |
 | `overlay/dialogs.py` | - |  |
 | `overlay/intent_resolver.py` | OVERLAY |  |
@@ -225,14 +225,14 @@ as an endpoint when it is rewritten to the skill.
 | `platform/tray_sni_plan.py` | TRAY_ICON |  |
 | `platform/tray_win32.py` | TRAY_ICON |  |
 | `platform/tray_win32_plan.py` | TRAY_ICON |  |
-| `remote/codec.py` | WEB_TARGET |  |
+| `remote/codec.py` | CONCURRENCY_MODEL |  |
 | `remote/function.py` | CONCURRENCY_MODEL | also claimed by WEB_TARGET |
-| `remote/pool.py` | WEB_TARGET |  |
+| `remote/pool.py` | CONCURRENCY_MODEL |  |
 | `remote/process.py` | CONCURRENCY_MODEL | also claimed by WEB_TARGET |
 | `remote/scope.py` | WEB_TARGET |  |
 | `remote/threads.py` | CONCURRENCY_MODEL | also claimed by WEB_TARGET |
 | `remote/worker.py` | CONCURRENCY_MODEL | also claimed by WEB_TARGET |
-| `remote/writer.py` | WEB_TARGET |  |
+| `remote/writer.py` | CONCURRENCY_MODEL |  |
 | `rendering/background_renderer.py` | BOX |  |
 | `rendering/fit.py` | - |  |
 | `rendering/fonts.py` | TYPOGRAPHY |  |
@@ -263,11 +263,13 @@ as an endpoint when it is rewritten to the skill.
 | `runtime/window_sizing.py` | APP_WINDOW |  |
 | `scrolling/controller.py` | LAYOUT | also claimed by GEOMETRY |
 | `scrolling/scrollbar_theme_data.py` | THEME |  |
+| `testing/_contained.py` | CONCURRENCY_MODEL |  |
 | `testing/_leaks.py` | CONCURRENCY_MODEL |  |
-| `testing/_support.py` | VIEW_MODEL |  |
+| `testing/_support.py` | CONCURRENCY_MODEL |  |
 | `testing/_tasks.py` | CONCURRENCY_MODEL | also claimed by ERROR_HANDLING |
 | `testing/clock.py` | CONCURRENCY_MODEL |  |
 | `testing/harness.py` | CONCURRENCY_MODEL |  |
+| `testing/mount.py` | CONCURRENCY_MODEL |  |
 | `testing/plugin.py` | CONCURRENCY_MODEL |  |
 | `tests/test_public_imports.py` | PUBLIC_ROOT |  |
 | `theme/dependency.py` | THEME |  |
@@ -287,7 +289,7 @@ as an endpoint when it is rewritten to the skill.
 | `web/server.py` | WEB_TARGET |  |
 | `web/stubs.py` | WEB_TARGET |  |
 | `widgeting/binding_probe.py` | - |  |
-| `widgeting/callbacks.py` | ERROR_HANDLING | also claimed by ASYNCIO_INTEGRATION, HOT_RELOAD |
+| `widgeting/callbacks.py` | ERROR_HANDLING | also claimed by HOT_RELOAD |
 | `widgeting/children_store.py` | WIDGET_ARCHITECTURE |  |
 | `widgeting/context_lookup.py` | APP_WINDOW | also claimed by GEOMETRY |
 | `widgeting/frame_clock.py` | RENDERING_PIPELINE |  |

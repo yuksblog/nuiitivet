@@ -199,13 +199,7 @@ _pending: list[PendingTask] = []
 def spawn_task(
     coro: "Coroutine[Any, Any, Any]", *, owner_name: str = "<unknown>"
 ) -> "asyncio.Task[Any] | PendingTask":
-    """Schedule framework-owned async work. The one place tasks are born.
-
-    Every task the framework creates goes through here -- async event handlers,
-    ``Navigator`` pops, overlay dismissals gated on ``will_pop``, back-button
-    handling -- so that the no-loop policy is written down once and so a test
-    harness can observe in-flight work by registration rather than by inspecting
-    ``asyncio.all_tasks()`` and guessing which tasks are its own.
+    """Schedule framework-owned async work.
 
     Args:
         coro: The coroutine to run. Always consumed: scheduled, kept until the
