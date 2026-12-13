@@ -294,7 +294,7 @@ as an endpoint when it is rewritten to the skill.
 | `widgeting/widget_size_change.py` | GEOMETRY |  |
 | `widgets/_line_break_data.py` | - |  |
 | `widgets/box.py` | BOX |  |
-| `widgets/clickable.py` | INTERACTION_ARCHITECTURE |  |
+| `widgets/clickable.py` | - |  |
 | `widgets/editable_text.py` | TEXT_EDITING |  |
 | `widgets/image.py` | - |  |
 | `widgets/input_filter.py` | TEXT_EDITING |  |

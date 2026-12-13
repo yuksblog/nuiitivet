@@ -393,7 +393,7 @@ flowchart LR
 | `widgeting/widget.py` | the widget's reach, and the invalidation that advances the paint generation (Overview) |
 | `widgeting/widget_kernel.py` | the paint generation, and the children's largest reach a container keeps (Overview) |
 | the transform modifiers | the modifiers that move, scale or fade their child at paint: `modifiers/transform.py` and `modifiers/visible.py` ([MODIFIER.md](MODIFIER.md)) |
-| the other widgets whose reach changes without a layout | the widgets whose shadows, focus ring or divider change their reach: `widgets/box.py` and `widgets/clickable.py`, and a design system's list items ([BOX.md](BOX.md), [INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md), [MATERIAL.md](MATERIAL.md)) |
+| the other widgets whose reach changes without a layout | the widgets whose shadows, focus ring or divider change their reach: `widgets/box.py` and `widgets/clickable.py`, and a design system's list items ([BOX.md](BOX.md), [MATERIAL.md](MATERIAL.md)) |
 | the cull | the paint of a container's children, which skips a child that lies outside the clip: `layout/layout_utils.py` ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
 | `rendering/skia/paint_cache.py` | `CachedPaintMixin`, a widget's recording sized to its rect and reach ([PAINT_CACHE.md](PAINT_CACHE.md)) |
 | the faders | the widgets that fade a subtree on a layer: `modifiers/transform.py` and `modifiers/visible.py`, and a design system's disabled button and page transition ([MODIFIER.md](MODIFIER.md), [MATERIAL.md](MATERIAL.md)) |

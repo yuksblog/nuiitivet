@@ -14,13 +14,11 @@ How a widget comes to take input.
 ```mermaid
 flowchart LR
     interaction["widgets/<br>interaction.py"]
-    clickable["widgets/<br>clickable.py"]
     hosts[the host widgets]
     modifiers[the interaction modifiers]
     window[the window]
     overlay[the overlay]
 
-    clickable -- "builds its nodes at construction" --> interaction
     hosts -- "build their nodes at construction" --> interaction
     modifiers -- "add a node to the widget, or to one region around it" --> interaction
     window -- "builds its drag area as a host" --> interaction
@@ -84,17 +82,15 @@ flowchart LR
     window[the window]
     events["runtime/<br>app_events.py"]
     interaction["widgets/<br>interaction.py"]
-    clickable["widgets/<br>clickable.py"]
     capture["runtime/<br>pointer.py"]
-    hosts[the host widgets]
-    modifiers[the interaction modifiers]
+    cursorhosts[the hosts with a cursor of their own]
+    cursormod["modifiers/<br>cursor.py"]
 
     backend -- "pointer input" --> window
     window -- "delivers each event" --> events
-    modifiers -- "a cursor, or a State of one" --> interaction
-    interaction -- "asks the host's own answer" --> clickable
-    interaction -- "asks the host's own answer" --> hosts
-    clickable -- "its own answer changed" --> interaction
+    cursormod -- "a cursor, or a State of one" --> interaction
+    interaction -- "asks the host's own answer" --> cursorhosts
+    cursorhosts -- "its own answer changed" --> interaction
     interaction -- "a host's answer changed" --> window
     window -- "resolves the cursor again" --> events
     events -- "the owner of the pointer" --> capture
@@ -103,7 +99,7 @@ flowchart LR
     window -- "shows a changed cursor" --> backend
 
     classDef endpoint fill:none
-    class backend,window,hosts,modifiers endpoint
+    class backend,window,cursorhosts,cursormod endpoint
 ```
 
 #### A key reaches a handler
@@ -141,7 +137,6 @@ flowchart LR
     window[the window]
     events["runtime/<br>app_events.py"]
     interaction["widgets/<br>interaction.py"]
-    clickable["widgets/<br>clickable.py"]
     overlay[the overlay]
     blockers[the blockers]
     containers[the containers]
@@ -152,13 +147,13 @@ flowchart LR
     backend -- "key events" --> window
     window -- "the open input-blocking entry" --> overlay
     window -- "whether a subtree is hidden" --> blockers
-    window -- "whether a disabled control hides its subtree" --> clickable
     window -- "the children the walk descends into" --> containers
     window -- "moves the focus among the stops" --> interaction
     interaction -- "requests the focus" --> window
     interaction -- "the members of a stop group" --> window
     events -- "clears the focus a press left" --> window
     roving -- "how its parts share one stop" --> interaction
+    interaction -- "moves a scope's current member" --> roving
     roving -- "reads how the user drives the app" --> window
     roving -- "clears its focus" --> window
     roving -- "scrolls an unbuilt item's slot on screen" --> viewport
@@ -178,7 +173,6 @@ flowchart LR
     backend[the backend]
     window[the window]
     interaction["widgets/<br>interaction.py"]
-    clickable["widgets/<br>clickable.py"]
     overlay[the overlay]
     blockers[the blockers]
     containers[the containers]
@@ -187,7 +181,6 @@ flowchart LR
     backend -- "settles the focus after the layout" --> window
     window -- "the open input-blocking entry" --> overlay
     window -- "whether a subtree is hidden" --> blockers
-    window -- "whether a disabled control hides its subtree" --> clickable
     window -- "the children the walk descends into" --> containers
     window -- "moves the focus among the stops" --> interaction
     window -- "scrolls a focus the keyboard gave on screen" --> viewport
@@ -201,7 +194,6 @@ flowchart LR
 | Module | Role |
 | --- | --- |
 | `widgets/interaction.py` | the nodes a widget takes its input and focus through, and the hosts that carry them, such as the `InteractionRegion` a modifier wraps around a widget |
-| `widgets/clickable.py` | `Clickable`, the clickable host most controls inherit |
 | `runtime/app_events.py` | the window's pointer dispatch: the target of each pointer event and file drop, and the cursor over it |
 | `runtime/pointer.py` | `PointerCaptureManager`, the record of which widget owns each pointer, one per window |
 | `widgeting/widget_input.py` | `InputHubMixin`, every widget's entry for a pointer event or a file drop, and its calls to capture the pointer |
@@ -210,13 +202,15 @@ flowchart LR
 | the hit test | the widget under a point: `widgeting/widget_kernel.py` and `widgeting/hit_participation.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [HIT_TESTING.md](HIT_TESTING.md)) |
 | `widgeting/widget_lifecycle.py` | the unmount of a widget ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | the scrollable | the widget that takes its pointer events in its own handler, without nodes: `layout/scrollable.py` ([LAYOUT.md](LAYOUT.md)) |
-| `observable/` | the batch that holds back what a State write notifies until it ends: `observable/batching.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
+| `observable/` | the batch that holds back the derivations a State write reaches until it ends: `observable/batching.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
 | the interaction modifiers | the modifiers that give a widget input: `modifiers/focus.py`, `modifiers/clickable.py`, `modifiers/hover.py`, `modifiers/pointer_input.py`, `modifiers/drop_target.py`, `modifiers/cursor.py`, `modifiers/key_shortcut.py`, `modifiers/context_menu.py` and `modifiers/tooltip.py` ([MODIFIER.md](MODIFIER.md), [KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
-| the host widgets | the widgets that inherit `InteractionHostMixin` directly: `widgets/editable_text.py`, `widgets/text_field.py`, `widgets/scrollbar.py`, `matplotlib/figure.py` and a design system's widgets ([TEXT_EDITING.md](TEXT_EDITING.md), [LAYOUT.md](LAYOUT.md), [MATERIAL.md](MATERIAL.md)) |
+| the host widgets | the widgets that inherit `InteractionHostMixin` directly, such as `widgets/clickable.py`, `widgets/editable_text.py`, `widgets/scrollbar.py` and a design system's widgets ([TEXT_EDITING.md](TEXT_EDITING.md), [LAYOUT.md](LAYOUT.md), [MATERIAL.md](MATERIAL.md)) |
+| `modifiers/cursor.py` | the `cursor()` modifier, which sets the cursor a widget shows ([MODIFIER.md](MODIFIER.md)) |
+| the hosts with a cursor of their own | the hosts that answer a cursor of their own when no `cursor()` is set, such as `widgets/clickable.py`, `widgets/editable_text.py` and a design system's text fields ([TEXT_EDITING.md](TEXT_EDITING.md), [MATERIAL.md](MATERIAL.md)) |
 | `runtime/shortcut_dispatch.py` | the test that says whether a widget is in the foreground, for a shortcut binding ([KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
 | the overlay | the entries a window shows above its content, the topmost input-blocking one among them: `overlay/overlay.py` and its plain dialogs in `overlay/dialogs.py` ([OVERLAY.md](OVERLAY.md)) |
 | the navigator | the routes of a window: `navigation/navigator.py` ([NAVIGATION.md](NAVIGATION.md)) |
-| the blockers | the `FocusTraversalBlocker`s other than `Clickable`, which hide their subtree from Tab at times: `Collapsible` in `layout/collapsible.py`, and `modifiers/block_focus_traversal.py`, which `modifiers/visible.py` uses ([MODIFIER.md](MODIFIER.md)) |
+| the blockers | the `FocusTraversalBlocker`s, which hide their subtree from Tab at times: `Clickable` in `widgets/clickable.py`, `Collapsible` in `layout/collapsible.py`, and `modifiers/block_focus_traversal.py`, which `modifiers/visible.py` uses ([LAYOUT.md](LAYOUT.md), [MODIFIER.md](MODIFIER.md)) |
 | the containers | the children a walk descends into, narrowed by a container that keeps children mounted off screen: `widgeting/widget_children.py`, `layout/deck.py` and `navigation/navigator.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [LAYOUT.md](LAYOUT.md), [NAVIGATION.md](NAVIGATION.md)) |
 | the roving widgets | a design system's widgets that move the focus among their parts, such as a menu, a slider and a list ([MATERIAL.md](MATERIAL.md)) |
 | the semantics bridge | the bridge that carries an action of assistive technology to a widget: `runtime/semantics_tree.py` ([ACCESSIBILITY.md](ACCESSIBILITY.md)) |
@@ -236,7 +230,6 @@ sequenceDiagram
     participant R as the roving widgets
     participant O as the overlay
     participant K as the blockers
-    participant L as widgets/<br>clickable.py
     participant C as the containers
 
     B->>W: a Tab press
@@ -249,7 +242,6 @@ sequenceDiagram
     else the Tab leaves the scope, or no scope encloses the focused node
         W->>O: the open input-blocking entry, where the walk starts
         W->>K: whether each subtree is hidden
-        W->>L: whether a disabled control hides its subtree
         W->>C: the children to descend into
         W->>I: focuses the next stop in the Tab's direction, as the keyboard
         opt a scope encloses the next stop
