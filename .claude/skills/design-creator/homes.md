@@ -241,9 +241,9 @@ as an endpoint when it is rewritten to the skill.
 | `runtime/threading.py` | CONCURRENCY_MODEL |  |
 | `runtime/title_bar.py` | APP_WINDOW |  |
 | `runtime/ui_scale.py` | UI_SCALE |  |
-| `runtime/window.py` | APP_WINDOW | also claimed by DEV_BRIDGE, DEV_MODES, GEOMETRY, KEYBOARD_SHORTCUTS, PAINT_CACHE, TEXT_EDITING, TRAY_ICON, UI_SCALE |
+| `runtime/window.py` | APP_WINDOW | also claimed by DEV_BRIDGE, DEV_MODES, KEYBOARD_SHORTCUTS, PAINT_CACHE, TEXT_EDITING, TRAY_ICON, UI_SCALE |
 | `runtime/window_sizing.py` | APP_WINDOW |  |
-| `scrolling/controller.py` | LAYOUT | also claimed by GEOMETRY |
+| `scrolling/controller.py` | LAYOUT |  |
 | `scrolling/scrollbar_style.py` | - |  |
 | `scrolling/scrollbar_theme_data.py` | THEME |  |
 | `testing/_contained.py` | CONCURRENCY_MODEL |  |
@@ -274,7 +274,7 @@ as an endpoint when it is rewritten to the skill.
 | `widgeting/binding_probe.py` | - |  |
 | `widgeting/callbacks.py` | ERROR_HANDLING | also claimed by HOT_RELOAD |
 | `widgeting/children_store.py` | WIDGET_ARCHITECTURE |  |
-| `widgeting/context_lookup.py` | APP_WINDOW | also claimed by GEOMETRY |
+| `widgeting/context_lookup.py` | APP_WINDOW |  |
 | `widgeting/frame_clock.py` | RENDERING_PIPELINE |  |
 | `widgeting/held_subscription.py` | WIDGET_ARCHITECTURE |  |
 | `widgeting/hit_participation.py` | HIT_TESTING |  |
@@ -289,7 +289,7 @@ as an endpoint when it is rewritten to the skill.
 | `widgeting/widget_builder.py` | WIDGET_ARCHITECTURE |  |
 | `widgeting/widget_children.py` | WIDGET_ARCHITECTURE |  |
 | `widgeting/widget_input.py` | INTERACTION_ARCHITECTURE |  |
-| `widgeting/widget_kernel.py` | WIDGET_ARCHITECTURE | also claimed by GEOMETRY, PAINT_CACHE |
+| `widgeting/widget_kernel.py` | WIDGET_ARCHITECTURE | also claimed by PAINT_CACHE |
 | `widgeting/widget_lifecycle.py` | WIDGET_ARCHITECTURE |  |
 | `widgeting/widget_size_change.py` | GEOMETRY |  |
 | `widgets/_line_break_data.py` | - |  |
@@ -299,7 +299,7 @@ as an endpoint when it is rewritten to the skill.
 | `widgets/image.py` | - |  |
 | `widgets/input_filter.py` | TEXT_EDITING |  |
 | `widgets/interaction.py` | INTERACTION_ARCHITECTURE |  |
-| `widgets/raster_surface.py` | - | also claimed by GEOMETRY, UI_SCALE |
+| `widgets/raster_surface.py` | - | also claimed by UI_SCALE |
 | `widgets/scrollbar.py` | LAYOUT |  |
 | `widgets/semantics.py` | ACCESSIBILITY |  |
 | `widgets/text.py` | TYPOGRAPHY |  |

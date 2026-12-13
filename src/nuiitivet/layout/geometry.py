@@ -211,11 +211,12 @@ class GeometryProxy:
     def size(self) -> State[Size]:
         """The provider's ``(width, height)``.
 
-        ``Size(0, 0)`` until the widget is mounted, and in a tree with no
-        provider. From the mount it is the size of the nearest provider,
+        ``Size(0, 0)`` until the widget is first mounted under a provider.
+        From the mount it is the size of the nearest provider,
         there for the first ``build()``. After the unmount it keeps the last
         size. A widget mounted again follows the provider nearest to its new
-        place.
+        place. It is the proxy's own ``State``, never the provider's: the
+        same object before the mount and across mounts.
         """
         return self._size
 

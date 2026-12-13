@@ -17,8 +17,9 @@ the answer scoped to *this* window instead of a process-wide global.
 :func:`find_app` resolves the app-wide half through
 :class:`~nuiitivet.runtime.app.AppScope`.
 
-:class:`ContextProxy` is the base of what ``X.proxy(context)`` returns: a
-stand-in made in ``__init__`` that runs the lookup when it is used.
+:class:`ContextProxy` is the base of the ``X.proxy(context)`` stand-ins
+made in ``__init__`` that run the lookup when used; ``Geometry.proxy``
+returns its own kind, which follows the provider from the mount.
 """
 
 from __future__ import annotations

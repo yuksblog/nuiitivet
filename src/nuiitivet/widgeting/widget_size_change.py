@@ -2,12 +2,12 @@
 
 A ``State`` write from inside ``layout()`` propagates synchronously and
 tears the frame for consumers measured earlier in the same pass, so layout only
-*queues* here; the app flushes the queue between frames, before the next frame's
-build flush. Size-change callbacks (arbitrary user code) and deferred publishes
-(framework state such as ``Geometry``'s size and scroll metrics, and
+*queues* here; a frame start flushes the queue, before its build flush.
+Size-change callbacks (arbitrary user code, and ``Geometry``'s publish of its
+size) and deferred publishes (framework state such as the scroll metrics, and
 ``RasterSurface`` renders) both ride the queue, keyed by owner and coalesced to
 the latest entry. Size-change entries hold a weak reference, so a widget dropped
-before the flush is skipped.
+before the flush is skipped. So is a widget unmounted before the flush.
 """
 
 from __future__ import annotations

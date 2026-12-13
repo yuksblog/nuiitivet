@@ -317,7 +317,7 @@ flowchart LR
 | `runtime/chrome.py` | `OSChrome` and `CustomChrome` with its `Border`, the decoration a window asks for |
 | `runtime/title_bar.py` | `WindowDragArea`, an `InteractionRegion` subclass, the custom header the user drags the OS window by |
 | `runtime/window_sizing.py` | `WindowSizing`, a window's size, fixed or its content's, and `WindowPosition`, its place on a screen |
-| `widgeting/context_lookup.py` | the walk up from a widget behind every `X.of()`, and `ContextProxy`, the base of every `X.proxy()` |
+| `widgeting/context_lookup.py` | the walk up from a widget behind every `X.of()`, and `ContextProxy`, the base of the `X.proxy()` stand-ins that look up at each use, such as `AppProxy` and `NavigatorProxy` |
 | The Backend | the loop that realizes the open windows and runs their frames (Platforms) |
 | the app's code | the app's own code: its entry point, its widgets and its ViewModels |
 | the worker pools | the Pythons and the page's workers that run the functions marked to run off the UI thread: `remote/worker.py` ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |

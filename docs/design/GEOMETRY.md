@@ -1,241 +1,169 @@
 # Geometry
 
-The parent decides a widget's size in layout. The measurement is recorded
-as a layout result. This page is how it reaches the code that reads it.
+## The Measured Size
 
-## Overview
-
-Three groups of modules carry a measurement from the layout that made it to
-the code that reads it.
+What a layout measures reaches the code that reads it once the layout is
+over. A widget reads its own size through `on_size_changed`. It reads an
+ancestor's size through `Geometry`.
 
 ### Structure
 
-```mermaid
-flowchart LR
-    queue[The Queue]
-    providers[The Providers]
-    frame[The Frame]
-    app[the app]
+#### A size or a publish is queued
 
-    providers -- "queue_size_change · add_size_callback" --> queue
-    frame -- "flush_size_change_callbacks()" --> queue
-    frame -- "Geometry(content)" --> providers
-    app -- "Geometry.of(self).size · Geometry.proxy(self).size · on_size_changed(callback)" --> providers
-    queue -- "callback(size)" --> app
-```
-
-| Module | Role |
-| --- | --- |
-| The Queue | holds a measurement between the layout that made it and the frame that reports it |
-| The Providers | `Geometry` for a subtree, `on_size_changed` for one widget |
-| The Frame | drains the queue at the start of each frame |
-| the app | the widgets that read a `Geometry` or carry a size callback |
-
-### Promises
-
-- No `State` is written during layout. No size callback runs during
-  layout.
-
-## The Queue
-
-A measurement waits here from the layout that made it to the start of the
-next frame.
-
-### Structure
+A measured size or a publish, from the code that queues it to the queue.
 
 ```mermaid
 flowchart LR
-    kernel[widgeting/widget_kernel.py]
-    sizechange[widgeting/widget_size_change.py]
-    window[runtime/window.py]
-    geometry[layout/geometry.py]
-    scroll[scrolling/controller.py]
-    raster[widgets/raster_surface.py]
-    app[the app]
+    base[the widget base]
+    geometry["layout/<br>geometry.py"]
+    publishers[the deferred publishers]
+    sizechange["widgeting/<br>widget_size_change.py"]
 
-    kernel -- "queue_size_change(widget, size), from set_layout_rect" --> sizechange
-    geometry -- "queue_size_change(self, size), from layout" --> sizechange
-    scroll -- "queue_deferred_publish(state, publish_metrics, affects_layout=True, widget)" --> sizechange
-    raster -- "queue_deferred_publish(self, _render, affects_layout=False, widget)" --> sizechange
-    sizechange -- "invalidate(), on the first queued entry" --> kernel
-    window -- "flush_size_change_callbacks()" --> sizechange
-    sizechange -- "_dispatch_size_change(size)" --> kernel
-    kernel -- "callback(size)" --> app
+    base -- "queues a widget's size as it is placed" --> sizechange
+    geometry -- "queues its own size from its layout" --> sizechange
+    publishers -- "queue a publish for the next frame start" --> sizechange
+    sizechange -- "asks for a frame through the widget" --> base
+
+    classDef endpoint fill:none
+    class base,publishers endpoint
 ```
+
+#### The queue runs
+
+A frame start, from the queue to the publishes and the size callbacks it
+runs.
+
+```mermaid
+flowchart LR
+    starts[the frame starts]
+    sizechange["widgeting/<br>widget_size_change.py"]
+    publishers[the deferred publishers]
+    base[the widget base]
+    callbacks["widgeting/<br>callbacks.py"]
+    code[the app's code]
+    geometry["layout/<br>geometry.py"]
+    observable[observable/]
+
+    starts -- "runs the queue" --> sizechange
+    sizechange -- "runs each queued publish" --> publishers
+    sizechange -- "hands each widget its last queued size" --> base
+    base -- "runs each size callback through it" --> sizechange
+    sizechange -- "runs a size callback, contained" --> callbacks
+    callbacks -- "calls the app's size callback" --> code
+    callbacks -- "hands a Geometry its new size" --> geometry
+    geometry -- "publishes its new size" --> observable
+
+    classDef endpoint fill:none
+    class starts,publishers,base,callbacks,code,observable endpoint
+```
+
+#### A size callback is registered
+
+A size callback, from the code that registers it to the widget that holds
+it, and to its first run on a widget laid out already.
+
+```mermaid
+flowchart LR
+    code[the app's code]
+    sizechanged["modifiers/<br>size_changed.py"]
+    geometry["layout/<br>geometry.py"]
+    base[the widget base]
+    sizechange["widgeting/<br>widget_size_change.py"]
+    callbacks["widgeting/<br>callbacks.py"]
+
+    code -- "applies the size modifier to a widget" --> sizechanged
+    sizechanged -- "registers the callback on the widget" --> base
+    geometry -- "registers its size publish as a size callback" --> base
+    base -- "runs it at once on a widget laid out already" --> sizechange
+    sizechange -- "runs a size callback, contained" --> callbacks
+    callbacks -- "calls the app's size callback" --> code
+
+    classDef endpoint fill:none
+    class code,base,callbacks endpoint
+```
+
+#### A Geometry is placed
+
+A `Geometry`, from the code that puts one above a tree or around a pane.
+
+```mermaid
+flowchart LR
+    hosts[the hosts]
+    code[the app's code]
+    geometry["layout/<br>geometry.py"]
+
+    hosts -- "put a root Geometry above the tree they mount" --> geometry
+    code -- "wraps a pane in a Geometry" --> geometry
+
+    classDef endpoint fill:none
+    class hosts,code endpoint
+```
+
+#### A widget reads an ancestor's size
+
+A read of a `Geometry`'s size, from the widget that reads it to the nearest
+`Geometry` above it.
+
+```mermaid
+flowchart LR
+    code[the app's code]
+    geometry["layout/<br>geometry.py"]
+    lookup["widgeting/<br>context_lookup.py"]
+    base[the widget base]
+    observable[observable/]
+
+    code -- "reads the nearest Geometry's size" --> geometry
+    code -- "follows the size" --> observable
+    geometry -- "finds the nearest Geometry above the reader" --> lookup
+    geometry -- "follows the reader's mounts and unmounts" --> base
+    geometry -- "follows the nearest Geometry's size" --> observable
+
+    classDef endpoint fill:none
+    class code,lookup,base,observable endpoint
+```
+
+#### The participants
 
 | Module | Role |
 | --- | --- |
-| `widgeting/widget_kernel.py` | stores the layout result on the widget, holds its size callbacks, runs them |
-| `widgeting/widget_size_change.py` | the queue and its flush |
-| `runtime/window.py` | the flush's caller (The Frame) |
-| `layout/geometry.py` | queues its own size (The Providers) |
-| `scrolling/controller.py` | queues the publish of the scroll metrics |
-| `widgets/raster_surface.py` | queues a `RasterSurface` render |
-| the app | the size callbacks |
+| `widgeting/widget_size_change.py` | the queue that holds until the next frame start a publish of framework state, and a widget's measured size for its size callbacks |
+| `layout/geometry.py` | `Geometry`, a widget around one child that publishes its own size to the widgets below it, and `GeometryProxy`, which a widget takes in its `__init__` and which follows the nearest `Geometry` from the mount |
+| `modifiers/size_changed.py` | `on_size_changed`, the modifier that registers a size callback on the widget it is applied to |
+| the widget base | the base every widget shares, which holds a widget's size callbacks, asks the window for a frame and runs its mount and unmount hooks: `widgeting/widget_kernel.py`, `widgeting/widget_lifecycle.py` and `widgeting/widget.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| the deferred publishers | the code that queues a `State` write no layout may make, or work for the next frame start, such as `scrolling/controller.py` and `widgets/raster_surface.py` ([LAYOUT.md](LAYOUT.md)) |
+| the frame starts | the code that runs the queue at each frame start, and in the passes a one-shot render and a settle run in its place: `runtime/window.py` and `_interaction/action.py` ([APP_WINDOW.md](APP_WINDOW.md), [DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| `widgeting/callbacks.py` | the run of an app's event handler, an async one as a task ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
+| the app's code | the app's own code: its widgets, the panes it wraps in a `Geometry` and its size callbacks |
+| `observable/` | the `State`s that hold a `Geometry`'s size and a `GeometryProxy`'s copy of it, in `observable/value.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
+| the hosts | the code that puts a root `Geometry` above a tree it mounts: `runtime/window.py` and `testing/mount.py` ([APP_WINDOW.md](APP_WINDOW.md), [CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
+| `widgeting/context_lookup.py` | the walk up from a widget to the nearest provider of a class ([APP_WINDOW.md](APP_WINDOW.md)) |
 
 ### Sequence
 
-#### A measurement reaches its consumers
+A widget's size, from the layout that measured it to its size callbacks at
+the next frame start.
 
 ```mermaid
 sequenceDiagram
-    participant K as widget_kernel.py
-    participant Q as widget_size_change.py
-    participant W as runtime/window.py
-    participant S as scrolling/controller.py
-    participant C as the app
+    participant T as the widget base
+    participant Q as widgeting/<br>widget_size_change.py
+    participant F as the frame starts
+    participant H as widgeting/<br>callbacks.py
+    participant C as the app's code
 
-    Note over K: set_layout_rect(x, y, width, height), from the parent's layout in frame N
-    K->>Q: queue_size_change(widget, size)
-    Q->>K: invalidate(), on the first entry
-    Note over W: frame N+1 starts
-    W->>Q: flush_size_change_callbacks()
-    Q->>S: publish_metrics(), each deferred publish
-    Q->>K: _dispatch_size_change(size), once per widget
-    K->>C: callback(size)
-    Note over W: the frame continues (The Frame)
-```
-
-### Promises
-
-- A size callback runs once per changed size.
-- A widget dropped or unmounted before the flush is skipped.
-- A flush reports a change only when a size callback or a publish with
-  `affects_layout=True` ran, or a publish was queued during it. A
-  `RasterSurface` render runs at the flush and reports none.
-
-## The Providers
-
-`Geometry` publishes its own measured size to its subtree as a
-`State[Size]`. A `GeometryProxy` hands one widget that size before the
-widget is mounted. `on_size_changed` reports a widget's size to the widget
-that carries it.
-
-### Structure
-
-```mermaid
-flowchart LR
-    geometry[layout/geometry.py]
-    modifier[modifiers/size_changed.py]
-    lookup[widgeting/context_lookup.py]
-    lifecycle[widgeting/widget_lifecycle.py]
-    kernel[widgeting/widget_kernel.py]
-    sizechange[widgeting/widget_size_change.py]
-    app[the app]
-
-    geometry -- "layout(cw, ch), the child at its own size" --> app
-    geometry -- "queue_size_change(self, size)" --> sizechange
-    geometry -- "add_size_callback(_publish_size)" --> kernel
-    app -- "Geometry.of(self).size · Geometry.proxy(self).size" --> geometry
-    geometry -- "find_provider(context, Geometry)" --> lookup
-    geometry -- "_add_pre_mount_hook(_follow) · add_unmount_callback(_release)" --> lifecycle
-    lifecycle -- "_follow(), at each mount · _release(), at each unmount" --> geometry
-    app -- "on_size_changed(callback)" --> modifier
-    modifier -- "add_size_callback(callback)" --> kernel
-```
-
-| Module | Role |
-| --- | --- |
-| `layout/geometry.py` | `Geometry`, a widget around one child, publishing `size`; `GeometryProxy`, a `State[Size]` of its own that copies the `size` of the `Geometry` nearest to one widget |
-| `modifiers/size_changed.py` | `on_size_changed`, the callback registered on the widget it is applied to |
-| `widgeting/context_lookup.py` | resolves a `.of()` lookup along the parent chain |
-| `widgeting/widget_lifecycle.py` | runs a proxy's hook at each mount and its callback at each unmount ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
-| `widgeting/widget_kernel.py` | the size callbacks a widget holds (The Queue) |
-| `widgeting/widget_size_change.py` | the queue (The Queue) |
-| the app | the child a `Geometry` lays out, the descendants that read it, the widgets that carry a modifier |
-
-### Promises
-
-- Constraints are not published.
-- `size` is one `State`, never a width and a height apart.
-- The nearest `Geometry` wins.
-- A `GeometryProxy` never hands out a provider's `State`. Its `size` holds
-  `Size(0, 0)` until the first mount, and in a tree with no `Geometry`.
-- A `GeometryProxy` holds the nearest `Geometry`'s size when its widget's
-  `on_mount` runs.
-- A `GeometryProxy` subscribes to no `Geometry` while its widget is
-  unmounted. Its `size` keeps the last value.
-- A widget mounted again is followed to the `Geometry` nearest to its new
-  place.
-- A `GeometryProxy` holds its widget weakly.
-- `on_size_changed` adds no node to the tree. It creates no scope.
-
-## The Frame
-
-The window runs the frame the queue was drained for. `render_to_png` drains
-the queue again until a drain reports no change, before it paints.
-
-### Structure
-
-```mermaid
-flowchart LR
-    window[runtime/window.py]
-    sizechange[widgeting/widget_size_change.py]
-    binding[widgeting/widget_binding.py]
-    builder[widgeting/widget_builder.py]
-    tree[the widget tree]
-
-    window -- "flush_size_change_callbacks()" --> sizechange
-    window -- "flush_binding_invalidations()" --> binding
-    window -- "flush_scope_recompositions()" --> builder
-    window -- "Geometry(content), under the scopes" --> tree
-    window -- "layout(w, h) · paint(canvas)" --> tree
-```
-
-| Module | Role |
-| --- | --- |
-| `runtime/window.py` | runs the frame |
-| `widgeting/widget_size_change.py` | the queue (The Queue) |
-| `widgeting/widget_binding.py` | the binding invalidations ([OBSERVABLE.md](OBSERVABLE.md)) |
-| `widgeting/widget_builder.py` | the scope recompositions ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
-| the widget tree | the scopes, the root `Geometry` (The Providers), the content |
-
-### Sequence
-
-#### A frame starts
-
-```mermaid
-sequenceDiagram
-    participant W as runtime/window.py
-    participant Q as widget_size_change.py
-    participant B as widget_binding.py
-    participant R as widget_builder.py
-    participant T as the widget tree
-
-    W->>Q: flush_size_change_callbacks()
-    W->>B: flush_binding_invalidations()
-    W->>R: flush_scope_recompositions()
-    W->>T: layout(w, h)
-    W->>T: paint(canvas)
-```
-
-#### A snapshot drains the queue before it paints
-
-```mermaid
-sequenceDiagram
-    participant W as runtime/window.py
-    participant Q as widget_size_change.py
-    participant B as widget_binding.py
-    participant R as widget_builder.py
-    participant T as the widget tree
-
-    Note over W: render_to_png: mount, layout(w, h)
-    loop a bounded number of times
-        W->>Q: flush_size_change_callbacks()
-        alt no change reported
-            Q-->>W: False
-        else a change reported
-            W->>B: flush_binding_invalidations()
-            W->>R: flush_scope_recompositions()
-            W->>T: layout(w, h)
-        end
+    T->>Q: queues the widget's size as its parent places it
+    Q->>T: asks for a frame, on the widget's first entry
+    F->>Q: runs the queue, at the next frame start
+    Q->>T: hands the widget its last queued size, unless it was dropped or unmounted
+    opt the size differs from the last one reported
+        T->>Q: runs each size callback through it
+        Q->>H: runs the callback, its failure contained
+        H->>C: calls the size callback
     end
-    W->>T: paint(canvas)
-    Note over W: unmount
 ```
 
-### Promises
+### Rules
 
-- The live frame runs no size callback between layout and paint.
-- A snapshot paints after a bounded number of drains.
-- The window wraps the content in a `Geometry`.
+- No `layout()` writes a `State`, and no framework code it calls does,
+  apart from the mounts a lazy container runs. That code queues the write in
+  `widgeting/widget_size_change.py`.
