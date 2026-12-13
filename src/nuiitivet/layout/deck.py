@@ -69,15 +69,7 @@ class Deck(Widget):
         self._validate_index()
 
     def on_mount(self) -> None:
-        """Follow the index State for as long as this Deck is in the tree.
-
-        The State belongs to the app and outlives this widget, so a bare
-        ``subscribe`` in the constructor left it holding ``_on_index_changed``
-        forever -- the leak this framework's ``bind()`` convention exists to
-        prevent. A ``dispose()`` method used to sit here doing the cleanup, and
-        never ran: ``Widget`` has no ``dispose`` hook for anything to call it
-        from.
-        """
+        """Follow the index State while this Deck is mounted; read it again at each mount."""
         super().on_mount()
         if self._index_state is None:
             return

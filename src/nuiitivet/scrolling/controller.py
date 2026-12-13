@@ -182,8 +182,8 @@ class ScrollController:
     def max_extent(self) -> float:
         """Maximum scrollable distance in pixels.
 
-        Computed as content_size - viewport_size. Updated automatically by the
-        scrollable widget.
+        Computed as content_size - viewport_size. Updated by the layout of
+        the ``ScrollViewport`` that applies this controller.
         """
         return self._primary_axis_state()._max_extent
 
@@ -304,7 +304,7 @@ class ScrollController:
     ) -> None:
         """Record scroll metrics and queue their State publish.
 
-        For the scrollable widget only. Called from ``layout()``, where a
+        For ``ScrollViewport`` only. Called from ``layout()``, where a
         State write is forbidden; *widget* has a frame requested for the
         flush.
         """

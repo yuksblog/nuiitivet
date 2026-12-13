@@ -83,8 +83,8 @@ bind them all. Each `##` after it is one box of the overview, for one of two
 reasons:
 
 - A zoom: the box drawn one level finer, the modules of a group or the
-  classes of a module. A box that is one module is zoomed only when its
-  classes talk to each other; otherwise the overview is its home
+  classes of a module. A box is zoomed only when its modules or classes
+  talk to each other; otherwise the overview is their home
 - An implementation: the module that fills a role on one platform, where it
   has edges or rules of its own. It is drawn at the overview's level
 
@@ -119,10 +119,17 @@ classes talk to each other, is drawn at the class level (C4 level 4): a box
 is a class.
 
 **An overview box is a role, whatever modules fill it.** Modules that fill
-one role on different platforms are one box: the in-app bar of Windows and
-Linux and the global bar of macOS are one box, the surface. An overview edge
-holds for the role on every platform; an edge only one implementation has is
-drawn in that implementation's subject.
+one role are one box in every diagram of the first subject: `Row`, `Column`
+and `Grid` are one box, the containers. A new member then changes no
+overview diagram. The box has the role's edges; how a member keeps the
+role's contract is not drawn. A capability only some members have, one the
+app can see, such as a container that shows one of its children, makes
+those members a box of their own in that capability's story, its row saying
+what makes a module one of them. Modules that fill one role on different
+platforms are one box too: the in-app bar of Windows and Linux and the
+global bar of macOS are one box, the surface. They never run side by side,
+so an overview edge holds for the role on every platform, and an edge only
+one implementation has is drawn in that implementation's subject.
 
 **An endpoint is a role too.** Modules whose home is elsewhere, and that
 play one part in this page's story, are one endpoint box:
@@ -135,11 +142,11 @@ another page is drawn as its role, or at that page's granularity
 page's story passes through it.
 
 **Modules that play one part in a story are one box, its row naming them.**
-A module is drawn on its own in the story where it has an edge the others
-lack. No two boxes of one diagram hold the same module: beside a module
-drawn on its own, the group box is the others. A package and one of its
-modules are never both boxes of one Structure: the package becomes a group
-box, its row naming its modules.
+In a zoom, a module is drawn on its own in the story where it has an edge
+the others lack. No two boxes of one diagram hold the same module: beside a
+module drawn on its own, the group box is the others. A package and one of
+its modules are never both boxes of one Structure: the package becomes a
+group box, its row naming its modules.
 
 An actor outside the code, the human or a thread, may stand beside the
 boxes.
@@ -438,7 +445,7 @@ reviewed.
 - [ ] The outline was written in the reply before the edit; every heading in the diff is one of its nodes; `grep -n '^##' docs/design/<page>.md`, read top to bottom, shows each subject's Structure, then its Platforms, its Sequence and its Rules where it has them, and divides on one axis at each level
 - [ ] The `#` title has no paragraph; each Purpose is a sentence or two that explains no mechanism and defines no term; each diagram has its own `####` with one sentence before it saying what the story is, defining no term and retelling no edge, except the one diagram of a section, which stands under the `###`; the Module/Role table closes the Structure, under its own `####` where the Structure has them
 - [ ] Each subject's Structure is at one level, modules or packages, or the classes of one module; a `flowchart` for communication, one per story where several stories cross, no relation of the design left out; no `classDiagram`: `grep -n classDiagram docs/design/<page>.md` prints nothing; every box has a row, its role one sentence
-- [ ] Each overview box is a role; modules that fill one role on different platforms are one box, with a `### Platforms` table naming them; an overview edge holds on every platform
+- [ ] Each overview box is a role; modules that fill one role are one box in every diagram of the first subject, with the role's edges and none for how a member keeps the role's contract; members with a capability the app can see that the others lack are a box of their own only in that capability's story; a box is zoomed only where its modules or classes talk to each other; modules that fill one role on different platforms are one box, with a `### Platforms` table naming them; an overview edge of such a box holds on every platform
 - [ ] Each endpoint is a role, modules playing one part in the story merged into one box with its row naming them and linking each of their home pages; an edge joins two endpoints only where the page's story passes through it; in each diagram, no relation is split into its steps across edges running the same way between two boxes; no `subgraph`: `grep -n subgraph docs/design/<page>.md` prints nothing; no two boxes of one diagram hold the same module; no package box beside a box of one of its modules; a design system's endpoint row on a core page names no module
 - [ ] No function name, argument or private member on an edge or in a message: `grep -nE -- '-- "[^"]*(\(|[a-z]_[a-z]|\b_[a-z])' docs/design/<page>.md` prints nothing, and every message line of each `sequenceDiagram` is read; each edge label is one relation in a few words
 - [ ] No self-message and no `Note`: `grep -nP '^\s*(\w+)-+>>[+-]?\1\s*:|^\s*Note ' docs/design/<page>.md` prints nothing; every case is an order a rule rests on, or a process through three or more modules or methods that no one function runs in order; every Sequence participant is a box of the Structure or an actor

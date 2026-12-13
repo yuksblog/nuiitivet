@@ -84,10 +84,10 @@ as an endpoint when it is rewritten to the skill.
 | `input/pointer.py` | - |  |
 | `input/shortcut.py` | KEYBOARD_SHORTCUTS |  |
 | `layout/alignment.py` | LAYOUT |  |
-| `layout/collapsible.py` | - |  |
+| `layout/collapsible.py` | LAYOUT |  |
 | `layout/column.py` | LAYOUT |  |
 | `layout/container.py` | LAYOUT |  |
-| `layout/cross_aligned.py` | - |  |
+| `layout/cross_aligned.py` | LAYOUT |  |
 | `layout/deck.py` | LAYOUT |  |
 | `layout/flow.py` | LAYOUT |  |
 | `layout/for_each.py` | LAYOUT |  |
@@ -244,6 +244,7 @@ as an endpoint when it is rewritten to the skill.
 | `runtime/window.py` | APP_WINDOW | also claimed by DEV_BRIDGE, DEV_MODES, GEOMETRY, KEYBOARD_SHORTCUTS, PAINT_CACHE, TEXT_EDITING, TRAY_ICON, UI_SCALE |
 | `runtime/window_sizing.py` | APP_WINDOW |  |
 | `scrolling/controller.py` | LAYOUT | also claimed by GEOMETRY |
+| `scrolling/scrollbar_style.py` | - |  |
 | `scrolling/scrollbar_theme_data.py` | THEME |  |
 | `testing/_contained.py` | CONCURRENCY_MODEL |  |
 | `testing/_leaks.py` | CONCURRENCY_MODEL |  |
