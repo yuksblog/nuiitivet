@@ -2,7 +2,8 @@
 
 The design doc each module is drawn in as a box of its own. A module not
 listed has no home: other pages draw it only as an endpoint. `-` is a
-module decided to have none. "also claimed by" names the pages still in
+module decided to have none. A package row homes every module under it
+that has no row of its own. "also claimed by" names the pages still in
 the older form that draw the module as a box of their own; each redraws it
 as an endpoint when it is rewritten to the skill.
 
@@ -34,6 +35,7 @@ as an endpoint when it is rewritten to the skill.
 | `common/logging_once.py` | ERROR_HANDLING |  |
 | `dev/__main__.py` | - | also claimed by DEV_BRIDGE, DEV_MODES, HOT_RELOAD |
 | `dev/action.py` | DEV_BRIDGE |  |
+| `dev/action_overlay.py` | DEV_BRIDGE |  |
 | `dev/align.py` | DEV_MODES |  |
 | `dev/bridge.py` | DEV_BRIDGE |  |
 | `dev/client.py` | DEV_BRIDGE |  |
@@ -98,47 +100,20 @@ as an endpoint when it is rewritten to the skill.
 | `layout/spacer.py` | - |  |
 | `layout/stack.py` | LAYOUT |  |
 | `layout/uniform_flow.py` | LAYOUT |  |
-| `material/app.py` | MATERIAL |  |
-| `material/badge.py` | - |  |
-| `material/button_group.py` | MATERIAL |  |
-| `material/buttons.py` | MATERIAL |  |
-| `material/chip.py` | MATERIAL |  |
-| `material/date_picker.py` | MATERIAL |  |
-| `material/dialogs.py` | - |  |
-| `material/fab_menu.py` | MATERIAL |  |
-| `material/icon.py` | TYPOGRAPHY |  |
-| `material/intents.py` | MATERIAL |  |
-| `material/interactive_widget.py` | MATERIAL |  |
-| `material/lists.py` | MATERIAL | also claimed by WIDGET_VALUE |
-| `material/loading_indicator.py` | - |  |
-| `material/menu.py` | MATERIAL |  |
-| `material/motion.py` | MATERIAL |  |
-| `material/navigation_rail.py` | MATERIAL |  |
-| `material/navigation_visual_state.py` | MATERIAL |  |
-| `material/navigator.py` | MATERIAL |  |
-| `material/overlay.py` | MATERIAL |  |
-| `material/overlay_visual_state.py` | MATERIAL |  |
-| `material/progress_indicators.py` | - |  |
-| `material/protocols.py` | MATERIAL |  |
-| `material/search.py` | MATERIAL | also claimed by WIDGET_VALUE |
-| `material/selection_controls.py` | MATERIAL |  |
-| `material/sheet.py` | - |  |
-| `material/slider.py` | MATERIAL | also claimed by WIDGET_VALUE |
-| `material/snackbar.py` | - |  |
-| `material/split_button.py` | MATERIAL |  |
-| `material/styles/` | STYLE_THEME |  |
-| `material/styles/text_style.py` | TYPOGRAPHY |  |
-| `material/text.py` | TYPOGRAPHY |  |
-| `material/text_fields.py` | MATERIAL | also claimed by WIDGET_VALUE |
-| `material/theme/color_role.py` | STYLE_THEME |  |
-| `material/theme/elevation.py` | STYLE_THEME |  |
-| `material/theme/form_factor.py` | STYLE_THEME |  |
-| `material/theme/material_theme.py` | STYLE_THEME |  |
-| `material/theme/palette.py` | STYLE_THEME |  |
-| `material/theme/theme_data.py` | STYLE_THEME |  |
-| `material/transition_spec.py` | MATERIAL |  |
-| `material/transition_visual_spec.py` | MATERIAL |  |
-| `material/transitions.py` | MATERIAL |  |
+| `material/` | MATERIAL |  |
+| `material/calendar_labels.py` | - |  |
+| `material/date_format.py` | - |  |
+| `material/shapes.py` | - |  |
+| `material/styles/` | MATERIAL |  |
+| `material/symbols/` | - |  |
+| `material/theme/color_role.py` | MATERIAL |  |
+| `material/theme/elevation.py` | MATERIAL |  |
+| `material/theme/form_factor.py` | MATERIAL |  |
+| `material/theme/material_theme.py` | MATERIAL |  |
+| `material/theme/palette.py` | MATERIAL |  |
+| `material/theme/resolver.py` | - |  |
+| `material/theme/scheme_variant.py` | - |  |
+| `material/theme/theme_data.py` | MATERIAL |  |
 | `material/window.py` | MATERIAL | also claimed by APP_WINDOW |
 | `matplotlib/theme_data.py` | THEME |  |
 | `menubar/bar.py` | MENU_BAR |  |
@@ -318,6 +293,7 @@ as an endpoint when it is rewritten to the skill.
 | `widgets/interaction.py` | INTERACTION_ARCHITECTURE |  |
 | `widgets/raster_surface.py` | - | also claimed by GEOMETRY, UI_SCALE |
 | `widgets/scrollbar.py` | LAYOUT |  |
+| `widgets/semantics.py` | ACCESSIBILITY |  |
 | `widgets/text.py` | TYPOGRAPHY |  |
 | `widgets/text_editing.py` | TEXT_EDITING | also claimed by DEV_MODES |
 | `widgets/text_field.py` | TEXT_EDITING |  |

@@ -1,7 +1,4 @@
-"""Style definitions for theme-managed widget styles.
-
-Export core style dataclasses used by widgets: `ButtonStyle`, `CheckboxStyle`, `IconStyle`, `TextStyle`.
-"""
+"""The look of each Material widget: its style classes and their presets."""
 
 from .checkbox_style import CheckboxStyle
 from .badge_style import SmallBadgeStyle, LargeBadgeStyle

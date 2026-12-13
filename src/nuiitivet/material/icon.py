@@ -186,6 +186,7 @@ class Icon(IconBase):
 
     @property
     def style(self):
+        """The style in effect: the caller's, else the Material theme's, else ``IconStyle()``."""
         if self._style is not None:
             return self._style
         from nuiitivet.material.styles.icon_style import IconStyle

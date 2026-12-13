@@ -149,8 +149,9 @@ boxes.
 **An edge says what passes between two boxes, never how they are built.**
 Structure is a `flowchart` whose box is a module, a package or a class at
 the subject's level, and whose edge says what passes or why, in words.
-Inheritance and holding are in the code, and no `classDiagram` draws them: a
-subclass or an implementation is never a Structure edge; where a rule or a
+Inheritance and holding are in the code, and no `classDiagram` draws them:
+that a class subclasses or implements another is never a Structure edge,
+though a call it makes or answers across modules is; where a rule or a
 story needs it, the class's row says it ("an `Overlay` subclass with the MD3
 shortcuts").
 
@@ -215,9 +216,11 @@ on. A design system's endpoint row on a core page names no module, and links
 the design system's page. An endpoint that also holds core modules names the
 design system's part by its role in its row ("a design system's widgets").
 
-A box of several modules has one row naming every module it holds. An
-endpoint whose modules have no closed list, such as the code that climbs the
-parent links, names a few with "such as". A module gets a row of its own too
+A box of several modules has one row naming its modules. Where a new
+feature adds a module to the box, as a new widget joins the widgets that
+name a colour by its role, the row names two or three with "such as", and
+its role says what makes a module one of them; otherwise it names every
+module. A module gets a row of its own too
 only where a story draws it as a box. The row of an endpoint or of a box of
 several modules is one sentence: the role, a colon, the modules, the links.
 A row that opens with a module's name is the row of that module's box, the

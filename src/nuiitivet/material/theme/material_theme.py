@@ -118,6 +118,7 @@ class MaterialThemeFactory:
         contrast_level: float = DEFAULT_CONTRAST_LEVEL,
         form_factor: Optional[FormFactorLike] = None,
     ) -> Theme:
+        """Create the light Material theme of a seed color; see :meth:`from_seed`."""
         return MaterialThemeFactory.from_seed(
             seed_color, mode="light", variant=variant, contrast_level=contrast_level, form_factor=form_factor
         )
@@ -130,6 +131,7 @@ class MaterialThemeFactory:
         contrast_level: float = DEFAULT_CONTRAST_LEVEL,
         form_factor: Optional[FormFactorLike] = None,
     ) -> Theme:
+        """Create the dark Material theme of a seed color; see :meth:`from_seed`."""
         return MaterialThemeFactory.from_seed(
             seed_color, mode="dark", variant=variant, contrast_level=contrast_level, form_factor=form_factor
         )

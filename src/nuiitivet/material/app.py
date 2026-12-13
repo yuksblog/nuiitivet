@@ -36,7 +36,8 @@ class MaterialApp(App):
         Args:
             window: The main window, typically a
                 :class:`~nuiitivet.material.window.MaterialWindow`.
-            theme: The MaterialThemeFactory to use. Defaults to Light theme.
+            theme: The theme to install. Defaults to the light Material
+                theme of the seed color ``#6750A4``.
             exit_policy: When :meth:`run` returns; see
                 :class:`~nuiitivet.runtime.app.ExitPolicy`.
             icon: Path to the app's icon image, shown in the Dock, on the

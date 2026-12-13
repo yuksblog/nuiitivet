@@ -60,7 +60,12 @@ def _shared_default(make: Callable[..., _S], *args: Any) -> _S:
 
 @dataclass(frozen=True)
 class MaterialThemeData(ThemeExtension):
-    """Material Design specific theme data."""
+    """The Material extension of a theme.
+
+    It holds the color roles, the form factor and one style slot per widget
+    variant. A slot left empty answers a default style, built once and
+    shared by every theme.
+    """
 
     roles: Mapping[ColorRole, ColorValue]
     form_factor: FormFactor = field(default_factory=default_form_factor)
