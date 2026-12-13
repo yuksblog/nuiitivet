@@ -248,10 +248,8 @@ the UI thread.
 
 ```mermaid
 flowchart LR
-    threads["remote/<br>threads.py"]
-    process["remote/<br>process.py"]
+    workers[the workers]
     function["remote/<br>function.py"]
-    webworkers[the page's Web Workers]
     pool["remote/<br>pool.py"]
     writer["remote/<br>writer.py"]
     codec["remote/<br>codec.py"]
@@ -260,7 +258,7 @@ flowchart LR
 
     server[the server]
 
-    threads & process & webworkers -- "report each message of the call" --> pool
+    workers -- "report each message of the call" --> pool
     server -- "streams each message of the call" --> function
     pool -- "hands each message to the UI thread" --> aio
     pool -- "reads the result out of the last message" --> function
@@ -271,7 +269,7 @@ flowchart LR
     writer -- "writes the newest value on the UI thread" --> observable
 
     classDef endpoint fill:none
-    class webworkers,server,aio,observable endpoint
+    class server,aio,observable endpoint
 ```
 
 #### The participants
@@ -285,6 +283,7 @@ flowchart LR
 | `remote/codec.py` | the copy of a value of a declared type through its wire form |
 | `remote/pool.py` | `Pool`, the workers of one kind and the calls waiting for them |
 | `remote/writer.py` | `CallWriter`, which lands a call's progress on the caller's `State` |
+| the workers | the threads, processes and Web Workers that run a pooled call and report its messages: `remote/threads.py`, `remote/process.py` and the page's Web Workers ([WEB_TARGET.md](WEB_TARGET.md)) |
 | the page's Web Workers | the Pythons that run a worker call in a browser: `workers.mjs`, `worker.mjs` and `backends/web/worker.py` ([WEB_TARGET.md](WEB_TARGET.md)) |
 | the server | the server's side of a server call: `web/calls.py` ([WEB_TARGET.md](WEB_TARGET.md)) |
 | the asyncio loop | asyncio's event loop on the UI thread, whose executor runs an unpooled call (Overview) |
