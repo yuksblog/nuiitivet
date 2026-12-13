@@ -1,6 +1,6 @@
 # Window Chrome
 
-Window chrome refers to the decoration around your application window — the title bar, border, and window controls provided by the OS or drawn by the app itself. Nuiitivet lets you choose from three modes via the `chrome=` parameter on `App`:
+Window chrome refers to the decoration around your application window — the title bar, border, and window controls provided by the OS or drawn by the app itself. Nuiitivet lets you choose from three modes via the `chrome=` parameter on `Window`:
 
 | Value | Description |
 |---|---|

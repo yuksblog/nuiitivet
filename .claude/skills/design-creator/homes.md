@@ -18,11 +18,16 @@ as an endpoint when it is rewritten to the skill.
 | `animation/transition_definition.py` | ANIMATION_SYSTEM |  |
 | `animation/transition_pattern.py` | ANIMATION_SYSTEM |  |
 | `backends/pyglet/accessibility.py` | ACCESSIBILITY |  |
+| `backends/pyglet/accessibility_linux.py` | ACCESSIBILITY |  |
+| `backends/pyglet/accessibility_macos.py` | ACCESSIBILITY |  |
+| `backends/pyglet/accessibility_windows.py` | ACCESSIBILITY |  |
 | `backends/pyglet/event_loop.py` | RENDERING_PIPELINE |  |
+| `backends/pyglet/first_mouse_macos.py` | - |  |
 | `backends/pyglet/gpu_frame.py` | RENDERING_PIPELINE | also claimed by DEV_MODES, PAINT_CACHE, UI_SCALE |
 | `backends/pyglet/ime/linux.py` | TEXT_EDITING |  |
 | `backends/pyglet/ime/macos.py` | TEXT_EDITING | also claimed by UI_SCALE |
 | `backends/pyglet/ime/windows.py` | TEXT_EDITING | also claimed by UI_SCALE |
+| `backends/pyglet/mouse_cursor_macos.py` | - |  |
 | `backends/pyglet/runner.py` | APP_WINDOW | also claimed by DEV_MODES, TRAY_ICON, UI_SCALE |
 | `backends/pyglet/text_commands_macos.py` | TEXT_EDITING |  |
 | `backends/pyglet/window_placement.py` | APP_WINDOW |  |
@@ -114,7 +119,7 @@ as an endpoint when it is rewritten to the skill.
 | `material/theme/resolver.py` | - |  |
 | `material/theme/scheme_variant.py` | - |  |
 | `material/theme/theme_data.py` | MATERIAL |  |
-| `material/window.py` | MATERIAL | also claimed by APP_WINDOW |
+| `material/window.py` | MATERIAL |  |
 | `matplotlib/theme_data.py` | THEME |  |
 | `menubar/bar.py` | MENU_BAR |  |
 | `menubar/controller.py` | MENU_BAR |  |
@@ -188,6 +193,7 @@ as an endpoint when it is rewritten to the skill.
 | `overlay/proxy.py` | OVERLAY |  |
 | `overlay/result.py` | OVERLAY |  |
 | `overlay/toast.py` | - |  |
+| `platform/badge.py` | - |  |
 | `platform/desktop.py` | PUBLIC_ROOT |  |
 | `platform/file_dialog.py` | PUBLIC_ROOT |  |
 | `platform/file_dialog_browser.py` | WEB_TARGET |  |

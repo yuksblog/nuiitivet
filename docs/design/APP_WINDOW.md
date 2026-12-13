@@ -2,8 +2,8 @@
 
 ## Overview
 
-`App` and `Window` let an app open OS windows with widget trees in them,
-reach the app and each window from any widget, and end when the app is done.
+`App` and `Window` let an app show windows with widget trees in them. They
+end the app when it is done. Any widget reaches its app and its window.
 
 ### Structure
 
@@ -17,71 +17,160 @@ flowchart LR
     app["runtime/<br>app.py"]
     window["runtime/<br>window.py"]
     backend[The Backend]
+    pools[the worker pools]
     dev[the dev runner]
 
-    code -- "runs it, constructed around the main window" --> app
+    code -- "constructs and runs it" --> app
     app -- "opens the main window" --> window
+    app -- "warms the pools" --> pools
     app -- "starts the loop" --> backend
     app -- "hands itself over" --> dev
     dev -- "starts the desktop loop" --> backend
-    dev -- "instruments each window as it registers and unregisters" --> app
     backend -- "takes the windows to realize" --> app
     app -- "hands over each window that opens while the loop runs" --> backend
-    backend -- "realizes it" --> window
+    backend -- "realizes the windows it can show" --> window
+    backend -- "installs the badge while the loop runs" --> app
+    app -- "changes the frame-rate cap" --> backend
 
     classDef endpoint fill:none
-    class code,dev endpoint
+    class code,pools,dev endpoint
 ```
 
-#### A window opens and closes
+#### A window joins and leaves the app
 
-A window, from its construction to its close.
+A window, from the app it joins to the app it leaves.
 
 ```mermaid
 flowchart LR
     code[the app's code]
     window["runtime/<br>window.py"]
     app["runtime/<br>app.py"]
-    chrome["runtime/<br>chrome.py"]
-    titlebar["runtime/<br>title_bar.py"]
-    winsizing["runtime/<br>window_sizing.py"]
-    alignment["layout/<br>alignment.py"]
-    nodes[the interaction nodes]
-    navigator[the navigator]
-    overlay[the overlay]
-    geometry[the root Geometry]
+    title[observable/]
     tree[the widget tree]
-    viewmodels[the ViewModels]
+    queues[the frame-start queues]
     menubar[the menu bar]
     tray[the tray]
     badge[the badge]
     dev[the dev runner]
 
-    code -- "constructs, opens, operates and closes it" --> window
-    window -- "parses its size and its position" --> winsizing
-    winsizing -- "checks a position against the nine points" --> alignment
+    code -- "opens, operates and closes it" --> window
     window -- "joins the app made last, when it was given none" --> app
     window -- "registers while open" --> app
-    window -- "reports a shown or hidden window" --> app
+    window -- "lists the open windows, for its children" --> app
+    window -- "reports each change of what is visible" --> app
     app -- "closes every window on exit" --> window
-    window -- "the decoration it was given" --> chrome
-    window -- "wraps a custom header" --> titlebar
-    titlebar -- "a drag of the header" --> window
-    window -- "reports the OS window moved under the drag" --> titlebar
-    titlebar -- "takes the drag through a draggable node" --> nodes
-    window -- "builds the root navigator around the content" --> navigator
-    window -- "builds the overlay from its factory" --> overlay
-    window -- "puts the root Geometry above the content" --> geometry
-    window -- "mounts and unmounts the root" --> tree
-    window -- "measures the content of an auto side" --> tree
-    window -- "stops the ViewModels of an unmounted root" --> viewmodels
-    window -- "drives the window's menu bar" --> menubar
-    app -- "the visible windows, for the Dock icon" --> tray
-    app -- "shows the badge again for a shown window" --> badge
-    dev -- "rebuilds the content and commits it in place" --> window
+    window -- "follows its title while open" --> title
+    window -- "unmounts the root at its close" --> tree
+    window -- "runs the ViewModel stops the unmount left" --> queues
+    window -- "hands it the menu model" --> menubar
+    window -- "reports its close" --> menubar
+    window -- "asks whether the tray shows, to warn before a hide" --> tray
+    app -- "hands over the count of visible windows, for the Dock icon" --> tray
+    app -- "refreshes the badge on each change" --> badge
+    app -- "hands over each window as it registers and unregisters" --> dev
+    dev -- "lists the open windows" --> app
+    dev -- "attaches the dev layers and the recorder" --> window
 
     classDef endpoint fill:none
-    class code,alignment,nodes,navigator,overlay,geometry,tree,viewmodels,menubar,tray,badge,dev endpoint
+    class code,title,tree,queues,menubar,tray,badge,dev endpoint
+```
+
+#### A window builds its tree
+
+A window's root, from the content's factory to the mounted tree.
+
+```mermaid
+flowchart LR
+    code[the app's code]
+    window["runtime/<br>window.py"]
+    dswindow[a design system's window]
+    navigator[the navigator]
+    overlay[the overlay]
+    containers[the root's containers]
+    chrome["runtime/<br>chrome.py"]
+    titlebar["runtime/<br>title_bar.py"]
+    menubar[the menu bar]
+    geometry[the root Geometry]
+    app["runtime/<br>app.py"]
+    tree[the widget tree]
+
+    window -- "builds the content and the overlay from their factories" --> code
+    window -- "asks for the default navigator and overlay" --> dswindow
+    window -- "wraps the content in the default root navigator" --> navigator
+    window -- "builds the default overlay" --> overlay
+    window -- "stacks the navigator and the overlay, below a header or a slot" --> containers
+    window -- "reads the decoration it was given" --> chrome
+    window -- "wraps a custom header" --> titlebar
+    window -- "inserts the default slot below the header" --> menubar
+    window -- "puts the root Geometry above the content" --> geometry
+    window -- "puts the AppScope at the root" --> app
+    window -- "mounts the root" --> tree
+
+    classDef endpoint fill:none
+    class code,dswindow,navigator,overlay,containers,menubar,geometry,tree endpoint
+```
+
+#### A hot reload swaps the content
+
+A window's content, from the reloaded factory to the new tree mounted in
+place of the old.
+
+```mermaid
+flowchart LR
+    dev[the dev runner]
+    window["runtime/<br>window.py"]
+    code[the app's code]
+    tree[the widget tree]
+    queues[the frame-start queues]
+
+    dev -- "rebuilds the content and commits it in place" --> window
+    window -- "builds the content and the overlay from their factories" --> code
+    window -- "unmounts the old root, mounts the new" --> tree
+    window -- "runs the old tree's ViewModel stops" --> queues
+
+    classDef endpoint fill:none
+    class dev,code,tree,queues endpoint
+```
+
+#### A window takes its size
+
+A window's size and position, from what it was given to what it opens
+with.
+
+```mermaid
+flowchart LR
+    code[the app's code]
+    window["runtime/<br>window.py"]
+    winsizing["runtime/<br>window_sizing.py"]
+    alignment["layout/<br>alignment.py"]
+    tree[the widget tree]
+
+    code -- "gives it a size and a position" --> window
+    window -- "parses its size and its position" --> winsizing
+    winsizing -- "checks a position against the nine points" --> alignment
+    window -- "measures the content of an auto side" --> tree
+
+    classDef endpoint fill:none
+    class code,alignment,tree endpoint
+```
+
+#### A custom header drags the window
+
+A drag of a custom header, from the pointer to the window it moves.
+
+```mermaid
+flowchart LR
+    titlebar["runtime/<br>title_bar.py"]
+    window["runtime/<br>window.py"]
+    nodes[the interaction nodes]
+
+    titlebar -- "takes the drag through a draggable node" --> nodes
+    titlebar -- "hands on each drag of the header" --> window
+    window -- "reports the OS window moved under the drag" --> titlebar
+    titlebar -- "shifts the drag's last position by the move" --> nodes
+
+    classDef endpoint fill:none
+    class nodes endpoint
 ```
 
 #### A widget finds its app and its window
@@ -101,22 +190,22 @@ flowchart LR
 
     code -- "resolves the app from a mounted widget" --> app
     code -- "resolves the window from a mounted widget" --> window
-    code -- "keeps a stand-in made from a widget" --> proxy
-    code -- "types the app and the window a ViewModel takes" --> protocols
-    proxy -- "forwards their surface" --> protocols
-    proxy -- "builds on the stand-in base" --> lookup
+    code -- "calls the app or the window through a stand-in" --> proxy
+    code -- "types a ViewModel's app and window against them" --> protocols
     app -- "makes the stand-in" --> proxy
     window -- "makes the stand-in" --> proxy
     proxy -- "forwards each call to the app it resolves" --> app
     proxy -- "forwards each call to the window it resolves" --> window
-    app -- "finds the nearest scope, remembered while mounted" --> lookup
-    window -- "finds the nearest scope" --> lookup
-    lookup -- "the AppScope a walk ends at" --> app
-    lookup -- "the WindowScope a walk ends at" --> window
+    app -- "finds the nearest AppScope, remembered while mounted" --> lookup
+    window -- "finds the nearest WindowScope" --> lookup
+    lookup -- "walks up the parent links" --> tree
+    lookup -- "ends a walk at an AppScope" --> app
+    lookup -- "ends a walk at a WindowScope" --> window
     tree -- "runs a stand-in's lookup at each mount" --> lookup
     tree -- "forgets the remembered AppScope at mount and unmount" --> lookup
-    others -- "walk up to a provider, or to the window that owns one" --> lookup
-    others -- "build their stand-ins on the base" --> lookup
+    others -- "walk up to a provider, an AppScope or a window" --> lookup
+    others -- "fall back to the window's navigator or overlay" --> window
+    others -- "read the theme an AppScope holds" --> app
 
     classDef endpoint fill:none
     class code,tree,others endpoint
@@ -135,10 +224,11 @@ flowchart LR
     readers[the theme readers]
 
     code -- "switches the theme or the UI scale" --> app
-    app -- "holds the app's theme" --> theme
+    app -- "sets the app's theme" --> theme
     theme -- "a theme change" --> app
     app -- "invalidates each open window's readers" --> readers
     app -- "redraws each open window in the new theme" --> window
+    window -- "resolves its background in the app's theme" --> theme
     app -- "hands each open window a UI scale change" --> window
 
     classDef endpoint fill:none
@@ -183,8 +273,8 @@ flowchart LR
     code -- "renders the main window to a file" --> app
     app -- "renders the main window" --> window
     code -- "renders it to a file" --> window
-    bridge -- "renders a region to an image" --> window
-    window -- "runs the rebuilds and the size callbacks a frame would" --> queues
+    bridge -- "renders the window, or a region of it, to an image" --> window
+    window -- "runs the work the next frames would" --> queues
     window -- "lays the root out" --> pass
     window -- "paints the root" --> tree
     window -- "drops the work no loop will run" --> pending
@@ -200,16 +290,20 @@ The input of a window that a modal child window blocks.
 ```mermaid
 flowchart LR
     backend[The Backend]
+    bridge[the dev bridge]
     window["runtime/<br>window.py"]
     app["runtime/<br>app.py"]
     input[the pointer dispatch]
+    nodes[the interaction nodes]
 
     backend -- "input events" --> window
-    window -- "the open windows, for a modal child" --> app
+    bridge -- "asks whether a modal child blocks it" --> window
+    window -- "lists the open windows, for a modal child" --> app
     window -- "hands on a pointer event no modal child blocks" --> input
+    window -- "hands on a key or text no modal child blocks" --> nodes
 
     classDef endpoint fill:none
-    class input endpoint
+    class bridge,input,nodes endpoint
 ```
 
 #### The participants
@@ -218,78 +312,36 @@ flowchart LR
 | --- | --- |
 | `runtime/app.py` | `App`, the runtime of the process, which decides when the app ends; `AppScope`, the widget a lookup for the app or the theme ends at |
 | `runtime/window.py` | `Window`, one OS window's lifetime; `WindowScope`, the widget a lookup for the window ends at |
-| `runtime/proxy.py` | `AppProxy` and `WindowProxy`, the stand-ins `App.proxy` and `Window.proxy` make from a widget |
-| `runtime/protocols.py` | `AppProtocol` and `WindowProtocol`, the surfaces a ViewModel is typed against |
-| `runtime/chrome.py` | `OSChrome` and `CustomChrome`, the decoration a window asks for |
-| `runtime/title_bar.py` | `WindowDragArea`, the custom header the user drags the OS window by |
+| `runtime/proxy.py` | `AppProxy` and `WindowProxy`, the `ContextProxy` subclasses that `App.proxy` and `Window.proxy` make from a widget |
+| `runtime/protocols.py` | `AppProtocol` and `WindowProtocol`, the surfaces a ViewModel is typed against, which `App`, `Window` and their stand-ins keep |
+| `runtime/chrome.py` | `OSChrome` and `CustomChrome` with its `Border`, the decoration a window asks for |
+| `runtime/title_bar.py` | `WindowDragArea`, an `InteractionRegion` subclass, the custom header the user drags the OS window by |
 | `runtime/window_sizing.py` | `WindowSizing`, a window's size, fixed or its content's, and `WindowPosition`, its place on a screen |
 | `widgeting/context_lookup.py` | the walk up from a widget behind every `X.of()`, and `ContextProxy`, the base of every `X.proxy()` |
 | The Backend | the loop that realizes the open windows and runs their frames (Platforms) |
-| `layout/alignment.py` | the nine-point vocabulary a position is written in ([LAYOUT.md](LAYOUT.md)) |
 | the app's code | the app's own code: its entry point, its widgets and its ViewModels |
-| the dev runner | `dev/__main__.py`, `dev/session.py` and `dev/controller.py`, which run the app under hot reload ([HOT_RELOAD.md](HOT_RELOAD.md)) |
-| the interaction nodes | `widgets/interaction.py`, where `InteractionRegion` and `DraggableNode` live ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
-| the navigator | `navigation/navigator.py`, the root navigator of a window ([NAVIGATION.md](NAVIGATION.md)) |
-| the overlay | `overlay/overlay.py`, the overlay of a window ([OVERLAY.md](OVERLAY.md)) |
-| the root Geometry | `layout/geometry.py`, which tracks the window's size for `Geometry.of` ([GEOMETRY.md](GEOMETRY.md)) |
-| the widget tree | the root and the widgets below it, mounted through `widgeting/widget_lifecycle.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
-| the ViewModels | `widgeting/view_model.py` ([VIEW_MODEL.md](VIEW_MODEL.md)) |
-| the menu bar | `menubar/controller.py`, the menu bar of a window ([MENU_BAR.md](MENU_BAR.md)) |
-| the tray | `platform/tray.py` ([TRAY_ICON.md](TRAY_ICON.md)) |
-| the badge | `platform/badge.py`, the badge on the app's Dock or taskbar icon |
-| the other lookups | `Overlay.of`, `Navigator.of`, `Theme.of` and the stand-ins of the first two, and the widgets that find their window: `overlay/`, `navigation/`, `theme/theme.py`, `theme/dependency.py`, `menubar/`, `widgets/editable_text.py`, `widgets/interaction.py` and `widgets/raster_surface.py` ([OVERLAY.md](OVERLAY.md), [NAVIGATION.md](NAVIGATION.md), [THEME.md](THEME.md), [MENU_BAR.md](MENU_BAR.md), [TEXT_EDITING.md](TEXT_EDITING.md), [INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
-| the theme | `theme/manager.py`, which holds the app's current theme ([THEME.md](THEME.md)) |
-| the theme readers | `theme/dependency.py`, which invalidates the widgets that read the theme ([THEME.md](THEME.md)) |
-| the dev bridge | `dev/bridge.py`, which renders a window for an agent ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
-| the frame-start queues | `widgeting/widget_size_change.py`, `widgeting/widget_binding.py`, `widgeting/widget_builder.py` and `widgeting/view_model.py`: the size callbacks, the rebuilds and the ViewModel stops a frame runs first ([GEOMETRY.md](GEOMETRY.md), [WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [VIEW_MODEL.md](VIEW_MODEL.md)) |
-| the layout pass | `layout/layout_utils.py` ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
-| the async work | `widgeting/callbacks.py`, the work a mount spawned for a loop to run ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
-| the pointer dispatch | `runtime/app_events.py`, which takes a pointer event to its widget ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
-
-### Types
-
-The classes an app or a design system constructs and subclasses, and the
-stand-ins a ViewModel holds.
-
-```mermaid
-classDiagram
-    App <|-- MaterialApp
-    Window <|-- MaterialWindow
-    AppProtocol <|.. App
-    WindowProtocol <|.. Window
-    AppProtocol <|.. AppProxy
-    WindowProtocol <|.. WindowProxy
-    ContextProxy <|-- AppProxy
-    ContextProxy <|-- WindowProxy
-    Widget <|-- AppScope
-    Widget <|-- WindowScope
-    App *-- Window : the open windows
-    App *-- TrayIcon
-    Window *-- AppScope : the root
-    AppScope *-- WindowScope : its child
-    Window *-- OSChrome
-    Window *-- CustomChrome
-    CustomChrome *-- Border
-    Window *-- Navigator
-    Window *-- Overlay
-```
-
-| Class | Role |
-| --- | --- |
-| `App` | the runtime of the process, constructed around its main window |
-| `MaterialApp` | an `App` whose default theme is Material's, in `material/app.py` |
-| `Window` | one OS window's lifetime; its `_build_default_navigator` and `_build_default_overlay` give a window without its own the defaults |
-| `MaterialWindow` | a `Window` with Material's navigator, overlay and background, in `material/window.py` |
-| `AppProtocol`, `WindowProtocol` | what a ViewModel calls on the app and on its window |
-| `ContextProxy` | a stand-in that resolves an `of()` lookup from one widget at each use |
-| `AppProxy`, `WindowProxy` | the stand-ins for the app and the window |
-| `AppScope` | the widget a lookup for the app or the theme ends at |
-| `WindowScope` | the widget a lookup for the window ends at |
-| `OSChrome` | an OS title bar, in one of the OS's window styles |
-| `CustomChrome`, `Border` | a header drawn in the tree, with the window's corners and border |
-| `TrayIcon` | the tray icon an app runs with ([TRAY_ICON.md](TRAY_ICON.md)) |
-| `Navigator`, `Overlay` | the root navigator and the overlay ([NAVIGATION.md](NAVIGATION.md), [OVERLAY.md](OVERLAY.md)) |
-| `Widget` | the base ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| the worker pools | the Pythons and the page's workers that run the functions marked to run off the UI thread: `remote/worker.py` ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
+| the dev runner | the code that runs the app under hot reload on the desktop: `dev/__main__.py`, `dev/session.py`, `dev/controller.py` and `dev/restart.py` ([HOT_RELOAD.md](HOT_RELOAD.md)) |
+| `observable/` | the `State` a title may be, followed through `StateBase` in `observable/protocols.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
+| the tray | the tray icon an app runs with: `platform/tray.py` ([TRAY_ICON.md](TRAY_ICON.md)) |
+| the badge | the badge on the app's Dock or taskbar icon: `platform/badge.py` |
+| a design system's window | the `Window` subclass a design system gives its own default navigator, overlay and background ([MATERIAL.md](MATERIAL.md)) |
+| the navigator | the root navigator of a window: `navigation/navigator.py` ([NAVIGATION.md](NAVIGATION.md)) |
+| the overlay | the overlay of a window: `overlay/overlay.py` ([OVERLAY.md](OVERLAY.md)) |
+| the root's containers | the containers that stack the navigator and the overlay and put a header or the menu slot above them: `layout/stack.py`, `layout/column.py` and `layout/container.py` ([LAYOUT.md](LAYOUT.md)) |
+| the menu bar | the menu bar of a window and its default slot: `menubar/controller.py` and `menubar/slots.py` ([MENU_BAR.md](MENU_BAR.md)) |
+| the root Geometry | the provider that tracks the window's size for `Geometry.of`: `layout/geometry.py` ([GEOMETRY.md](GEOMETRY.md)) |
+| the widget tree | the root and the widgets below it, mounted, measured and painted through `widgeting/widget.py` and `widgeting/widget_lifecycle.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| the frame-start queues | the size callbacks, the rebuilds and the ViewModel stops a frame runs first: `widgeting/widget_size_change.py`, `widgeting/widget_binding.py`, `widgeting/widget_builder.py` and `widgeting/view_model.py` ([GEOMETRY.md](GEOMETRY.md), [WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [VIEW_MODEL.md](VIEW_MODEL.md)) |
+| `layout/alignment.py` | the nine-point vocabulary a position is written in ([LAYOUT.md](LAYOUT.md)) |
+| the interaction nodes | the nodes a widget takes input through, `DraggableNode`, the focused `FocusNode` and the `ShortcutNode`s among them: `widgets/interaction.py` ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
+| the other lookups | the code that walks up from a widget to a provider, an `AppScope` or its window, such as `navigation/navigator.py`, `theme/theme.py` and `widgets/editable_text.py` ([NAVIGATION.md](NAVIGATION.md), [THEME.md](THEME.md), [TEXT_EDITING.md](TEXT_EDITING.md)) |
+| the theme | the app's current theme and the colours resolved in it: `theme/manager.py`, `theme/plain_theme.py` and `theme/resolver.py` ([THEME.md](THEME.md)) |
+| the theme readers | the widgets that read the theme, invalidated through `theme/dependency.py` ([THEME.md](THEME.md)) |
+| the layout pass | the frame's layout: `layout/layout_utils.py` ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
+| the dev bridge | the agent's screenshots and actions: `dev/bridge.py` and `_interaction/action.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| the async work | the work a mount spawned for a loop to run: `widgeting/callbacks.py` ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
+| the pointer dispatch | the path a pointer event or a dropped file takes to its widget: `runtime/app_events.py` ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
 
 ### Platforms
 
@@ -299,17 +351,15 @@ classDiagram
 
 - A backend sets the app's `_realize_window_hook` before it realizes the
   windows already open, in open order.
-- Only the backend that realizes a window gives it a `_window`, an
-  `_event_loop`, a `_mouse_cursor_sink` and a `_ui_scale_sink`.
+- No module but the backend that realizes a window gives it a `_window`, an
+  `_event_loop`, a `_mouse_cursor_sink` or a `_ui_scale_sink`.
 - The OS close button reaches a window only through
   `_handle_close_request`.
 
 ### Sequence
 
-#### The loop realizes the windows
-
-The main window, from the app's construction to the backend that realizes
-it.
+The open windows, from the app's construction to the backend that realizes
+each.
 
 ```mermaid
 sequenceDiagram
@@ -331,78 +381,13 @@ sequenceDiagram
     end
     B->>A: sets the realize hook
     loop each window open so far, in open order
-        B->>W: realizes it
+        B->>W: realizes it, if it can show it
     end
     opt a window opens while the loop runs
         W->>A: registers
         A->>B: hands it over through the hook
-        B->>W: realizes it
+        B->>W: realizes it, if it can show it
     end
-```
-
-#### A window opens
-
-One `open()`, from the root factory to the backend.
-
-```mermaid
-sequenceDiagram
-    participant C as the app's code
-    participant W as runtime/<br>window.py
-    participant A as runtime/<br>app.py
-    participant N as the navigator
-    participant O as the overlay
-    participant T as the widget tree
-    participant B as The Backend
-
-    C->>W: opens it
-    opt it was given no app
-        W->>A: joins the app made last
-    end
-    W->>N: builds the root navigator around the content, unless the content is one
-    W->>O: builds the overlay from its factory
-    W->>T: puts the chrome, the scopes and the root Geometry above the navigator and the overlay
-    W->>T: mounts the root
-    opt a dimension is auto
-        W->>T: measures the content
-    end
-    W->>A: registers
-    opt the loop runs
-        A->>B: hands it over through the hook
-    end
-```
-
-#### A window closes
-
-One `close()`, from its children to the menu bar.
-
-```mermaid
-sequenceDiagram
-    participant C as the app's code
-    participant W as runtime/<br>window.py
-    participant Wo as runtime/<br>window.py (another)
-    participant T as the widget tree
-    participant V as the ViewModels
-    participant B as The Backend
-    participant A as runtime/<br>app.py
-    participant M as the menu bar
-
-    C->>W: closes it
-    loop each open child, children of children included
-        W->>Wo: closes it
-    end
-    W->>T: unmounts the root
-    W->>V: stops the ViewModels of the unmounted root
-    opt the window has an OS window
-        W->>B: closes the OS window
-    end
-    W->>A: unregisters
-    opt the exit policy ends the app
-        A->>Wo: closes every window still open, the last opened first
-        opt on the desktop
-            A->>B: stops the loop
-        end
-    end
-    W->>M: reports the close
 ```
 
 ### Rules
@@ -412,9 +397,10 @@ sequenceDiagram
   `Geometry`.
 - While an open modal child blocks a window, `_dispatch_mouse_*`,
   `_dispatch_key_*`, `_dispatch_text*`, `_dispatch_ime_composition` and
-  `_dispatch_file_drop` deliver nothing. A blocked key or text entry returns
-  `True`.
-- Nothing in `runtime/` imports `backends/` or pyglet at module top level.
+  `_dispatch_file_drop` deliver nothing.
+- Nothing in `runtime/` imports `backends/`, `dev/` or pyglet at module top
+  level.
+- `runtime/` imports no design system's package.
 
 ## The Desktop Backend
 
@@ -431,7 +417,6 @@ The pyglet loop, from its start to its end.
 flowchart LR
     runner["backends/pyglet/<br>runner.py"]
     app["runtime/<br>app.py"]
-    window["runtime/<br>window.py"]
     eventloop[the event loop]
     thread[the UI thread and the clock]
     tray[the tray]
@@ -440,11 +425,11 @@ flowchart LR
     pyglet[pyglet]
 
     app -- "starts the loop" --> runner
-    runner -- "the UI thread and its clock" --> thread
+    runner -- "installs the UI thread and the clock" --> thread
+    runner -- "patches its macOS view" --> pyglet
     runner -- "creates and runs the loop" --> eventloop
-    eventloop -- "draws the frames" --> runner
     eventloop -- "runs on the platform loop" --> pyglet
-    runner -- "draws each open window's frame" --> window
+    runner -- "gives the app the loop and its frame-rate cap" --> app
     runner -- "takes each window to realize, open now or later" --> app
     runner -- "reads the exit policy, for a loop with no window" --> app
     runner -- "installs the tray and the badge while the loop runs" --> app
@@ -452,14 +437,15 @@ flowchart LR
     app -- "shows and removes it" --> badge
     app -- "stops the loop" --> pyglet
     runner -- "drops the work left pending when the loop ends" --> pending
+    runner -- "restores pyglet's previous loop when the loop ends" --> pyglet
 
     classDef endpoint fill:none
-    class app,window,eventloop,thread,tray,badge,pending,pyglet endpoint
+    class app,eventloop,thread,tray,badge,pending,pyglet endpoint
 ```
 
 #### An OS window is made
 
-One open `Window`, from the app's hand-over to its shown OS window.
+One open `Window`, from the runner's call to its OS window.
 
 ```mermaid
 flowchart LR
@@ -472,10 +458,11 @@ flowchart LR
     alignment["layout/<br>alignment.py"]
     patches[the platform patches]
     a11y[assistive technology]
+    menubar[the menu bar]
     pyglet[pyglet]
 
     runner -- "reads what the OS window is made from" --> window
-    runner -- "the OS window style" --> chrome
+    runner -- "reads the OS window style" --> chrome
     runner -- "the app-wide settings the OS window takes" --> app
     runner -- "resolves the window's scale" --> scale
     runner -- "creates and shows the OS window" --> pyglet
@@ -485,47 +472,115 @@ flowchart LR
     runner -- "patches the OS window's input" --> patches
     runner -- "hands the window to the OS's accessibility" --> a11y
     runner -- "attaches the OS window, the loop and the sinks" --> window
+    runner -- "reports that the OS window exists" --> window
+    window -- "installs the platform bridge" --> menubar
 
     classDef endpoint fill:none
-    class app,window,chrome,scale,alignment,patches,a11y,pyglet endpoint
+    class app,window,chrome,scale,alignment,patches,a11y,menubar,pyglet endpoint
 ```
 
-#### The OS window's events
+#### Input reaches the window
 
-The events of one OS window, to its `Window`, and the calls back.
+The events of one OS window, from pyglet to its `Window`.
+
+```mermaid
+flowchart LR
+    pyglet[pyglet]
+    runner["backends/pyglet/<br>runner.py"]
+    window["runtime/<br>window.py"]
+    devlayers[the dev input layers]
+    journal[the interaction journal]
+
+    pyglet -- "the OS window's events" --> runner
+    runner -- "offers an input event first" --> devlayers
+    runner -- "records the human's input" --> journal
+    runner -- "input events, in logical pixels" --> window
+    runner -- "asks whether Escape goes back" --> window
+    runner -- "reports the close button" --> window
+    runner -- "asks for an activated window's modal child" --> window
+    runner -- "brings the modal child forward" --> pyglet
+
+    classDef endpoint fill:none
+    class pyglet,window,devlayers,journal endpoint
+```
+
+#### The window and its OS window stay in step
+
+The size, the scale, the focus and the cursor, between one `Window` and
+its OS window.
 
 ```mermaid
 flowchart LR
     runner["backends/pyglet/<br>runner.py"]
     window["runtime/<br>window.py"]
-    pyglet[pyglet]
-    devlayers[the dev input layers]
-    journal[the interaction journal]
+    scale[the UI scale]
     patches[the platform patches]
     a11y[assistive technology]
-    gpu[the GPU frame]
+    menubar[the menu bar]
+    pyglet[pyglet]
 
-    pyglet -- "the OS window's events" --> runner
-    runner -- "offers each input event first" --> devlayers
-    runner -- "records the human's input" --> journal
-    runner -- "input events, in logical pixels" --> window
     runner -- "keeps it in step with the OS window" --> window
-    runner -- "the close button" --> window
-    runner -- "asks for an activated window's modal child" --> window
-    runner -- "brings the modal child forward" --> pyglet
-    runner -- "draws a frame on the GPU" --> gpu
-    runner -- "paints a raster frame" --> window
+    runner -- "resolves the window's scale" --> scale
     runner -- "drops the input method's conversation on focus loss" --> patches
     runner -- "the window's focus" --> a11y
-    runner -- "pushes the tree after a changed frame" --> a11y
+    window -- "hands it the OS focus" --> menubar
     window -- "shows a cursor" --> runner
     window -- "re-reads the UI scale" --> runner
+    runner -- "takes the cursors pyglet lacks" --> patches
     runner -- "sets the cursor" --> pyglet
-    window -- "operates and closes the OS window" --> pyglet
-    window -- "presents each frame" --> pyglet
 
     classDef endpoint fill:none
-    class window,pyglet,devlayers,journal,patches,a11y,gpu endpoint
+    class window,scale,patches,a11y,menubar,pyglet endpoint
+```
+
+#### The window drives its OS window
+
+One `Window`'s calls on its OS window, from the app's code or its title.
+
+```mermaid
+flowchart LR
+    code[the app's code]
+    window["runtime/<br>window.py"]
+    pyglet[pyglet]
+
+    code -- "operates and closes it" --> window
+    window -- "operates and closes the OS window" --> pyglet
+    window -- "sets the caption its title holds" --> pyglet
+
+    classDef endpoint fill:none
+    class code,window,pyglet endpoint
+```
+
+#### A frame reaches the OS window
+
+One window's frame, from the loop to the pixels on its OS window.
+
+```mermaid
+flowchart LR
+    eventloop[the event loop]
+    runner["backends/pyglet/<br>runner.py"]
+    window["runtime/<br>window.py"]
+    pyglet[pyglet]
+    gpu[the GPU frame]
+    chrome["runtime/<br>chrome.py"]
+    overlays[the dev overlays]
+    a11y[assistive technology]
+
+    eventloop -- "draws the frames" --> runner
+    runner -- "draws each open window's frame" --> window
+    window -- "presents each frame" --> pyglet
+    pyglet -- "the OS window's draw event" --> runner
+    runner -- "draws a frame on the GPU" --> gpu
+    gpu -- "lays out and paints the window's tree" --> window
+    gpu -- "reads the corners and the border" --> chrome
+    gpu -- "paints the dev overlays over the frame" --> overlays
+    runner -- "paints a raster frame" --> window
+    window -- "paints the dev overlays over a raster frame" --> overlays
+    runner -- "puts the raster frame on the OS window" --> pyglet
+    runner -- "pushes the tree after a changed frame" --> a11y
+
+    classDef endpoint fill:none
+    class eventloop,window,pyglet,gpu,chrome,overlays,a11y endpoint
 ```
 
 #### The participants
@@ -533,91 +588,23 @@ flowchart LR
 | Module | Role |
 | --- | --- |
 | `backends/pyglet/runner.py` | `run_app`, which runs the pyglet loop, and `_realize_window`, which gives one open `Window` its OS window and hands it that window's events |
+| `backends/pyglet/window_placement.py` | places the OS window's frame inside the screen's work area |
 | `runtime/app.py` | `App` (Overview) |
 | `runtime/window.py` | `Window` (Overview) |
 | `runtime/chrome.py` | the decoration a window asks for (Overview) |
-| the event loop | `backends/pyglet/event_loop.py`, which wakes for the OS events, the clock and a requested frame ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
-| the UI thread and the clock | `runtime/threading.py` and `observable/runtime.py` ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md), [OBSERVABLE.md](OBSERVABLE.md)) |
-| the tray | `platform/tray.py` ([TRAY_ICON.md](TRAY_ICON.md)) |
-| the badge | `platform/badge.py`, the badge on the app's Dock or taskbar icon |
-| the async work | `widgeting/callbacks.py`, the work a mount spawned for a loop to run ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
-| pyglet | the OS windows, their events and the platform loop |
-| the UI scale | `runtime/ui_scale.py` ([UI_SCALE.md](UI_SCALE.md)) |
-| `backends/pyglet/window_placement.py` | places the OS window's frame inside the screen's work area |
 | `layout/alignment.py` | the nine-point vocabulary (Overview) |
-| the platform patches | `backends/pyglet/ime/macos.py`, `ime/windows.py`, `ime/linux.py`, `text_commands_macos.py`, `first_mouse_macos.py` and `mouse_cursor_macos.py`: the input method, the caret keys, the first click and the cursors pyglet lacks ([TEXT_EDITING.md](TEXT_EDITING.md)) |
-| assistive technology | `backends/pyglet/accessibility.py` and the `accessibility_macos.py`, `accessibility_windows.py` and `accessibility_linux.py` beside it ([ACCESSIBILITY.md](ACCESSIBILITY.md)) |
-| the GPU frame | `backends/pyglet/gpu_frame.py` ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
-| the dev input layers | `dev/source_jump.py`, `dev/comment_mode.py` and `dev/layout_edit_mode.py` ([DEV_MODES.md](DEV_MODES.md)) |
-| the interaction journal | `dev/interaction.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
-
-### Sequence
-
-#### The loop starts and ends
-
-One `run_app`, from the UI thread to the cleared windows.
-
-```mermaid
-sequenceDiagram
-    participant A as runtime/<br>app.py
-    participant R as backends/pyglet/<br>runner.py
-    participant K as the UI thread and the clock
-    participant L as the event loop
-    participant W as runtime/<br>window.py
-    participant P as the async work
-
-    A->>R: starts the loop
-    R->>K: names the UI thread, installs pyglet's clock
-    R->>L: creates the loop
-    R->>A: sets the loop
-    R->>K: installs the loop's clock
-    R->>A: sets the realize hook
-    loop each window open so far, in open order
-        R->>W: realizes it
-    end
-    R->>A: installs the tray and the badge
-    R->>L: runs the loop
-    L-->>R: the loop has ended
-    R->>P: drops the work left pending
-    R->>A: removes the badge, then the tray
-    R->>A: clears the loop and the realize hook
-    R->>W: clears each open window's OS window and loop
-```
-
-#### A window is realized
-
-One open `Window`, from the app's hand-over to the attached scale sink.
-
-```mermaid
-sequenceDiagram
-    participant A as runtime/<br>app.py
-    participant R as backends/pyglet/<br>runner.py
-    participant W as runtime/<br>window.py
-    participant P as pyglet
-    participant Q as backends/pyglet/<br>window_placement.py
-    participant X as the platform patches
-    participant Y as assistive technology
-
-    A->>R: hands over a window that opened
-    R->>W: reads the size, the title, the chrome and whether it is hidden
-    R->>P: creates the OS window, hidden
-    R->>A: reads the requested scale
-    R->>P: sizes the OS window for the scale
-    R->>W: attaches the OS window and the loop
-    R->>A: reads the icon
-    R->>P: sets the icon
-    R->>W: attaches the cursor sink, reports the OS window exists
-    R->>Q: places the OS window
-    Q->>P: moves the frame inside the work area
-    R->>X: patches the input method, the caret keys and the first click
-    R->>Y: installs the bridge
-    opt the window is not hidden
-        R->>P: shows and activates the OS window
-    end
-    R->>W: attaches the scale sink
-```
-
-### Rules
-
-- After `run_app` returns, the app holds neither the ended loop nor its
-  realize hook, and no open window holds the loop or its OS window.
+| the event loop | the loop that wakes for the OS events, the clock and a requested frame: `backends/pyglet/event_loop.py` ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
+| the UI thread and the clock | the thread a `State` write is marshalled to, and the clock its callbacks fire on: `runtime/threading.py` and `observable/runtime.py` ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md), [OBSERVABLE.md](OBSERVABLE.md)) |
+| the tray | the tray icon an app runs with: `platform/tray.py` ([TRAY_ICON.md](TRAY_ICON.md)) |
+| the badge | the badge on the app's Dock or taskbar icon: `platform/badge.py` |
+| the async work | the work a mount spawned for a loop to run: `widgeting/callbacks.py` ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
+| pyglet | the OS windows, their events and the platform loop |
+| the UI scale | the scale a window draws at, from the app's request and the OS's: `runtime/ui_scale.py` ([UI_SCALE.md](UI_SCALE.md)) |
+| the platform patches | the modules beside the runner that fill in what pyglet lacks on one OS, such as `backends/pyglet/ime/macos.py`, `text_commands_macos.py` and `mouse_cursor_macos.py` ([TEXT_EDITING.md](TEXT_EDITING.md)) |
+| assistive technology | the bridge that hands a window's semantics tree to the OS: `backends/pyglet/accessibility.py` and the `accessibility_macos.py`, `accessibility_windows.py` and `accessibility_linux.py` beside it ([ACCESSIBILITY.md](ACCESSIBILITY.md)) |
+| the GPU frame | the frame drawn through OpenGL: `backends/pyglet/gpu_frame.py` ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
+| the dev input layers | the dev modes that take an input event before the app, such as `dev/source_jump.py`, `dev/comment_mode.py` and `dev/layout_edit_mode.py` ([DEV_MODES.md](DEV_MODES.md)) |
+| the dev overlays | the marks the dev tools paint over a frame on screen, such as `dev/comment_overlay.py` and `dev/action_overlay.py` ([DEV_MODES.md](DEV_MODES.md), [DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| the menu bar | the menu bar of a window: `menubar/controller.py` ([MENU_BAR.md](MENU_BAR.md)) |
+| the app's code | the app's own code (Overview) |
+| the interaction journal | the record of the human's input: `dev/interaction.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |

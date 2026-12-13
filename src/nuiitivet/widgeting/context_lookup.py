@@ -273,8 +273,9 @@ class ContextProxy(Generic[P]):
 
     It holds the widget weakly and runs the lookup at each use. A use before
     the widget is mounted raises. After the widget is unmounted, or collected,
-    there is no provider: the subclass drops the call. The first dropped call
-    of each proxy logs a debug line.
+    the provider is the one ``keep`` remembered, if any; without one the
+    subclass drops the call. The first dropped call of each proxy logs a debug
+    line.
     """
 
     def __init__(self, api: str, context: Any, lookup: Callable[[Any], P], *, keep: bool = False) -> None:

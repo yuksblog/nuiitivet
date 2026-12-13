@@ -39,7 +39,8 @@ A runnable demo is at
 anywhere: before `app.run()`, or from a callback while the app runs) and
 returns the window for chaining. `close()` destroys it: the tree is
 unmounted and the object is finished — to show the same content again,
-construct a new `Window`. The OS close button is equivalent to `close()`.
+construct a new `Window`. The OS close button is equivalent to `close()`,
+unless the window has `close_action="hide"`: then it only hides the window.
 
 State that must survive a window therefore lives **in the app layer** — a
 `State` created outside the window and passed into its content. This is
