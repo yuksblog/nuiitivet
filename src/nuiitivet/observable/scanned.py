@@ -8,8 +8,8 @@ accumulator is this State's own value.
 
 Everything else follows from the wrapper contract in
 :mod:`~nuiitivet.observable.wrapper` rather than being decided again here:
-``.value`` is the last value this State emitted, the source is held weakly,
-and ``dispose`` releases it.
+``.value`` is the last value this State emitted, the source holds this State
+weakly, and ``dispose`` releases the source.
 """
 
 from __future__ import annotations
@@ -85,7 +85,6 @@ class ScannedState(SourceSubscribingState[TIn, TAcc]):
                 "scan function raised; the accumulator was left unchanged",
             )
             return
-        # No equality check of our own: the source already de-dupes before it
-        # notifies, and an accumulator that folds to the same value twice is a
-        # legitimate emission -- the fold ran.
+        # No equality check of our own: an accumulator that folds to the same
+        # value twice is a legitimate emission -- the fold ran.
         self._emit_to_subscribers(accumulated)

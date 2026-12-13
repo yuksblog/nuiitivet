@@ -14,135 +14,260 @@ the `State`.
 
 ```mermaid
 flowchart LR
-    code[the app's code]
+    callers[the callers]
     value["observable/<br>value.py"]
     equality["observable/<br>equality.py"]
     thread[the UI thread]
     clock["observable/<br>runtime.py"]
     notify["observable/<br>_notify.py"]
     subscribers[the subscribers]
-    dev[the dev runner]
 
-    code -- "writes a value" --> value
+    callers -- "writes a value" --> value
     value -- "asks whether the value is a change" --> equality
     value -- "asks whether the write is on the UI thread" --> thread
-    value -- "defers a dispatching write made off the UI thread to its next tick" --> clock
-    value -- "reports a write before it lands" --> dev
+    value -- "defers a dispatching off-thread write to its next tick" --> clock
     value -- "delivers the new value" --> notify
     notify -- "calls each one" --> subscribers
 
     classDef endpoint fill:none
-    class code,thread,subscribers,dev endpoint
+    class callers,thread,subscribers endpoint
+```
+
+#### A State is built from others
+
+A State made from others, from the code that asks for it to the module that
+builds it.
+
+```mermaid
+flowchart LR
+    callers[the callers]
+    value["observable/<br>value.py"]
+    computed["observable/<br>computed.py"]
+    operators[the operators]
+    combine["observable/<br>combine.py"]
+
+    callers -- "asks a State for the next one" --> value & computed & operators
+    callers -- "derives a value from what a function reads" --> computed
+    callers -- "combines several States" --> combine
+    value & operators -- "build a derivation" --> computed
+    value & computed & operators -- "start a combine with themselves first" --> combine
+    combine -- "takes its dispatch from its sources" --> value & computed
+    combine -- "builds the derivation" --> computed
+    value & computed -- "build an operator over themselves" --> operators
+
+    classDef endpoint fill:none
+    class callers endpoint
 ```
 
 #### A derivation follows what it reads
 
-A derived value, from the nodes its function reads to the value it delivers.
+A derived value, from the States its function reads to the value it delivers.
 
 ```mermaid
 flowchart LR
-    code[the app's code]
-    others[the States and the wrappers]
-    combine["observable/<br>combine.py"]
+    value["observable/<br>value.py"]
+    operators[the operators]
     computed["observable/<br>computed.py"]
+    notify["observable/<br>_notify.py"]
     equality["observable/<br>equality.py"]
+    contexts["observable/<br>contexts.py"]
     thread[the UI thread]
     clock["observable/<br>runtime.py"]
-    notify["observable/<br>_notify.py"]
 
-    code -- "derives a value from what a function reads" --> computed
-    others & computed -- "derive a value from their own" --> computed
-    code & others & computed -- "start a derivation over several nodes" --> combine
-    combine -- "builds it" --> computed
-    others & computed -- "name the running derivation as their reader" --> computed
-    computed -- "subscribes weakly to each node its last run read" --> others & computed
+    computed -- "names itself the running derivation for its run" --> contexts
+    value & operators -- "name the running derivation as their reader" --> computed
+    operators -- "hide their own reads from the running derivation" --> contexts
+    computed -- "subscribes weakly to each State its last run read" --> value & operators
+    notify -- "hands a new value to each derivation that read it" --> computed
     computed -- "asks whether its value changed" --> equality
     computed -- "asks whether it runs on the UI thread" --> thread
-    computed -- "defers a dispatching recompute or delivery made off the UI thread to its next tick" --> clock
+    computed -- "defers a dispatching off-thread recompute or delivery to its next tick" --> clock
     computed -- "delivers a changed value" --> notify
 
     classDef endpoint fill:none
-    class code,thread endpoint
+    class contexts,thread endpoint
 ```
 
-#### A wrapper reshapes its source
+#### An operator reshapes its source
 
-A wrapper, from its source's values to what it emits.
+An operator, from its source's values to what it emits.
 
 ```mermaid
 flowchart LR
-    others[the States and the derivations]
-    wrapper["observable/<br>wrapper.py"]
-    timed["observable/<br>timed.py"]
-    switched["observable/<br>switched.py"]
-    clock["observable/<br>runtime.py"]
-    worker[a worker thread]
-    asyncwork[the async work]
+    value["observable/<br>value.py"]
+    computed["observable/<br>computed.py"]
     notify["observable/<br>_notify.py"]
+    operators[the operators]
 
-    others & wrapper -- "wrap their value" --> wrapper
-    wrapper -- "subscribes each wrapper weakly to its source" --> others & wrapper
-    wrapper -- "delivers what each wrapper emits" --> notify
-    timed -- "times its window" --> clock
+    operators -- "subscribe weakly to their source" --> value & computed
+    notify -- "hands each new value of a source to its operators" --> operators
+    operators -- "deliver what they emit" --> notify
+```
+
+#### A window holds back the emissions
+
+The window of a debounce or a throttle, from the operator to the clock that
+times it.
+
+```mermaid
+flowchart LR
+    timed["observable/<br>timed.py"]
+    clock["observable/<br>runtime.py"]
+
+    timed -- "arms and disarms its window" --> clock
+```
+
+#### A newer run supersedes the last
+
+The runs of a `switch_map`, from the operator that starts them to the result
+that lands.
+
+```mermaid
+flowchart LR
+    switched["observable/<br>switched.py"]
+    worker[a worker thread]
+    callbacks["widgeting/<br>callbacks.py"]
+    clock["observable/<br>runtime.py"]
+
     switched -- "runs a plain function" --> worker
-    switched -- "runs a coroutine function" --> asyncwork
+    switched -- "runs a coroutine function as a task" --> callbacks
+    worker -- "hands back a run's result" --> switched
+    switched -- "supersedes a run no longer wanted" --> worker & callbacks
     switched -- "lands the newest result on the UI thread" --> clock
 
     classDef endpoint fill:none
-    class worker,asyncwork endpoint
+    class worker,callbacks endpoint
+```
+
+#### A derived State is disposed
+
+A derivation's or an operator's dispose, from the State to the subscriptions
+it ends.
+
+```mermaid
+flowchart LR
+    value["observable/<br>value.py"]
+    computed["observable/<br>computed.py"]
+    operators[the operators]
+
+    computed -- "ends its subscriptions to the States it read" --> value & operators
+    operators -- "end their subscription to their source" --> value & computed
+```
+
+#### A call's token is set
+
+A worker or server function's `CancelToken`, from the code that sets it to
+the function that reads it.
+
+```mermaid
+flowchart LR
+    functions[the worker and server functions]
+    switched["observable/<br>switched.py"]
+    callers[the callers]
+
+    functions -- "set a call's token when the call is no longer wanted" --> switched
+    callers -- "read whether the call they run is still wanted" --> switched
+
+    classDef endpoint fill:none
+    class functions,callers endpoint
 ```
 
 #### A batch holds back the derivations
 
-The writes inside one batch, from the code that opens it to the derivations
-the writes reach.
+A batch, from the code that opens or drops it to the derivations its writes
+reach.
 
 ```mermaid
 flowchart LR
     input[the input dispatch]
-    code[the app's code]
-    asyncwork[the async work]
+    callers[the callers]
+    callbacks["widgeting/<br>callbacks.py"]
+    harness[the test harness]
     value["observable/<br>value.py"]
     computed["observable/<br>computed.py"]
+    operators[the operators]
     batching["observable/<br>batching.py"]
+    contexts["observable/<br>contexts.py"]
     thread[the UI thread]
     clock["observable/<br>runtime.py"]
 
     input -- "runs a widget's handlers inside a batch" --> batching
-    code -- "opens a batch" --> batching
-    asyncwork -- "runs a handler's task outside its batch" --> batching
+    callers -- "open a batch" --> batching
+    callbacks -- "runs a handler's task outside its batch" --> batching
+    batching -- "keeps the open batch" --> contexts
+    harness -- "drops a batch a test left open" --> contexts
     value -- "records a write made in an open batch" --> batching
+    batching -- "asks whether a write it recorded dispatches" --> value
     computed -- "waits in an open batch" --> batching
     batching -- "recomputes the waiting derivations, the shallowest first" --> computed
+    computed -- "ranks itself below the States its last run read" --> value & operators
+    operators -- "rank themselves with their source" --> value & computed
     batching -- "asks whether it closes on the UI thread" --> thread
     batching -- "defers a recompute that wants the UI thread to its next tick" --> clock
 
     classDef endpoint fill:none
-    class input,code,asyncwork,thread endpoint
+    class input,callers,callbacks,harness,contexts,thread endpoint
 ```
 
 #### A subscription goes to its owner
 
-A subscription, from the code that makes it to the object that holds it.
+A `State` subscription, from the code that makes it to the object that
+holds it.
 
 ```mermaid
 flowchart LR
-    code[the app's code]
+    callers[the callers]
     widgets[the widgets]
     viewmodels[the ViewModels]
     protocols["observable/<br>protocols.py"]
-    nodes[the nodes]
+    contexts["observable/<br>contexts.py"]
+    held["widgeting/<br>held_subscription.py"]
+    value["observable/<br>value.py"]
+    computed["observable/<br>computed.py"]
+    operators[the operators]
+    leaks[the leak check]
 
-    code -- "subscribes a callback" --> protocols
-    widgets -- "subscribe what they follow" --> protocols
-    viewmodels -- "mark the subscriptions made while one is constructed" --> protocols
-    protocols -- "hands a subscription made with a widget's method to it" --> widgets
-    protocols -- "hands a subscription to the ViewModel it belongs to" --> viewmodels
-    protocols -- "attaches any other callback" --> nodes
-    widgets & viewmodels -- "attach what they hold while they listen" --> nodes
+    callers & widgets -- "subscribe a callback" --> protocols
+    viewmodels -- "marks the ViewModel being constructed" --> contexts
+    protocols -- "hands over a subscription made with a widget's method" --> widgets
+    protocols -- "hands over the subscriptions that belong to a ViewModel" --> viewmodels
+    widgets & viewmodels -- "keep each subscription they hold" --> held
+    protocols -- "attaches any other callback" --> value & computed & operators
+    leaks -- "installs a tracker during a test" --> protocols
+    protocols -- "reports each handle it makes" --> leaks
 
     classDef endpoint fill:none
-    class code,widgets,viewmodels endpoint
+    class callers,widgets,viewmodels,contexts,held,leaks endpoint
+```
+
+#### A held subscription catches up
+
+A held subscription, from the owner that starts listening to the callback
+that gets the value it missed.
+
+```mermaid
+flowchart LR
+    widgets[the widgets]
+    viewmodels[the ViewModels]
+    held["widgeting/<br>held_subscription.py"]
+    value["observable/<br>value.py"]
+    computed["observable/<br>computed.py"]
+    operators[the operators]
+    contexts["observable/<br>contexts.py"]
+    equality["observable/<br>equality.py"]
+    notify["observable/<br>_notify.py"]
+    subscribers[the subscribers]
+
+    widgets & viewmodels -- "attach what they hold while they listen" --> held
+    held -- "attaches its callback" --> value & computed & operators
+    held -- "takes the State's own compare" --> value & computed
+    held -- "hides its reads from the running derivation" --> contexts
+    held -- "asks whether the value changed while it was detached" --> equality
+    held -- "delivers the value its callback missed" --> notify
+    notify -- "calls the callback" --> subscribers
+
+    classDef endpoint fill:none
+    class widgets,viewmodels,held,contexts,subscribers endpoint
 ```
 
 #### A Topic delivers a publish
@@ -152,7 +277,7 @@ subscribed.
 
 ```mermaid
 flowchart LR
-    code[the app's code]
+    callers[the callers]
     topic["observable/<br>topic.py"]
     thread[the UI thread]
     clock["observable/<br>runtime.py"]
@@ -161,148 +286,107 @@ flowchart LR
     viewmodels[the ViewModels]
     subscribers[the subscribers]
 
-    code -- "subscribes a callback" --> topic
-    code -- "publishes a value" --> topic
+    callers -- "subscribes a callback" --> topic
+    callers -- "publishes a value" --> topic
     topic -- "asks whether the publish is on the UI thread" --> thread
-    topic -- "defers a publish made off the UI thread to its next tick, for the dispatching subscribers" --> clock
+    topic -- "defers an off-thread publish to its next tick" --> clock
     topic -- "delivers each value in order" --> notify
     notify -- "asks the owner of a method whether it listens" --> widgets & viewmodels
     notify -- "calls each one that may be called" --> subscribers
 
     classDef endpoint fill:none
-    class code,thread,widgets,viewmodels,subscribers endpoint
+    class callers,thread,widgets,viewmodels,subscribers endpoint
 ```
 
 #### The clock is installed
 
-The clock every timer runs on, from the code that installs it to the code
-that schedules on it.
+The clock every timer runs on, from the code that installs it to the clock
+that takes over the fallback clock's timers.
 
 ```mermaid
 flowchart LR
     backend[the backend]
     harness[the test harness]
-    code[the app's code]
-    dev[the dev runner]
+    callers[the callers]
     clock["observable/<br>runtime.py"]
-    schedulers[the other schedulers]
 
     backend -- "installs its loop's clock" --> clock
-    harness -- "installs a clock the test advances" --> clock
-    code -- "installs a clock in a test" --> clock
-    clock -- "hands over what the fallback clock scheduled" --> backend & harness & code
-    dev -- "times each callback the clock runs" --> clock
-    schedulers -- "schedule their timers" --> clock
+    harness -- "installs a clock the test advances, in place of one it empties" --> clock
+    callers -- "install a clock in a test" --> clock
+    clock -- "hands what the fallback clock armed to the clock installed" --> backend & harness & callers
 
     classDef endpoint fill:none
-    class backend,harness,code,dev,schedulers endpoint
+    class backend,harness,callers endpoint
 ```
 
-#### The leak check attributes a subscription
+#### A timer is scheduled
 
-A subscription a test leaves open, from its handle to the code that made it.
+A timer, from the module that schedules it to the reporter that times its
+callback.
 
 ```mermaid
 flowchart LR
-    leaks[the leak check]
-    protocols["observable/<br>protocols.py"]
-    nodes[the nodes]
-    topic["observable/<br>topic.py"]
+    schedulers[the other schedulers]
+    clock["observable/<br>runtime.py"]
+    dev[the dev runner]
 
-    leaks -- "records each handle as it is made" --> protocols
-    leaks -- "attributes each handle left open" --> nodes & topic
+    schedulers -- "schedule and cancel their timers" --> clock
+    dev -- "wraps the clock while it times calls" --> clock
+    clock -- "runs each callback through the reporter" --> dev
 
     classDef endpoint fill:none
-    class leaks endpoint
+    class schedulers,dev endpoint
+```
+
+#### The dev runner carries the values over
+
+A `State`'s value, from the running app to the tree a reload or a restart
+builds.
+
+```mermaid
+flowchart LR
+    value["observable/<br>value.py"]
+    dev[the dev runner]
+
+    value -- "reports each write before it lands" --> dev
+    dev -- "forwards an old tree's State to the new tree's" --> value
+
+    classDef endpoint fill:none
+    class dev endpoint
 ```
 
 #### The participants
 
 | Module | Role |
 | --- | --- |
-| `observable/value.py` | `State`, the value the app writes |
-| `observable/computed.py` | `ComputedState`, a value derived from the nodes its function reads |
-| `observable/combine.py` | `CombineBuilder`, which derives one value from several nodes |
-| `observable/wrapper.py` | `SourceSubscribingState`, the base every wrapper subscribes and emits through, the `FilteredState` of `observable/filtered.py` and the `ScannedState` of `observable/scanned.py` among them |
-| `observable/timed.py` | `DebouncedState` and `ThrottledState`, which republish once their source rests for a window, or at once and then once per window |
-| `observable/switched.py` | `SwitchMappedState`, the result of the newest run of a function that takes time to answer |
+| `observable/value.py` | `State` and the `_StateValue` it gives each instance: the value the app writes |
+| `observable/computed.py` | `ComputedState`, a value derived from the States its function reads |
+| `observable/combine.py` | `CombineBuilder`, which derives one value from several States |
+| the operators | the States an operator method builds over one source, each a `SourceSubscribingState` that emits what it makes of its source's values: `observable/wrapper.py`, the base, and the operator modules built on it, such as `observable/filtered.py`, `observable/scanned.py` and `observable/switched.py` |
+| `observable/timed.py` | `DebouncedState` and `ThrottledState`, the operators that hold their emissions to a time window |
+| `observable/switched.py` | `SwitchMappedState`, the operator whose newest run of a slow function supersedes the run before, and `CancelToken`, which tells a run or a call it is no longer wanted |
 | `observable/batching.py` | `batch()`, which holds the derivations back until the outermost batch closes |
 | `observable/_notify.py` | `notify_all()`, the one loop that hands a value to each subscriber |
 | `observable/equality.py` | `values_equal()`, which decides whether a new value is a change |
-| `observable/protocols.py` | the bases every node and every subscription handle are built from |
+| `observable/protocols.py` | `StateBase`, the base of every State, with the bases of an owner and a subscription handle and the one `subscribe` that decides who holds a subscription |
 | `observable/topic.py` | `Topic`, which hands each published value to its subscribers |
-| `observable/runtime.py` | the installed clock that every timer and every move to the UI thread is scheduled on |
-| the nodes | any `State`, derivation or wrapper: `observable/value.py`, `observable/computed.py`, `observable/wrapper.py`, `observable/timed.py` and `observable/switched.py` |
-| the States and the wrappers | the nodes a derivation reads, other than the derivations: `observable/value.py`, `observable/wrapper.py`, `observable/timed.py` and `observable/switched.py` |
-| the States and the derivations | the nodes a wrapper wraps, other than the wrappers: `observable/value.py` and `observable/computed.py` |
-| the app's code | the app's own code: its handlers, its ViewModels, the threads it starts and its tests, which reach the clock through `observable/clocks.py` |
-| the subscribers | the callbacks a node or a `Topic` calls: functions of the app's code, and methods of widgets and ViewModels |
-| the widgets | a widget, which follows a `State` and holds the subscriptions made with its methods: `widgeting/widget_binding.py`, `widgeting/widget_lifecycle.py` and `widgeting/held_subscription.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
-| the ViewModels | a ViewModel, which holds the subscriptions made with its methods or while it is constructed: `widgeting/view_model.py` ([VIEW_MODEL.md](VIEW_MODEL.md)) |
-| the UI thread | the test that tells the UI thread from the others: `runtime/threading.py` ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
-| the input dispatch | the path a pointer event, a dropped file, a key or a focus change takes to a widget's handler: `runtime/app_events.py`, `runtime/window.py`, `widgets/interaction.py` and `widgeting/widget_input.py` ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md), [APP_WINDOW.md](APP_WINDOW.md)) |
-| the async work | the tasks the framework runs a coroutine as: `widgeting/callbacks.py` ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
+| `observable/runtime.py` | the installed clock every timer and every move to the UI thread is scheduled on, with the fallback clock that runs until one is installed |
+| the callers | the code that uses the observables: the app's own code, `observable/clocks.py`, and the framework's modules outside `widgeting/` that keep or follow a `State`, such as `runtime/window.py`, `scrolling/controller.py` and `modifiers/visible.py` ([APP_WINDOW.md](APP_WINDOW.md), [LAYOUT.md](LAYOUT.md), [MODIFIER.md](MODIFIER.md)) |
+| the subscribers | the callbacks a State or a `Topic` calls: the callers' functions and methods |
+| the widgets | a widget, a `SubscriptionOwner` that follows a `State` and listens while it is mounted: `widgeting/widget_lifecycle.py` and `widgeting/widget_binding.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| the ViewModels | a ViewModel, a `SubscriptionOwner` that listens while it is active: `widgeting/view_model.py` ([VIEW_MODEL.md](VIEW_MODEL.md)) |
+| `widgeting/held_subscription.py` | `HeldSubscription`, a subscription its owner attaches while it listens ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| the UI thread | the one answer to whether code runs on the UI thread: `runtime/threading.py` ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
+| the input dispatch | the path a pointer event or a dropped file takes into a widget's handlers: `widgeting/widget_input.py` ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
+| `widgeting/callbacks.py` | where the framework's tasks are born ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
+| `observable/contexts.py` | what the running code carries: the open batch and the running derivation in its context, and the ViewModel being constructed on its thread |
 | a worker thread | a thread `switch_map` starts for each run of a plain function |
+| the worker and server functions | the functions the app awaits that run away from the UI thread: `remote/function.py`, `remote/threads.py` and `web/calls.py` ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md), [WEB_TARGET.md](WEB_TARGET.md)) |
 | the backend | the loop that runs the app's frames, and its clock: `backends/pyglet/runner.py` and `backends/pyglet/event_loop.py` on the desktop, `backends/web/runner.py` and `backends/web/clock.py` in a browser ([APP_WINDOW.md](APP_WINDOW.md), [RENDERING_PIPELINE.md](RENDERING_PIPELINE.md), [WEB_TARGET.md](WEB_TARGET.md)) |
-| the test harness | the pytest plugin that runs a test on a clock the test advances: `testing/plugin.py`, `testing/_support.py` and `testing/clock.py` ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md), [VIEW_MODEL.md](VIEW_MODEL.md)) |
-| the dev runner | the runner of an app under hot reload, which rolls back the writes of unfinished work and times the clock's callbacks: `dev/restart.py` and `dev/slow_calls.py` ([HOT_RELOAD.md](HOT_RELOAD.md), [DEV_BRIDGE.md](DEV_BRIDGE.md)) |
-| the other schedulers | the modules that schedule a timer on the clock, such as `animation/animatable.py`, `overlay/overlay.py` and `menubar/controller.py` ([ANIMATION_SYSTEM.md](ANIMATION_SYSTEM.md), [OVERLAY.md](OVERLAY.md), [MENU_BAR.md](MENU_BAR.md)) |
+| the test harness | the pytest plugin and the harnesses, which run a test on a clock the test advances: `testing/plugin.py`, `testing/_support.py` and `testing/clock.py` ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
+| the dev runner | the runner of an app under hot reload: `dev/restart.py`, `dev/snapshot.py`, `dev/slow_calls.py` and `common/call_probe.py` ([HOT_RELOAD.md](HOT_RELOAD.md), [DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| the other schedulers | the modules outside `observable/` that schedule a timer on the clock, such as `animation/animatable.py`, `overlay/overlay.py` and `remote/writer.py` ([ANIMATION_SYSTEM.md](ANIMATION_SYSTEM.md), [OVERLAY.md](OVERLAY.md), [CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
 | the leak check | the check that reports a subscription a test leaves open after its widget unmounted: `testing/_leaks.py` ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
-
-### Types
-
-The classes a node, an owner or a clock is built from.
-
-```mermaid
-classDiagram
-    ReadOnlyStateProtocol <|-- StateProtocol
-    ReadOnlyStateProtocol <|.. StateBase
-    StateProtocol <|.. MutableStateBase
-    StateBase <|-- MutableStateBase
-    MutableStateBase <|-- _StateValue
-    _StateValue <|-- State
-    State *-- _StateValue : one per instance
-    StateBase <|-- ComputedState
-    CombineBuilder *-- StateBase : its sources
-    StateBase <|-- SourceSubscribingState
-    SourceSubscribingState <|-- ShapingState
-    ShapingState <|-- DebouncedState
-    ShapingState <|-- ThrottledState
-    ShapingState <|-- FilteredState
-    SourceSubscribingState <|-- SwitchMappedState
-    SourceSubscribingState <|-- ScannedState
-    SwitchMappedState *-- CancelToken : one per run
-    StateBase <|-- Animatable
-    Listener <|-- SubscriptionOwner
-    SubscriptionOwner <|-- LifecycleHostMixin
-    SubscriptionOwner <|-- ViewModel
-    Disposable <|-- OwnedSubscription
-    Clock <|.. HarnessClock
-    Clock <|.. BrowserClock
-```
-
-| Class | Role |
-| --- | --- |
-| `ReadOnlyStateProtocol`, `StateProtocol` | what a parameter that takes a `State` is typed by, read-only or writable |
-| `StateBase` | the base of every node |
-| `MutableStateBase` | the base of a node the app writes |
-| `_StateValue` | a writable value |
-| `State` | a `_StateValue` that, in a class body, gives each instance a `_StateValue` of its own |
-| `ComputedState` | a value derived from the nodes its function reads |
-| `CombineBuilder` | the sources a `combine()` derives from |
-| `SourceSubscribingState` | the base of a wrapper, whose value may differ in type from its source's |
-| `ShapingState` | the base of a wrapper that republishes its source's own values |
-| `DebouncedState`, `ThrottledState` | republish once the source rests for a window, or at once and then once per window |
-| `FilteredState` | republishes the values a predicate passes |
-| `SwitchMappedState`, `CancelToken` | the newest run's result, and the token that tells a run it was superseded |
-| `ScannedState` | an accumulator folded over every value its source emits |
-| `Animatable` | an animated value read as a node ([ANIMATION_SYSTEM.md](ANIMATION_SYSTEM.md)) |
-| `Listener` | an owner a `Topic` asks before it calls one of the owner's methods |
-| `SubscriptionOwner` | an owner `StateBase.subscribe` hands a subscription to |
-| `LifecycleHostMixin`, `ViewModel` | the owners: a widget and a ViewModel ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [VIEW_MODEL.md](VIEW_MODEL.md)) |
-| `Disposable`, `OwnedSubscription` | the handle that ends a subscription, and the one an owner returns |
-| `Clock` | what an installed clock implements |
-| `HarnessClock`, `BrowserClock` | the clock a test advances, and the browser's ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md), [WEB_TARGET.md](WEB_TARGET.md)) |
 
 ### Sequence
 
@@ -314,7 +398,7 @@ opens.
 ```mermaid
 sequenceDiagram
     participant I as the input dispatch
-    participant C as the app's code
+    participant C as the callers
     participant V as observable/<br>value.py
     participant N as observable/<br>_notify.py
     participant S as the subscribers
@@ -327,7 +411,7 @@ sequenceDiagram
         C->>V: writes a value
         V->>N: delivers the new value
         N->>S: calls each one
-        N->>D: tells each derivation that read the value
+        N->>D: hands it to each derivation that read it
         D->>B: waits in the batch
         V->>B: records the write
     end
@@ -337,7 +421,7 @@ sequenceDiagram
         opt its value changed
             D->>N: delivers the new value
             N->>S: calls each one
-            N->>D: tells each derivation that read the value
+            N->>D: hands it to each derivation that read it
             D->>B: waits in the batch
         end
     end
@@ -345,22 +429,24 @@ sequenceDiagram
 
 #### The newest run's result lands
 
-Two runs of a `switch_map` over a plain function, from the source's values
-to the result that lands.
+The runs of a `switch_map` over a plain function, from a `State`'s values to
+the result that lands.
 
 ```mermaid
 sequenceDiagram
-    participant Src as the States and the derivations
+    participant V as observable/<br>value.py
+    participant N as observable/<br>_notify.py
     participant M as observable/<br>switched.py
     participant R1 as a worker thread (run 1)
     participant R2 as a worker thread (run 2)
     participant K as observable/<br>runtime.py
-    participant N as observable/<br>_notify.py
     participant S as the subscribers
 
-    Src->>M: a value
+    V->>N: delivers a value
+    N->>M: hands it to the operator
     M->>R1: starts run 1 with a token of its own
-    Src->>M: a newer value
+    V->>N: delivers a newer value
+    N->>M: hands it to the operator
     M->>R1: marks its token superseded
     M->>R2: starts run 2 with a token of its own
     R1->>M: hands back a result, with a token no longer current
@@ -371,34 +457,37 @@ sequenceDiagram
         M->>N: delivers the result of run 2
         N->>S: calls each one
     else a newer value arrived before the tick
-        Src->>M: a newer value, which supersedes run 2
+        V->>N: delivers a newer value
+        N->>M: hands it over, which supersedes run 2 and starts run 3
         K->>M: runs the tick, which finds no result
     end
 ```
 
 ### Rules
 
-- Every node and the `Topic` hand a value to their subscribers through
+- Every State and the `Topic` hand a value to their subscribers through
   `notify_all()`.
-- A node that compares a new value with the one it holds compares through
+- A State that compares a new value with the one it holds compares through
   `values_equal()`.
-- Every node's `.value` registers the read with the running derivation.
-- A node's subscription to another node carries
+- A State's subscription to another State carries
   `mark_internal_subscription`.
-- A node's subscription to another node holds the subscribing node by a weak
+- A State's subscription to another State holds the subscribing State by a weak
   reference.
-- Every node's `_attach`, every owner's `_hold_subscription` and
-  `Topic.subscribe` return a `Disposable` of `observable/protocols.py`.
-- The dispose closure of every node's `_attach`, and of `Topic.subscribe`,
-  holds the node, or the `Topic`, as `self`. It holds the callback as `cb`
-  or `callback`.
+- The dispose closure of each `Disposable` that a State's `_attach` or
+  `Topic.subscribe` returns holds a State or the `Topic` as `self`. It holds
+  the callback, or a weak reference to it, as `cb` or `callback`.
 - Each entry of `Topic._subscribers` holds its subscriber under `ref`. That
   `ref` is a `weakref.ref` exactly when the hold is weak.
+- `_StateValue` and `ComputedState` keep their `dispatch` under
+  `_dispatch_to_ui`, the name `batch()` and `combine()` read.
 - `_StateValue`, `ComputedState` and `SourceSubscribingState` define the
   same operators.
-- No node's `__del__` calls the clock.
-- The input dispatch runs every pointer, file-drop, key and focus handler a
-  widget receives inside `batch()`.
+- No State's `__del__` calls the clock.
+- Every pointer event and file drop the backend delivers reaches a widget's
+  handlers inside `batch()`.
 - No module imports `clock` from `observable/runtime.py` by name.
-- At module top level, `observable/` imports nothing from the framework but
-  `common/` and `runtime/threading.py`.
+- Outside a function body and a `TYPE_CHECKING` block, `observable/` imports
+  nothing from outside itself but `common/` and `runtime/threading.py`.
+- `observable/topic.py`, `observable/_notify.py` and
+  `observable/protocols.py` import nothing from `widgeting/`, not even
+  inside a function.

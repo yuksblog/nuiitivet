@@ -45,7 +45,8 @@ class Topic(Generic[T]):
 
     A Topic holds no value. It delivers every publish: an equal value is
     delivered again, and so is each of several published from a worker thread
-    before the UI thread runs. It keeps no subscriber alive.
+    before the UI thread runs. It keeps no subscriber alive that takes a weak
+    reference.
 
     As a class attribute, a Topic is per instance.
     """

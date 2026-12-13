@@ -151,11 +151,16 @@ class StateBase(Generic[T]):
         return self._attach(cb)
 
     def _attach(self, cb: Callable[[T], None]) -> Disposable:  # pragma: no cover - overridden
-        """Add ``cb`` to the subscribers; the ``Disposable`` removes it."""
+        """Add ``cb`` to the subscribers; the ``Disposable`` removes it.
+
+        The ``Disposable``'s closure holds a State as ``self`` and ``cb`` as
+        ``cb`` or ``callback``: the leak check reads them by those names.
+        """
         raise NotImplementedError
 
     @property
     def value(self) -> T:  # pragma: no cover - overridden
+        """The current value. A read registers this State with the running derivation."""
         raise NotImplementedError
 
     def _flush_depth(self) -> int:
