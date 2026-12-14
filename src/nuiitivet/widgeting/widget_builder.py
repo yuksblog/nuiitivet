@@ -422,6 +422,12 @@ class BuilderHostMixin:
 
     # --- Build entrypoints -------------------------------------------------
     def build(self) -> "Widget":  # pragma: no cover - override in builder-style widgets
+        """Return the subtree this widget is made of. A subclass overrides it.
+
+        It is called through :meth:`evaluate_build` alone. That call opens the
+        build's scopes and makes this host the reader of a theme value read
+        here. Called on its own, it renders no scope: ``scope()`` raises.
+        """
         raise NotImplementedError("ComposableWidget.build() must be implemented and must return a Widget")
 
     def _build_function(self) -> Callable[[], "Widget"]:
