@@ -213,12 +213,13 @@ class Box(CachedPaintMixin, Widget):
         ``None`` when the box clips nothing, which is the common case.
 
         This publishes, under the name geometric readers probe for (see
-        ``nuiitivet._interaction.perception``), the same answer ``paint`` and
-        :meth:`hit_test` already act on. Without it a child laid out *outside*
-        the box -- an oversized decorative shape trimmed to a corner, the idiom
-        that fakes a gradient -- keeps its full layout rect as far as anything
-        reading the tree geometrically is concerned, and so looks reachable at
-        coordinates where none of it is painted.
+        ``nuiitivet._interaction.perception``), the rect :meth:`hit_test` acts
+        on, the bounds of the rounded rect ``paint`` clips to. Without it a
+        child laid out *outside* the box -- an oversized decorative shape
+        trimmed to a corner, the idiom that fakes a gradient -- keeps its full
+        layout rect as far as anything reading the tree geometrically is
+        concerned, and so looks reachable at coordinates where none of it is
+        painted.
 
         Derived from layout state rather than ``last_rect``: an action settles
         the tree by laying it out without painting, so paint state is stale
