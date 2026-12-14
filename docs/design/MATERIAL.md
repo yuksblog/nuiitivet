@@ -1416,8 +1416,6 @@ flowchart LR
   `TYPE_CHECKING`.
 - Each shortcut of `MaterialOverlay` is declared on
   `MaterialOverlayProtocol`. `MaterialOverlayProxy` forwards each of them.
-- Each shortcut that shows a dialog or a sheet from an intent records its
-  entry with `_record_for_restore`.
 
 ## The MD3 Transitions
 

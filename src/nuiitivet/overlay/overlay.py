@@ -413,7 +413,11 @@ class Overlay(ComposableWidget):
         return top.entry if self._entry_to_layer.get(top.entry) is top else None
 
     def topmost_content_widget(self) -> Widget | None:
-        """Return the content of the topmost open entry, or ``None``."""
+        """Return the content of the topmost entry, or ``None`` when none is open.
+
+        ``None`` also stands for a top entry that is exiting, and for one added
+        with :meth:`insert_entry`, which has no content of its own.
+        """
         entry = self._top_entry()
         return self._entry_content_widget(entry) if entry is not None else None
 
@@ -889,7 +893,8 @@ class Overlay(ComposableWidget):
 
         Raises:
             RuntimeError: If called before ``context`` is mounted (typically from
-                ``__init__``), or if no overlay can be resolved at all.
+                ``__init__``), if no overlay can be resolved at all, or if the
+                window's overlay is not a ``cls``.
         """
         if not root:
             overlay = find_provider(context, cls)

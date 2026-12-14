@@ -51,6 +51,12 @@ class _Outcome:
         return True
 
     def future(self) -> asyncio.Future[OverlayResult[Any]]:
+        """Return the future an ``await`` on a handle shields, made at the first call.
+
+        ``OverlayHandle.__await__`` is its one caller: a restart reads a made
+        future as a caller awaiting the entry, and leaves the entry out of its
+        snapshot.
+        """
         if self._future is None:
             try:
                 loop = asyncio.get_running_loop()
@@ -98,8 +104,8 @@ class OverlayHandle(Generic[T]):
         If a ``will_pop`` callback returns ``False`` (sync or async), the close
         is aborted and the entry stays open. With no ``will_pop`` present this
         behaves like :meth:`close`. A ``will_pop`` that raises is logged, and
-        the close goes through. Used by the framework for unified dismissal
-        paths (Close button, ESC, scrim tap).
+        the close goes through. With an async ``will_pop`` and no running event
+        loop, the entry closes at once.
 
         Args:
             value: The value the entry's result carries when it closes.

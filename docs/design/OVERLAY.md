@@ -9,30 +9,43 @@ tells the code that showed the widget how it ended.
 
 #### A widget finds its overlay
 
-A lookup from a widget, at once or through a stand-in kept for later.
+A lookup from a mounted widget to the overlay of its window.
+
+```mermaid
+flowchart LR
+    lookups[the lookups]
+    overlay["overlay/<br>overlay.py"]
+    ctxlookup[the context lookup]
+    window[the window]
+
+    lookups -- "resolve the overlay from a mounted widget" --> overlay
+    overlay -- "finds an Overlay ancestor, or the window" --> ctxlookup
+    overlay -- "takes the window's overlay" --> window
+
+    classDef endpoint fill:none
+    class lookups,ctxlookup,window endpoint
+```
+
+#### A ViewModel reaches the overlay
+
+A ViewModel's overlay, from its type to the window's overlay each call
+reaches.
 
 ```mermaid
 flowchart LR
     code[the app's code]
-    popups[the popups]
-    window[the window]
+    protocols["overlay/<br>protocols.py"]
     overlay["overlay/<br>overlay.py"]
     proxy["overlay/<br>proxy.py"]
-    protocols["overlay/<br>protocols.py"]
-    lookup[the context lookup]
 
-    code -- "resolves the overlay from a mounted widget" --> overlay
-    code -- "keeps a stand-in made from a widget" --> proxy
     code -- "types the overlay a ViewModel takes" --> protocols
-    popups -- "resolve the window's overlay" --> overlay
-    window -- "builds the overlay from its factory" --> overlay
+    code -- "asks for a stand-in made from a widget" --> overlay
     overlay -- "makes the stand-in" --> proxy
+    code -- "calls the overlay through the stand-in" --> proxy
     proxy -- "forwards each call to the overlay it resolves" --> overlay
-    overlay -- "finds an Overlay ancestor, or the window" --> lookup
-    overlay -- "takes the window's overlay" --> window
 
     classDef endpoint fill:none
-    class code,popups,window,lookup endpoint
+    class code endpoint
 ```
 
 #### An entry is shown
@@ -41,9 +54,7 @@ An entry, from the code that shows its content to its layer on screen.
 
 ```mermaid
 flowchart LR
-    code[the app's code]
-    popups[the popups]
-    dev[the dev runner]
+    callers[the callers]
     dsoverlay[the design system's overlay]
     resolver["overlay/<br>intent_resolver.py"]
     overlay["overlay/<br>overlay.py"]
@@ -54,12 +65,9 @@ flowchart LR
     lstack["layout/<br>stack.py"]
     clock[the clock]
 
-    code -- "shows a widget" --> overlay
-    popups -- "show content anchored to a widget" --> overlay
-    dev -- "shows the error banner" --> overlay
-    dsoverlay -- "shows its shortcuts' content" --> overlay
+    callers & dsoverlay -- "show content" --> overlay
     dsoverlay -- "turns an intent into its widget" --> resolver
-    overlay -- "keeps each entry" --> entry
+    overlay -- "makes each entry with the builder of its layer" --> entry
     overlay -- "makes a handle per entry" --> handle
     overlay -- "hands the content its handle" --> aware
     overlay -- "tracks the layer's enter and runs its motion" --> kernel
@@ -67,44 +75,63 @@ flowchart LR
     overlay -- "schedules the timeout" --> clock
 
     classDef endpoint fill:none
-    class code,popups,dev,dsoverlay,kernel,lstack,clock endpoint
+    class callers,dsoverlay,kernel,lstack,clock endpoint
+```
+
+#### The content is placed
+
+An entry's content, from where its code asks it to sit to its place on
+screen.
+
+```mermaid
+flowchart LR
+    callers[the callers]
+    dsoverlay[the design system's overlay]
+    overlay["overlay/<br>overlay.py"]
+    composer["overlay/<br>layer_composer.py"]
+    position["overlay/<br>overlay_position.py"]
+    pointer[the pointer events]
+    alignment["layout/<br>alignment.py"]
+    measure["layout/<br>measure.py"]
+
+    callers & dsoverlay -- "choose where the content sits" --> position
+    overlay -- "hands the composer where the content sits" --> composer
+    composer -- "places the content it paints" --> position
+    position -- "reads an anchor's rect at each layout" --> callers
+    position -- "reads where a pointer event happened" --> pointer
+    position -- "reads an anchor in the nine points" --> alignment
+    position -- "measures the content" --> measure
+
+    classDef endpoint fill:none
+    class callers,dsoverlay,pointer,alignment,measure endpoint
 ```
 
 #### A layer is composed
 
 One entry's layer, from its content to the backdrop, the blocking layer and
-the content stacked.
+the content stacked, each with the hits it takes.
 
 ```mermaid
 flowchart LR
-    code[the app's code]
-    popups[the popups]
+    callers[the callers]
     dsoverlay[the design system's overlay]
     overlay["overlay/<br>overlay.py"]
     composer["overlay/<br>layer_composer.py"]
-    box["widgets/<br>box.py"]
-    position["overlay/<br>overlay_position.py"]
-    pointer[the pointer events]
-    alignment["layout/<br>alignment.py"]
-    measure["layout/<br>measure.py"]
+    boxw["widgets/<br>box.py"]
     hitpart["widgeting/<br>hit_participation.py"]
-    nodes[the interaction nodes]
+    nodes["widgets/<br>interaction.py"]
     lstack["layout/<br>stack.py"]
 
     dsoverlay -- "gives the overlay its composer" --> overlay
-    overlay -- "has each layer's backdrop and content painted" --> composer
-    overlay -- "paints the backdrop when it was given no composer" --> box
-    code & popups -- "choose where the content sits" --> position
-    overlay -- "wraps the content where it was asked to sit" --> position
-    position -- "reads where a pointer event happened" --> pointer
-    position -- "reads an anchor in the nine points" --> alignment
-    position -- "measures the content" --> measure
-    overlay -- "decides whether the backdrop or the blocking layer catches a hit" --> hitpart
+    overlay -- "has each layer painted, with its content and its motion" --> composer
+    overlay -- "paints the backdrop when it was given no composer" --> boxw
+    overlay -- "wraps the backdrop and the blocking layer, each with whether it takes a hit" --> hitpart
     overlay -- "turns a tap on the blocking layer into an outside tap" --> nodes
+    overlay -- "reads the rect the blocking layer leaves open, at each hit" --> callers
     overlay -- "stacks the backdrop, the blocking layer and the content" --> lstack
 
     classDef endpoint fill:none
-    class code,popups,dsoverlay,box,pointer,alignment,measure,hitpart,nodes,lstack endpoint
+    class callers,dsoverlay,boxw,hitpart,nodes,lstack endpoint
 ```
 
 #### An entry ends
@@ -113,79 +140,84 @@ An entry, from a close or a dismissal to the result its handle hands back.
 
 ```mermaid
 flowchart LR
-    code[the app's code]
-    content[the content]
-    popups[the popups]
-    dev[the dev runner]
+    callers[the callers]
     window[the window]
-    nodes[the interaction nodes]
+    nodes["widgets/<br>interaction.py"]
+    clock[the clock]
+    tree[the widget tree]
     handle["overlay/<br>overlay_handle.py"]
     result["overlay/<br>result.py"]
     overlay["overlay/<br>overlay.py"]
     entry["overlay/<br>overlay_entry.py"]
-    willpop[the will_pop scopes]
-    tasks[the async work]
+    backhandlers[the back handlers]
+    tasks[the framework's tasks]
     kernel[the transition kernel]
     lstack["layout/<br>stack.py"]
-    clock[the clock]
 
-    code -- "closes its entry, or asks to" --> handle
-    code -- "awaits how its entry ended" --> handle
-    code -- "closes the topmost entry, or the one holding a widget" --> overlay
-    content -- "closes its own entry through its handle" --> handle
-    content -- "closes the entry that holds it" --> overlay
-    popups -- "close their entry" --> handle
-    popups -- "follow their entry to its end" --> handle
-    dev -- "closes the error banner" --> overlay
+    callers -- "close an entry, or ask to, through its handle" --> handle
+    callers -- "learn how their entry ended" --> handle
+    callers -- "close the topmost entry, or the one holding a widget" --> overlay
     handle -- "closes its entry, or asks to" --> overlay
     window -- "asks to close the topmost entry for a back action" --> overlay
-    window -- "unmounts the overlay with its root" --> overlay
     nodes -- "reports an outside tap" --> overlay
     clock -- "fires the timeout" --> overlay
-    overlay -- "asks whether the content lets a dismissal through" --> willpop
-    overlay -- "awaits an answer that takes time" --> tasks
+    tree -- "unmounts the overlay with the window's root" --> overlay
+    overlay -- "asks the content before a dismissal" --> backhandlers
+    overlay -- "awaits an async answer as a task" --> tasks
     overlay -- "settles how the entry ended" --> handle
     overlay -- "states how each entry ended" --> result
     overlay -- "cancels the timeout of an entry closed first" --> clock
     overlay -- "runs the layer's exit" --> kernel
-    kernel -- "disposes a layer as it leaves" --> overlay
+    kernel -- "disposes the layer as its exit ends" --> overlay
     overlay -- "disposes the entry, which unmounts the content" --> entry
     overlay -- "removes the layer's widget" --> lstack
 
     classDef endpoint fill:none
-    class code,content,popups,dev,window,nodes,willpop,tasks,kernel,lstack,clock endpoint
+    class callers,window,nodes,clock,tree,backhandlers,tasks,kernel,lstack endpoint
 ```
 
-#### The open entries are asked about
+#### The keyboard stops at an entry
 
-The open entries, as the input, the tests and the dev tools see them.
+A key, held back by the open entries from the widgets below them.
 
 ```mermaid
 flowchart LR
-    pointer[the pointer dispatch]
     window[the window]
     shortcuts["runtime/<br>shortcut_dispatch.py"]
+    overlay["overlay/<br>overlay.py"]
+
+    window -- "asks for the blocking entry, which the keys do not pass" --> overlay
+    window -- "asks for the topmost entry, which takes a back action first" --> overlay
+    shortcuts -- "asks whether a blocking entry is above a widget" --> overlay
+
+    classDef endpoint fill:none
+    class window,shortcuts endpoint
+```
+
+#### A test or an agent reads the open entries
+
+What is open, read by a test or an agent without changing what is on
+screen.
+
+```mermaid
+flowchart LR
     harness[the test harness]
     bridge[the dev bridge]
     overlay["overlay/<br>overlay.py"]
     entry["overlay/<br>overlay_entry.py"]
 
-    pointer -- "hit-tests the layers, the newest first" --> overlay
-    window -- "asks for the blocking entry, where the Tab walk and a back action stop" --> overlay
-    window -- "asks for the topmost entry's content, for a back claimant" --> overlay
-    shortcuts -- "asks whether a blocking entry is above a widget" --> overlay
     harness -- "lists the open entries" --> overlay
     harness -- "reads each one's content, without building it" --> entry
     bridge -- "asks whether the overlay draws anything" --> overlay
 
     classDef endpoint fill:none
-    class pointer,window,shortcuts,harness,bridge endpoint
+    class harness,bridge endpoint
 ```
 
 #### A reload carries an entry
 
-An entry shown from an intent, from its record to its replay after a reload
-or a restart.
+An entry shown from an intent, from the old overlay to the one a reload
+rebuilds.
 
 ```mermaid
 flowchart LR
@@ -194,17 +226,35 @@ flowchart LR
     overlay["overlay/<br>overlay.py"]
     resolver["overlay/<br>intent_resolver.py"]
     handle["overlay/<br>overlay_handle.py"]
-    aware["overlay/<br>overlay_aware.py"]
 
     dsoverlay -- "records a modal entry shown from an intent, with its replay" --> overlay
     dev -- "carries the recorded entries across a reload" --> overlay
-    dev -- "writes the recorded entries into a restart's snapshot" --> overlay
     overlay -- "replays a record on the rebuilt overlay" --> dsoverlay
-    dev -- "replays a recorded entry in the new process" --> dsoverlay
     dsoverlay -- "resolves an intent made before the reload" --> resolver
     overlay -- "hands the old handle to the new entry" --> handle
-    dev -- "tells an awaited or held handle from a free one" --> handle
+
+    classDef endpoint fill:none
+    class dev,dsoverlay endpoint
+```
+
+#### A restart carries an entry
+
+An entry shown from an intent, from its record to its replay in a new
+process.
+
+```mermaid
+flowchart LR
+    dev[the dev runner]
+    dsoverlay[the design system's overlay]
+    overlay["overlay/<br>overlay.py"]
+    handle["overlay/<br>overlay_handle.py"]
+    aware["overlay/<br>overlay_aware.py"]
+
+    dsoverlay -- "records a modal entry shown from an intent, with its replay" --> overlay
+    dev -- "reads the recorded entries" --> overlay
+    dev -- "asks whether a handle is awaited or held" --> handle
     dev -- "finds the content's own hold on its handle" --> aware
+    dev -- "replays a recorded entry in the new process" --> dsoverlay
 
     classDef endpoint fill:none
     class dev,dsoverlay endpoint
@@ -215,53 +265,51 @@ flowchart LR
 | Module | Role |
 | --- | --- |
 | `overlay/overlay.py` | `Overlay`, the entries one window shows above its content, each with its layer, its input and how it ended, the class a design system's overlay subclasses |
-| `overlay/overlay_entry.py` | `OverlayEntry`, which builds an entry's widget on demand and unmounts it at its disposal |
+| `overlay/overlay_entry.py` | `OverlayEntry`, which builds an entry's layer on demand and unmounts it at its disposal |
 | `overlay/overlay_handle.py` | `OverlayHandle`, which closes its entry and is awaited for how it ended; `disposed_handle()`, a handle already ended |
-| `overlay/result.py` | `OverlayResult`, the value an entry ended with and the `OverlayDismissReason` |
+| `overlay/result.py` | `OverlayResult`, the value an entry ended with, and `OverlayDismissReason`, how it ended |
 | `overlay/overlay_aware.py` | `OverlayAware`, the mixin of a content widget that holds its own handle |
 | `overlay/layer_composer.py` | `OverlayLayerComposer`, the contract a design system paints a layer to, with the facts it gets and the paint it returns |
 | `overlay/overlay_position.py` | `OverlayPosition`, where an entry's content sits: aligned in the window, anchored to a rect, or at a point |
 | `overlay/proxy.py` | `OverlayProxy`, the stand-in `Overlay.proxy` makes from a widget, which a design system's stand-in extends |
 | `overlay/protocols.py` | `OverlayProtocol`, the core surface a ViewModel is typed against, which a design system's surface extends |
 | `overlay/intent_resolver.py` | `IntentResolver` and `MappingIntentResolver`, which turn an intent into the widget that shows it |
+| the lookups | the code that resolves the overlay from a widget, such as the app's code, `modifiers/popup.py`, `menubar/bar.py` and `runtime/shortcut_dispatch.py` ([MODIFIER.md](MODIFIER.md), [MENU_BAR.md](MENU_BAR.md), [KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
 | the app's code | the app's own code: its widgets, its handlers and its ViewModels |
-| the content | the widget an entry shows, which may close its own entry: a widget of the app's or of a design system's ([MATERIAL.md](MATERIAL.md)) |
-| the design system's overlay | the `Overlay` subclass a design system adds, with its shortcuts and its composer: [MATERIAL.md](MATERIAL.md) |
-| the popups | the widgets that show content anchored to themselves: `modifiers/popup.py`, with `modifiers/tooltip.py` and `modifiers/context_menu.py` built on it, `menubar/bar.py` for a menu, and a design system's submenu ([MODIFIER.md](MODIFIER.md), [MENU_BAR.md](MENU_BAR.md), [MATERIAL.md](MATERIAL.md)) |
-| the window | the holder of a window's overlay, which builds it beside the navigator and asks it what blocks the keyboard: `runtime/window.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
+| the callers | the code that shows content on the overlay or ends an entry, such as the app's code, `modifiers/popup.py` with the tooltip and the context menu built on it, `menubar/bar.py`, the reload error banner in `dev/error_overlay.py`, and a design system's overlay, submenus and widgets ([MODIFIER.md](MODIFIER.md), [MENU_BAR.md](MENU_BAR.md), [HOT_RELOAD.md](HOT_RELOAD.md), [MATERIAL.md](MATERIAL.md)) |
+| the design system's overlay | the `Overlay` subclass a design system adds, with its shortcuts, its composer and its intents: [MATERIAL.md](MATERIAL.md) |
+| the window | the holder of a window's overlay, which asks it what holds the keyboard back: `runtime/window.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
 | the context lookup | the walk up from a widget behind `Overlay.of`: `widgeting/context_lookup.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
-| the dev runner | the runner of an app under hot reload, which shows its error banner and carries the recorded entries: `dev/error_overlay.py`, `dev/controller.py`, `dev/overlay_snapshot.py` and `dev/restart.py` ([HOT_RELOAD.md](HOT_RELOAD.md)) |
 | the transition kernel | which layers enter, stay and exit, and the motion of each: `transition/stack.py`, `transition/engine.py`, `transition/state.py` and `transition/spec.py` ([ANIMATION_SYSTEM.md](ANIMATION_SYSTEM.md)) |
 | `layout/stack.py` | `Stack`, which paints its children in order and hit-tests them the last first ([LAYOUT.md](LAYOUT.md)) |
+| the clock | the installed clock every timer runs on: `observable/runtime.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
 | `widgets/box.py` | `Box`, which paints the backdrop of the overlay's own composer ([BOX.md](BOX.md)) |
 | the pointer events | the event a pointer callback receives: `input/pointer.py` |
 | `layout/alignment.py` | the nine-point vocabulary an anchor is read in ([LAYOUT.md](LAYOUT.md)) |
 | `layout/measure.py` | the measure of a widget's preferred size ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
-| `widgeting/hit_participation.py` | `HitParticipationBox`, which decides whether a hit descends to its child and whether the box catches it ([HIT_TESTING.md](HIT_TESTING.md)) |
-| the interaction nodes | the region that turns a press into a click: `widgets/interaction.py` ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
-| the will_pop scopes | the widgets that may refuse a dismissal: `modifiers/will_pop.py`, and `widgets/box.py` and `widgeting/widget_builder.py`, which hand the question down to it ([MODIFIER.md](MODIFIER.md), [BOX.md](BOX.md), [WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
-| the async work | the tasks the framework runs a coroutine as: `widgeting/callbacks.py` ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
-| the clock | the installed clock every timer runs on: `observable/runtime.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
-| the pointer dispatch | the path a pointer event takes to the widget under it: `runtime/app_events.py` ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
-| `runtime/shortcut_dispatch.py` | says whether a widget is in the foreground, for a shortcut binding ([KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
+| `widgeting/hit_participation.py` | `HitParticipationBox`, which fixes whether a hit descends to its child and whether the box takes it ([HIT_TESTING.md](HIT_TESTING.md)) |
+| `widgets/interaction.py` | the region that turns a press into a click ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
+| the widget tree | the root and the widgets below it, mounted, measured and painted through `widgeting/widget.py` and `widgeting/widget_lifecycle.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| the back handlers | the root of an entry's content, which may refuse a dismissal or hand the question to its child: `modifiers/will_pop.py`, `widgets/box.py` and `widgeting/widget_builder.py` ([MODIFIER.md](MODIFIER.md), [BOX.md](BOX.md), [WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| the framework's tasks | where the framework's tasks are born: `widgeting/callbacks.py` ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
+| `runtime/shortcut_dispatch.py` | the test that decides whether a shortcut's widget is in the foreground ([KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
 | the test harness | the app a test drives, which names what is open: `testing/harness.py` ([TESTING.md](TESTING.md)) |
 | the dev bridge | the picking that drops what draws nothing: `_interaction/perception.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| the dev runner | the runner of an app under hot reload, which carries the recorded entries across a reload or a restart: `dev/controller.py`, `dev/overlay_snapshot.py` and `dev/restart.py` ([HOT_RELOAD.md](HOT_RELOAD.md)) |
 
 ### Sequence
-
-#### A close
 
 One entry, from a close or a dismissal to its removal.
 
 ```mermaid
 sequenceDiagram
-    participant C as the app's code
+    participant C as the callers
     participant W as the window
-    participant I as the interaction nodes
+    participant I as widgets/<br>interaction.py
     participant T as the clock
     participant H as overlay/<br>overlay_handle.py
     participant O as overlay/<br>overlay.py
-    participant S as the will_pop scopes
+    participant S as the back handlers
     participant K as the transition kernel
     participant N as overlay/<br>overlay_entry.py
     participant L as layout/<br>stack.py
@@ -269,6 +317,8 @@ sequenceDiagram
     alt a close
         C->>H: closes the entry
         H->>O: closes its entry
+    else a close through the overlay
+        C->>O: closes the topmost entry, or the one holding a widget
     else the timeout
         T->>O: fires the timeout
     else a request to close
@@ -279,11 +329,12 @@ sequenceDiagram
     else a back action
         W->>O: asks to close the topmost entry
     end
-    opt a request, an outside tap or a back action
-        O->>S: asks whether the content lets the entry close, and stops here if it refuses
+    opt a request, an outside tap or a back action, which goes on only if the content lets it
+        O->>S: asks whether the content lets the entry close
+        S->>O: lets the entry close
     end
     O->>H: settles how the entry ended
-    O->>T: cancels the timeout
+    O->>T: cancels the timeout, if the entry has one
     O->>K: marks the layer exiting
     opt the layer has a transition and the overlay is mounted
         O->>K: starts the exit motion
@@ -295,34 +346,6 @@ sequenceDiagram
     O->>L: removes the layer's widget
 ```
 
-#### A carry
-
-The entries shown from an intent, from the old overlay to the rebuilt one
-across a reload.
-
-```mermaid
-sequenceDiagram
-    participant D as the dev runner
-    participant W as the window
-    participant O as overlay/<br>overlay.py (old)
-    participant N as overlay/<br>overlay.py (new)
-    participant S as the design system's overlay
-    participant H as overlay/<br>overlay_handle.py
-
-    D->>O: snapshots the recorded entries, which become carried
-    D->>W: commits the rebuilt tree
-    W->>O: unmounts the old overlay
-    O->>H: settles each entry not carried, with DISPOSED
-    D->>N: shows the recorded entries again
-    loop each record, bottom to top
-        N->>S: replays the record
-        S->>N: shows the entry
-        N->>H: hands the old handle to the new entry
-    end
-    D->>N: ends the carry
-    N->>H: completes each carried handle that no open entry holds, with DISPOSED
-```
-
 ### Rules
 
 - `overlay/` imports no design system's package and nothing from
@@ -331,10 +354,8 @@ sequenceDiagram
   the entry's outcome in the same call, unless the entry is in
   `_carried_entries`.
 - `Overlay._carried_entries` holds its entries weakly.
-- `Overlay.show` hands an `OverlayAware` content its handle before the
-  layer's widget is built.
 - A shortcut an `Overlay` subclass adds, which shows a modal entry from an
   intent, records the entry with `_record_for_restore`.
-- `OverlayHandle.__await__` is the one caller of `_Outcome.future()`.
-- The overlay holds an entry's handle only in the entry's `_ShowRecord`.
-- `OverlayAware` holds its handle in `_overlay_handle`.
+- The framework holds the handle of an entry recorded with
+  `_record_for_restore` only in the entry's `_ShowRecord` and in its
+  content's `_overlay_handle`.

@@ -56,6 +56,9 @@ class OverlayAware(Generic[T]):
     def _set_overlay_handle(self, handle: OverlayHandle[T]) -> None:
         """Framework-internal setter. Do not call from user code.
 
+        ``Overlay.show`` calls it before it inserts the entry, so the content
+        has its handle at its first build.
+
         Raises:
             RuntimeError: If the widget is already attached to an active
                 (not-yet-completed) handle. Re-display after the previous
