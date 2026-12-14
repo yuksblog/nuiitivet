@@ -145,7 +145,7 @@ flowchart LR
 | the design system's text components | the design system's text, a `TextBase` subclass whose default style is its theme's, and the widgets that build texts in its roles and recolour them: [MATERIAL.md](MATERIAL.md) |
 | the design system's text style | the design system's style of a text, which satisfies `TextStyleProtocol`: [MATERIAL.md](MATERIAL.md) |
 | the dev modes | layout edit mode's choices for a widget, which offer the roles a text can take: `dev/presets.py` ([DEV_MODES.md](DEV_MODES.md)) |
-| the frame | the layout and the paint of a frame: `layout/measure.py`, which measures a widget's preferred size, `layout/layout_utils.py`, which paints a container's children or replays their recordings, and `widgeting/paint_replay.py`, where a paint is declared safe to replay ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md), [PAINT_CACHE.md](PAINT_CACHE.md)) |
+| the frame | the layout and the paint of a frame: `layout/measure.py`, which measures a widget's preferred size, `layout/layout_utils.py`, which paints a container's children or replays their recordings, and `widgeting/paint_replay.py`, where a paint is declared safe to replay ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
 | the line break table | the Unicode line break classes a line may not start or end on: `widgets/_line_break_data.py` |
 | the theme | the colour a style names, resolved in the text's theme, and the refresh of the widgets that read it: `theme/theme.py`, `theme/resolver.py` and `theme/dependency.py` ([THEME.md](THEME.md)) |
 | the canvas | the Skia canvas the lines are drawn on, with the paint of their colour and the rect of their clip: `rendering/skia/color.py` and `rendering/skia/geometry.py` |
@@ -156,7 +156,7 @@ flowchart LR
 | the semantics | what assistive technology is told of each widget: `runtime/semantics_tree.py`, which asks a widget for its node, and `widgets/semantics.py`, the node ([ACCESSIBILITY.md](ACCESSIBILITY.md)) |
 | the other text drawers | the code that draws text without a `TextBase`: `widgets/editable_text.py`, the dev tools' text on the glass in `dev/hud.py`, `dev/comment_overlay.py`, `dev/inline_field.py`, `dev/layout_edit_overlay.py` and `dev/action_overlay.py`, and a design system's icon font glyph, text fields, search bars, date pickers and sliders ([TEXT_EDITING.md](TEXT_EDITING.md), [DEV_MODES.md](DEV_MODES.md), [MATERIAL.md](MATERIAL.md)) |
 | the operating system | the user's UI language |
-| the Skia binding | the typefaces, the fonts and the text blobs: skia-python on the desktop and `backends/web/skia.py` in the browser, reached through `rendering/skia/skia_module.py` ([WEB_TARGET.md](WEB_TARGET.md), [PAINT_CACHE.md](PAINT_CACHE.md)) |
+| the Skia binding | the typefaces, the fonts and the text blobs: skia-python on the desktop and `backends/web/skia.py` in the browser, reached through `rendering/skia/skia_module.py` ([WEB_TARGET.md](WEB_TARGET.md)) |
 
 ### Rules
 

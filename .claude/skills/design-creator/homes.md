@@ -23,7 +23,7 @@ as an endpoint when it is rewritten to the skill.
 | `backends/pyglet/accessibility_windows.py` | ACCESSIBILITY |  |
 | `backends/pyglet/event_loop.py` | RENDERING_PIPELINE |  |
 | `backends/pyglet/first_mouse_macos.py` | - |  |
-| `backends/pyglet/gpu_frame.py` | RENDERING_PIPELINE | also claimed by DEV_MODES, PAINT_CACHE, UI_SCALE |
+| `backends/pyglet/gpu_frame.py` | RENDERING_PIPELINE | also claimed by DEV_MODES, UI_SCALE |
 | `backends/pyglet/ime/linux.py` | TEXT_EDITING |  |
 | `backends/pyglet/ime/macos.py` | TEXT_EDITING | also claimed by UI_SCALE |
 | `backends/pyglet/ime/windows.py` | TEXT_EDITING | also claimed by UI_SCALE |
@@ -65,6 +65,7 @@ as an endpoint when it is rewritten to the skill.
 | `dev/overlay_snapshot.py` | HOT_RELOAD |  |
 | `dev/patcher.py` | HOT_RELOAD |  |
 | `dev/presets.py` | DEV_MODES |  |
+| `dev/profiling.py` | DEV_BRIDGE |  |
 | `dev/reloader.py` | HOT_RELOAD |  |
 | `dev/reorder.py` | DEV_MODES |  |
 | `dev/restart.py` | HOT_RELOAD |  |
@@ -226,8 +227,8 @@ as an endpoint when it is rewritten to the skill.
 | `rendering/skia/effects.py` | - |  |
 | `rendering/skia/font.py` | TYPOGRAPHY | also claimed by PUBLIC_ROOT |
 | `rendering/skia/geometry.py` | - |  |
-| `rendering/skia/paint_cache.py` | PAINT_CACHE |  |
-| `rendering/skia/skia_module.py` | PAINT_CACHE |  |
+| `rendering/skia/paint_cache.py` | BOX |  |
+| `rendering/skia/skia_module.py` | - |  |
 | `rendering/visual_bounds.py` | WIDGET_ARCHITECTURE |  |
 | `runtime/app.py` | APP_WINDOW | also claimed by TRAY_ICON, UI_SCALE |
 | `runtime/app_events.py` | INTERACTION_ARCHITECTURE |  |
@@ -241,7 +242,7 @@ as an endpoint when it is rewritten to the skill.
 | `runtime/threading.py` | CONCURRENCY_MODEL |  |
 | `runtime/title_bar.py` | APP_WINDOW |  |
 | `runtime/ui_scale.py` | UI_SCALE |  |
-| `runtime/window.py` | APP_WINDOW | also claimed by DEV_BRIDGE, DEV_MODES, KEYBOARD_SHORTCUTS, PAINT_CACHE, TEXT_EDITING, TRAY_ICON, UI_SCALE |
+| `runtime/window.py` | APP_WINDOW | also claimed by DEV_BRIDGE, DEV_MODES, KEYBOARD_SHORTCUTS, TEXT_EDITING, TRAY_ICON, UI_SCALE |
 | `runtime/window_sizing.py` | APP_WINDOW |  |
 | `scrolling/controller.py` | LAYOUT |  |
 | `scrolling/scrollbar_style.py` | - |  |
@@ -284,7 +285,7 @@ as an endpoint when it is rewritten to the skill.
 | `widgeting/idle_work.py` | RENDERING_PIPELINE |  |
 | `widgeting/modifier.py` | MODIFIER |  |
 | `widgeting/paint_reach.py` | WIDGET_ARCHITECTURE |  |
-| `widgeting/paint_replay.py` | PAINT_CACHE |  |
+| `widgeting/paint_replay.py` | RENDERING_PIPELINE |  |
 | `widgeting/unlaid_child.py` | RENDERING_PIPELINE |  |
 | `widgeting/view_model.py` | VIEW_MODEL |  |
 | `widgeting/widget.py` | WIDGET_ARCHITECTURE |  |
@@ -292,7 +293,7 @@ as an endpoint when it is rewritten to the skill.
 | `widgeting/widget_builder.py` | WIDGET_ARCHITECTURE |  |
 | `widgeting/widget_children.py` | WIDGET_ARCHITECTURE |  |
 | `widgeting/widget_input.py` | INTERACTION_ARCHITECTURE |  |
-| `widgeting/widget_kernel.py` | WIDGET_ARCHITECTURE | also claimed by PAINT_CACHE |
+| `widgeting/widget_kernel.py` | WIDGET_ARCHITECTURE |  |
 | `widgeting/widget_lifecycle.py` | WIDGET_ARCHITECTURE |  |
 | `widgeting/widget_size_change.py` | GEOMETRY |  |
 | `widgets/_line_break_data.py` | - |  |

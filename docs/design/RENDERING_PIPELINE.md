@@ -2,97 +2,168 @@
 
 ## Overview
 
-The backend is the loop that runs the frames: pyglet's on the desktop, the
-browser's in a page. It draws only when something asks for a frame. It then
-draws every shown window. A frame runs the window's frame-start queues, lays
-its tree out, paints it and presents it. A container measures a child before
-it places it. The measurements are kept between passes. A frame's layout
-stops at its deadline, a share of the frame. A child the layout stopped at is
-pending: it keeps its rect and its last layout until a later frame lays it
-out. Idle work is what the backend runs between frames.
+The rendering pipeline puts a window's tree on screen after it changes.
+Each frame stays within its time.
 
 ### Structure
 
-A frame is requested and drawn:
+#### A frame is requested and drawn
+
+A frame, from what wakes the backend to the request for the next one.
+
+```mermaid
+flowchart LR
+    backend[The Backend]
+    pass[The Layout Pass]
+    window[the window]
+    tree[the widget tree]
+    observable[observable/]
+
+    window -- "requests a frame" --> backend
+    backend -- "ticks the installed clock" --> observable
+    backend -- "draws each shown window's frame" --> window
+    backend -- "runs the frame's layout" --> pass
+    backend -- "paints the root" --> tree
+    window -- "runs a raster image's layout" --> pass
+    window -- "paints a raster image" --> tree
+    window -- "asks whether a child is pending" --> pass
+    pass -- "lays the root and the pending children out" --> tree
+
+    classDef endpoint fill:none
+    class window,tree,observable endpoint
+```
+
+#### A frame's start and length are read
+
+The frame under way, from the backend that marks it to the code that reads
+it.
 
 ```mermaid
 flowchart LR
     backend[The Backend]
     pass[The Layout Pass]
     frameclock["widgeting/<br>frame_clock.py"]
-    window[the window]
-    tree[the widget tree]
-    observable[observable/]
     slowcalls["dev/<br>slow_calls.py"]
 
-    window -- "requests a frame" --> backend
-    backend -- "ticks the installed clock" --> observable
     backend -- "marks each frame's start and end" --> frameclock
-    backend -- "draws each shown window's frame" --> window
-    backend -- "runs the frame's layout" --> pass
-    backend -- "paints the root" --> tree
-    window -- "asks whether a child is pending" --> pass
-    pass -- "lays the root and the pending children out" --> tree
-    pass -- "whether a frame is under way, and its length" --> frameclock
+    pass -- "reads whether a frame is under way, and its length" --> frameclock
     slowcalls -- "reads a frame's length" --> frameclock
 
     classDef endpoint fill:none
-    class window,tree,observable,slowcalls endpoint
+    class slowcalls endpoint
 ```
 
-The work between frames:
+#### Idle work runs between frames
+
+A slice of work, from the code that registers it to the backend that runs
+it.
 
 ```mermaid
 flowchart LR
     backend[The Backend]
     idle["widgeting/<br>idle_work.py"]
-    pacer["runtime/<br>gc_pacing.py"]
-    containers[the containers]
-    patcher["dev/<br>patcher.py"]
-    collector[the collector]
+    lazy["layout/<br>lazy.py"]
 
+    lazy -- "registers a task" --> idle
     backend -- "runs the idle work" --> idle
-    containers -- "registers a task" --> idle
-    backend -- "collects around the frames" --> pacer
-    pacer -- "holds it while the backend runs" --> collector
-    pacer -- "runs its collections" --> collector
-    patcher -- "whether the pacer froze the heap" --> pacer
 
     classDef endpoint fill:none
-    class containers,patcher,collector endpoint
+    class lazy endpoint
 ```
 
-A container lays its children out and paints them:
+#### The collector runs where the pacer allows
+
+The cyclic garbage collector, from the backend's frames to the code that may
+run it.
+
+```mermaid
+flowchart LR
+    backend[The Backend]
+    pacer["runtime/<br>gc_pacing.py"]
+    collector[the collector]
+    patcher["dev/<br>patcher.py"]
+
+    backend -- "collects around the frames" --> pacer
+    pacer -- "takes it over while the backend runs" --> collector
+    patcher -- "thaws the heap and collects before it counts the living objects" --> collector
+    patcher -- "reads whether the pacer froze the heap" --> pacer
+
+    classDef endpoint fill:none
+    class collector,patcher endpoint
+```
+
+#### A container lays out its children
+
+A container's children, from the container to their layout.
 
 ```mermaid
 flowchart LR
     pass[The Layout Pass]
-    measure[The Measure]
+    containers[the containers]
+    lazy["layout/<br>lazy.py"]
+    tree[the widget tree]
+
+    containers -- "lay their children out through it" --> pass
+    lazy -- "leaves its container pending at the deadline" --> pass
+    pass -- "lays out each child" --> tree
+
+    classDef endpoint fill:none
+    class containers,lazy,tree endpoint
+```
+
+#### A container paints its children
+
+A container's children, from the container's paint to each child.
+
+```mermaid
+flowchart LR
+    pass[The Layout Pass]
     containers[the containers]
     tree[the widget tree]
 
-    containers -- "lay out and paint their children through it" --> pass
-    containers -- "measure a child" --> measure
-    measure -- "keeps a widget's measurements on it" --> tree
+    containers -- "paint their children through it" --> pass
+    pass -- "paints each child at its rect" --> tree
 
     classDef endpoint fill:none
     class containers,tree endpoint
 ```
 
+#### A widget is measured
+
+A widget's size, from the code that measures it to the measurements kept on
+it.
+
+```mermaid
+flowchart LR
+    measure[The Measure]
+    measurers[the code that measures]
+    tree[the widget tree]
+
+    measurers -- "measures a widget" --> measure
+    measure -- "keeps the widget's measurements on it" --> tree
+
+    classDef endpoint fill:none
+    class measurers,tree endpoint
+```
+
+#### The participants
+
 | Module | Role |
 | --- | --- |
-| The Backend | the loop that wakes for the OS events, the clock and a requested frame, and draws the shown windows |
-| The Layout Pass | runs a frame's layout to its deadline and paints a container's children at their rects |
-| The Measure | the caches that keep a layout pass proportional to what changed |
+| The Backend | the loop that wakes for the OS events, the clock and a requested frame, and draws the shown windows (Platforms) |
+| The Layout Pass | a frame's layout, run to its deadline, and the paint of a container's children at their rects, a clean child from its recording: `layout/layout_utils.py`, `widgeting/unlaid_child.py` and `widgeting/paint_replay.py` (The Layout Pass) |
+| The Measure | the measurements kept between layout passes: `layout/measure.py` and `layout/layout_engine.py` (The Measure) |
 | `widgeting/frame_clock.py` | whether a frame is under way, when it began and how long a frame is |
-| `widgeting/idle_work.py` | the tasks the backend runs between frames, each within its slice |
-| `runtime/gc_pacing.py` | `GcPacer`: keeps the collector out of the frame |
-| the window | `runtime/window.py`, with `backends/pyglet/runner.py` and pyglet on the desktop ([APP_WINDOW.md](APP_WINDOW.md)) |
-| the widget tree | the root and the widgets below it ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
-| `observable/` | `observable/runtime.py`, which holds the installed clock ([OBSERVABLE.md](OBSERVABLE.md)) |
+| `widgeting/idle_work.py` | the tasks the backend runs between frames, within a budget |
+| `runtime/gc_pacing.py` | `GcPacer`, which keeps the collector out of the frames |
+| the window | the window a frame is drawn for, which draws a raster image itself on the desktop: `runtime/window.py`, and there `backends/pyglet/runner.py` and pyglet ([APP_WINDOW.md](APP_WINDOW.md)) |
+| the widget tree | the root and the widgets below it, which keep their rects, their pending state and their measurements: `widgeting/widget_kernel.py` and `widgeting/widget.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| `observable/` | the clock every timer runs on: `observable/runtime.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
 | `dev/slow_calls.py` | the dev bridge's report of a slow call or a slow frame start ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
-| the containers | the containers of `layout/`, the lazy provider among them ([LAYOUT.md](LAYOUT.md)) |
-| `dev/patcher.py` | the hot reload's heap scan ([HOT_RELOAD.md](HOT_RELOAD.md)) |
+| `layout/lazy.py` | `LazyItems`, the items a lazy container holds, built as they come into view ([LAYOUT.md](LAYOUT.md)) |
+| the containers | the widgets of `layout/` outside the scrolling that size and place children of their own, such as `layout/row.py`, `layout/grid.py` and `layout/deck.py` ([LAYOUT.md](LAYOUT.md)) |
+| the code that measures | the code that measures a widget before it places it, such as `layout/row.py`, `widgets/box.py` and `overlay/overlay_position.py` ([LAYOUT.md](LAYOUT.md), [BOX.md](BOX.md), [OVERLAY.md](OVERLAY.md)) |
+| `dev/patcher.py` | the hot reload's count of the living objects of a class ([HOT_RELOAD.md](HOT_RELOAD.md)) |
 | the collector | CPython's cyclic garbage collector |
 
 ### Platforms
@@ -101,33 +172,35 @@ flowchart LR
 | --- | --- | --- | --- | --- |
 | The Backend | The Desktop Backend | The Desktop Backend | The Desktop Backend | `backends/web/runner.py` ([WEB_TARGET.md](WEB_TARGET.md)) |
 
-- A backend has the window run its frame-start queues, settle its focus and
-  request the next frame through the window's own methods.
-
 ### Sequence
 
-#### A frame
+A frame of each shown window, from its start to the work between frames.
 
 ```mermaid
 sequenceDiagram
     participant B as The Backend
-    participant F as widgeting/frame_clock.py
-    participant G as runtime/gc_pacing.py
+    participant F as widgeting/<br>frame_clock.py
+    participant G as runtime/<br>gc_pacing.py
     participant W as the window
     participant C as The Layout Pass
     participant T as the widget tree
-    participant I as widgeting/idle_work.py
+    participant I as widgeting/<br>idle_work.py
 
     B->>F: marks the frame's start
     opt many allocations piled up after the last collection
         B->>G: collects what is due
     end
     loop each shown window
-        B->>W: runs the frame-start queues
-        B->>C: runs the frame's layout
-        B->>W: settles the focus
-        B->>T: paints the root
-        B->>W: clears the dirty flags
+        B->>W: draws the window's frame, its frame-start queues first
+        alt on the GPU path or in the browser
+            B->>C: runs the frame's layout
+            B->>W: settles the focus
+            B->>T: paints the root
+            B->>W: clears the dirty flags
+        else on the desktop's raster path
+            W->>C: runs a raster image's layout
+            W->>T: paints a raster image
+        end
         W->>C: asks whether a child is pending
         opt a child in the window is pending
             W->>B: requests the next frame
@@ -135,7 +208,7 @@ sequenceDiagram
     end
     B->>F: marks the frame's end
     B->>G: records the frame's end
-    opt the backend is about to wait
+    opt nothing else is due at once
         B->>I: runs the idle work
         B->>G: collects what is due
     end
@@ -143,361 +216,396 @@ sequenceDiagram
 
 ### Rules
 
-- The backend draws only after a request for a frame, its own start or a
+- A backend draws a frame only after a request for one, its own start or a
   change of its frame-rate cap (`draw_fps`).
 - A hidden window draws no frame.
+- A frame runs the window's frame-start queues before its layout.
 - Every frame marks its start and its end on the frame clock.
 - A frame lays the tree out only through `layout_frame`.
 - A frame settles the focus after its layout and before its paint.
-- While a child in a window is pending, every frame the window draws without
-  an error requests the next one. The next frame lays the tree out and paints
-  it. It never re-blits the cached frame ([PAINT_CACHE.md](PAINT_CACHE.md)).
+- While a child in a window is pending, each frame the window draws without
+  an error asks for the next one, after it cleared the window's dirty flags.
+  The next frame lays the tree out and paints it. It never re-blits the
+  cached frame (The Desktop Backend).
 - Idle work runs between frames, never inside one. Idle work left over runs
   again without a wait.
 - No collection runs during a frame's layout or paint.
 - While a backend runs, the collector runs only where its pacer calls it, or
-  where the hot reload collects before a heap scan.
+  where the hot reload collects before it counts the living objects.
 - Whether the pacer froze the heap is read from `heap_frozen()`, never from
   the collector's frozen count.
 
 ## The Desktop Backend
 
-On Windows, Linux and macOS, `ResponsiveEventLoop` runs on pyglet's
-platform loop. Each iteration ticks the installed clock, takes the OS events
-and runs the draw callback when a frame was requested. The callback draws
-every shown window. A window draws its frame on the GPU path. When that path
-is off or fails, the raster path paints a raster image and blits it.
+On Windows, Linux and macOS, the frames run on pyglet's loop.
 
 ### Structure
 
-The loop decides when a frame is drawn:
+#### The loop starts and ends
+
+The pyglet loop, from its start to its end.
 
 ```mermaid
 flowchart LR
     eventloop["backends/pyglet/<br>event_loop.py"]
     window[the window]
+    app["runtime/<br>app.py"]
     observable[observable/]
-    frameclock["widgeting/<br>frame_clock.py"]
-    idle["widgeting/<br>idle_work.py"]
+    aio[the asyncio loop]
+    waiting[the waiting work]
     pacer["runtime/<br>gc_pacing.py"]
 
-    window -- "requests a frame or an iteration" --> eventloop
-    eventloop -- "polls its OS events and draws its frame" --> window
+    window -- "runs the loop" --> eventloop
+    window -- "installs the loop's clock" --> observable
+    eventloop -- "runs the asyncio loop on the UI thread" --> aio
+    eventloop -- "starts the waiting work, or drops it" --> waiting
+    window -- "drops the work left when the loop ends" --> waiting
+    eventloop -- "hands it the collector while the loop runs" --> pacer
+    eventloop -- "asks whether to run on with no window open" --> app
+
+    classDef endpoint fill:none
+    class window,app,observable,aio,waiting,pacer endpoint
+```
+
+#### An iteration decides whether a frame is drawn
+
+One iteration of the loop, from what wakes it to the frame it draws.
+
+```mermaid
+flowchart LR
+    eventloop["backends/pyglet/<br>event_loop.py"]
+    window[the window]
+    app["runtime/<br>app.py"]
+    observable[observable/]
+    frameclock["widgeting/<br>frame_clock.py"]
+    pacer["runtime/<br>gc_pacing.py"]
+    idle["widgeting/<br>idle_work.py"]
+
+    window -- "requests a frame" --> eventloop
+    window -- "runs an iteration from inside the OS drag loop" --> eventloop
+    app -- "changes the frame-rate cap" --> eventloop
     eventloop -- "ticks the installed clock" --> observable
-    eventloop -- "each frame's start, end and length" --> frameclock
+    eventloop -- "dispatches the OS events" --> window
+    eventloop -- "draws each shown window's frame" --> window
+    eventloop -- "tells it each frame's start, end and length" --> frameclock
     eventloop -- "collects around the frames" --> pacer
     eventloop -- "runs the idle work before a wait" --> idle
 
     classDef endpoint fill:none
-    class window,observable,frameclock,idle,pacer endpoint
+    class window,app,observable,frameclock,pacer,idle endpoint
 ```
 
-A window draws its frame:
+#### A frame is drawn on the GPU
+
+One window's frame, from the window to the GL framebuffer.
 
 ```mermaid
 flowchart LR
-    eventloop["backends/pyglet/<br>event_loop.py"]
     gpu["backends/pyglet/<br>gpu_frame.py"]
     window[the window]
     pass[The Layout Pass]
     tree[the widget tree]
+    chrome["runtime/<br>chrome.py"]
+    theme[the theme]
+    overlays[the dev overlays]
+    profiler["dev/<br>profiling.py"]
 
-    eventloop -- "polls its OS events and draws its frame" --> window
-    window -- "draws the GPU frame" --> gpu
+    window -- "draws a frame on the GPU" --> gpu
     gpu -- "runs the frame's layout" --> pass
+    gpu -- "settles the window's focus" --> window
     gpu -- "paints the root" --> tree
-    gpu -- "keeps the window in step with the frame" --> window
-    window -- "runs a raster image's layout" --> pass
-    window -- "asks whether a child is pending" --> pass
-    window -- "paints a raster image" --> tree
-    window -- "requests a frame or an iteration" --> eventloop
+    gpu -- "reads the window's size, scale and background" --> window
+    gpu -- "keeps the size it last laid the tree out at" --> window
+    gpu -- "reads the corners and the border" --> chrome
+    gpu -- "resolves the border's colour" --> theme
+    gpu -- "paints the dev overlays over the frame" --> overlays
+    gpu -- "records how long the paint took" --> profiler
 
     classDef endpoint fill:none
-    class window,pass,tree endpoint
+    class window,pass,tree,chrome,theme,overlays,profiler endpoint
 ```
+
+#### A frame reuses the last painted tree
+
+One window's frame on the GPU, from the requests that say whether the tree
+changed to the frame that reuses the last painted tree or paints it again.
+
+```mermaid
+flowchart LR
+    gpu["backends/pyglet/<br>gpu_frame.py"]
+    tree[the widget tree]
+    dispatch[the pointer dispatch]
+    overlays[the dev overlays]
+    window[the window]
+
+    tree & dispatch -- "ask for a frame with the tree changed" --> window
+    overlays -- "ask for a frame with the tree unchanged, the action marks excepted" --> window
+    window -- "draws a frame on the GPU" --> gpu
+    gpu -- "reads whether the tree changed" --> window
+    gpu -- "re-blits the window's cached frame while the tree is unchanged" --> window
+    gpu -- "paints the root when the tree changed" --> tree
+    gpu -- "keeps the painted tree as the window's cached frame" --> window
+    gpu -- "paints the dev overlays over the frame" --> overlays
+    gpu -- "clears the dirty flags" --> window
+
+    classDef endpoint fill:none
+    class tree,dispatch,overlays,window endpoint
+```
+
+#### The participants
 
 | Module | Role |
 | --- | --- |
-| `backends/pyglet/event_loop.py` | `ResponsiveEventLoop`: decides each iteration whether a frame is drawn, and how long the loop sleeps |
-| `backends/pyglet/gpu_frame.py` | draws a window's frame into the GL framebuffer; its cached frame is in [PAINT_CACHE.md](PAINT_CACHE.md) |
-| the window | `runtime/window.py`, `backends/pyglet/runner.py` and pyglet ([APP_WINDOW.md](APP_WINDOW.md)) |
-| `observable/` | `observable/runtime.py`, which holds the installed clock ([OBSERVABLE.md](OBSERVABLE.md)) |
+| `backends/pyglet/event_loop.py` | `ResponsiveEventLoop`, which decides each iteration whether a frame is drawn, and how long the loop sleeps |
+| `backends/pyglet/gpu_frame.py` | draws a window's frame into the GL framebuffer, or re-blits its cached frame |
+| the window | the window a frame is drawn for, its OS window and the runner that runs the loop, which hold the dirty flags and each path's cached frame: `runtime/window.py`, `backends/pyglet/runner.py` and pyglet ([APP_WINDOW.md](APP_WINDOW.md)) |
+| `runtime/app.py` | `App`, the runtime of the process, which owns the frame-rate cap and the exit policy ([APP_WINDOW.md](APP_WINDOW.md)) |
+| the asyncio loop | asyncio's event loop on the UI thread ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
+| the waiting work | the work a mount spawned for a loop to run: `widgeting/callbacks.py` ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
+| `observable/` | the clock every timer runs on: `observable/runtime.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
 | `widgeting/frame_clock.py` | whether a frame is under way and how long a frame is (Overview) |
 | `widgeting/idle_work.py` | the tasks run before a wait (Overview) |
 | `runtime/gc_pacing.py` | the collector's pacing (Overview) |
 | The Layout Pass | the frame's layout (The Layout Pass) |
-| the widget tree | the root and the widgets below it ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
-
-### Sequence
-
-#### An iteration of the loop
-
-```mermaid
-sequenceDiagram
-    participant W as the window
-    participant L as backends/pyglet/event_loop.py
-    participant K as observable/
-    participant I as widgeting/idle_work.py
-    participant G as runtime/gc_pacing.py
-
-    W->>L: requests a frame
-    loop each iteration
-        L->>K: ticks the installed clock
-        L->>W: polls the OS events
-        opt a frame is requested, and no frame-rate cap is set or its interval has passed
-            L->>W: draws each shown window's frame
-        end
-        opt the loop is about to wait
-            L->>I: runs the idle work, for the wait or a slice of a frame
-            L->>G: collects what is due
-        end
-        L->>W: sleeps until the next due time, polling the OS events
-    end
-```
-
-#### A window draws its frame
-
-```mermaid
-sequenceDiagram
-    participant L as backends/pyglet/event_loop.py
-    participant W as the window
-    participant G as backends/pyglet/gpu_frame.py
-    participant C as The Layout Pass
-    participant T as the widget tree
-
-    L->>W: draws the window's frame
-    alt the GPU path is on and draws
-        W->>G: draws the GPU frame
-        opt the tree changed, or the cached frame does not fit
-            G->>C: runs the frame's layout
-            G->>W: settles the focus
-            G->>T: paints the root
-        end
-        G->>W: clears the dirty flags
-    else the GPU path is off or failed
-        opt the window is dirty or has no raster image, and the tree or the size changed
-            W->>C: runs a raster image's layout
-            W->>T: paints a raster image
-        end
-    end
-    W->>C: asks whether a child is pending
-    opt a child in the window is pending
-        W->>L: requests a frame
-    end
-```
-
-#### The OS drag loop runs an iteration
-
-```mermaid
-sequenceDiagram
-    participant O as the OS drag loop
-    participant W as the window
-    participant L as backends/pyglet/event_loop.py
-    participant K as observable/
-    participant I as widgeting/idle_work.py
-    participant G as runtime/gc_pacing.py
-
-    O->>W: the window resized
-    W->>L: requests a frame
-    W->>L: runs an iteration
-    L->>K: ticks the installed clock
-    opt a frame is requested, and no frame-rate cap is set or its interval has passed
-        L->>W: draws each shown window's frame
-    end
-    opt the loop is about to wait
-        L->>I: runs the idle work
-        L->>G: collects what is due
-    end
-    L->>W: the time until the next iteration
-```
+| the widget tree | the root and the widgets below it, which ask for a frame when they change ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| the pointer dispatch | the path a pointer event or a dropped file takes to its widget, which asks for a frame once it is handled: `runtime/app_events.py` ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
+| `runtime/chrome.py` | `CustomChrome`, the corners and the border a window asks for ([APP_WINDOW.md](APP_WINDOW.md)) |
+| the theme | the colour a theme resolves: `theme/resolver.py` ([THEME.md](THEME.md)) |
+| the dev overlays | the marks the dev tools paint over a frame on screen, which ask for a frame to redraw them, such as `dev/comment_overlay.py`, `dev/layout_edit_overlay.py` and `dev/action_overlay.py` ([DEV_MODES.md](DEV_MODES.md), [DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| `dev/profiling.py` | the dev session's count of paints and its timing of each painted frame ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 
 ### Rules
 
 - A window whose frame raises stops there. The other windows still draw. Of
   a frame's errors, only a `RendererError` ends the loop.
 - A frame either path draws fills the whole back buffer before the flip.
+- `_paint_dirty` is cleared only by a frame that painted the tree.
+- A frame draws the cached frame only while `_paint_dirty` is clear.
+- The cached frame holds no dev overlay.
+- The GPU path's cached frame is dropped with the GL context it was drawn
+  in.
+- `backends/pyglet/gpu_frame.py` imports `dev/` only inside a call.
 
 ## The Layout Pass
 
-`layout_utils.py` runs a frame's layout and paints a container's children at
-their rects. Inside a frame, past the deadline, the layout leaves a child
-sized by its parent pending. Nothing below the child runs.
+The layout pass keeps a frame's layout within its share of the frame. It
+paints a container's children at the rects the layout gave them, and draws
+a child that did not change from its recording.
 
 ### Structure
 
-A frame's layout runs to its deadline:
+#### A frame's layout runs to its deadline
+
+A layout, inside a frame or outside one, to the widgets laid out now or in a
+later frame.
 
 ```mermaid
 flowchart LR
     utils["layout/<br>layout_utils.py"]
-    kernel["widgeting/<br>widget_kernel.py"]
     backend[The Backend]
     window[the window]
     frameclock["widgeting/<br>frame_clock.py"]
     containers[the containers]
+    lazy["layout/<br>lazy.py"]
+    foreach["layout/<br>for_each.py"]
+    bridge[the dev bridge]
+    tree[the widget tree]
 
     backend -- "runs the frame's layout" --> utils
     window -- "runs a raster image's layout" --> utils
+    bridge -- "lays the tree out before it acts" --> utils
     window -- "asks whether a child is pending" --> utils
-    utils -- "whether a frame is under way, and its length" --> frameclock
-    containers -- "lay a child out, or leave one pending" --> utils
-    utils -- "expands a provider into its children" --> containers
-    utils -- "lays a widget out, now or in a later frame" --> kernel
+    utils -- "reads whether a frame is under way, and its length" --> frameclock
+    containers -- "lay their children out through it" --> utils
+    utils -- "takes a provider's children in its place" --> foreach
+    lazy -- "leaves its container pending at the deadline" --> utils
+    utils -- "lays a widget out, now or in a later frame" --> tree
 
     classDef endpoint fill:none
-    class kernel,backend,window,frameclock,containers endpoint
+    class backend,window,frameclock,containers,lazy,foreach,bridge,tree endpoint
 ```
 
-A container paints its children:
+#### A child is painted at its rect
+
+A container's children, from the container's paint to each child at its
+rect.
 
 ```mermaid
 flowchart LR
     utils["layout/<br>layout_utils.py"]
     unlaid["widgeting/<br>unlaid_child.py"]
-    kernel["widgeting/<br>widget_kernel.py"]
     containers[the containers]
-    wrappers[the single-child painters]
-    movers[the widgets whose outsets move]
-    skia[the Skia canvas]
-    replay["widgeting/<br>paint_replay.py"]
+    canvas[the Skia canvas]
+    tree[the widget tree]
 
-    containers -- "paint their children at their rects" --> utils
-    utils -- "reads and narrows the clip" --> skia
-    utils -- "paints each child at its rect" --> kernel
-    utils -- "reads which draws are declared replay-safe" --> replay
-    movers -- "outsets changed without a layout" --> kernel
-    utils & containers & wrappers -- "warn of a child with no rect" --> unlaid
-    unlaid -- "reads each ancestor's rect and layout state" --> kernel
+    containers -- "paint their children through it" --> utils
+    utils -- "reads and narrows the clip" --> canvas
+    utils -- "paints each child at its rect" --> tree
+    utils -- "warns of a child with no rect" --> unlaid
+    unlaid -- "reads each ancestor's rect and layout state" --> tree
 
     classDef endpoint fill:none
-    class kernel,containers,wrappers,movers,skia,replay endpoint
+    class containers,canvas,tree endpoint
 ```
+
+#### A clean child is drawn from its recording
+
+A child's recording, from the declarations that allow it to the marks that
+have the child painted again.
+
+```mermaid
+flowchart LR
+    utils["layout/<br>layout_utils.py"]
+    replay["widgeting/<br>paint_replay.py"]
+    painters[the painters]
+    tree[the widget tree]
+    profiler["dev/<br>profiling.py"]
+    dispatch[the pointer dispatch]
+    canvas[the Skia canvas]
+
+    painters & tree -- "declare their draws safe to replay" --> replay
+    profiler -- "keeps a wrapped paint declared" --> replay
+    painters -- "paint their children through it" --> utils
+    utils -- "reads whether every widget of a child declared its draws" --> replay
+    utils -- "paints a marked child, or records a clean one" --> painters
+    utils -- "records a child, and replays its recording" --> canvas
+    utils -- "keeps each child's recording and its mark" --> tree
+    painters -- "mark themselves and each ancestor changed" --> tree
+    dispatch -- "marks the widget that handled a pointer event" --> tree
+
+    classDef endpoint fill:none
+    class painters,tree,profiler,dispatch,canvas endpoint
+```
+
+#### The participants
 
 | Module | Role |
 | --- | --- |
-| `layout/layout_utils.py` | lays the tree out against the frame's deadline and paints a container's children at their rects |
+| `layout/layout_utils.py` | lays the tree out against the frame's deadline, and paints a container's children at their rects, a clean child from its recording |
+| `widgeting/paint_replay.py` | `replay_safe`, the declaration that skipping a draw on a frame where nothing changed is safe, checked on each draw `REPLAY_HOOKS` names |
 | `widgeting/unlaid_child.py` | warns of a child painted with no rect, naming the parent that never laid it out |
-| `widgeting/widget_kernel.py` | `WidgetKernel`, the base each widget's rects, pending state, kept outsets and paint recording live on ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | The Backend | the loop that runs the frames (Overview) |
-| the window | `runtime/window.py`, with `backends/pyglet/runner.py` and pyglet on the desktop ([APP_WINDOW.md](APP_WINDOW.md)) |
+| the window | the window a frame is drawn for, which draws a raster image itself on the desktop: `runtime/window.py`, and there `backends/pyglet/runner.py` and pyglet ([APP_WINDOW.md](APP_WINDOW.md)) |
+| the dev bridge | an agent's actions, which lay the tree out outside a frame before they act: `_interaction/action.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 | `widgeting/frame_clock.py` | whether a frame is under way and how long a frame is (Overview) |
-| the containers | the containers of `layout/`, the lazy provider among them ([LAYOUT.md](LAYOUT.md)) |
-| the single-child painters | the widgets that paint one child, such as `Box`, `Geometry` and a `ComposableWidget` ([BOX.md](BOX.md), [GEOMETRY.md](GEOMETRY.md), [WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
-| the widgets whose outsets move | the widgets whose `paint_outsets()` change without a layout, such as `TransformBox` and `Box` with its shadows ([MODIFIER.md](MODIFIER.md), [BOX.md](BOX.md)) |
-| the Skia canvas | the canvas and its clip, through `rendering/skia/` |
-| `widgeting/paint_replay.py` | `replay_safe`, the declaration that a draw may be replayed ([PAINT_CACHE.md](PAINT_CACHE.md)) |
+| the containers | the widgets of `layout/` outside the scrolling that size and place children of their own, such as `layout/row.py`, `layout/grid.py` and `layout/deck.py` ([LAYOUT.md](LAYOUT.md)) |
+| `layout/lazy.py` | `LazyItems`, the items a lazy container holds, built as they come into view ([LAYOUT.md](LAYOUT.md)) |
+| the widget tree | the widgets laid out and painted, which keep their rects, their pending state, their recordings and their change marks: `widgeting/widget_kernel.py` and `widgeting/widget.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| the painters | every widget class that paints, such as `layout/column.py`, `widgets/text.py`, the composable widget of `widgeting/widget_builder.py` and a design system's widgets ([LAYOUT.md](LAYOUT.md), [TYPOGRAPHY.md](TYPOGRAPHY.md), [WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [MATERIAL.md](MATERIAL.md)) |
+| `dev/profiling.py` | the dev session's count of paints, which wraps each painted class's `paint` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| the pointer dispatch | the path a pointer event or a dropped file takes to its widget: `runtime/app_events.py` ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
+| `layout/for_each.py` | `ForEach`, a provider of a container's children, never laid out itself ([LAYOUT.md](LAYOUT.md)) |
+| the Skia canvas | the canvas a container paints on, its clip and the recordings of its children, through `rendering/skia/` |
 
 ### Sequence
 
-#### A layout past its deadline leaves a child pending
+A child the layout leaves pending, from one frame's layout to the next.
 
 ```mermaid
 sequenceDiagram
     participant B as The Backend
-    participant U as layout/layout_utils.py
-    participant F as widgeting/frame_clock.py
+    participant W as the window
+    participant U as layout/<br>layout_utils.py
+    participant F as widgeting/<br>frame_clock.py
     participant C as the containers
-    participant K as widgeting/widget_kernel.py
+    participant L as layout/<br>lazy.py
+    participant T as the widget tree
 
     B->>U: runs the frame's layout
     U->>F: reads whether a frame is under way, and its length
     opt the root is dirty or resized
-        U->>K: lays the root out
+        U->>T: lays the root out, which lays out each container below it
     end
     C->>U: lays a child out
-    alt the deadline has passed and the child's rect is its parent's
-        U->>K: marks the child pending
+    alt past the deadline, and the child's rect is its parent's
+        U->>T: leaves the child pending at its rect
     else
-        U->>K: lays the child out and records its size
+        U->>T: lays the child out and records its size
     end
-    C->>K: places the child at its rect
-    opt a lazy container's layout left a placeholder in view at the deadline
-        C->>U: leaves the container pending
+    opt a lazy container's items in view are not all built at the deadline
+        L->>U: leaves the container pending
     end
-```
-
-#### A pending child is painted
-
-```mermaid
-sequenceDiagram
-    participant C as the containers
-    participant U as layout/layout_utils.py
-    participant S as the Skia canvas
-    participant K as widgeting/widget_kernel.py
-
-    C->>U: paints the children at their rects
-    opt the pending child has a last layout
-        opt the last layout is wider or taller than the rect
-            U->>S: narrows the clip at the rect's right or bottom edge, plus the outset there
+    W->>U: asks whether a child is pending
+    opt a child in the window is pending
+        W->>B: requests the next frame
+        B->>U: runs the next frame's layout
+        loop each child still pending, top-down, until the deadline
+            U->>T: lays the child out at the rect it kept
         end
-        U->>K: paints the child at the size of its last layout
-    end
-    U->>K: gives the child its rect as its last rect
-```
-
-#### The next frame lays the pending children out
-
-```mermaid
-sequenceDiagram
-    participant B as The Backend
-    participant U as layout/layout_utils.py
-    participant K as widgeting/widget_kernel.py
-
-    B->>U: runs the frame's layout, in the frame after
-    opt the root is dirty or resized
-        U->>K: lays the root out first
-    end
-    loop each child still pending, top-down, until the deadline
-        U->>K: ends the child's pending state
-        U->>K: lays the child out at the rect it kept
     end
 ```
 
 ### Rules
 
-- `_layout_pending` and `_laid_out_size` are written by `layout_utils.py`
-  and by the kernel's `layout` only.
-- The pending queue holds each child by a weak reference.
+- `_layout_pending` and `_laid_out_size` are written by
+  `layout/layout_utils.py` and by the kernel's `layout` only.
+- Every canvas a widget is painted on carries the device scale in its
+  matrix.
+- A wrapper put over a declared draw is declared too.
+- `_replay_dirty` is set only by `_mark_replay_dirty` and
+  `mark_needs_layout`, on the widget and on every ancestor.
+- `widgeting/paint_replay.py` imports no design system's package.
+- The pending queue holds each child by a weak reference. A child the tree
+  drops is freed while it waits.
 
 ## The Measure
 
-`measure.py` keeps a widget's measurements on the widget, keyed on the
-maxima. `LayoutEngine` keeps a single-child container's padding, border and
-placement arithmetic.
+The measure spares a layout pass the widgets that did not change.
 
 ### Structure
+
+#### A measurement is kept
+
+A widget's measurement, from the code that measures to the widget that keeps
+it.
 
 ```mermaid
 flowchart LR
     measure["layout/<br>measure.py"]
+    measurers[the code that measures]
+    tree[the widget tree]
+
+    measurers -- "measures a widget" --> measure
+    measure -- "keeps the widget's measurements on it" --> tree
+
+    classDef endpoint fill:none
+    class measurers,tree endpoint
+```
+
+#### A single-child container places its child
+
+One child, from its single-child container to its place inside the padding
+and the border.
+
+```mermaid
+flowchart LR
     engine["layout/<br>layout_engine.py"]
-    containers[the containers]
-    box["widgets/<br>box.py"]
-    kernel["widgeting/<br>widget_kernel.py"]
-    widget["widgeting/<br>widget.py"]
+    measure["layout/<br>measure.py"]
+    single[the single-child containers]
+    tree[the widget tree]
     sizing["rendering/<br>sizing.py"]
 
-    containers -- "measure a child" --> measure
-    measure -- "measures the widget, keeping the result on it" --> kernel
-    containers & box -- "the padding, border and placement arithmetic" --> engine
+    single -- "the padding, border and placement arithmetic" --> engine
+    engine -- "reads the owner's padding, border, alignment and layout token" --> single
     engine -- "measures the child" --> measure
-    engine -- "reads the owner's and the child's tokens" --> widget
-    widget -- "drops the caches on a layout-parameter change" --> engine
+    engine -- "reads the child's layout token and sizing" --> tree
+    tree -- "drops the caches when a layout parameter changes" --> engine
     engine -- "keys a placement on the sizings" --> sizing
 
     classDef endpoint fill:none
-    class containers,box,kernel,widget,sizing endpoint
+    class single,tree,sizing endpoint
 ```
+
+#### The participants
 
 | Module | Role |
 | --- | --- |
-| `layout/measure.py` | the one path a child's measurement is kept and reused through |
-| `layout/layout_engine.py` | `LayoutEngine`, one per single-child container |
-| the containers | the containers of `layout/`, the lazy provider among them ([LAYOUT.md](LAYOUT.md)) |
-| `widgets/box.py` | `Box` ([BOX.md](BOX.md)) |
-| `widgeting/widget_kernel.py` | `WidgetKernel`, the base every widget measures on ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
-| `widgeting/widget.py` | `Widget`, which holds the layout cache token ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
-| `rendering/sizing.py` | `Sizing` ([LAYOUT.md](LAYOUT.md)) |
+| `layout/measure.py` | the one path a widget's measurement is kept and reused through |
+| `layout/layout_engine.py` | `LayoutEngine`, the cached padding, border and placement arithmetic of one single-child container |
+| the code that measures | the code that measures a widget before it places it, such as `layout/row.py`, `widgets/box.py` and `overlay/overlay_position.py` ([LAYOUT.md](LAYOUT.md), [BOX.md](BOX.md), [OVERLAY.md](OVERLAY.md)) |
+| the single-child containers | the containers of one child laid out inside a padding and a border: `widgets/box.py` and `layout/container.py` ([BOX.md](BOX.md), [LAYOUT.md](LAYOUT.md)) |
+| the widget tree | the widgets measured, which keep their measurements and their layout cache token: `widgeting/widget_kernel.py` and `widgeting/widget.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| `rendering/sizing.py` | `Sizing`, how a widget asks for room on one axis ([LAYOUT.md](LAYOUT.md)) |
 
 ### Rules
 

@@ -18,7 +18,13 @@ _PAINT_CACHE_SKIP = object()
 
 
 class CachedPaintMixin:
-    """Reusable paint cache that records a widget's visuals into a Skia surface."""
+    """Reusable paint cache that records a widget's visuals into a Skia surface.
+
+    The recording is drawn again until :meth:`invalidate_paint_cache` drops
+    it, or until the rect, the outsets or the device scale differ from the
+    ones it was recorded at. ``invalidate()`` leaves it in place: a change to
+    what is drawn into it calls :meth:`invalidate_paint_cache`.
+    """
 
     PAINT_CACHE_SKIP = _PAINT_CACHE_SKIP
 

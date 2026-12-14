@@ -638,8 +638,9 @@ def paint_children_at_layout_rects(
     A child left pending by the layout is painted from its last layout
     (:func:`paint_pending_child`). A child whose layout rect plus
     ``paint_outsets`` ends beyond the canvas clip and a small slack is not
-    painted. It still gets its ``last_rect``. A child that draws outside its
-    rect must report that through ``paint_outsets``. With no readable clip, no
+    painted. It still gets its ``last_rect``. A culled child gives up the
+    recordings in its subtree. A child that draws outside its rect must
+    report that through ``paint_outsets``. With no readable clip, no
     canvas or a stand-in, every child is painted.
 
     A child whose subtree declares its drawing ``replay_safe`` is drawn from a

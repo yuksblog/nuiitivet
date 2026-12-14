@@ -268,7 +268,7 @@ flowchart LR
     queues[the frame-start queues]
     pass[the layout pass]
     tree[the widget tree]
-    pending[the async work]
+    pending[the waiting work]
 
     code -- "renders the main window to a file" --> app
     app -- "renders the main window" --> window
@@ -340,7 +340,7 @@ flowchart LR
 | the theme readers | the widgets that read the theme, invalidated through `theme/dependency.py` ([THEME.md](THEME.md)) |
 | the layout pass | the frame's layout: `layout/layout_utils.py` ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
 | the dev bridge | the agent's screenshots and actions: `dev/bridge.py` and `_interaction/action.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
-| the async work | the work a mount spawned for a loop to run: `widgeting/callbacks.py` ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
+| the waiting work | the work a mount spawned for a loop to run: `widgeting/callbacks.py` ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
 | the pointer dispatch | the path a pointer event or a dropped file takes to its widget: `runtime/app_events.py` ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
 
 ### Platforms
@@ -421,7 +421,7 @@ flowchart LR
     thread[the UI thread and the clock]
     tray[the tray]
     badge[the badge]
-    pending[the async work]
+    pending[the waiting work]
     pyglet[pyglet]
 
     app -- "starts the loop" --> runner
@@ -597,7 +597,7 @@ flowchart LR
 | the UI thread and the clock | the thread a `State` write is marshalled to, and the clock its callbacks fire on: `runtime/threading.py` and `observable/runtime.py` ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md), [OBSERVABLE.md](OBSERVABLE.md)) |
 | the tray | the tray icon an app runs with: `platform/tray.py` ([TRAY_ICON.md](TRAY_ICON.md)) |
 | the badge | the badge on the app's Dock or taskbar icon: `platform/badge.py` |
-| the async work | the work a mount spawned for a loop to run: `widgeting/callbacks.py` ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
+| the waiting work | the work a mount spawned for a loop to run: `widgeting/callbacks.py` ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
 | pyglet | the OS windows, their events and the platform loop |
 | the UI scale | the scale a window draws at, from the app's request and the OS's: `runtime/ui_scale.py` ([UI_SCALE.md](UI_SCALE.md)) |
 | the platform patches | the modules beside the runner that fill in what pyglet lacks on one OS, such as `backends/pyglet/ime/macos.py`, `text_commands_macos.py` and `mouse_cursor_macos.py` ([TEXT_EDITING.md](TEXT_EDITING.md)) |

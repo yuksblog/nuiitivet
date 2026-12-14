@@ -85,6 +85,12 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
   - A child larger than its rect is painted unclipped; only a widget that
     shows part of its child, as a scroll viewport does, that rounds its
     corners, or that the app asked to clip, clips
+  - Each draw (`paint`, `draw_*`) is declared `@replay_safe` once it keeps
+    nothing later code reads; a change to anything it draws calls
+    `invalidate()`
+  - A child is skipped for lying outside the clip only by
+    `paint_laid_out_children` or `paint_children_at_layout_rects`: a
+    recording knows only what they left out
 - A container of several children takes them as
   `expand_layout_children(self.children_snapshot())`, never
   `self.children`: a provider's children stand in its place

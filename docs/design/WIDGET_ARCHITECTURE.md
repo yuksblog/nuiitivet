@@ -395,7 +395,7 @@ flowchart LR
 | the transform modifiers | the modifiers that move, scale or fade their child at paint: `modifiers/transform.py` and `modifiers/visible.py` ([MODIFIER.md](MODIFIER.md)) |
 | the other widgets whose reach changes without a layout | the widgets whose shadows, focus ring or divider change their reach: `widgets/box.py` and `widgets/clickable.py`, and a design system's list items ([BOX.md](BOX.md), [MATERIAL.md](MATERIAL.md)) |
 | the cull | the paint of a container's children, which skips a child that lies outside the clip: `layout/layout_utils.py` ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
-| `rendering/skia/paint_cache.py` | `CachedPaintMixin`, a widget's recording sized to its rect and reach ([PAINT_CACHE.md](PAINT_CACHE.md)) |
+| `rendering/skia/paint_cache.py` | `CachedPaintMixin`, a widget's recording sized to its rect and reach ([BOX.md](BOX.md)) |
 | the faders | the widgets that fade a subtree on a layer: `modifiers/transform.py` and `modifiers/visible.py`, and a design system's disabled button and page transition ([MODIFIER.md](MODIFIER.md), [MATERIAL.md](MATERIAL.md)) |
 | the measured widgets | the widgets whose reach is known once painted: `widgets/text.py`, and a design system's text fields, search bars and date pickers ([TYPOGRAPHY.md](TYPOGRAPHY.md), [MATERIAL.md](MATERIAL.md)) |
 | the design system's rail items | the items of a design system's rail, which paint a badge outside their children: [MATERIAL.md](MATERIAL.md) |

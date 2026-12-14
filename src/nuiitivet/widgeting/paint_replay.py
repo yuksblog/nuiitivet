@@ -6,8 +6,9 @@ from typing import Callable, TypeVar
 
 F = TypeVar("F", bound=Callable[..., object])
 
-#: The methods that draw a widget. A widget is replayed only when the function
-#: each of these names resolves to on its class is declared with ``replay_safe``.
+#: The methods that draw a widget. A widget is declared when the function each
+#: of these names resolves to on its class is declared with ``replay_safe``. A
+#: child is recorded only when every widget in its subtree is declared.
 REPLAY_HOOKS = (
     "paint",
     "draw_background",

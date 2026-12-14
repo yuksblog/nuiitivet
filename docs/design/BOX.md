@@ -68,9 +68,13 @@ flowchart LR
     paintcache["rendering/skia/<br>paint_cache.py"]
     theme[the theme]
     canvas[the canvas]
+    base[the widget base]
 
     box -- "records its shadows and background, replayed until they change" --> paintcache
+    box -- "drops its recording when its decoration changes" --> paintcache
     paintcache -- "sizes the box's recording to its rect and its reach" --> box
+    paintcache -- "marks the box changed after a drop" --> base
+    paintcache -- "records the box's recording, and draws it" --> canvas
     box -- "measures how far its shadows reach" --> shadow
     box -- "has its surface drawn" --> renderer
     box -- "has its child clipped to its corners" --> renderer
@@ -81,7 +85,7 @@ flowchart LR
     renderer -- "clips the canvas to the box's corners" --> canvas
 
     classDef endpoint fill:none
-    class paintcache,theme,canvas endpoint
+    class theme,canvas,base endpoint
 ```
 
 #### A point meets a box
@@ -134,11 +138,11 @@ flowchart LR
 | the design system's elevation | the shadow layers of each elevation level of a design system: [MATERIAL.md](MATERIAL.md) |
 | the dev modes | the layout edit gestures that align a child or move one: `dev/align.py`, `dev/reorder.py` and `dev/landing.py` ([DEV_MODES.md](DEV_MODES.md)) |
 | `observable/` | the `State` a decoration follows ([OBSERVABLE.md](OBSERVABLE.md)) |
-| the widget base | the rects, the reach and the hit resolution every widget has: `widgeting/widget.py` and `widgeting/widget_kernel.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| the widget base | the rects, the reach, the change mark and the hit resolution every widget has: `widgeting/widget.py` and `widgeting/widget_kernel.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | `layout/measure.py` | the measure of a widget's preferred size ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
 | `layout/layout_engine.py` | `LayoutEngine`, the padding, border and placement arithmetic of one single-child container ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
 | `layout/alignment.py` | the nine-point vocabulary a child's place is read in ([LAYOUT.md](LAYOUT.md)) |
-| `rendering/skia/paint_cache.py` | `CachedPaintMixin`, the recording a box draws its shadows and background into ([PAINT_CACHE.md](PAINT_CACHE.md)) |
+| `rendering/skia/paint_cache.py` | `CachedPaintMixin`, the recording a box draws its shadows and background into, drawn again until it is dropped or the rect, the reach or the device scale differ |
 | the theme | the colour a decoration names, resolved in the widget's theme, and the refresh of the widgets that read it: `theme/theme.py`, `theme/resolver.py` and `theme/dependency.py` ([THEME.md](THEME.md)) |
 | the canvas | the Skia canvas, with the paints, the shapes and the blur drawn on it: `rendering/skia/color.py`, `rendering/skia/geometry.py` and `rendering/skia/effects.py` |
 | the dev bridge | the reading of where a widget is on screen: `_interaction/perception.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
@@ -151,5 +155,6 @@ flowchart LR
   except its shadows, which stay inside `shadow_outsets` of the layers.
 - `Box._bgcolor`, `_border_color`, `_border_width`, `_corner_radius` and
   `_shadows` are written by their setters in `Box` alone.
-- `widgets/box.py`, `rendering/background_renderer.py` and
-  `rendering/shadow.py` import no design system's package.
+- `widgets/box.py`, `rendering/background_renderer.py`,
+  `rendering/shadow.py` and `rendering/skia/paint_cache.py` import no design
+  system's package.
