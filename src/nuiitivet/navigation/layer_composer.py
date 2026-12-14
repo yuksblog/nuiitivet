@@ -27,7 +27,8 @@ class NavigationLayerCompositionContext:
         to_widget: Destination widget of the transition.
         from_phase: Lifecycle phase for ``from_widget``.
         to_phase: Lifecycle phase for ``to_widget``.
-        progress: Normalized transition progress in ``[0.0, 1.0]``.
+        progress: Transition progress from ``0.0``; it runs past ``1.0``
+            while the motion overshoots.
         from_transition_spec: Transition spec for ``from_widget``.
         to_transition_spec: Transition spec for ``to_widget``.
     """

@@ -1,355 +1,250 @@
 # Navigation
 
-A `Navigator` holds a stack of screens and paints the top one. `Overlay` is
-built on the same kernel ([OVERLAY.md](OVERLAY.md)).
-
-## Overview
-
-Four groups of modules take part: the window that owns the root navigator,
-the navigator package, the transition kernel both stacks stand on, and the
-Material layer that subclasses the navigator. The overlay, the reload
-snapshot, the `will_pop` modifier and a ViewModel stand at their edges.
-
-### Structure
-
-```mermaid
-flowchart LR
-    window[The Window]
-    navigation[The Navigator]
-    kernel[The Kernel]
-    material[The Material Layer]
-    overlay[overlay/overlay.py]
-    snapshot[dev/navigation_snapshot.py]
-    willpop[modifiers/will_pop.py]
-    vm[a ViewModel]
-
-    window -- "the root navigator · request_back" --> navigation
-    window -- "async_request_close_topmost · occluding_content_widget" --> overlay
-    navigation -- "StackRuntime · TransitionEngine · TransitionSpec" --> kernel
-    overlay -- "StackRuntime" --> kernel
-    material -- "subclasses, with its composer and default spec" --> navigation
-    snapshot -- "snapshot_stack · restore_stack" --> navigation
-    navigation -- "handle_back_event" --> willpop
-    vm -- "NavigatorProtocol" --> navigation
-```
-
-| Module | Role |
-| --- | --- |
-| The Window | holds the root navigator and routes a back action |
-| The Navigator | keeps the stack of routes, resolves a push, paints the top, absorbs back requests |
-| The Kernel | tracks when an element enters, stays and exits a stack; drives the progress of a transition |
-| The Material Layer | subclasses the navigator with the Material default and composer |
-| `overlay/overlay.py` | the layers above the screen, offered a back action first ([OVERLAY.md](OVERLAY.md)) |
-| `dev/navigation_snapshot.py` | saves the route log before a reload and replays it after ([HOT_RELOAD.md](HOT_RELOAD.md)) |
-| `modifiers/will_pop.py` | lets a screen refuse to be popped ([MODIFIER.md](MODIFIER.md)) |
-| a ViewModel | app code that pushes and pops through `NavigatorProtocol` |
-
-### Promises
-
-- `navigation` and `overlay` import neither the other. Both import
-  `transition`.
-- A screen enters the tree only as the widget of a route.
-
-## The Window
-
-The window holds the root navigator and routes a back action.
-
-### Structure
-
-```mermaid
-flowchart LR
-    content[the content factory]
-    window[Window]
-    chain[the focused chain]
-    navigator[Navigator]
-    overlay[Overlay]
-
-    content -- "a Navigator, or a plain widget" --> window
-    window -- "back_claimant() · handle_back()" --> chain
-    window -- "Navigator(widget) for a plain root · request_back()" --> navigator
-    window -- "has_entries · topmost_content_widget · async_request_close_topmost · occluding_content_widget" --> overlay
-```
-
-| Module | Role |
-| --- | --- |
-| the content factory | the window's `content`, returning the root |
-| `Window` | holds the root navigator, wraps a plain root in the implicit one (`MaterialApp` overrides the wrap), offers a back action to the focused chain, then the overlay, then the navigator |
-| the focused chain | the focused `FocusNode` and the nodes it bubbles to; a node may claim a back action, as a field with a draft does ([TEXT_EDITING.md](TEXT_EDITING.md)) |
-| `Navigator` | the stack of screens (The Navigator) |
-| `Overlay` | the layers above the screen ([OVERLAY.md](OVERLAY.md)) |
-
-### Sequence
-
-#### A back action
-
-```mermaid
-sequenceDiagram
-    participant W as Window
-    participant C as the focused chain
-    participant O as Overlay
-    participant N as Navigator
-
-    W->>C: back_claimant()
-    W->>O: topmost_content_widget()
-    alt a node claims it, and no entry is open or the node is inside the topmost
-        W->>C: handle_back()
-        C-->>W: handled
-    else an entry is open
-        W->>O: async_request_close_topmost()
-        alt an entry closed
-            O-->>W: handled
-        else nothing closed, an entry still occludes
-            Note over W: stops here
-        else nothing closed, nothing occludes (a pass-through entry)
-            W->>N: request_back()
-            N-->>W: handled, or False at the root route
-        end
-    else no entry, no claim
-        W->>N: request_back()
-        N-->>W: handled, or False at the root route
-    end
-```
-
-### Promises
-
-- A window owns one root navigator. A plain widget given as the content is
-  wrapped in one.
-- A back action goes first to a node on the focused chain that claims it,
-  unless an open overlay entry does not contain that node.
-- A back action never reaches past an occluding overlay entry, an entry
-  animating out included. A pass-through entry blocks nothing.
-- The window handles one request per input.
-
 ## The Navigator
 
-The navigator keeps routes on a stack from the kernel, resolves a push to a
-route, paints through a layer composer, and absorbs back requests.
+A navigator shows the top screen of a stack the app pushes and pops. Each
+screen moves in and out with its own transition.
 
 ### Structure
 
+#### A window takes its root navigator
+
+A window's root navigator, from the window's content to its top screen added
+as its child.
+
 ```mermaid
 flowchart LR
-    navigator[Navigator]
-    route[Route]
-    stack["StackRuntime[Route]"]
-    engine[TransitionEngine]
-    composer[NavigationLayerComposer]
-    proto[NavigatorProtocol]
-    nproxy[NavigatorProxy]
-    routes[the intent table]
-    screen[the outgoing screen]
-    snapshot[dev/navigation_snapshot.py]
+    window[the window]
+    navigator["navigation/<br>navigator.py"]
+    children[the children store]
 
-    navigator -- "Route(widget, transition)" --> route
-    navigator -- "proxy(context): NavigatorProxy(context)" --> nproxy
-    nproxy -- "Navigator.of(context), at each call" --> navigator
-    nproxy -. "implements" .-> proto
-    navigator -- "push · mark_active · mark_exiting · complete_exit" --> stack
-    navigator -- "start(progress, motion, on_complete)" --> engine
-    navigator -- "paint_static · paint_transition" --> composer
-    navigator -- "the factory for an intent's type" --> routes
-    navigator -- "handle_back_event(), before a pop" --> screen
-    navigator -. "implements" .-> proto
-    snapshot -- "snapshot_stack · restore_stack" --> navigator
+    window -- "takes the content as the root navigator, or wraps the content in one" --> navigator
+    window -- "has the top screen added before the mount" --> navigator
+    navigator -- "adds the top screen as its child" --> children
+
+    classDef endpoint fill:none
+    class window,children endpoint
 ```
+
+#### A widget finds its navigator
+
+A lookup from a mounted widget to the navigator above it or the window's
+root navigator.
+
+```mermaid
+flowchart LR
+    code[the app's code]
+    navigator["navigation/<br>navigator.py"]
+    lookup[the context lookup]
+    window[the window]
+
+    code -- "resolves the navigator from a mounted widget" --> navigator
+    navigator -- "finds a Navigator ancestor, or the window" --> lookup
+    navigator -- "takes the window's root navigator" --> window
+
+    classDef endpoint fill:none
+    class code,lookup,window endpoint
+```
+
+#### A ViewModel reaches the navigator
+
+A ViewModel's navigator, from its type to the navigator each call reaches.
+
+```mermaid
+flowchart LR
+    code[the app's code]
+    protocols["navigation/<br>protocols.py"]
+    navigator["navigation/<br>navigator.py"]
+    proxy["navigation/<br>proxy.py"]
+
+    code -- "types the navigator a ViewModel takes" --> protocols
+    code -- "asks for a stand-in made from a widget" --> navigator
+    navigator -- "makes the stand-in" --> proxy
+    code -- "calls the navigator through the stand-in" --> proxy
+    proxy -- "forwards each call to the navigator it resolves" --> navigator
+
+    classDef endpoint fill:none
+    class code endpoint
+```
+
+#### A screen enters
+
+A screen, from the code that gives it to its route on the stack.
+
+```mermaid
+flowchart LR
+    code[the app's code]
+    dsnav[the design system's navigator]
+    navigator["navigation/<br>navigator.py"]
+    route["navigation/<br>route.py"]
+    kernel[the transition kernel]
+    children[the children store]
+
+    code -- "gives it screens, at its construction or as a push" --> navigator
+    navigator -- "builds an intent's screen through the factory its type maps to" --> code
+    navigator -- "asks for the transition of a screen given none" --> dsnav
+    navigator -- "wraps each screen in a route with its transition" --> route
+    navigator -- "stops a motion still running" --> kernel
+    navigator -- "puts the route on the stack" --> kernel
+    navigator -- "runs the enter motion of a pushed screen" --> kernel
+    kernel -- "reports each step and the end of the motion" --> navigator
+    navigator -- "adds the screen as its child" --> children
+
+    classDef endpoint fill:none
+    class code,dsnav,kernel,children endpoint
+```
+
+#### A screen is painted
+
+The screens a frame shows, from the navigator to the composer that paints
+them.
+
+```mermaid
+flowchart LR
+    code[the app's code]
+    dsnav[the design system's navigator]
+    navigator["navigation/<br>navigator.py"]
+    composer["navigation/<br>layer_composer.py"]
+    base[the widget base]
+
+    code & dsnav -- "give the navigator its composer" --> navigator
+    navigator -- "asks for a frame as its screens change and move" --> base
+    navigator -- "has the top screen painted, or a frame of the two screens in motion" --> composer
+
+    classDef endpoint fill:none
+    class code,dsnav,base endpoint
+```
+
+#### A screen leaves
+
+The top screen, from a pop or a back action to the disposal of its route.
+
+```mermaid
+flowchart LR
+    code[the app's code]
+    window[the window]
+    navigator["navigation/<br>navigator.py"]
+    route["navigation/<br>route.py"]
+    tasks[the framework's tasks]
+    backhandlers[the back handlers]
+    kernel[the transition kernel]
+    children[the children store]
+
+    code -- "pops the top screen" --> navigator
+    window -- "asks for a pop for a back action" --> navigator
+    navigator -- "runs a pop as a task" --> tasks
+    tasks -- "runs the pop" --> navigator
+    navigator -- "asks the top screen whether it lets the pop through" --> backhandlers
+    navigator -- "takes the route off the stack, with its exit motion" --> kernel
+    kernel -- "reports each step and the end of the motion" --> navigator
+    kernel -- "disposes the route, which unmounts its screen" --> route
+    navigator -- "removes the screen from its children" --> children
+
+    classDef endpoint fill:none
+    class code,window,tasks,backhandlers,kernel,children endpoint
+```
+
+#### The stack is asked about
+
+The stack, as the window and the tests read it.
+
+```mermaid
+flowchart LR
+    window[the window]
+    harness[the test harness]
+    navigator["navigation/<br>navigator.py"]
+
+    window -- "asks whether a pop is possible, for a back key" --> navigator
+    harness -- "reads the screens on the stack, and whether a navigation is in flight" --> navigator
+
+    classDef endpoint fill:none
+    class window,harness endpoint
+```
+
+#### A reload carries the stack
+
+The screens pushed as intents, from the old navigator to the rebuilt one.
+
+```mermaid
+flowchart LR
+    dev[the dev runner]
+    code[the app's code]
+    navigator["navigation/<br>navigator.py"]
+    route["navigation/<br>route.py"]
+    kernel[the transition kernel]
+    children[the children store]
+
+    dev -- "carries the intents pushed across a reload or a restart" --> navigator
+    navigator -- "builds each intent's screen through the factory its type's name maps to" --> code
+    navigator -- "wraps each screen in a route with its transition" --> route
+    navigator -- "puts each route on the stack, with no motion" --> kernel
+    navigator -- "adds each screen as its child" --> children
+
+    classDef endpoint fill:none
+    class dev,code,kernel,children endpoint
+```
+
+#### The participants
 
 | Module | Role |
 | --- | --- |
-| `Navigator` | `push` turns a widget or an intent into a route and starts the enter transition; `pop` and `request_back` take one route off, absorbing requests during a transition; `of` finds the navigator a widget drives; `proxy` makes a stand-in for it; `paint` draws the top route or a transition frame; `_restore_log` keeps a descriptor per push |
-| `Route` | a screen and the transition it moves with; disposing it unmounts the screen |
-| `StackRuntime[Route]` | the stack from the kernel (The Kernel) |
-| `TransitionEngine` | drives the progress of a transition (The Kernel) |
-| `NavigationLayerComposer` | the paint of a static screen and of a transition frame |
-| `NavigatorProtocol` | the three methods a ViewModel is typed against |
-| `NavigatorProxy` | a stand-in made from one widget; forwards the three methods to the navigator that widget resolves |
-| the intent table | `Navigator.routes`: an intent type to the factory that builds its screen, or its screen and transition |
-| the outgoing screen | asked before a pop; the question is forwarded down its built tree to a `will_pop` modifier |
-| `dev/navigation_snapshot.py` | the reload's read and replay of the log ([HOT_RELOAD.md](HOT_RELOAD.md)) |
+| `navigation/navigator.py` | `Navigator`, the widget that keeps a stack of screens and shows the top one |
+| `navigation/route.py` | `Route`, one screen on the stack with the transition it moves with, which unmounts the screen at its disposal |
+| `navigation/layer_composer.py` | `NavigationLayerComposer`, the contract a design system paints a screen or a frame of a motion to, with the facts of the frame it gets |
+| `navigation/proxy.py` | `NavigatorProxy`, the stand-in `Navigator.proxy` makes from a widget, a `ContextProxy` subclass |
+| `navigation/protocols.py` | `NavigatorProtocol`, the surface a ViewModel is typed against, which a navigator and its stand-in keep |
+| the app's code | the app's own code: its widgets, its handlers, its ViewModels and the factories of its intents |
+| the window | the holder of a window's root navigator, which asks it for a pop for a back action: `runtime/window.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
+| the context lookup | the walk up from a widget behind `Navigator.of`: `widgeting/context_lookup.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
+| the design system's navigator | the `Navigator` subclass a design system adds, with its default transition and its composer: [MATERIAL.md](MATERIAL.md) |
+| the transition kernel | which routes enter, stay and exit, and the motion of each: `transition/stack.py`, `transition/engine.py` and `transition/spec.py` ([ANIMATION_SYSTEM.md](ANIMATION_SYSTEM.md)) |
+| the children store | a widget's children, each linked and mounted as it joins and unmounted and unlinked as it leaves: `widgeting/widget_children.py` and `widgeting/children_store.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| the framework's tasks | where the framework's tasks are born: `widgeting/callbacks.py` ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
+| the back handlers | the root of the top screen, which may refuse a pop or hand the question to its child: `modifiers/will_pop.py`, `widgets/box.py` and `widgeting/widget_builder.py` ([MODIFIER.md](MODIFIER.md), [BOX.md](BOX.md), [WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| the widget base | the base every widget shares, which asks the window for a frame: `widgeting/widget.py` and `widgeting/widget_kernel.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| the test harness | the app a test drives, which names the screens on the root stack: `testing/harness.py` ([TESTING.md](TESTING.md)) |
+| the dev runner | the runner of an app under hot reload, which carries the intents pushed: `dev/navigation_snapshot.py` and `dev/restart.py` ([HOT_RELOAD.md](HOT_RELOAD.md)) |
 
 ### Sequence
 
-#### A screen is pushed and popped
+One pop, from its request to the removal of its screen.
 
 ```mermaid
 sequenceDiagram
-    participant N as Navigator
-    participant S as StackRuntime
-    participant E as TransitionEngine
-    participant C as layer composer
-    participant R as the new Route
+    participant C as the app's code
+    participant W as the window
+    participant T as the framework's tasks
+    participant N as navigation/<br>navigator.py
+    participant S as the back handlers
+    participant K as the transition kernel
+    participant R as navigation/<br>route.py
+    participant X as the children store
 
-    N->>S: push(B), mark_active(B)
-    N->>E: start(0 → 1, motion: B.enter)
-    loop each frame
-        E->>N: progress
-        N->>C: paint_transition(from A via A.exit_, to B via B.enter)
+    alt a pop
+        C->>N: pops the top screen
+        N->>T: runs the pop as a task
+        T->>N: runs the pop
+    else a back action
+        W->>N: asks for a pop
     end
-    E->>N: complete
-    Note over N,C: paint_static(B) from here
-    N->>N: pop()
-    N->>S: mark_exiting(B)
-    N->>E: start(1 → 0, motion: B.exit_back)
-    loop each frame
-        E->>N: progress
-        N->>C: paint_transition(from B via B.exit_back, to A via A.enter_back)
-    end
-    E->>N: complete
-    N->>S: complete_exit(B)
-    S->>R: dispose() → unmount
-```
-
-#### A back request reaches the navigator
-
-```mermaid
-sequenceDiagram
-    participant W as Window
-    participant N as Navigator
-    participant E as TransitionEngine
-    participant S as the outgoing screen
-
-    W->>N: request_back()
-    alt a pop is in flight
-        N->>N: pending_pop_requests += 1
-        N->>E: finish the running pop at once
-        loop while pending_pop_requests > 0
-            N->>N: _pop_once(skip_animation = not the last)
-        end
-    else a push is in flight
-        N->>E: finish the push at once
-        N->>N: _pop_once()
-    else idle
-        N->>N: _pop_once()
-    end
-    Note over N,S: inside each _pop_once
-    N->>S: handle_back_event() down to will_pop
+    N->>S: asks the top screen whether it lets the pop through
     alt the screen refuses
-        S-->>N: False
-        N->>N: pending_pop_requests = 0
-    else the screen allows
-        S-->>N: True
-        N->>E: start the pop
-    end
-```
-
-#### The stack is restored after a reload
-
-```mermaid
-sequenceDiagram
-    participant C as dev/controller.py
-    participant S as dev/navigation_snapshot.py
-    participant Old as the navigator before the reload
-    participant New as the navigator after the reload
-
-    C->>S: snapshot_navigation()
-    S->>Old: snapshot_stack()
-    Old-->>S: the restore log, bottom to top
-    C->>C: rebuild the content from the window's factory
-    C->>S: restore_navigation(log)
-    S->>New: restore_stack(log)
-    loop each entry
-        alt an intent still registered
-            New->>New: resolve it, push the route without animation
-        else a widget push, or an intent no longer registered
-            Note over New: replay stops, the screens above are lost
+        S->>N: refuses, and the pop stops
+    else the screen lets it through
+        S->>N: lets it through
+        N->>K: marks the route exiting
+        opt the route's transition moves, the navigator is mounted and no other pop waits
+            N->>K: starts the exit motion
+            K->>N: the exit motion ends
         end
+        N->>K: completes the exit
+        K->>R: disposes the route, which unmounts its screen
+        N->>X: removes the screen from its children
     end
 ```
 
-### Promises
+### Rules
 
-- A screen's transition is held by its route until the route is disposed.
-- A screen pushed with no transition moves with the navigator's default.
-- Outside a transition only the top route is painted. The routes beneath
-  stay mounted.
-- Each screen of a transition is painted through its own spec.
-- The restore log replays intent pushes only.
-- Queued pops run without animation, except the last.
-- No pop starts against the outgoing screen's refusal. A refusal discards
-  the queue.
-- A refused pop still counts as handled.
-- A `NavigatorProxy` resolves `Navigator.of` at each call. It keeps no
-  navigator, and it holds its widget weakly.
-- A proxy call before the widget's first mount raises. While the widget is
-  unmounted `push` and `pop` reach no navigator, `can_pop` is `False`, and
-  one debug line per proxy records it.
-
-## The Kernel
-
-The kernel tracks when an element enters, stays and exits a stack, and
-drives the progress of a transition. It knows nothing of screens or layers.
-
-### Structure
-
-```mermaid
-flowchart LR
-    navigator[Navigator]
-    overlay[Overlay]
-    stack[StackRuntime]
-    entry[StackEntry]
-    engine[TransitionEngine]
-    handle[TransitionHandle]
-    spec[TransitionSpec]
-    phase[TransitionPhase]
-    element[an element]
-
-    navigator & overlay -- "push · mark_active · mark_exiting · complete_exit" --> stack
-    navigator -- "start(start, target, apply, on_complete, motion)" --> engine
-    stack -- "holds" --> entry -- "element · lifecycle" --> element
-    stack -- "dispose() on complete_exit" --> element
-    engine -- "returns" --> handle
-    navigator -- "cancel()" --> handle
-    spec -- "the motion of a phase: enter · exit_ · enter_back · exit_back" --> phase
-```
-
-| Module | Role |
-| --- | --- |
-| `Navigator`, `Overlay` | the two stacks built on the kernel (The Navigator, [OVERLAY.md](OVERLAY.md)) |
-| `StackRuntime` | the ordered elements and their lifecycle: entering, active, exiting, disposed |
-| `StackEntry` | one element with its lifecycle state |
-| `TransitionEngine` | animates one progress from start to target and reports completion |
-| `TransitionHandle` | cancels a running transition |
-| `TransitionSpec`, `EmptyTransitionSpec` | the four motions of a screen; the spec that moves nothing |
-| `TransitionPhase` | which of the four motions a frame is in |
-| an element | a `Route`, or an overlay layer; anything with `dispose()` |
-
-### Promises
-
-- The stack holds any element with a `dispose()`. It disposes an element
-  when its exit completes.
-- The engine drives one progress per transition and reports completion once.
-
-## The Material Layer
-
-The Material navigator subclasses `Navigator` with its own composer and its
-own default.
-
-### Structure
-
-```mermaid
-flowchart LR
-    app["MaterialApp._build_default_navigator"]
-    matnav[MaterialNavigator]
-    matcomposer[MaterialNavigationLayerComposer]
-    specs["MaterialTransitions.page()"]
-    navigator[Navigator]
-    composer[NavigationLayerComposer]
-
-    app -- "MaterialNavigator(content)" --> matnav
-    matnav -- "is a" --> navigator
-    matnav -- "layer_composer=" --> matcomposer -- "is a" --> composer
-    matnav -- "_default_transition()" --> specs
-```
-
-| Module | Role |
-| --- | --- |
-| `MaterialApp._build_default_navigator` | wraps a plain root in a `MaterialNavigator` |
-| `MaterialNavigator` | the navigator with the Material default and composer |
-| `MaterialNavigationLayerComposer` | paints the Material motion of a transition |
-| `MaterialTransitions.page()` | the page transition every Material screen moves with by default |
-| `Navigator`, `NavigationLayerComposer` | what the Material classes subclass (The Navigator) |
-
-### Promises
-
-- `MaterialNavigator` adds no navigation API.
-- The default transition is a subclass hook. `Navigator` defaults to the
-  empty spec; `MaterialNavigator` to the page transition.
+- `navigation/` imports no design system's package and nothing from
+  `overlay/`.
+- A route leaves `Navigator._stack` only after `_pop_once` asked its screen.

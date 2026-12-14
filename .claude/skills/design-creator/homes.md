@@ -161,6 +161,9 @@ as an endpoint when it is rewritten to the skill.
 | `modifiers/will_pop.py` | MODIFIER |  |
 | `navigation/layer_composer.py` | NAVIGATION |  |
 | `navigation/navigator.py` | NAVIGATION |  |
+| `navigation/protocols.py` | NAVIGATION |  |
+| `navigation/proxy.py` | NAVIGATION |  |
+| `navigation/route.py` | NAVIGATION |  |
 | `nuiitivet/__init__.py` | PUBLIC_ROOT |  |
 | `nuiitivet/material/__init__.py` | PUBLIC_ROOT |  |
 | `observable/__init__.py` | - |  |

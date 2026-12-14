@@ -453,9 +453,12 @@ class Navigator(ComposableWidget):
 
         During a pop transition, the request is queued and the running pop
         finishes at once. Queued pops run without animation, except the last.
+        The top screen may refuse the pop through ``will_pop``; a refusal drops
+        the queued requests.
 
         Returns:
-            ``False`` if the stack cannot pop.
+            ``False`` if the stack cannot pop. A pop the screen refuses still
+            returns ``True``.
         """
         self._back_requests_in_flight += 1
         return await self._tracked_request_back()
