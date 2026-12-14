@@ -16,12 +16,12 @@ flowchart LR
     code[the app's code]
     users[the pass-through users]
     overlay["overlay/<br>overlay.py"]
-    postures[the other posture modifiers]
-    passthrough["modifiers/<br>passthrough_pointer.py"]
+    postures[the posture modifiers]
     hitpart["widgeting/<br>hit_participation.py"]
 
-    code -- "gives a subtree a posture" --> postures & passthrough
-    users -- "let a point through a subtree" --> passthrough
+    code -- "gives a subtree a posture" --> postures
+    users -- "let a point through a subtree" --> postures
+    postures -- "wrap the subtree in a box with its axes fixed" --> hitpart
     overlay -- "wraps its backdrop and its blocking layer" --> hitpart
 
     classDef endpoint fill:none
@@ -81,8 +81,7 @@ flowchart LR
 | Module | Role |
 | --- | --- |
 | `widgeting/hit_participation.py` | `HitParticipationBox`, which fixes whether a point descends into the subtree it wraps and whether the box's own rect takes it, while its condition holds |
-| `modifiers/passthrough_pointer.py` | `passthrough_pointer`, the posture that lets a point through the whole subtree, in a `HitParticipationBox` subclass with both axes off |
-| the other posture modifiers | the postures that keep the descent or the box's own rect, each in a `HitParticipationBox` subclass with its axes fixed: `modifiers/defer_pointer.py`, `modifiers/block_pointer.py` and `modifiers/absorb_pointer.py` |
+| the posture modifiers | the postures an app gives a subtree, each a `HitParticipationBox` subclass with its axes fixed: `modifiers/passthrough_pointer.py`, which lets a point through the whole subtree, `modifiers/defer_pointer.py`, `modifiers/block_pointer.py` and `modifiers/absorb_pointer.py` |
 | the app's code | the app's own code: its widgets, its handlers and its ViewModels |
 | the pass-through users | the framework's code that lets a point through a subtree: `modifiers/visible.py` for a hidden widget, and a design system's list items for their selection control ([MODIFIER.md](MODIFIER.md), [MATERIAL.md](MATERIAL.md)) |
 | `overlay/overlay.py` | the overlay, the entries a window shows above its content ([OVERLAY.md](OVERLAY.md)) |
