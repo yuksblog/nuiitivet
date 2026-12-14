@@ -311,7 +311,7 @@ flowchart LR
     clock["observable/<br>runtime.py"]
 
     backend -- "installs its loop's clock" --> clock
-    harness -- "installs a clock the test advances, in place of one it empties" --> clock
+    harness -- "installs a clock the test pumps, in place of one it empties" --> clock
     callers -- "install a clock in a test" --> clock
     clock -- "hands what the fallback clock armed to the clock installed" --> backend & harness & callers
 
@@ -383,10 +383,10 @@ flowchart LR
 | a worker thread | a thread `switch_map` starts for each run of a plain function |
 | the worker and server functions | the functions the app awaits that run away from the UI thread: `remote/function.py`, `remote/threads.py` and `web/calls.py` ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md), [WEB_TARGET.md](WEB_TARGET.md)) |
 | the backend | the loop that runs the app's frames, and its clock: `backends/pyglet/runner.py` and `backends/pyglet/event_loop.py` on the desktop, `backends/web/runner.py` and `backends/web/clock.py` in a browser ([APP_WINDOW.md](APP_WINDOW.md), [RENDERING_PIPELINE.md](RENDERING_PIPELINE.md), [WEB_TARGET.md](WEB_TARGET.md)) |
-| the test harness | the pytest plugin and the harnesses, which run a test on a clock the test advances: `testing/plugin.py`, `testing/_support.py` and `testing/clock.py` ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
+| the test harness | the pytest plugin and the harnesses, which run a test on a clock the test pumps: `testing/plugin.py`, `testing/_support.py` and `testing/clock.py` ([TESTING.md](TESTING.md)) |
 | the dev runner | the runner of an app under hot reload: `dev/restart.py`, `dev/snapshot.py`, `dev/slow_calls.py` and `common/call_probe.py` ([HOT_RELOAD.md](HOT_RELOAD.md), [DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 | the other schedulers | the modules outside `observable/` that schedule a timer on the clock, such as `animation/animatable.py`, `overlay/overlay.py` and `remote/writer.py` ([ANIMATION_SYSTEM.md](ANIMATION_SYSTEM.md), [OVERLAY.md](OVERLAY.md), [CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
-| the leak check | the check that reports a subscription a test leaves open after its widget unmounted: `testing/_leaks.py` ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
+| the leak check | the check that reports a subscription a test leaves open after its widget unmounted: `testing/_leaks.py` ([TESTING.md](TESTING.md)) |
 
 ### Sequence
 

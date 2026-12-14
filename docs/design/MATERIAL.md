@@ -1072,7 +1072,7 @@ flowchart LR
 | the core interaction | the host every control inherits, with the nodes and the scopes it takes its input through: `widgets/clickable.py` and `widgets/interaction.py` ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
 | the core theme | the theme above a widget, the colour token, the resolution of a colour and the generation a kept colour is checked against: `theme/theme.py`, `theme/types.py`, `theme/resolver.py` and `theme/dependency.py` ([THEME.md](THEME.md)) |
 | the core app | the app a Material app is built on, the holder of the theme: `runtime/app.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
-| the test harness | the app a test mounts its widget in: `testing/harness.py` ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
+| the test harness | the app a test mounts its widget in: `testing/harness.py` ([TESTING.md](TESTING.md)) |
 | the reload error card | the card a failed reload shows: `dev/error_overlay.py` ([HOT_RELOAD.md](HOT_RELOAD.md)) |
 | the core toggle | the clickable that flips a value and says it is checked: `widgets/toggleable.py` |
 | the paint reach | what a widget draws past its rect, told to the containers above: `widgeting/paint_reach.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |

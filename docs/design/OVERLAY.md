@@ -244,7 +244,7 @@ flowchart LR
 | the clock | the installed clock every timer runs on: `observable/runtime.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
 | the pointer dispatch | the path a pointer event takes to the widget under it: `runtime/app_events.py` ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
 | `runtime/shortcut_dispatch.py` | says whether a widget is in the foreground, for a shortcut binding ([KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
-| the test harness | the app a test drives, which names what is open: `testing/harness.py` ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
+| the test harness | the app a test drives, which names what is open: `testing/harness.py` ([TESTING.md](TESTING.md)) |
 | the dev bridge | the picking that drops what draws nothing: `_interaction/perception.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 
 ### Sequence

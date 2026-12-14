@@ -156,7 +156,7 @@ def track_subscriptions() -> Iterator[_Registry]:
 
     Nesting is a no-op: the inner block yields the same registry and does not
     clear it on the way out, so the pytest plugin arming this around a whole test
-    and a ``with mount(...)`` inside that test do not fight over ownership.
+    and a test that arms it again inside do not fight over ownership.
     """
     global _registry, _depth
     if _registry is None:

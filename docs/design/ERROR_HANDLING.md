@@ -95,12 +95,12 @@ flowchart LR
 | `common/call_probe.py` | the slot a dev session's slow-call reporter sits in, `None` in production ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 | `dev/restart.py` | the restart carry, which keeps the value each `State` held before a running event handler's task wrote it ([HOT_RELOAD.md](HOT_RELOAD.md)) |
 | the containment sites | the code of `widgeting/` that catches an exception out of the app's hooks and callbacks and carries on: `widgeting/widget_lifecycle.py`, `widgeting/widget_binding.py`, `widgeting/widget_builder.py`, `widgeting/view_model.py` and `widgeting/widget_size_change.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [VIEW_MODEL.md](VIEW_MODEL.md), [GEOMETRY.md](GEOMETRY.md)) |
-| the test harness | the code that raises a contained failure in the test that caused it: `testing/_support.py` and `testing/_contained.py` ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
+| the test harness | the code that raises a contained failure in the test that caused it: `testing/_support.py` and `testing/_contained.py` ([TESTING.md](TESTING.md)) |
 | the log sites | the framework's code that logs a failure or a fallback it carries on past, such as `backends/pyglet/runner.py`, `observable/_notify.py` and `widgets/raster_surface.py` ([APP_WINDOW.md](APP_WINDOW.md), [OBSERVABLE.md](OBSERVABLE.md)) |
 | the standard library's logging | the loggers named after each framework module, under `nuiitivet` |
 | `dev/runtime_capture.py` | the dev bridge's capture of the runtime log, with its verbose switch ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 | `dev/slow_calls.py` | the dev bridge's report of a slow call ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
-| `testing/plugin.py` | the pytest plugin, which isolates each test ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
+| `testing/plugin.py` | the pytest plugin, which isolates each test ([TESTING.md](TESTING.md)) |
 
 ### Rules
 
