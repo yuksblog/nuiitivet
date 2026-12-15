@@ -3,7 +3,7 @@
 A reload rebuilds the window's overlay, so every open entry would close. An entry
 shown from an intent is recorded by the overlay; it is shown again on the rebuilt
 overlay and keeps its handle. An entry shown from a widget closes as before.
-Only the App's own overlay is handled, as with the navigation stack.
+Only the main window's overlay is handled, as with the navigation stack.
 """
 
 from __future__ import annotations
@@ -21,10 +21,10 @@ logger = logging.getLogger(__name__)
 
 
 def snapshot_overlay(app: "Window") -> list["_ShowRecord"]:
-    """Capture the App overlay's intent-shown entries, or ``[]`` if none.
+    """Capture the window overlay's intent-shown entries, or ``[]`` if none.
 
     Args:
-        app: The App being reloaded. Read after the rebuild and before the
+        app: The main window being reloaded. Read after the rebuild and before the
             commit, so this is still the overlay on screen.
     """
     overlay = app._overlay
@@ -41,7 +41,7 @@ def restore_overlay(app: "Window", records: Sequence["_ShowRecord"]) -> int:
     """Show the captured entries again on the freshly committed overlay.
 
     Args:
-        app: The App being reloaded, after the rebuilt content root is committed.
+        app: The main window, after the rebuilt content root is committed.
         records: The list from :func:`snapshot_overlay`.
 
     Returns:
@@ -63,10 +63,10 @@ def end_overlay_carry(app: "Window", records: Sequence["_ShowRecord"]) -> None:
     """Complete every captured handle the restore did not take over.
 
     Called once the reload ends, whether it succeeded or failed. A handle
-    whose entry is still open on the App's overlay is left to that entry.
+    whose entry is still open on the window's overlay is left to that entry.
 
     Args:
-        app: The App being reloaded.
+        app: The main window being reloaded.
         records: The list from :func:`snapshot_overlay`.
     """
     try:

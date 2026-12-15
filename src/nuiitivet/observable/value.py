@@ -55,6 +55,8 @@ def set_write_listener(
     return previous
 
 
+# A reload's forwarding State overrides value, _apply, _latest_value and _attach:
+# every read, write and subscription goes through them.
 class _StateValue(MutableStateBase[T]):
     def __init__(
         self,

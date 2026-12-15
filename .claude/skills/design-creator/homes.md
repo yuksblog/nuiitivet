@@ -44,7 +44,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `backends/web/worker.py` | WEB_TARGET |  |
 | `common/call_probe.py` | DEV_BRIDGE |  |
 | `common/logging_once.py` | ERROR_HANDLING |  |
-| `dev/__main__.py` | - | also claimed by DEV_BRIDGE, DEV_MODES, HOT_RELOAD |
+| `dev/__main__.py` | HOT_RELOAD | also claimed by DEV_BRIDGE, DEV_MODES |
 | `dev/action.py` | DEV_BRIDGE |  |
 | `dev/action_overlay.py` | DEV_BRIDGE |  |
 | `dev/align.py` | DEV_MODES |  |
@@ -61,7 +61,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `dev/hud.py` | DEV_MODES |  |
 | `dev/inline_field.py` | DEV_MODES |  |
 | `dev/interaction.py` | DEV_BRIDGE | also claimed by DEV_MODES |
-| `dev/journal.py` | DEV_BRIDGE | also claimed by HOT_RELOAD |
+| `dev/journal.py` | DEV_BRIDGE |  |
 | `dev/landing.py` | DEV_MODES |  |
 | `dev/layout_edit_mode.py` | DEV_MODES |  |
 | `dev/layout_edit_overlay.py` | DEV_MODES |  |
@@ -291,7 +291,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `web/server.py` | WEB_TARGET |  |
 | `web/stubs.py` | WEB_TARGET |  |
 | `widgeting/binding_probe.py` | - |  |
-| `widgeting/callbacks.py` | ERROR_HANDLING | also claimed by HOT_RELOAD |
+| `widgeting/callbacks.py` | ERROR_HANDLING |  |
 | `widgeting/children_store.py` | WIDGET_ARCHITECTURE |  |
 | `widgeting/context_lookup.py` | APP_WINDOW |  |
 | `widgeting/frame_clock.py` | RENDERING_PIPELINE |  |

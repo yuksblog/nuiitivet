@@ -145,7 +145,7 @@ def _is_user_module(module: ModuleType, project_root: Path) -> bool:
 
 
 def identify_user_modules(project_root: Path) -> dict[str, ModuleType]:
-    """Return the currently-loaded user modules keyed by name (§9.8)."""
+    """Return the currently-loaded user modules keyed by name."""
     project_root = project_root.resolve()
     result: dict[str, ModuleType] = {}
     for name, module in list(sys.modules.items()):
@@ -282,6 +282,8 @@ class Reloader:
         previous call, or whose functions do not run its file, goes on record
         with no source: the file may have been saved after the import, and the
         next reload re-executes the module.
+
+        Runs on the watcher's thread: it reads files and changes no module.
 
         Returns:
             The files of the loaded user modules.
