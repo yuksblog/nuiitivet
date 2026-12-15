@@ -53,7 +53,7 @@ flowchart LR
     ninepoint[the nine-point containers]
     anchors[the other anchors]
     windows[the window size and place]
-    devtools[the dev tools]
+    devtools[the dev modes]
     alignment["layout/<br>alignment.py"]
 
     ninepoint -- "read their alignment" --> alignment
@@ -174,14 +174,14 @@ flowchart LR
     class code,animation endpoint
 ```
 
-#### The dev tools read a container's placing
+#### The dev modes read a container's placing
 
 Where and how a container placed its children, from the container to the dev
 tools.
 
 ```mermaid
 flowchart LR
-    devtools[the dev tools]
+    devtools[the dev modes]
     editable[the editable containers]
     foreach["layout/<br>for_each.py"]
 
@@ -230,7 +230,7 @@ flowchart LR
 | the widget tree | the widgets a container holds and the base every widget shares: `widgeting/widget_kernel.py` and `widgeting/widget.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | the other anchors | the code that places a child, a picture or an overlay by the nine points, such as `widgets/box.py`, `modifiers/stick.py` and `overlay/overlay_position.py` ([BOX.md](BOX.md), [MODIFIER.md](MODIFIER.md), [OVERLAY.md](OVERLAY.md)) |
 | the window size and place | a window's size and its place on a screen: `runtime/window_sizing.py` and `backends/pyglet/window_placement.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
-| the dev tools | the layout edit mode, which moves, resizes and spaces a dragged widget, such as `dev/align.py`, `dev/reorder.py` and `dev/landing.py` ([DEV_MODES.md](DEV_MODES.md)) |
+| the dev modes | the layout edit mode, which moves, resizes and spaces a dragged widget, such as `dev/align.py`, `dev/reorder.py` and `dev/landing.py` ([DEV_MODES.md](DEV_MODES.md)) |
 | the builder | the recompose scopes: `widgeting/widget_builder.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | the children store | a widget's children: `widgeting/children_store.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | `observable/` | the `State` a provider's items or a container's layout follows, subscribed through `observable/protocols.py` ([OBSERVABLE.md](OBSERVABLE.md)) |

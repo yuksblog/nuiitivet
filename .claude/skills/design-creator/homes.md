@@ -29,12 +29,12 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `backends/pyglet/accessibility_windows.py` | ACCESSIBILITY |  |
 | `backends/pyglet/event_loop.py` | RENDERING_PIPELINE |  |
 | `backends/pyglet/first_mouse_macos.py` | - |  |
-| `backends/pyglet/gpu_frame.py` | RENDERING_PIPELINE | also claimed by DEV_MODES |
+| `backends/pyglet/gpu_frame.py` | RENDERING_PIPELINE |  |
 | `backends/pyglet/ime/linux.py` | TEXT_EDITING |  |
 | `backends/pyglet/ime/macos.py` | TEXT_EDITING |  |
 | `backends/pyglet/ime/windows.py` | TEXT_EDITING |  |
 | `backends/pyglet/mouse_cursor_macos.py` | - |  |
-| `backends/pyglet/runner.py` | APP_WINDOW | also claimed by DEV_MODES |
+| `backends/pyglet/runner.py` | APP_WINDOW |  |
 | `backends/pyglet/text_commands_macos.py` | TEXT_EDITING |  |
 | `backends/pyglet/window_placement.py` | APP_WINDOW |  |
 | `backends/web/clock.py` | WEB_TARGET |  |
@@ -44,7 +44,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `backends/web/worker.py` | WEB_TARGET |  |
 | `common/call_probe.py` | DEV_BRIDGE |  |
 | `common/logging_once.py` | ERROR_HANDLING |  |
-| `dev/__main__.py` | HOT_RELOAD | also claimed by DEV_BRIDGE, DEV_MODES |
+| `dev/__main__.py` | HOT_RELOAD | also claimed by DEV_BRIDGE |
 | `dev/action.py` | DEV_BRIDGE |  |
 | `dev/action_overlay.py` | DEV_BRIDGE |  |
 | `dev/align.py` | DEV_MODES |  |
@@ -60,7 +60,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `dev/gesture.py` | DEV_MODES |  |
 | `dev/hud.py` | DEV_MODES |  |
 | `dev/inline_field.py` | DEV_MODES |  |
-| `dev/interaction.py` | DEV_BRIDGE | also claimed by DEV_MODES |
+| `dev/interaction.py` | DEV_BRIDGE |  |
 | `dev/journal.py` | DEV_BRIDGE |  |
 | `dev/landing.py` | DEV_MODES |  |
 | `dev/layout_edit_mode.py` | DEV_MODES |  |
@@ -257,7 +257,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `runtime/threading.py` | CONCURRENCY_MODEL |  |
 | `runtime/title_bar.py` | APP_WINDOW |  |
 | `runtime/ui_scale.py` | UI_SCALE |  |
-| `runtime/window.py` | APP_WINDOW | also claimed by DEV_BRIDGE, DEV_MODES |
+| `runtime/window.py` | APP_WINDOW | also claimed by DEV_BRIDGE |
 | `runtime/window_sizing.py` | APP_WINDOW |  |
 | `scrolling/controller.py` | LAYOUT |  |
 | `scrolling/scrollbar_style.py` | - |  |
@@ -322,7 +322,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `widgets/scrollbar.py` | LAYOUT |  |
 | `widgets/semantics.py` | ACCESSIBILITY |  |
 | `widgets/text.py` | TYPOGRAPHY |  |
-| `widgets/text_editing.py` | TEXT_EDITING | also claimed by DEV_MODES |
+| `widgets/text_editing.py` | TEXT_EDITING |  |
 | `widgets/text_field.py` | TEXT_EDITING |  |
 | `widgets/text_lines.py` | TEXT_EDITING |  |
 | `widgets/text_style.py` | TYPOGRAPHY |  |

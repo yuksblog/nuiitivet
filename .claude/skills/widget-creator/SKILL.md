@@ -142,6 +142,8 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
 - A parameter takes a value or a `State`, never a `Topic`
 - Each class `__init__` takes is public, or a subclass of it is
   (`tests/test_public_imports.py`)
+- A `style` or a type-scale role picked from a class with presets: the
+  widget names that keyword and that class in `editable_parameters()`
 - The theme is read through `Theme.of(self)` in `build()`, or in `paint()` or
   `preferred_size()` for a widget with no `build()`; never in `__init__` or
   `on_mount`

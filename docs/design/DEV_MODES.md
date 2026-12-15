@@ -1,396 +1,511 @@
 # Dev Modes
 
-The dev modes run human to app. The human points at a widget in the running
-app. The dev runner acts on that widget's source: source jump opens a line it
-was built from, comment mode marks it for the agent, layout edit mode rewrites
-the call that built it. Source jump does not latch; the two modes do. Every
-bridge surface ([DEV_BRIDGE.md](DEV_BRIDGE.md)) runs the other way, agent to app.
+## The Dev Input Layers
 
-## What the Gestures Share
-
-The three gestures share the input layers the dev runner attaches, the record
-of which line built each widget, and the glass every gesture paints on. The
-Structure is the whole page: the shared modules and the three gestures as
-groups.
+The dev input layers let the human act on a widget's source by pointing at
+the widget in the running app. The source jump opens a line that built it,
+comment mode marks it for the coding agent, and layout edit mode rewrites
+the call that built it.
 
 ### Structure
 
-```mermaid
-flowchart TB
-    human[Human]
-    agent[Coding agent]
-    devrunner["dev/__main__.py"]
-    runner["backends/pyglet/runner.py"]
-    recorder[dev/interaction.py]
-    subgraph gestures[the three gestures, offered in this order]
-        jump[source jump]
-        comment[comment mode]
-        layout[layout edit mode]
-    end
-    gesture[dev/gesture.py]
-    window["runtime/window.py"]
-    gpuframe["backends/pyglet/gpu_frame.py"]
-    sites[dev/source.py]
-    hud[dev/hud.py]
-    field[dev/inline_field.py]
-    editing[widgets/text_editing.py]
+#### A widget's construction site is recorded
 
-    human -- "mouse · keys" --> runner -- "every event, in order" --> jump
-    jump -- "not consumed" --> comment -- "not consumed" --> layout -- "not consumed" --> window
-    runner -- "what no layer consumed" --> recorder
-    agent -- "click · type · key, synthesized" --> window
-    devrunner -- "install(project root)" --> sites
-    devrunner -- "attached to each window" --> gestures
-    devrunner -- "attached to each window" --> recorder
-    comment <-- "leave(window), in every window" --> layout
-    jump -- "jump_targets(widget)" --> sites
-    comment -- "payload(widget)" --> sites
-    layout -- "construction_frame(widget) · site_owner(widget) · widgets_built_at(root, frame)" --> sites
-    jump & comment & layout -- "drag · pick · chord handling" --> gesture
-    comment & layout -- "app_windows(window)" --> gesture
-    gesture -- "invalidate(content=False) · app" --> window
-    window & gpuframe -- "paint_comments · paint_layout_edit · paint_jump_list" --> gestures
-    comment & layout -- "Splash.show(text) · Placement" --> hud
-    comment & layout -- "InlineField.open(text) · key · type" --> field
-    field -- "the editing operations" --> editing
-```
-
-| Module | Role |
-| --- | --- |
-| `dev/__main__.py` | the dev runner: starts the site record, attaches the layers and the recorder to each window |
-| `backends/pyglet/runner.py` | offers each real input event to the layers in their order, then to the window |
-| `dev/interaction.py` | records the human's coarse actions from the events no layer consumed |
-| source jump | opens in the editor a line the clicked widget was built from |
-| comment mode | marks widgets and regions for the agent, with the human's text |
-| layout edit mode | turns a drag or a pick into an edit of the widget's source |
-| `dev/gesture.py` | the drag, pick and chord handling the three gestures share, and the windows a mode's entering or leaving reaches |
-| `runtime/window.py` | dispatches what no layer consumed into the widget tree, paints the glass after the tree |
-| `backends/pyglet/gpu_frame.py` | paints the glass after the tree on the GPU path |
-| `dev/source.py` | records the construction site of every widget |
-| `dev/hud.py` | the splash, the help sheet and the notice box, which is layout edit mode's badge |
-| `dev/inline_field.py` | the text field both modes open over the glass |
-| `widgets/text_editing.py` | the editing operations the field shares with `EditableText` |
-
-### Promises
-
-- Every chord the dev runner claims while no mode is latched starts with
-  `Ctrl+Shift`.
-- No action of the agent reaches a mode.
-- A layer that consumes an event ends the walk.
-- Comment mode is latched in the app's one `Comments`. Layout edit mode is
-  latched per window.
-- Comment mode and layout edit mode are never latched at once, in one
-  window or across two. Entering either mode makes the other leave in every
-  window.
-- A latched mode lets the other's chord pass.
-- The dev runner wraps `Widget.__init__`. The wrap records, for every
-  widget built after it, the innermost user frames. A user frame's file lies
-  under the project root, outside the install directories, outside the
-  `nuiitivet` package. The project root is the directory the app is imported
-  from: the working directory for `--module`, the parent of the outermost
-  package for a path. An install directory inside the project root, such as a
-  project-local `.venv`, is still outside. The record is rebuilt with the tree
-  on reload.
-- Each frame records the span of the executing call.
-- A frame records whether it built the widget directly.
-- Every gesture paints on the glass, never into the tree. A gesture's change
-  repaints the glass without repainting the tree.
-- Each gesture paints in a colour family of its own.
-
-## Source Jump
-
-Source jump opens in the editor a place the clicked widget was built from.
-The clicked widget is the one under the pointer at the press. A place is a
-file and a line: a user call that was running when the widget, or a widget
-around it, was built.
-
-### Structure
+The construction site, from a widget's constructor to the user frames it
+keeps.
 
 ```mermaid
 flowchart LR
-    devrunner["dev/__main__.py"]
-    jump[dev/source_jump.py]
-    source[dev/source.py]
-    editor[dev/editor.py]
+    devrunner[the dev runner]
+    sites["dev/<br>source.py"]
+    widgetbase[the widget base]
+    edits["dev/<br>source_edit.py"]
+
+    devrunner -- "starts recording before the app's code is imported" --> sites
+    sites -- "wraps the constructor" --> widgetbase
+    sites -- "asks whether a frame's file is the human's" --> edits
+    edits -- "reads the install directories" --> devrunner
+
+    classDef endpoint fill:none
+    class devrunner,widgetbase endpoint
+```
+
+#### The dev runner sets the layers up
+
+The dev input layers, the comment buffer, the edit log and the editor, from
+the dev runner's start to each window that opens.
+
+```mermaid
+flowchart LR
+    app[the app]
+    devrunner[the dev runner]
+    layers[the dev input layers]
+    buffer["dev/<br>comments.py"]
+    edits["dev/<br>source_edit.py"]
+    editor["dev/<br>editor.py"]
+
+    app -- "hands over each window as it opens" --> devrunner
+    devrunner -- "makes a set for each window" --> layers
+    devrunner -- "makes the app's one comment buffer" --> buffer
+    devrunner -- "makes the app's one edit log" --> edits
+    devrunner -- "sets the editor URL" --> editor
+
+    classDef endpoint fill:none
+    class app,devrunner endpoint
+```
+
+#### An input event reaches a layer
+
+The human's input in one window, from the backend to the layer that takes
+it or to the window.
+
+```mermaid
+flowchart LR
+    backend[the backend]
+    layers[the dev input layers]
+    window[the window]
+    gesture["dev/<br>gesture.py"]
+    bridge[the dev bridge]
+
+    backend -- "offers each of the human's input events first" --> layers
+    backend -- "hands on an event no layer took" --> window
+    bridge -- "the coding agent's actions" --> window
+    layers -- "read a gesture the same way" --> gesture
+    gesture -- "picks the widget under a point" --> bridge
+
+    classDef endpoint fill:none
+    class backend,window,bridge endpoint
+```
+
+#### A mode latches
+
+Comment mode or layout edit mode, from its chord to its latch and the other
+mode leaving in every window.
+
+```mermaid
+flowchart LR
+    commentmode["dev/<br>comment_mode.py"]
+    layoutmode["dev/<br>layout_edit_mode.py"]
+    buffer["dev/<br>comments.py"]
+    app[the app]
+
+    commentmode -- "makes it leave in every window" --> layoutmode
+    layoutmode -- "makes it leave in every window" --> commentmode
+    commentmode -- "latches the mode for the whole app" --> buffer
+    commentmode & layoutmode -- "list the open windows" --> app
+
+    classDef endpoint fill:none
+    class app endpoint
+```
+
+#### A mode's name shows for a moment
+
+The line at the window's centre, from a latched mode's entry or leave to the
+frame that takes it away.
+
+```mermaid
+flowchart LR
+    modes[the latched modes]
+    hud["dev/<br>hud.py"]
+    clock[the clock]
+    window[the window]
+
+    modes -- "show the mode's name as it is entered and left" --> hud
+    hud -- "ends the name after a moment" --> clock
+    hud -- "asks for a frame as the name ends" --> window
+
+    classDef endpoint fill:none
+    class clock,window endpoint
+```
+
+#### A jump opens the editor
+
+A chorded click, from the source jump to its open list and the editor at a
+line.
+
+```mermaid
+flowchart LR
+    jump["dev/<br>source_jump.py"]
+    sites["dev/<br>source.py"]
+    file[the source file]
+    editor["dev/<br>editor.py"]
     opener[the platform URL opener]
-    overlay[dev/comment_overlay.py]
-    layoutoverlay[dev/layout_edit_overlay.py]
-    reload[dev/controller.py]
-    gesture[dev/gesture.py]
+    commentoverlay["dev/<br>comment_overlay.py"]
 
-    devrunner -- "validate(spec) · configure(spec)" --> editor
-    jump -- "pick(app, x, y) · chord_held(keys)" --> gesture
-    jump -- "jump_targets(clicked widget)" --> source
-    jump -- "open_at(file, line)" --> editor -- "the URL" --> opener
-    overlay -. "reads at paint: hovered · menu · notice · row_rects(menu)" .-> jump
-    overlay -. "jump_targets(hovered widget)" .-> source
-    layoutoverlay -. "reads at paint: hovered · notice" .-> jump
-    reload -- "on_reload(window)" --> jump
+    jump -- "asks the places a widget was built from" --> sites
+    jump -- "reads a place's line" --> file
+    jump -- "opens a place" --> editor
+    editor -- "hands it the editor URL" --> opener
+    commentoverlay -- "paints the open list from its rects" --> jump
+    commentoverlay -- "counts the places in the caption" --> sites
+
+    classDef endpoint fill:none
+    class file,opener endpoint
 ```
 
-| Module | Role |
-| --- | --- |
-| `dev/source_jump.py` | tracks the hover and the click, holds the open list of places and its geometry |
-| `dev/editor.py` | fills the `--editor` URL template, checks the editor is installed, launches |
-| `dev/__main__.py` | validates the `--editor` option and hands it over (What the Gestures Share) |
-| `dev/gesture.py` | answers which widget is under the press and whether the chord is held (What the Gestures Share) |
-| `dev/source.py` | answers which places the clicked widget was built from (What the Gestures Share) |
-| `dev/comment_overlay.py` | paints the jump's brackets, caption and list on the glass (Comment Mode) |
-| `dev/layout_edit_overlay.py` | paints the jump's notice in its own box while its mode is latched (Layout Edit Mode) |
-| `dev/controller.py` | tells the jump that a window's tree was rebuilt ([HOT_RELOAD.md](HOT_RELOAD.md)) |
-| the platform URL opener | opens the editor URL |
+#### A widget is marked
 
-### Promises
-
-- The rows of the jump's open list are `jump_targets(clicked widget)`, in
-  its order. The caption counts the same list.
-- The jump's open list consumes every press, release, move and scroll of the
-  pointer, and the keys that drive it. The modes see none of them.
-- Nothing a mode paints covers the jump's open list. The list is painted
-  from the rects a click is tested against.
-- A rebuild of the tree closes the jump's open list.
-- The editor is reached by a URL through the platform's URL opener. The URL
-  is the `--editor` template, or VS Code's when none is passed and VS Code
-  is found, with the place's file and line filled in.
-- `--editor` is validated when the app starts.
-
-## Comment Mode
-
-Comment mode records what the human pointed at, as nodes and as regions,
-with what they wrote on each mark. The agent reads the marks through the
-bridge and answers on them.
-
-### Structure
+A click or a drag in comment mode, from the mode to a mark in the comment
+buffer.
 
 ```mermaid
 flowchart LR
-    mode[dev/comment_mode.py]
-    picker[_interaction/perception.py]
-    buffer[(dev/comments.py)]
-    bridge[dev/bridge.py]
-    agent[Coding agent]
-    controller[dev/controller.py]
-    overlay[dev/comment_overlay.py]
-    field[dev/inline_field.py]
-    gesture[dev/gesture.py]
-    sites[dev/source.py]
-    hud[dev/hud.py]
-    journal[dev/interaction.py]
+    commentmode["dev/<br>comment_mode.py"]
+    buffer["dev/<br>comments.py"]
+    bridge[the dev bridge]
+    devrunner[the dev runner]
 
-    mode -- "visible_rect(node)" --> picker
-    gesture -- "pick_at(root, x, y)" --> picker
-    mode -- "enter · leave · add · write · undo · send" --> buffer
-    bridge -- "see_comments(root, comments) · wait(since, timeout) · answer(number, outcome, text)" --> buffer
-    agent -- "see_comments · wait_for_comments · answer_comments" --> bridge
-    controller -- "note_widgets() · restore(each window's rebuilt root)" --> buffer
-    mode -- "InlineField.open(text)" --> field
-    field -- "the committed text" --> mode
-    mode -- "drag · pick · chord handling" --> gesture
-    buffer -- "payload(node)" --> sites
-    mode -- "Splash.show(text) · Placement" --> hud
-    mode -- "record_comment()" --> journal
-    overlay -. "reads at paint" .-> mode
-    overlay -. "marks · badges · threads" .-> buffer
+    commentmode -- "changes the marks" --> buffer
+    commentmode -- "counts a comment in the interaction journal" --> bridge
+    buffer -- "reads where a marked widget is and what it is named" --> bridge
+    buffer -- "keeps a marked widget's structural path" --> devrunner
+
+    classDef endpoint fill:none
+    class bridge,devrunner endpoint
 ```
+
+#### The coding agent reads and answers the marks
+
+The marks, between the comment buffer and the coding agent.
+
+```mermaid
+flowchart LR
+    agent[the coding agent]
+    bridge[the dev bridge]
+    buffer["dev/<br>comments.py"]
+    commentmode["dev/<br>comment_mode.py"]
+    sites["dev/<br>source.py"]
+
+    agent -- "takes the comments after a send, and answers them" --> bridge
+    bridge -- "serves the marks after a send, and writes the answers" --> buffer
+    commentmode -- "sends the marks" --> buffer
+    buffer -- "describes each marked widget" --> bridge
+    buffer -- "names the lines a marked widget was built at" --> sites
+
+    classDef endpoint fill:none
+    class agent,bridge endpoint
+```
+
+#### A drag edits the source
+
+A release in layout edit mode, from the mode to the file it writes and the
+reload it asks for.
+
+```mermaid
+flowchart LR
+    layoutmode["dev/<br>layout_edit_mode.py"]
+    lands[where a drag lands]
+    containers[the editable containers]
+    measure[the measure]
+    bridge[the dev bridge]
+    sites["dev/<br>source.py"]
+    edits["dev/<br>source_edit.py"]
+    file[the source file]
+    devrunner[the dev runner]
+
+    layoutmode -- "reads a drag as the value it writes" --> lands
+    lands -- "read how they place and share out their children" --> containers
+    lands -- "measure a widget's own size" --> measure
+    lands -- "read where the widgets are on screen" --> bridge
+    layoutmode -- "finds the call that built the widget" --> sites
+    layoutmode -- "plans and writes the edit" --> edits
+    edits -- "replaces the spans" --> file
+    layoutmode -- "asks for a reload of the file" --> devrunner
+
+    classDef endpoint fill:none
+    class containers,measure,bridge,file,devrunner endpoint
+```
+
+#### A preset is picked from the bar
+
+The bar over the selection, from the widget's declaration to the preset
+written.
+
+```mermaid
+flowchart LR
+    layoutmode["dev/<br>layout_edit_mode.py"]
+    presets["dev/<br>presets.py"]
+    withpresets[the widgets with presets]
+    companions[the companion classes]
+    toolbar["dev/<br>toolbar.py"]
+    layoutoverlay["dev/<br>layout_edit_overlay.py"]
+    edits["dev/<br>source_edit.py"]
+
+    layoutmode -- "reads the presets of the selection" --> presets
+    presets -- "reads the keywords a widget names" --> withpresets
+    presets -- "reads the choices a class offers" --> companions
+    layoutmode -- "hit-tests the bar" --> toolbar
+    layoutoverlay -- "paints the bar from its rects" --> toolbar
+    layoutmode -- "plans and writes the pick" --> edits
+
+    classDef endpoint fill:none
+    class withpresets,companions endpoint
+```
+
+#### A mode edits text in the field
+
+The inline field, from the mode that opens it to its text and its caret.
+
+```mermaid
+flowchart LR
+    modes[the latched modes]
+    field["dev/<br>inline_field.py"]
+    editing["widgets/<br>text_editing.py"]
+    lines["widgets/<br>text_lines.py"]
+    clipboard[the clipboard]
+    ime["platform/<br>ime.py"]
+
+    modes -- "open a field and feed it the input" --> field
+    field -- "computes the next value" --> editing
+    field -- "lays its text out in lines" --> lines
+    field -- "copies, cuts and pastes" --> clipboard
+    field -- "is the caret source while open" --> ime
+    ime -- "asks for the caret at each read" --> field
+
+    classDef endpoint fill:none
+    class editing,lines,clipboard,ime endpoint
+```
+
+#### A reload carries what the layers hold
+
+A rebuild of the tree, from the dev runner to what the dev input layers
+and the comment buffer held of the old tree, and the edit the edit log
+waits on.
+
+```mermaid
+flowchart LR
+    devrunner[the dev runner]
+    buffer["dev/<br>comments.py"]
+    jump["dev/<br>source_jump.py"]
+    edits["dev/<br>source_edit.py"]
+    sites["dev/<br>source.py"]
+    lands[where a drag lands]
+    presets["dev/<br>presets.py"]
+    bridge[the dev bridge]
+    containers[the editable containers]
+    layoutmode["dev/<br>layout_edit_mode.py"]
+
+    devrunner -- "carries the marks across the rebuild" --> buffer
+    buffer -- "finds each marked widget by its structural path" --> devrunner
+    devrunner -- "closes the open list" --> jump
+    devrunner -- "reports the reload, or its failure" --> edits
+    edits -- "finds the widgets the edited call built" --> sites
+    edits -- "reads where the edited widget landed" --> lands
+    edits -- "reads the preset the edited widget holds" --> presets
+    edits -- "reads where the edited widget is on screen" --> bridge
+    edits -- "reads the children the edited container lays out" --> containers
+    edits -- "tells it the reload landed" --> layoutmode
+    layoutmode -- "finds the selection by its structural path" --> devrunner
+
+    classDef endpoint fill:none
+    class devrunner,bridge,containers endpoint
+```
+
+#### A change asks for a frame
+
+A change of what a dev input layer shows, from the layer to the window.
+
+```mermaid
+flowchart LR
+    layers[the dev input layers]
+    window[the window]
+
+    layers -- "ask for a frame, the tree left clean" --> window
+
+    classDef endpoint fill:none
+    class window endpoint
+```
+
+#### The glass is painted
+
+A frame on screen, from the live frame paths to what each dev input layer
+shows over the tree.
+
+```mermaid
+flowchart LR
+    paths[the live frame paths]
+    overlays[the dev overlays]
+    layers[the dev input layers]
+    hud["dev/<br>hud.py"]
+    field["dev/<br>inline_field.py"]
+    bridge[the dev bridge]
+    fontpath[the font path]
+    iconfont[the design system's icon font]
+
+    paths -- "paint them over the tree" --> overlays
+    overlays -- "read each layer's state at paint" --> layers
+    overlays -- "draw their text boxes" --> hud
+    overlays -- "paint the open field" --> field
+    overlays -- "read where a widget is on screen" --> bridge
+    overlays -- "draw their text" --> fontpath
+    hud -- "measures and draws its text" --> fontpath
+    hud -- "draws its icons" --> iconfont
+    field -- "measures and draws its text" --> fontpath
+
+    classDef endpoint fill:none
+    class paths,bridge,fontpath,iconfont endpoint
+```
+
+#### The marks are painted
+
+Comment mode's candidate, marks and threads, from the comment buffer to the
+glass of the window each was made in.
+
+```mermaid
+flowchart LR
+    commentoverlay["dev/<br>comment_overlay.py"]
+    buffer["dev/<br>comments.py"]
+    lookup[the context lookup]
+    bridge[the dev bridge]
+    lines["widgets/<br>text_lines.py"]
+    iconfont[the design system's icon font]
+
+    commentoverlay -- "reads the marks of its window, noting where each widget is" --> buffer
+    commentoverlay -- "finds the window a marked widget is in" --> lookup
+    commentoverlay -- "names the candidate" --> bridge
+    commentoverlay -- "breaks a thread into lines" --> lines
+    commentoverlay -- "names the glyph of an answer" --> iconfont
+
+    classDef endpoint fill:none
+    class lookup,bridge,lines,iconfont endpoint
+```
+
+#### The participants
 
 | Module | Role |
 | --- | --- |
-| `dev/comment_mode.py` | tracks the candidate under the pointer, the marks, the open field |
-| `dev/comments.py` | the comment buffer: the latch, identity, text, thread, history, the wait on a send |
-| `dev/comment_overlay.py` | paints the brackets, badges and threads on the glass |
-| `_interaction/perception.py` | picks the node under a point and its visible rect ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
-| `dev/bridge.py` | serves `see_comments`, `answer_comments`, `wait_for_comments` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
-| `dev/controller.py` | restores the marks after a rebuild ([HOT_RELOAD.md](HOT_RELOAD.md)) |
-| `dev/interaction.py` | counts a comment in the interaction journal (What the Gestures Share) |
-| `dev/inline_field.py`, `dev/gesture.py`, `dev/source.py`, `dev/hud.py` | the shared field, mechanics, sites and splash (What the Gestures Share) |
+| the dev input layers | the layers that take the human's input in a window before the window does: `dev/source_jump.py`, `dev/comment_mode.py` and `dev/layout_edit_mode.py` |
+| `dev/source_jump.py` | `SourceJump`, the modeless layer that opens the editor at a line a clicked widget was built from |
+| `dev/comment_mode.py` | `CommentMode`, the latched layer that marks widgets and areas for the coding agent, with the human's words on each |
+| `dev/layout_edit_mode.py` | `LayoutEditMode`, the latched layer that turns a drag or a pick on a widget into an edit of its source |
+| the latched modes | the dev input layers that latch and open the inline field: `dev/comment_mode.py` and `dev/layout_edit_mode.py` |
+| `dev/gesture.py` | the gesture mechanics every dev input layer shares |
+| `dev/source.py` | the construction site of every widget, and the places and the call it names |
+| `dev/editor.py` | the editor URL the human chose, and its launch at a file and a line |
+| `dev/comments.py` | `Comments`, the app's comment buffer: comment mode's latch, the marks and their threads |
+| `dev/source_edit.py` | the span edits of the file that built a widget, and `EditLog`, the app's edits with their undo and the check after each reload |
+| where a drag lands | the value a drag lands on, as an edit writes it: `dev/landing.py`, `dev/reorder.py`, `dev/align.py` and `dev/spacing.py` |
+| `dev/presets.py` | the choices a widget declares for a keyword, read from the class it names |
+| `dev/toolbar.py` | the geometry of the bar over the selection, which its hit test and its paint share |
+| the dev overlays | the feedback the dev input layers paint over a frame on screen: `dev/comment_overlay.py` and `dev/layout_edit_overlay.py` |
+| `dev/comment_overlay.py` | comment mode's and the source jump's feedback on the glass |
+| `dev/layout_edit_overlay.py` | layout edit mode's feedback on the glass |
+| `dev/hud.py` | the text boxes the dev input layers draw on the glass |
+| `dev/inline_field.py` | `InlineField`, the text field the latched modes open over the glass, outside the widget tree |
+| the dev runner | the code that runs the app under hot reload on the desktop: `dev/__main__.py`, `dev/controller.py`, `dev/snapshot.py` and `dev/reloader.py` ([HOT_RELOAD.md](HOT_RELOAD.md)) |
+| the app | the runtime that lists the open windows and hands each to the dev runner: `runtime/app.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
+| the backend | the loop that delivers the OS events: `backends/pyglet/runner.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
+| the window | the entry of every event no layer takes and of every request for a frame: `runtime/window.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
+| the live frame paths | the frames drawn on screen, raster and GPU, which paint the dev overlays over the tree: `runtime/window.py` and `backends/pyglet/gpu_frame.py` ([APP_WINDOW.md](APP_WINDOW.md), [RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
+| the dev bridge | the coding agent's view of the running app, with its reading of where a widget is and what it is named, and the interaction journal: `dev/bridge.py`, `_interaction/perception.py` and `dev/interaction.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| the coding agent | the agent that reads and answers the marks through the dev bridge |
+| the widget base | the base every widget shares, whose constructor `dev/source.py` wraps: `widgeting/widget.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| the clock | the installed clock every timer runs on: `observable/runtime.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
+| the context lookup | the walk up from a widget to its window: `widgeting/context_lookup.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
+| the font path | the typeface of a family, and the measures and the shaped blob of a string: `rendering/skia/font.py` ([TYPOGRAPHY.md](TYPOGRAPHY.md)) |
+| the design system's icon font | the icon font whose glyphs a badge and the help sheet draw: [MATERIAL.md](MATERIAL.md) |
+| `widgets/text_editing.py` | the edits of a text, each a function from one value to the next ([TEXT_EDITING.md](TEXT_EDITING.md)) |
+| `widgets/text_lines.py` | the lines of a text at a width, and the caret's line and x in them ([TEXT_EDITING.md](TEXT_EDITING.md)) |
+| `platform/ime.py` | `IMEManager`, one window's caret source, which the input method is placed by ([TEXT_EDITING.md](TEXT_EDITING.md)) |
+| the clipboard | the system clipboard: `platform/clipboard.py` |
+| the editable containers | the containers whose order, cells, alignment or gap a drag reads and rewrites, such as `layout/column.py`, `layout/grid.py` and `widgets/box.py` ([LAYOUT.md](LAYOUT.md), [BOX.md](BOX.md)) |
+| the measure | a widget's kept measurements: `layout/measure.py` ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
+| the widgets with presets | the widgets that name in `editable_parameters()` a keyword and the class its value is picked from, such as `widgets/text.py` and a design system's buttons ([TYPOGRAPHY.md](TYPOGRAPHY.md), [MATERIAL.md](MATERIAL.md)) |
+| the companion classes | the classes a preset is picked from, such as `theme/type_scale.py` and a design system's styles ([TYPOGRAPHY.md](TYPOGRAPHY.md), [MATERIAL.md](MATERIAL.md)) |
+| the source file | the file of the app's code that holds the call a place names or an edit rewrites |
+| the platform URL opener | the OS's handler of a URL: `open` on macOS, `xdg-open` on Linux and the shell on Windows |
 
 ### Sequence
 
-#### A send wakes the agent's wait
+#### A send wakes the coding agent's wait
+
+A wait for the human's comments, from the coding agent's request to the
+answers it writes.
 
 ```mermaid
 sequenceDiagram
-    participant A as coding agent
-    participant B as dev/bridge.py (worker thread)
-    participant Buf as Comments
-    participant M as comment mode (UI thread)
-    participant H as human
+    participant A as the coding agent
+    participant B as the dev bridge
+    participant C as dev/<br>comments.py
+    participant M as dev/<br>comment_mode.py
+    participant H as the human
 
-    A->>B: wait_for_comments(since, timeout)
-    B->>Buf: wait(since, timeout)
-    Note over Buf: blocks on the condition
-    H->>M: marks, text
-    M->>Buf: add, write, undo
-    alt the human presses Send
-        H->>M: Send
-        M->>Buf: send()
-        Note over Buf: every unanswered mark is marked as awaiting an answer, the undo history is cut
-        Buf-->>B: woken, True
-        B-->>A: satisfied
-        A->>B: see_comments
-        B->>Buf: see_comments(root, comments), on the UI thread
-        A->>B: answer_comments
-        B->>Buf: answer(number, outcome, text), on the UI thread
-    else the timeout passes, or the app closes the buffer
-        Buf-->>B: woken, False
-        B-->>A: timed out
+    A->>B: waits for the next send
+    B->>C: waits for a send, on a worker thread
+    H->>M: marks and writes
+    M->>C: changes the marks
+    alt the human sends
+        H->>M: presses Send
+        M->>C: sends the marks
+        C->>B: wakes the wait
+        B->>A: a send came
+        A->>B: reads the comments
+        B->>C: reads the marks, on the UI thread
+        A->>B: answers a comment
+        B->>C: writes the answer, on the UI thread
+    else the timeout passes
+        C->>B: ends the wait with no send
+        B->>A: no send came
+    else the app goes down
+        B->>C: releases every wait
+        C->>B: ends the wait with no send
     end
 ```
-
-### Promises
-
-- The picker descends by geometry. It drops a candidate that is clipped out
-  or covered. An idle `Overlay` reports itself out of the way. `Box` exposes
-  its `clip_content` clip to the clip check.
-- A node mark's rect is its node's visible rect, computed at each read: the
-  node's rect intersected with every ancestor clip. The brackets on the
-  glass and the rect handed to the agent are the same rect.
-- A region stores its rect and the window it was drawn in, nothing it covers.
-- One `Comments` per app is shared by the mode on the UI thread, the reload
-  controller after a rebuild and the bridge. The bridge waits on its worker
-  threads and reads and answers on the UI thread. Nodes and regions share
-  one ordered list.
-- A mark's number is given when the mark is made. It never changes, and no
-  other mark takes it. The badge, the payload's `index` and an answer all
-  name the mark by that number.
-- Members are keyed on object identity. After a rebuild every member is
-  matched back by the key-preferring structural path of [HOT_RELOAD.md](HOT_RELOAD.md). The
-  path is looked up in the rebuilt tree of the window the member was marked
-  in.
-- A member whose widget was collected, or not matched after a rebuild,
-  stays in the list with its number and thread. It stays at the widget's
-  last visible rect, in the window the widget was in. A member whose widget
-  was never on screen has no rect and is left out. The glass paints the
-  member as a region. The bridge serves it as a region.
-- Every change the human makes to the marks is an undo step. The undo
-  history ends at the last send. An answer is outside it.
-- Only a send, the timeout or the app going down ends a wait. Leaving the
-  mode does not.
-- The interaction journal records none of what a comment carries: rects,
-  on-screen text, the human's words.
-
-## Layout Edit Mode
-
-Layout edit mode turns a drag on a widget, or a pick from the bar over it,
-into an edit of the widget's source. No agent and no turn is involved.
-
-### Structure
-
-```mermaid
-flowchart LR
-    mode[dev/layout_edit_mode.py]
-    subgraph readings[what a gesture means]
-        landing[dev/landing.py]
-        reorder[dev/reorder.py]
-        align[dev/align.py]
-        spacing[dev/spacing.py]
-        presets[dev/presets.py]
-    end
-    toolbar[dev/toolbar.py]
-    edit[dev/source_edit.py]
-    file[(the source file)]
-    reload["dev/controller.py"]
-    hud[dev/hud.py]
-    overlay[dev/layout_edit_overlay.py]
-    field[dev/inline_field.py]
-    gesture[dev/gesture.py]
-    sites[dev/source.py]
-
-    mode -- "a release point · a handle · a pick" --> readings -- "a reading: size, slot, alignment, spacing, preset" --> mode
-    mode -- "plan_* · apply(edit) · undo · outcome" --> edit
-    mode -- "Toolbar(...) · hit(bar, x, y)" --> toolbar
-    mode -- "InlineField.open(text)" --> field
-    field -- "the committed text" --> mode
-    mode -- "drag · pick · chord handling" --> gesture
-    mode -- "construction_frame(widget) · site_owner(widget) · widgets_built_at(root, frame)" --> sites
-    edit -- "widgets_built_at(root, frame)" --> sites
-    edit -- "the spans" --> file
-    mode -- "request_reload(file)" --> reload -- "after_reload(roots) · reload_failed" --> edit
-    mode -- "Splash.show(text) · Placement" --> hud
-    overlay -. "reads at paint: notice" .-> mode
-    overlay -- "paint_hud(notices)" --> hud
-    overlay -. "the same rects" .-> toolbar
-```
-
-| Module | Role |
-| --- | --- |
-| `dev/layout_edit_mode.py` | holds the selection, the drag in flight and the open preset list; turns each gesture into a reading and each reading into an edit |
-| `dev/landing.py` | a size from a release point |
-| `dev/reorder.py` | a slot or a cell from a release point |
-| `dev/align.py` | an alignment from a release point |
-| `dev/spacing.py` | a padding side or a gap from a handle |
-| `dev/presets.py` | the choices a widget declares, their parameters, the default |
-| `dev/toolbar.py` | the bar's geometry |
-| `dev/source_edit.py` | plans and applies span edits, keeps the edit log with each edit's inverse, checks the pending edit after the reload |
-| the source file | what the spans are written into |
-| `dev/layout_edit_overlay.py` | paints the mode's state on the glass, the edit's outcome in the badge |
-| `dev/controller.py` | reloads the file and reports back ([HOT_RELOAD.md](HOT_RELOAD.md)) |
-| `dev/inline_field.py`, `dev/gesture.py`, `dev/source.py`, `dev/hud.py` | the shared field, mechanics, sites and badge (What the Gestures Share) |
-
-### Sequence
 
 #### An edit lands through the reload
 
+One edit of layout edit mode, from the release to the notice in its box.
+
 ```mermaid
 sequenceDiagram
-    participant H as human
-    participant M as dev/layout_edit_mode.py
-    participant L as EditLog (dev/source_edit.py)
-    participant F as source file
-    participant C as dev/controller.py
-    participant S as dev/source.py
-    participant O as dev/layout_edit_overlay.py
-    participant Bd as badge (dev/hud.py)
+    participant H as the human
+    participant M as dev/<br>layout_edit_mode.py
+    participant E as dev/<br>source_edit.py
+    participant F as the source file
+    participant R as the dev runner
+    participant S as dev/<br>source.py
+    participant O as dev/<br>layout_edit_overlay.py
+    participant D as dev/<br>hud.py
 
-    H->>M: release the drag, or pick from the bar
-    M->>L: apply(edit)
-    L->>F: write the spans, keep the inverse
-    M->>C: request_reload(file)
-    C->>C: next UI tick, rebuild the tree from the factory
-    alt the reload landed
-        C->>L: after_reload(roots)
-        L->>S: widgets_built_at(root, frame)
-        Note over L: the outcome is the miss, when there is one
-    else the reload failed
-        C->>L: reload_failed(traceback)
-        Note over L: the outcome is the failure, blamed on the pending edit
+    H->>M: releases a drag, or picks a row
+    M->>E: plans and writes the edit
+    E->>F: replaces the spans, keeping the inverse
+    M->>R: asks for a reload of the file
+    alt the reload lands
+        R->>E: reports the rebuilt trees
+        E->>S: finds the widgets the edited call built
+        E->>M: tells it the reload landed
+    else the reload fails
+        R->>E: reports the failure
     end
-    O->>M: notice, at the next paint
-    M->>L: outcome
-    O->>Bd: paint_hud(notices)
+    O->>M: reads the notice, at the next paint
+    O->>D: paints the notice in the notice box
 ```
 
-### Promises
+### Rules
 
-- During a gesture only the overlay moves.
-- The frame an edit targets is the innermost user frame outside any
-  `__init__`, when it and every frame inside it built the widget directly.
-- A pointer on a widget no user call built resolves to the nearest ancestor
-  a user call did build. A widget with no frame an edit targets is refused.
-- A write is a set of spans in one file, or in two files for a move into a
-  container another file builds. Nothing around a span is reformatted.
-- An edit is undone by its inverse spans. The undo is refused when the text
-  they expect has moved. A refusal reaches the badge and never the
-  `Comments`.
-- What is written is a value, never a delta. A landing value is measured
-  from the live tree.
-- Every laid-out child of a reordered container maps to one element of a
-  list literal in the file. An order not written in one list literal is
-  refused.
-- Alignment is written on the container. A `CrossAligned` the human wrote is
-  rewritten in place.
-- The handle is the only grab zone for spacing.
-- Spacing is written in the shape its handles stand for. The file's brackets
-  are kept. The sides the drag did not touch are taken from the live widget.
-- A widget declares in `editable_parameters()` which class each preset
-  keyword is picked from. The choices are that class's classmethods whose
-  parameters are all optional `Literal`s, or its uppercase attributes when
-  it has no classmethod. `default()` names the default. `dev/presets.py`
-  names no design-system class.
-- What is written is spelled as the destination's module spells it, a preset
-  as a call of its companion class, a `GridItem` by the name the module
-  imports. No import is added.
-- A preset choice replaces whatever expression its keyword holds. Any other
-  value is written only over a literal.
-- A miss, an edited call that builds nothing after the reload, or a failed
-  reload reaches the badge.
+- The backend offers each of the human's input events to the dev input
+  layers before the window, the source jump first.
+- A dev input layer that takes an event ends its walk. No later layer and
+  not the window sees it.
+- No action of the coding agent reaches a dev input layer.
+- With no mode latched and no open list of the source jump, a dev input
+  layer takes only an event that holds `Ctrl+Shift` (`Cmd+Shift` on macOS),
+  or the rest of a gesture such an event began.
+- Comment mode and layout edit mode are never latched at once, in one window
+  or across two.
+- A latched mode lets the other mode's chord pass.
+- Nothing a dev input layer shows enters the widget tree.
+- A dev input layer and the comment buffer hold a widget only weakly.
+- Each dev input layer's feedback is painted in a colour family of its own,
+  apart from the others and from the markers of the coding agent's actions.
+- A list, a bar or a button on the glass is painted from the rects its layer
+  hit-tests.
+- The source jump's caption and its open list name the places
+  `jump_targets` gives, in its order.
+- A live marked widget's brackets on the glass and the rect the coding agent
+  reads are its visible rect, read anew at each paint and each read.
+- Layout edit mode writes a file only through `EditLog`.
+- A layout edit writes a value the call accepts, never a coordinate.
+- Layout edit mode, where a drag lands, `dev/presets.py` and
+  `dev/source_edit.py` name no design system's class.
