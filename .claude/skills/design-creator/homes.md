@@ -1,10 +1,10 @@
 # Homes
 
-The design doc each module is drawn in as a box of its own. A module not
-listed has no home: other pages draw it only as an endpoint. `-` is a
-module decided to have none. A package row homes every module under it
-that has no row of its own. A static file of the page (`.mjs`, `.html`)
-has a row as a module does.
+The design doc each module is drawn in as a box of its own, or named in the
+row of one. A module not listed has no home: other pages draw it only as an
+endpoint. `-` is a module decided to have none. A package row homes every
+module under it that has no row of its own. A static file of the page
+(`.mjs`, `.html`) has a row as a module does.
 
 The concept pages, whose diagrams may draw no module homed on them:
 
