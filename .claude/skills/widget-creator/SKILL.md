@@ -73,6 +73,10 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
     where they are painted: the widget answers `visual_offset()`
   - Children clipped: the widget answers `visual_clip_rect()`, and its
     `hit_test` drops a point outside the clip
+  - Mounted at full size while it draws nothing, as an idle overlay is:
+    `is_visually_empty()` answers `True`
+  - A region a wheel scrolls: `scroll_metrics()` reports its offset, and
+    `scroll_rect_into_view()` scrolls a rect into view
   - New content not ready yet: the last content is painted; a widget that
     never had content paints nothing
   - A child with no `layout_rect` is skipped with
@@ -140,6 +144,8 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
   - A lambda, or anything that is not a subscription: `self.bind(...)` in
     `on_mount`, which ends it at the unmount
 - A parameter takes a value or a `State`, never a `Topic`
+- A caption a user names the widget by is exposed as `label`, `text` or
+  `title`: the dev tools and the test queries match on those names
 - Each class `__init__` takes is public, or a subclass of it is
   (`tests/test_public_imports.py`)
 - A `style` or a type-scale role picked from a class with presets: the

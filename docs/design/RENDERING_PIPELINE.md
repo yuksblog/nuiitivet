@@ -486,7 +486,7 @@ flowchart LR
 | `widgeting/unlaid_child.py` | warns of a child painted with no rect, naming the parent that never laid it out |
 | The Backend | the loop that runs the frames (Overview) |
 | the window | the window a frame is drawn for, which draws a raster image itself on the desktop: `runtime/window.py`, and there `backends/pyglet/runner.py` and pyglet ([APP_WINDOW.md](APP_WINDOW.md)) |
-| the dev bridge | an agent's actions, which lay the tree out outside a frame before they act: `_interaction/action.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| the dev bridge | an agent's actions, which lay the tree out outside a frame after they act: `_interaction/action.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 | `widgeting/frame_clock.py` | whether a frame is under way and how long a frame is (Overview) |
 | the containers | the widgets of `layout/` outside the scrolling that size and place children of their own, such as `layout/row.py`, `layout/grid.py` and `layout/deck.py` ([LAYOUT.md](LAYOUT.md)) |
 | `layout/lazy.py` | `LazyItems`, the items a lazy container holds, built as they come into view ([LAYOUT.md](LAYOUT.md)) |

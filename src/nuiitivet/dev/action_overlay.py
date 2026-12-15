@@ -19,7 +19,7 @@ perception:
   sees them.
 * :func:`paint_markers` is invoked only from the *live* frame paths (GPU /
   raster). The off-screen ``screenshot`` render
-  (:meth:`App._render_snapshot`) deliberately does not call it, so the agent
+  (:meth:`Window._render_snapshot`) deliberately does not call it, so the agent
   never sees its own residue nor pays image tokens for it.
 
 Each marker fades on its own timeline driven by the frame clock, so consecutive
@@ -184,7 +184,7 @@ def _push_caption(reg: _Registry, text: str, now: float) -> None:
 def _ensure_pump(app: Any, reg: _Registry) -> None:
     """Keep requesting frames while any marker is alive, so fades animate.
 
-    ``App.invalidate`` alone paints one frame; a fade needs the frame clock to
+    ``Window.invalidate`` alone paints one frame; a fade needs the frame clock to
     keep ticking until the last marker expires. The pump self-unschedules once
     the registry drains.
     """
@@ -322,7 +322,7 @@ def paint_markers(app: Any, canvas: Any, width: int, height: int) -> None:
     """Paint live action markers over the just-painted tree.
 
     Called from the on-screen GPU / raster frame paths *after* the widget tree
-    is painted. Never called from :meth:`App._render_snapshot`, so markers are
+    is painted. Never called from :meth:`Window._render_snapshot`, so markers are
     excluded from ``screenshot``. All failures are swallowed -- a decoration
     must never break the frame.
     """

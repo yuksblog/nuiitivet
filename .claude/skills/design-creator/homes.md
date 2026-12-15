@@ -50,8 +50,9 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `backends/web/worker.py` | WEB_TARGET |  |
 | `common/call_probe.py` | DEV_BRIDGE |  |
 | `common/logging_once.py` | ERROR_HANDLING |  |
-| `dev/__main__.py` | HOT_RELOAD | also claimed by DEV_BRIDGE |
+| `dev/__main__.py` | HOT_RELOAD |  |
 | `dev/action.py` | DEV_BRIDGE |  |
+| `dev/action_observer.py` | DEV_BRIDGE |  |
 | `dev/action_overlay.py` | DEV_BRIDGE |  |
 | `dev/align.py` | DEV_MODES |  |
 | `dev/bridge.py` | DEV_BRIDGE |  |
@@ -71,7 +72,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `dev/landing.py` | DEV_MODES |  |
 | `dev/layout_edit_mode.py` | DEV_MODES |  |
 | `dev/layout_edit_overlay.py` | DEV_MODES |  |
-| `dev/loader.py` | HOT_RELOAD | also claimed by DEV_BRIDGE |
+| `dev/loader.py` | HOT_RELOAD |  |
 | `dev/mcp_server.py` | DEV_BRIDGE |  |
 | `dev/navigation_snapshot.py` | HOT_RELOAD |  |
 | `dev/overlay_snapshot.py` | HOT_RELOAD |  |
@@ -83,7 +84,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `dev/restart.py` | HOT_RELOAD |  |
 | `dev/runtime_capture.py` | DEV_BRIDGE |  |
 | `dev/runtime_journal.py` | DEV_BRIDGE |  |
-| `dev/session.py` | HOT_RELOAD | also claimed by DEV_BRIDGE |
+| `dev/session.py` | HOT_RELOAD |  |
 | `dev/slow_calls.py` | DEV_BRIDGE |  |
 | `dev/snapshot.py` | HOT_RELOAD |  |
 | `dev/source.py` | DEV_MODES |  |
@@ -190,7 +191,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `observable/equality.py` | OBSERVABLE |  |
 | `observable/filtered.py` | OBSERVABLE |  |
 | `observable/protocols.py` | OBSERVABLE |  |
-| `observable/runtime.py` | OBSERVABLE | also claimed by DEV_BRIDGE |
+| `observable/runtime.py` | OBSERVABLE |  |
 | `observable/scanned.py` | OBSERVABLE |  |
 | `observable/switched.py` | OBSERVABLE |  |
 | `observable/timed.py` | OBSERVABLE |  |
@@ -263,7 +264,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `runtime/threading.py` | CONCURRENCY_MODEL |  |
 | `runtime/title_bar.py` | APP_WINDOW |  |
 | `runtime/ui_scale.py` | UI_SCALE |  |
-| `runtime/window.py` | APP_WINDOW | also claimed by DEV_BRIDGE |
+| `runtime/window.py` | APP_WINDOW |  |
 | `runtime/window_sizing.py` | APP_WINDOW |  |
 | `scrolling/controller.py` | LAYOUT |  |
 | `scrolling/scrollbar_style.py` | - |  |

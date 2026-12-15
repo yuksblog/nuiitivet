@@ -817,6 +817,8 @@ def _make_handler(
 class DevBridge:
     """The localhost control channel for one running dev app.
 
+    It listens on the loopback address only.
+
     Lifecycle mirrors :class:`~nuiitivet.dev.controller.HotReloadController`:
     :meth:`install` (register the UI-thread drain) then :meth:`start` before the
     event loop runs, and :meth:`shutdown` after it exits.
