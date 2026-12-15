@@ -125,6 +125,8 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
     `leave_pending(self)`
 - A change to anything `preferred_size()` or `layout()` reads calls
   `mark_needs_layout()`
+- A value that moves over time is an `Animatable`; the widget never steps
+  it on the clock itself
 - A `State` or an animation the widget follows is subscribed in `__init__`,
   with a method of the widget. The widget holds it: called while mounted,
   attached again after a re-mount, never passed to `bind()`.

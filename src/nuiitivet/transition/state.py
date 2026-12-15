@@ -1,4 +1,4 @@
-"""Design-agnostic transition state primitive for navigation/overlay."""
+"""Design-agnostic transition state primitive for the overlay."""
 
 from __future__ import annotations
 
@@ -26,6 +26,8 @@ class TransitionState:
 
     This state tracks transition lifecycle (`phase`, `progress`) and exposes
         a lifecycle-only State.
+
+    Only the overlay that owns the entry writes it.
     """
 
     transition_spec: TransitionSpec

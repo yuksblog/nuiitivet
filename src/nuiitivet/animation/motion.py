@@ -52,7 +52,9 @@ class Motion(Protocol):
 
     def step(self, state: MotionState, dt: float) -> bool: ...
 
-    def retarget(self, state: MotionState, target: list[float]) -> None: ...
+    def retarget(self, state: MotionState, target: list[float]) -> None:
+        """Aim ``state`` at ``target`` from its current value, never from where the motion began."""
+        ...
 
 
 class LinearMotion:

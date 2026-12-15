@@ -19,7 +19,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `_interaction/perception.py` | DEV_BRIDGE |  |
 | `animation/animatable.py` | ANIMATION_SYSTEM |  |
 | `animation/converter.py` | ANIMATION_SYSTEM |  |
-| `animation/interpolate.py` | ANIMATION_SYSTEM |  |
+| `animation/interpolate.py` | - |  |
 | `animation/motion.py` | ANIMATION_SYSTEM |  |
 | `animation/transition_definition.py` | ANIMATION_SYSTEM |  |
 | `animation/transition_pattern.py` | ANIMATION_SYSTEM |  |

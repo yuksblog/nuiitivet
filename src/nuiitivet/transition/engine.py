@@ -90,6 +90,8 @@ class TransitionEngine:
     ) -> TransitionHandle:
         """Start or retarget a transition animation.
 
+        A new start, or a cancel, drops the previous ``on_complete`` uncalled.
+
         Args:
             start: Start value.
             target: Target value (0.0 or 1.0).
