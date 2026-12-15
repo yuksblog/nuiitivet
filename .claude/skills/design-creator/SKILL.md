@@ -65,6 +65,15 @@ are fine. Enforced by `tests/test_design_docs_stand_alone.py`.
 
 ## The Page
 
+**A page is a module page or a concept page.** A module page draws
+the modules homed on it. A concept page states a promise that modules homed
+on many pages keep: work on the widget tree runs on the UI thread; a
+handler's failure never stops the app. No one of those pages can hold the
+paths the promise is kept on. `homes.md` lists the concept pages. A package
+the app imports, such as the worker and server functions, has a module
+page, even where it serves a concept's promise. Both kinds carry the same
+sections, in the same order.
+
 **The outline comes first, and the headings are the outline.** Before any
 prose, write the page's tree in the reply: the overview subject with its
 modules, then each subject with its level, its sections, its diagrams by
@@ -74,6 +83,12 @@ are the nodes and the prose only fills them.
 
 **The `#` title carries no paragraph on any page.** The first subject's
 Purpose is the page's.
+
+### A Module Page
+
+**Each diagram draws a module homed on the page.** A story whose boxes are
+all endpoints belongs on the page that homes its central module
+(`tests/test_design_doc_homes.py`).
 
 **The first subject is the whole, the rest are its parts.** A page whose
 subject fits one Structure has one `##`, named as the subject; "Overview"
@@ -94,6 +109,18 @@ phases, with one participant drawn out in two Structures, is divided by
 time, and is redrawn by module; the order the phases carried goes into
 Sequence cases. Diagrams per story inside one Structure are not subjects,
 and divide nothing.
+
+### A Concept Page
+
+**A concept page has one `##`, named for the concept.** Its Purpose states
+the promise. Its stories are the paths the promise is kept on. Its Rules are
+what new code keeps so the promise holds.
+
+**A concept page's own box is a shared part.** A shared part is a module
+that exists only so the promise holds: the one place the code keeping it
+asks or calls, such as `runtime/threading.py`, which says whether code runs
+on the UI thread. It has its home on the concept page. Every other box there
+is an endpoint, and a story may draw no box of its own.
 
 ## The Sections
 
@@ -447,6 +474,7 @@ reviewed.
 - [ ] Each subject's Structure is at one level, modules or packages, or the classes of one module; a `flowchart` for communication, one per story where several stories cross, no relation of the design left out; no `classDiagram`: `grep -n classDiagram docs/design/<page>.md` prints nothing; every box has a row, its role one sentence
 - [ ] Each overview box is a role; modules that fill one role are one box in every diagram of the first subject, with the role's edges and none for how a member keeps the role's contract; members with a capability the app can see that the others lack are a box of their own only in that capability's story; a box is zoomed only where its modules or classes talk to each other; modules that fill one role on different platforms are one box, with a `### Platforms` table naming them; an overview edge of such a box holds on every platform
 - [ ] Each endpoint is a role, modules playing one part in the story merged into one box with its row naming them and linking each of their home pages; an edge joins two endpoints only where the page's story passes through it; in each diagram, no relation is split into its steps across edges running the same way between two boxes; no `subgraph`: `grep -n subgraph docs/design/<page>.md` prints nothing; no two boxes of one diagram hold the same module; no package box beside a box of one of its modules; a design system's endpoint row on a core page names no module
+- [ ] A concept page is listed in `homes.md`, has one `##` named for the concept, its Purpose the promise; each of its own boxes is a shared part; on a module page each diagram draws a module homed on the page: `uv run pytest tests/test_design_doc_homes.py`
 - [ ] No function name, argument or private member on an edge or in a message: `grep -nE -- '-- "[^"]*(\(|[a-z]_[a-z]|\b_[a-z])' docs/design/<page>.md` prints nothing, and every message line of each `sequenceDiagram` is read; each edge label is one relation in a few words
 - [ ] No self-message and no `Note`: `grep -nP '^\s*(\w+)-+>>[+-]?\1\s*:|^\s*Note ' docs/design/<page>.md` prints nothing; every case is an order a rule rests on, or a process through three or more modules or methods that no one function runs in order; every Sequence participant is a box of the Structure or an actor
 - [ ] Each rule that rests on an order across participants has that order as a case under Sequence, and so does each process whose stages run through three or more modules or methods that no one function runs in order; the rule states what holds, not the steps

@@ -7,6 +7,12 @@ that has no row of its own. "also claimed by" names the pages still in
 the older form that draw the module as a box of their own; each redraws it
 as an endpoint when it is rewritten to the skill.
 
+The concept pages, whose diagrams may draw no module homed on them:
+
+- CONCURRENCY_MODEL
+- ERROR_HANDLING
+- UI_SCALE
+
 | Module | Home | Note |
 | --- | --- | --- |
 | `_interaction/action.py` | DEV_BRIDGE |  |

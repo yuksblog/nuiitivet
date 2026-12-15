@@ -10,6 +10,11 @@ A module named in the row of an own box is that box's part, so its home
 is that page too. A package row homes every module under it that has no row
 of its own, and is drawn where one of those modules is.
 
+A story whose boxes are all homed elsewhere belongs on the page that homes
+its central module, so each diagram of a module page draws a module homed
+on it. A concept page, listed in ``homes.md``, states a promise kept on paths
+through other pages' modules, and is exempt.
+
 Only the pages written to the current skill are checked: a page that styles
 its endpoints and has no ``### Promises``. The pages still in the older form
 style no endpoints, so their own boxes cannot be told apart.
@@ -48,6 +53,43 @@ def _is_drawn(key: str, drawn: set[str], homes: dict[str, str]) -> bool:
     if not key.endswith("/"):
         return key in drawn
     return any(module.startswith(key) and _home_of(module, homes) == homes[key] for module in drawn - homes.keys())
+
+
+_CONCEPT_ITEM = re.compile(r"^- ([A-Z_]+)$", re.M)
+
+
+def _concept_pages() -> set[str]:
+    return set(_CONCEPT_ITEM.findall(HOMES.read_text(encoding="utf-8")))
+
+
+def _flowchart_modules(text: str) -> list[set[str] | None]:
+    """The modules each flowchart's endpoints name, or ``None`` for one with a box of the page's own."""
+    rows = {first.strip(): rest for first, rest in _ROW.findall(text)}
+    charts: list[set[str] | None] = []
+    for block in _FENCE.findall(text):
+        lines = block.splitlines()
+        if not lines or not lines[0].startswith("flowchart"):
+            continue
+        labels: dict[str, str] = {}
+        endpoints: set[str] = set()
+        for line in lines[1:]:
+            node = _NODE.match(line)
+            if node:
+                labels[node.group(1)] = node.group(2).replace("<br>", "")
+            styled = _ENDPOINT_CLASS.match(line)
+            if styled:
+                endpoints.update(name.strip() for name in styled.group(1).split(","))
+        if set(labels) - endpoints:
+            charts.append(None)
+            continue
+        modules: set[str] = set()
+        for label in labels.values():
+            if _MODULE_LABEL.match(label):
+                modules.add(label)
+            elif label in rows:
+                modules.update(_CODE.findall(rows[label]))
+        charts.append(modules)
+    return charts
 
 
 def _migrated_pages() -> list[Path]:
@@ -155,3 +197,23 @@ def test_each_module_homed_on_a_page_is_drawn_there() -> None:
         if not _is_drawn(module, _drawn_modules(page.read_text(encoding="utf-8")), homes):
             missing.append(f"{page.name}: {module} has its home here and is drawn in no own box")
     assert not missing, "\n".join(missing)
+
+
+def test_concept_pages_are_found() -> None:
+    concepts = _concept_pages()
+    assert concepts, f"no concept page listed in {HOMES}"
+    missing = sorted(name for name in concepts if not (DESIGN_ROOT / f"{name}.md").exists())
+    assert not missing, f"concept pages listed in {HOMES.name} with no page: {missing}"
+
+
+def test_each_diagram_of_a_module_page_draws_a_module_homed_there() -> None:
+    homes = _homes()
+    concepts = _concept_pages()
+    wrong: list[str] = []
+    for page in _migrated_pages():
+        if page.stem in concepts:
+            continue
+        for index, modules in enumerate(_flowchart_modules(page.read_text(encoding="utf-8")), start=1):
+            if modules is not None and not any(_home_of(module, homes) == page.stem for module in modules):
+                wrong.append(f"{page.name}: flowchart {index} draws no module homed on the page")
+    assert not wrong, "\n".join(wrong)
