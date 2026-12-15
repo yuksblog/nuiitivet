@@ -46,6 +46,7 @@ flowchart LR
     text["widgets/<br>text.py"]
     token["theme/<br>type_scale.py"]
     tstyle["widgets/<br>text_style.py"]
+    dswidgets[the design system's text components]
     breaks[the line break table]
     font["rendering/skia/<br>font.py"]
     theme[the theme]
@@ -55,6 +56,7 @@ flowchart LR
     frame -- "measures its preferred size" --> text
     frame -- "paints it, or replays its recording" --> text
     text -- "reads its role's metrics" --> token
+    text -- "asks for the style it draws with" --> dswidgets
     text -- "reads the colour and the family of its style" --> tstyle
     text -- "reads where a line may not break" --> breaks
     text -- "measures and shapes its lines in a typeface" --> font
@@ -64,7 +66,7 @@ flowchart LR
     text -- "records how far its glyphs reach past its rect" --> reach
 
     classDef endpoint fill:none
-    class frame,breaks,theme,canvas,reach endpoint
+    class frame,dswidgets,breaks,theme,canvas,reach endpoint
 ```
 
 #### A text follows its label

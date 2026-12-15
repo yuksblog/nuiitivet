@@ -18,6 +18,7 @@ flowchart LR
     window[the window]
     tree[the widget tree]
     observable[observable/]
+    overlays[the dev overlays]
 
     window -- "requests a frame" --> backend
     backend -- "ticks the installed clock" --> observable
@@ -26,11 +27,12 @@ flowchart LR
     backend -- "paints the root" --> tree
     window -- "runs a raster image's layout" --> pass
     window -- "paints a raster image" --> tree
+    window -- "paints the dev overlays over a raster image" --> overlays
     window -- "asks whether a child is pending" --> pass
     pass -- "lays the root and the pending children out" --> tree
 
     classDef endpoint fill:none
-    class window,tree,observable endpoint
+    class window,tree,observable,overlays endpoint
 ```
 
 #### A frame's start and length are read
@@ -160,6 +162,7 @@ flowchart LR
 | the widget tree | the root and the widgets below it, which keep their rects, their pending state and their measurements: `widgeting/widget_kernel.py` and `widgeting/widget.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | `observable/` | the clock every timer runs on: `observable/runtime.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
 | `dev/slow_calls.py` | the dev bridge's report of a slow call or a slow frame start ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| the dev overlays | the marks the dev tools paint over a frame on screen, which ask for a frame to redraw them, such as `dev/comment_overlay.py`, `dev/layout_edit_overlay.py` and `dev/action_overlay.py` ([DEV_MODES.md](DEV_MODES.md), [DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 | `layout/lazy.py` | `LazyItems`, the items a lazy container holds, built as they come into view ([LAYOUT.md](LAYOUT.md)) |
 | the containers | the widgets of `layout/` outside the scrolling that size and place children of their own, such as `layout/row.py`, `layout/grid.py` and `layout/deck.py` ([LAYOUT.md](LAYOUT.md)) |
 | the code that measures | the code that measures a widget before it places it, such as `layout/row.py`, `widgets/box.py` and `overlay/overlay_position.py` ([LAYOUT.md](LAYOUT.md), [BOX.md](BOX.md), [OVERLAY.md](OVERLAY.md)) |
@@ -371,8 +374,65 @@ flowchart LR
 | the pointer dispatch | the path a pointer event or a dropped file takes to its widget, which asks for a frame once it is handled: `runtime/app_events.py` ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
 | `runtime/chrome.py` | `CustomChrome`, the corners and the border a window asks for ([APP_WINDOW.md](APP_WINDOW.md)) |
 | the theme | the colour a theme resolves: `theme/resolver.py` ([THEME.md](THEME.md)) |
-| the dev overlays | the marks the dev tools paint over a frame on screen, which ask for a frame to redraw them, such as `dev/comment_overlay.py`, `dev/layout_edit_overlay.py` and `dev/action_overlay.py` ([DEV_MODES.md](DEV_MODES.md), [DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| the dev overlays | the marks the dev tools paint over a frame on screen (Overview) |
 | `dev/profiling.py` | the dev session's count of paints and its timing of each painted frame ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+
+### Sequence
+
+A desktop frame, from the loop's tick to each shown window's frame on
+screen.
+
+```mermaid
+sequenceDiagram
+    participant L as backends/pyglet/<br>event_loop.py
+    participant K as observable/
+    participant F as widgeting/<br>frame_clock.py
+    participant G as runtime/<br>gc_pacing.py
+    participant W as the window
+    participant P as backends/pyglet/<br>gpu_frame.py
+    participant C as The Layout Pass
+    participant T as the widget tree
+    participant O as the dev overlays
+
+    L->>K: ticks the installed clock
+    L->>W: dispatches the OS events
+    opt a frame is requested, and no frame-rate cap is set or its interval has passed
+        L->>F: marks the frame's start
+        opt many allocations piled up after the last collection
+            L->>G: collects what is due
+        end
+        loop each shown window
+            L->>W: draws the window's frame, its frame-start queues first
+            alt the GPU path is on and draws
+                W->>P: draws a frame on the GPU
+                alt the tree is unchanged, and the cached frame fits
+                    P->>W: re-blits the window's cached frame
+                else
+                    P->>C: runs the frame's layout
+                    P->>W: settles the window's focus
+                    P->>T: paints the root
+                    P->>W: keeps the painted tree as the window's cached frame
+                end
+                P->>O: paints the dev overlays over the frame
+                P->>W: clears the dirty flags
+            else the GPU path is off or failed
+                opt the window is dirty or has no raster image
+                    opt the tree changed, or the raster image does not fit
+                        W->>C: runs a raster image's layout
+                        W->>T: paints a raster image
+                    end
+                    W->>O: paints the dev overlays over the raster image
+                end
+            end
+            W->>C: asks whether a child is pending
+            opt a child in the window is pending
+                W->>L: requests the next frame
+            end
+        end
+        L->>F: marks the frame's end
+        L->>G: records the frame's end
+    end
+```
 
 ### Rules
 

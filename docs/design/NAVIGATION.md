@@ -207,6 +207,46 @@ flowchart LR
 
 ### Sequence
 
+#### A push brings a screen in
+
+One push, from the app's call to the new screen on top of the stack.
+
+```mermaid
+sequenceDiagram
+    participant C as the app's code
+    participant D as the design system's navigator
+    participant N as navigation/<br>navigator.py
+    participant R as navigation/<br>route.py
+    participant K as the transition kernel
+    participant X as the children store
+
+    C->>N: pushes a screen or an intent
+    opt a motion still runs
+        N->>K: stops the motion
+        opt it is a pop's exit motion
+            N->>K: marks the route the pop was taking off active again
+        end
+    end
+    opt the screen beneath is not yet its child
+        N->>X: adds the screen beneath as its child
+    end
+    opt an intent
+        N->>C: builds the intent's screen through the factory its type maps to
+    end
+    opt no transition given
+        N->>D: asks for the transition of a screen given none
+    end
+    N->>R: wraps the screen in a route with its transition
+    N->>K: puts the route on the stack, active
+    N->>X: adds the screen as its child
+    opt a screen lies beneath, the route's transition moves and the navigator is mounted
+        N->>K: starts the enter motion
+        K->>N: the enter motion ends
+    end
+```
+
+#### A pop takes the top screen off
+
 One pop, from its request to the removal of its screen.
 
 ```mermaid
