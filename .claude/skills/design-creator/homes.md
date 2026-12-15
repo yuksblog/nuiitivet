@@ -29,17 +29,17 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `backends/pyglet/accessibility_windows.py` | ACCESSIBILITY |  |
 | `backends/pyglet/event_loop.py` | RENDERING_PIPELINE |  |
 | `backends/pyglet/first_mouse_macos.py` | - |  |
-| `backends/pyglet/gpu_frame.py` | RENDERING_PIPELINE | also claimed by DEV_MODES, UI_SCALE |
+| `backends/pyglet/gpu_frame.py` | RENDERING_PIPELINE | also claimed by DEV_MODES |
 | `backends/pyglet/ime/linux.py` | TEXT_EDITING |  |
-| `backends/pyglet/ime/macos.py` | TEXT_EDITING | also claimed by UI_SCALE |
-| `backends/pyglet/ime/windows.py` | TEXT_EDITING | also claimed by UI_SCALE |
+| `backends/pyglet/ime/macos.py` | TEXT_EDITING |  |
+| `backends/pyglet/ime/windows.py` | TEXT_EDITING |  |
 | `backends/pyglet/mouse_cursor_macos.py` | - |  |
-| `backends/pyglet/runner.py` | APP_WINDOW | also claimed by DEV_MODES, TRAY_ICON, UI_SCALE |
+| `backends/pyglet/runner.py` | APP_WINDOW | also claimed by DEV_MODES, TRAY_ICON |
 | `backends/pyglet/text_commands_macos.py` | TEXT_EDITING |  |
 | `backends/pyglet/window_placement.py` | APP_WINDOW |  |
 | `backends/web/clock.py` | WEB_TARGET |  |
 | `backends/web/input.py` | WEB_TARGET |  |
-| `backends/web/runner.py` | WEB_TARGET | also claimed by UI_SCALE |
+| `backends/web/runner.py` | WEB_TARGET |  |
 | `backends/web/skia.py` | WEB_TARGET |  |
 | `backends/web/worker.py` | WEB_TARGET |  |
 | `common/call_probe.py` | DEV_BRIDGE |  |
@@ -127,6 +127,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `material/theme/scheme_variant.py` | - |  |
 | `material/theme/theme_data.py` | MATERIAL |  |
 | `material/window.py` | MATERIAL |  |
+| `matplotlib/figure.py` | - |  |
 | `matplotlib/theme_data.py` | THEME |  |
 | `menubar/bar.py` | MENU_BAR |  |
 | `menubar/controller.py` | MENU_BAR |  |
@@ -239,7 +240,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `rendering/skia/paint_cache.py` | BOX |  |
 | `rendering/skia/skia_module.py` | - |  |
 | `rendering/visual_bounds.py` | WIDGET_ARCHITECTURE |  |
-| `runtime/app.py` | APP_WINDOW | also claimed by TRAY_ICON, UI_SCALE |
+| `runtime/app.py` | APP_WINDOW | also claimed by TRAY_ICON |
 | `runtime/app_events.py` | INTERACTION_ARCHITECTURE |  |
 | `runtime/chrome.py` | APP_WINDOW |  |
 | `runtime/gc_pacing.py` | RENDERING_PIPELINE |  |
@@ -251,7 +252,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `runtime/threading.py` | CONCURRENCY_MODEL |  |
 | `runtime/title_bar.py` | APP_WINDOW |  |
 | `runtime/ui_scale.py` | UI_SCALE |  |
-| `runtime/window.py` | APP_WINDOW | also claimed by DEV_BRIDGE, DEV_MODES, TEXT_EDITING, TRAY_ICON, UI_SCALE |
+| `runtime/window.py` | APP_WINDOW | also claimed by DEV_BRIDGE, DEV_MODES, TEXT_EDITING, TRAY_ICON |
 | `runtime/window_sizing.py` | APP_WINDOW |  |
 | `scrolling/controller.py` | LAYOUT |  |
 | `scrolling/scrollbar_style.py` | - |  |
@@ -312,7 +313,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `widgets/image.py` | - |  |
 | `widgets/input_filter.py` | TEXT_EDITING |  |
 | `widgets/interaction.py` | INTERACTION_ARCHITECTURE |  |
-| `widgets/raster_surface.py` | - | also claimed by UI_SCALE |
+| `widgets/raster_surface.py` | - |  |
 | `widgets/scrollbar.py` | LAYOUT |  |
 | `widgets/semantics.py` | ACCESSIBILITY |  |
 | `widgets/text.py` | TYPOGRAPHY |  |
