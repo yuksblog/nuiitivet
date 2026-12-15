@@ -31,7 +31,7 @@ class Worker(Protocol):
 
 
 class Transport(Protocol):
-    """Starts the Pythons of one target."""
+    """Starts the Pythons of one kind."""
 
     @property
     def machine_limit(self) -> int:
@@ -39,6 +39,10 @@ class Transport(Protocol):
 
     def start(self, slot: Slot) -> Worker:
         """Start one worker that reports to *slot*. The worker ends with the app's process.
+
+        Runs on the thread of the pool's event loop. Returns before the worker
+        is ready. The worker runs each call posted to it through
+        :func:`~nuiitivet.remote.function.answer`.
 
         Raises:
             Exception: If no worker can be started. The pool then fails every
@@ -112,7 +116,7 @@ class _Call:
 
 
 class Pool:
-    """The workers of one target and the calls waiting for them.
+    """The workers of one kind and the calls waiting for them.
 
     A call runs when fewer calls of its function are running than its ceiling
     and a worker is idle, or one can still be started; otherwise it waits, in
@@ -120,13 +124,15 @@ class Pool:
     the machine's limit. Cancelling a running call ends its worker. A worker
     that ends on its own fails its call with ``ConnectionError``; one that
     never becomes ready fails every call until the pool is retired.
+
+    ``call``, ``warm`` and ``retire`` run on the thread of its event loop.
     """
 
     def __init__(self, transport: Transport, *, ceiling: Callable[[], int], baseline: int = 0) -> None:
         """Initialize Pool.
 
         Args:
-            transport: What starts a worker on this target.
+            transport: What starts a worker of this kind.
             ceiling: The largest ``parallel`` among the functions that use the
                 pool, read whenever the pool may grow.
             baseline: Workers kept running whether or not a call needs them:

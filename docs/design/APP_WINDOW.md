@@ -320,7 +320,7 @@ flowchart LR
 | `widgeting/context_lookup.py` | the walk up from a widget behind every `X.of()`, and `ContextProxy`, the base of the `X.proxy()` stand-ins that look up at each use, such as `AppProxy` and `NavigatorProxy` |
 | The Backend | the loop that realizes the open windows and runs their frames (Platforms) |
 | the app's code | the app's own code: its entry point, its widgets and its ViewModels |
-| the worker pools | the Pythons and the page's workers that run the functions marked to run off the UI thread: `remote/worker.py` ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
+| the worker pools | the Pythons and the page's workers that run the functions marked to run off the UI thread: `remote/worker.py` ([WORKER_AND_SERVER_FUNCTIONS.md](WORKER_AND_SERVER_FUNCTIONS.md)) |
 | the dev runner | the code that runs the app under hot reload on the desktop: `dev/__main__.py`, `dev/session.py`, `dev/controller.py` and `dev/restart.py` ([HOT_RELOAD.md](HOT_RELOAD.md)) |
 | `observable/` | the `State` a title may be, followed through `StateBase` in `observable/protocols.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
 | the tray | the tray icon an app runs with: `platform/tray.py` ([TRAY_ICON.md](TRAY_ICON.md)) |

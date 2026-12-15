@@ -193,7 +193,7 @@ flowchart LR
 | `dev/startup_calls.py` | the app's functions that ran at the start; watches those a save rewrote until the reload ends |
 | `dev/reloader.py` | applies the save to the user's modules (The Reloader) |
 | `dev/patcher.py` | counts the old instances, finds the edits that do not run yet (The Reloader) |
-| `remote/worker.py` | the worker pool the reload retires ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
+| `remote/worker.py` | the worker pool the reload retires ([WORKER_AND_SERVER_FUNCTIONS.md](WORKER_AND_SERVER_FUNCTIONS.md)) |
 | `runtime/window.py` | rebuilds a window's content root from its factories and commits it ([APP_WINDOW.md](APP_WINDOW.md)) |
 | `dev/snapshot.py` | the `State` values (The Snapshots) |
 | `dev/navigation_snapshot.py` | the routes pushed as intents (The Snapshots) |
