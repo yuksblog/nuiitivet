@@ -245,7 +245,7 @@ as an endpoint when it is rewritten to the skill.
 | `runtime/threading.py` | CONCURRENCY_MODEL |  |
 | `runtime/title_bar.py` | APP_WINDOW |  |
 | `runtime/ui_scale.py` | UI_SCALE |  |
-| `runtime/window.py` | APP_WINDOW | also claimed by DEV_BRIDGE, DEV_MODES, KEYBOARD_SHORTCUTS, TEXT_EDITING, TRAY_ICON, UI_SCALE |
+| `runtime/window.py` | APP_WINDOW | also claimed by DEV_BRIDGE, DEV_MODES, TEXT_EDITING, TRAY_ICON, UI_SCALE |
 | `runtime/window_sizing.py` | APP_WINDOW |  |
 | `scrolling/controller.py` | LAYOUT |  |
 | `scrolling/scrollbar_style.py` | - |  |

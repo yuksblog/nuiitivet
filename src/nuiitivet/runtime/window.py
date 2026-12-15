@@ -2031,6 +2031,9 @@ class Window:
 
         While an open modal child blocks this window, the key is delivered to
         nothing and the call returns True.
+
+        ``modifier_keys`` holds the physical modifier masks only, never
+        ``MOD_ACCEL``; a sender resolves the primary modifier first.
         """
         # Framework modal: key input to a window blocked by an open modal
         # child is consumed (True), never delivered — reporting it unhandled
@@ -2281,6 +2284,9 @@ class Window:
 
         While an open modal child blocks this window, the key is delivered to
         nothing and the call returns True.
+
+        ``modifier_keys`` holds the physical modifier masks only, never
+        ``MOD_ACCEL``; a sender resolves the primary modifier first.
         """
         if self._modal_blocked():
             return True

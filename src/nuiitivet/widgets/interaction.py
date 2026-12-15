@@ -1429,8 +1429,8 @@ class FocusScope(InteractionNode):
 class ShortcutNode(InteractionNode):
     """Holds the keyboard-shortcut bindings attached to a widget subtree.
 
-    The :class:`Application` collects these nodes and decides which ones are live
-    from each binding's :class:`~nuiitivet.input.shortcut.ShortcutScope`. The node
+    The window collects these nodes and decides which ones are live from each
+    binding's :class:`~nuiitivet.input.shortcut.ShortcutScope`. The node
     itself only stores bindings and reports which of them a keystroke matches.
     """
 
