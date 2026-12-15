@@ -169,6 +169,10 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
     the OS cursor is never set directly
   - An app's handler is called through `invoke_event_handler()`, never
     directly
+- What the widget says to assistive technology is one `SemanticsNode`,
+  attached through `attach_semantics`, never by writing `_semantics_node`
+  - A widget that answers with a descendant's node returns it from
+    `semantics_node`, and its `_create_semantics_node` returns `None`
 - A Material control is an `InteractiveWidget`, whose `paint()` draws the
   state layer and the focus ring
   - The container, the state layer, the border and the ring are drawn on

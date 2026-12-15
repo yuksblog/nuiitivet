@@ -44,7 +44,8 @@ class SemanticsEntry:
         rect: Where it is painted, ``(x, y, width, height)`` in the window's
             logical pixels.
         children: The ids of the entries beneath it, in reading order.
-        actions: What assistive technology can ask of it.
+        actions: What assistive technology can ask of it; nothing while it
+            is disabled.
     """
 
     id: int
@@ -60,8 +61,10 @@ class SemanticsTree:
 
     Attributes:
         entries: Every entry by id. The window's own is :data:`ROOT_ID`.
-        focus: The id of the entry that holds the keyboard focus, the window's
-            own when no widget does.
+        focus: The id of the entry that holds the keyboard focus: the
+            focused widget's, else its nearest ancestor's with an entry, else
+            the window's own. A focused widget with parts gives the part at
+            its focus scope's current stop.
     """
 
     entries: Mapping[int, SemanticsEntry]

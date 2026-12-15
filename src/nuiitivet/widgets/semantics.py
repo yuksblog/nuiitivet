@@ -87,6 +87,7 @@ class Semantics:
     max_value: Optional[float] = None
 
 
+# Starts at 1: ROOT_ID, 0, is the window's own entry.
 _ids = itertools.count(1)
 
 

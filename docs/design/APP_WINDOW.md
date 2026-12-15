@@ -457,7 +457,7 @@ flowchart LR
     placement["backends/pyglet/<br>window_placement.py"]
     alignment["layout/<br>alignment.py"]
     patches[the platform patches]
-    a11y[assistive technology]
+    a11y[the accessibility bridge]
     menubar[the menu bar]
     pyglet[pyglet]
 
@@ -515,7 +515,7 @@ flowchart LR
     window["runtime/<br>window.py"]
     scale[the UI scale]
     patches[the platform patches]
-    a11y[assistive technology]
+    a11y[the accessibility bridge]
     menubar[the menu bar]
     pyglet[pyglet]
 
@@ -564,7 +564,7 @@ flowchart LR
     gpu[the GPU frame]
     chrome["runtime/<br>chrome.py"]
     overlays[the dev overlays]
-    a11y[assistive technology]
+    a11y[the accessibility bridge]
 
     eventloop -- "draws the frames" --> runner
     runner -- "draws each open window's frame" --> window
@@ -601,7 +601,7 @@ flowchart LR
 | pyglet | the OS windows, their events and the platform loop |
 | the UI scale | the scale a window draws at, from the app's request and the OS's: `runtime/ui_scale.py` ([UI_SCALE.md](UI_SCALE.md)) |
 | the platform patches | the modules beside the runner that fill in what pyglet lacks on one OS, such as `backends/pyglet/ime/macos.py`, `text_commands_macos.py` and `mouse_cursor_macos.py` ([TEXT_EDITING.md](TEXT_EDITING.md)) |
-| assistive technology | the bridge that hands a window's semantics tree to the OS: `backends/pyglet/accessibility.py` and the `accessibility_macos.py`, `accessibility_windows.py` and `accessibility_linux.py` beside it ([ACCESSIBILITY.md](ACCESSIBILITY.md)) |
+| the accessibility bridge | the bridge that hands a window's semantics tree to the OS: `backends/pyglet/accessibility.py` and the `accessibility_macos.py`, `accessibility_windows.py` and `accessibility_linux.py` beside it ([ACCESSIBILITY.md](ACCESSIBILITY.md)) |
 | the GPU frame | the frame drawn through OpenGL: `backends/pyglet/gpu_frame.py` ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
 | the dev input layers | the dev modes that take an input event before the app, such as `dev/source_jump.py`, `dev/comment_mode.py` and `dev/layout_edit_mode.py` ([DEV_MODES.md](DEV_MODES.md)) |
 | the dev overlays | the marks the dev tools paint over a frame on screen, such as `dev/comment_overlay.py` and `dev/action_overlay.py` ([DEV_MODES.md](DEV_MODES.md), [DEV_BRIDGE.md](DEV_BRIDGE.md)) |

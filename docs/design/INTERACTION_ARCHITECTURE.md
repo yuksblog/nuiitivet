@@ -141,7 +141,7 @@ flowchart LR
     blockers[the blockers]
     containers[the containers]
     roving[the roving widgets]
-    assistive[the semantics bridge]
+    assistive[the semantics tree]
     viewport[the scroll viewports]
 
     backend -- "key events" --> window
@@ -213,7 +213,7 @@ flowchart LR
 | the blockers | the `FocusTraversalBlocker`s, which hide their subtree from Tab at times: `Clickable` in `widgets/clickable.py`, `Collapsible` in `layout/collapsible.py`, and `modifiers/block_focus_traversal.py`, which `modifiers/visible.py` uses ([LAYOUT.md](LAYOUT.md), [MODIFIER.md](MODIFIER.md)) |
 | the containers | the children a walk descends into, narrowed by a container that keeps children mounted off screen: `widgeting/widget_children.py`, `layout/deck.py` and `navigation/navigator.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [LAYOUT.md](LAYOUT.md), [NAVIGATION.md](NAVIGATION.md)) |
 | the roving widgets | a design system's widgets that move the focus among their parts, such as a menu, a slider and a list ([MATERIAL.md](MATERIAL.md)) |
-| the semantics bridge | the bridge that carries an action of assistive technology to a widget: `runtime/semantics_tree.py` ([ACCESSIBILITY.md](ACCESSIBILITY.md)) |
+| the semantics tree | the bridge that carries an action of assistive technology to a widget: `runtime/semantics_tree.py` ([ACCESSIBILITY.md](ACCESSIBILITY.md)) |
 | the scroll viewports | the viewports that scroll a widget or a rect on screen: `layout/scroll_viewport.py` ([LAYOUT.md](LAYOUT.md)) |
 
 ### Sequence
