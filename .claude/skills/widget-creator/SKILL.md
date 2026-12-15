@@ -140,6 +140,8 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
   - A lambda, or anything that is not a subscription: `self.bind(...)` in
     `on_mount`, which ends it at the unmount
 - A parameter takes a value or a `State`, never a `Topic`
+- Each class `__init__` takes is public, or a subclass of it is
+  (`tests/test_public_imports.py`)
 - The theme is read through `Theme.of(self)` in `build()`, or in `paint()` or
   `preferred_size()` for a widget with no `build()`; never in `__init__` or
   `on_mount`
@@ -198,7 +200,7 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
 
 ### 3. Registration
 
-- General widgets: `src/nuiitivet/widgets/__init__.py`
+- General widgets: `src/nuiitivet/__init__.py` (`__all__`)
 - Material widgets: `src/nuiitivet/material/__init__.py`
 
 ### 4. Testing

@@ -172,19 +172,19 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `navigation/proxy.py` | NAVIGATION |  |
 | `navigation/route.py` | NAVIGATION |  |
 | `nuiitivet/__init__.py` | PUBLIC_ROOT |  |
-| `nuiitivet/material/__init__.py` | PUBLIC_ROOT |  |
+| `nuiitivet/material/__init__.py` | - |  |
 | `observable/__init__.py` | - |  |
 | `observable/_notify.py` | OBSERVABLE |  |
 | `observable/_sentinel.py` | - |  |
 | `observable/batching.py` | OBSERVABLE |  |
-| `observable/clocks.py` | - | also claimed by PUBLIC_ROOT |
+| `observable/clocks.py` | - |  |
 | `observable/combine.py` | OBSERVABLE |  |
 | `observable/computed.py` | OBSERVABLE |  |
 | `observable/contexts.py` | - |  |
 | `observable/equality.py` | OBSERVABLE |  |
 | `observable/filtered.py` | OBSERVABLE |  |
 | `observable/protocols.py` | OBSERVABLE |  |
-| `observable/runtime.py` | OBSERVABLE | also claimed by DEV_BRIDGE, PUBLIC_ROOT |
+| `observable/runtime.py` | OBSERVABLE | also claimed by DEV_BRIDGE |
 | `observable/scanned.py` | OBSERVABLE |  |
 | `observable/switched.py` | OBSERVABLE |  |
 | `observable/timed.py` | OBSERVABLE |  |
@@ -209,8 +209,11 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `platform/desktop.py` | PUBLIC_ROOT |  |
 | `platform/file_dialog.py` | PUBLIC_ROOT |  |
 | `platform/file_dialog_browser.py` | WEB_TARGET |  |
+| `platform/file_dialog_cocoa.py` | - |  |
+| `platform/file_dialog_win32.py` | - |  |
 | `platform/ime.py` | TEXT_EDITING |  |
 | `platform/notification.py` | PUBLIC_ROOT |  |
+| `platform/notification_cocoa.py` | - |  |
 | `platform/notification_win32.py` | TRAY_ICON |  |
 | `platform/shell_open.py` | PUBLIC_ROOT |  |
 | `platform/tray.py` | TRAY_ICON |  |
@@ -236,7 +239,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `rendering/skia/` | - |  |
 | `rendering/skia/color.py` | - |  |
 | `rendering/skia/effects.py` | - |  |
-| `rendering/skia/font.py` | TYPOGRAPHY | also claimed by PUBLIC_ROOT |
+| `rendering/skia/font.py` | TYPOGRAPHY |  |
 | `rendering/skia/geometry.py` | - |  |
 | `rendering/skia/paint_cache.py` | BOX |  |
 | `rendering/skia/skia_module.py` | - |  |
