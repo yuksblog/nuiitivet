@@ -342,7 +342,7 @@ flowchart LR
     window[the window]
 
     tree & dispatch -- "ask for a frame with the tree changed" --> window
-    overlays -- "ask for a frame with the tree unchanged, the action marks excepted" --> window
+    overlays -- "ask for a frame with the tree unchanged" --> window
     window -- "draws a frame on the GPU" --> gpu
     gpu -- "reads whether the tree changed" --> window
     gpu -- "re-blits the window's cached frame while the tree is unchanged" --> window

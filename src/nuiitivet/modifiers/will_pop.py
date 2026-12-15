@@ -153,10 +153,9 @@ def will_pop(on_will_pop: WillPopCallback) -> WillPopModifier:
     while ``on_will_pop`` runs is refused. A callback that raises lets the
     back action through.
 
-    The back action reaches this scope only through a box decoration, such
-    as ``background`` or ``corner_radius``, and a ``ComposableWidget``.
-    Applied before another modifier, such as ``clickable`` or ``opacity``,
-    the scope is never asked.
+    The back action reaches this scope through the wrapper of every modifier
+    applied after it, such as ``clickable`` or ``opacity``, and through a
+    ``ComposableWidget``.
 
     Args:
         on_will_pop: Callback that returns True to continue pop, False to cancel.

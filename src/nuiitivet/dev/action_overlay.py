@@ -196,7 +196,7 @@ def _ensure_pump(app: Any, reg: _Registry) -> None:
             _stop_pump(reg)
             return
         try:
-            app.invalidate()
+            app.invalidate(content=False)
         except Exception:
             logger.debug("action_overlay: invalidate pump failed", exc_info=True)
 
@@ -227,7 +227,7 @@ def _record(app: Any, marker: Optional[_Marker], caption: str) -> None:
     _push_caption(reg, caption, now)
     _ensure_pump(app, reg)
     try:
-        app.invalidate()
+        app.invalidate(content=False)
     except Exception:
         logger.debug("action_overlay: invalidate on record failed", exc_info=True)
 

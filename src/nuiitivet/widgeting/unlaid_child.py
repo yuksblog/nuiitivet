@@ -48,7 +48,8 @@ def warn_child_without_rect(child: "WidgetKernel") -> None:
             f"unlaid_child:{parent_name}:{name}",
             "%s has no layout rect when it is painted: its parent %s never laid it out. "
             "A widget with no rect is not painted. %s.layout() must call super().layout(width, height) "
-            "and lay out each child: child.layout(width, height), then child.set_layout_rect(x, y, width, height).",
+            "and lay out each child: layout_child_if_needed(child, width, height), "
+            "then child.set_layout_rect(x, y, width, height).",
             name,
             parent_name,
             parent_name,

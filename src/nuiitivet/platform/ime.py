@@ -69,6 +69,6 @@ class IMEManager:
             self._cursor_source = None
 
     def update_window_info(self, x: int, y: int, width: int, height: int) -> None:
-        """Publish the window's screen location and logical size."""
+        """Publish the window's screen location and its size in device pixels."""
         self.window_location = (x, y)
         self.window_size = (width, height)

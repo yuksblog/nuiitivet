@@ -188,7 +188,7 @@ async with nv.Overlay.of(self).while_loading(my_custom_widget):
 
 ## Material Design 3 Transitions
 
-Each shortcut applies a pre-configured MD3 transition automatically. All transitions use Material Expressive spring-based easing (`EXPRESSIVE_DEFAULT_EFFECTS`).
+Each shortcut except `loading()` applies a pre-configured MD3 transition automatically; a loading indicator appears and disappears at once. The transitions use Material Expressive spring-based easing (`EXPRESSIVE_DEFAULT_EFFECTS`).
 
 | Shortcut | Enter | Exit | Scrim |
 | -------- | ----- | ---- | ----- |

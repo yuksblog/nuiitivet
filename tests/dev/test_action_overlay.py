@@ -42,10 +42,12 @@ class _App:
         self.height = 300
         self._window = object() if window else None
         self.invalidated = 0
+        self.content_flags: list[bool] = []
         self._focused_target = _Focus(focus_rect) if focus_rect is not None else None
 
-    def invalidate(self) -> None:
+    def invalidate(self, immediate: bool = False, content: bool = True) -> None:
         self.invalidated += 1
+        self.content_flags.append(content)
 
 
 class _Focus:
@@ -111,6 +113,15 @@ def test_record_click_adds_marker_and_caption() -> None:
     assert marker.text == "increment"
     assert [c.text for c in reg.captions] == ["click increment"]
     assert app.invalidated == 1
+
+
+def test_record_and_pump_leave_the_tree_unchanged(_clean_state: _FakeClock) -> None:
+    """The markers lie over the tree, so a record and each pump tick ask for a frame without a repaint."""
+    app = _App()
+    ao.record_click(app, 60, 40, target="increment")
+    _clean_state.scheduled[0](0.0)
+
+    assert app.content_flags == [False, False]
 
 
 def test_click_without_target_shows_bare_point() -> None:

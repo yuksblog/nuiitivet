@@ -194,7 +194,7 @@ class Window:
             RuntimeError: If the window has no content root yet.
         """
         if self._navigator is None:
-            raise RuntimeError("App has no navigator yet; its content root is not built.")
+            raise RuntimeError("Window has no navigator yet; its content root is not built.")
         return self._navigator
 
     @property
@@ -205,7 +205,7 @@ class Window:
             RuntimeError: If the window has no content root yet.
         """
         if self._overlay is None:
-            raise RuntimeError("App has no overlay yet; its content root is not built.")
+            raise RuntimeError("Window has no overlay yet; its content root is not built.")
         return self._overlay
 
     @property
@@ -1357,13 +1357,13 @@ class Window:
 
     def _update_background_color(self) -> None:
         if self._background_value is None:
-            raise ValueError("App background color could not be resolved")
+            raise ValueError("Window background color could not be resolved")
         try:
             rgba = resolve_color_to_rgba(self._background_value, theme=self._theme_manager.current)
         except Exception as exc:
-            raise ValueError("App background color could not be resolved") from exc
+            raise ValueError("Window background color could not be resolved") from exc
         if rgba is None:
-            raise ValueError("App background color could not be resolved")
+            raise ValueError("Window background color could not be resolved")
 
         self._background_color = rgba
 
