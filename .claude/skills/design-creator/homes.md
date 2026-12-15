@@ -205,6 +205,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `overlay/result.py` | OVERLAY |  |
 | `overlay/toast.py` | - |  |
 | `platform/badge.py` | - |  |
+| `platform/clipboard.py` | - |  |
 | `platform/desktop.py` | PUBLIC_ROOT |  |
 | `platform/file_dialog.py` | PUBLIC_ROOT |  |
 | `platform/file_dialog_browser.py` | WEB_TARGET |  |
@@ -252,7 +253,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `runtime/threading.py` | CONCURRENCY_MODEL |  |
 | `runtime/title_bar.py` | APP_WINDOW |  |
 | `runtime/ui_scale.py` | UI_SCALE |  |
-| `runtime/window.py` | APP_WINDOW | also claimed by DEV_BRIDGE, DEV_MODES, TEXT_EDITING, TRAY_ICON |
+| `runtime/window.py` | APP_WINDOW | also claimed by DEV_BRIDGE, DEV_MODES, TRAY_ICON |
 | `runtime/window_sizing.py` | APP_WINDOW |  |
 | `scrolling/controller.py` | LAYOUT |  |
 | `scrolling/scrollbar_style.py` | - |  |

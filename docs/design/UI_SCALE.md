@@ -298,5 +298,5 @@ sequenceDiagram
 - On the desktop, every size and position handed to the OS window or to the
   OS input method is in window units.
 - A change of `App.ui_scale` keeps each window's device-pixel size.
-- On the desktop, after a change of a window's `_scale`, the next frame lays
-  the root out again.
+- After a change of a window's `_scale`, the next frame lays the root out
+  again.

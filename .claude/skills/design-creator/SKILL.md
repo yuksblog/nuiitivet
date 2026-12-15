@@ -24,12 +24,11 @@ been a promise is no reason to stay a rule. The rows of the modules it draws
 are checked against the code; a row that does not fit is reported, not
 followed.
 
-**A rule, an edge or a contract states what the code keeps.** Where the code
-keeps less than the design intends, it says what the code keeps, and the gap
-is reported as a bug. The wording never stretches over the gap. Where an
-open issue already tracks the gap, it keeps the design's intent. A contract
-written into `widget-creator` or `modifier-creator` is held to the same
-test.
+**A rule, an edge or a contract states what the design intends.** Where the
+code keeps less, it still states the intent, and the gap is reported as a
+bug. A sentence the code keeps nowhere is no intent: it is dropped. A
+contract written into `widget-creator` or `modifier-creator` is held to the
+same test.
 
 ## Across the Docs
 
