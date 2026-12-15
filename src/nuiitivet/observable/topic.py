@@ -45,7 +45,8 @@ class Topic(Generic[T]):
 
     A Topic holds no value. It delivers every publish: an equal value is
     delivered again, and so is each of several published from a worker thread
-    before the UI thread runs. It keeps no subscriber alive.
+    before the UI thread runs. It keeps no subscriber alive that takes a weak
+    reference.
 
     As a class attribute, a Topic is per instance.
     """
@@ -84,6 +85,8 @@ class Topic(Generic[T]):
 
         A subscriber that raises is logged, and the others still run.
 
+        A ``batch()`` does not hold a publish back.
+
         Args:
             value: The event.
         """
@@ -112,8 +115,9 @@ class Topic(Generic[T]):
         takes no weak reference, such as a built-in method, is held until
         disposed.
 
-        A widget's method is called only while the widget is mounted. A value
-        published at any other time never reaches it. A lambda that calls into
+        A widget's method is called only while the widget is mounted, and a
+        ViewModel's while it is active. A value published at any other time
+        never reaches it. A lambda that calls into
         a widget is called whatever the widget's state.
 
         Args:

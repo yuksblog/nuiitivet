@@ -10,7 +10,10 @@ class ModifierElement:
     """Individual modifier element that can wrap or modify a widget."""
 
     def apply(self, widget: "Widget") -> "Widget":
-        """Apply this modifier to a widget, potentially returning a new wrapper widget."""
+        """Return ``widget`` changed in place, or a new widget that wraps it.
+
+        The element decides which, by the widget it is given.
+        """
         raise NotImplementedError
 
     def __or__(self, other: "ModifierElement") -> "Modifier":
@@ -21,7 +24,7 @@ class ModifierElement:
 
 
 class Modifier(ModifierElement):
-    """Base modifier class that can be chained."""
+    """A chain of elements, each applied to what the one before returned."""
 
     def __init__(self) -> None:
         self._modifiers: list[ModifierElement] = []

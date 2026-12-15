@@ -41,7 +41,10 @@ class PointerCapture:
 
 
 class PointerCaptureManager:
-    """Tracks pointer ownership so releases/cancels reach the right widget."""
+    """Tracks pointer ownership so releases/cancels reach the right widget.
+
+    Holds each widget weakly.
+    """
 
     def __init__(self) -> None:
         self._captures: Dict[int, PointerCapture] = {}
@@ -85,6 +88,7 @@ class PointerCaptureManager:
             record.update_from_event(event)
 
     def cancel(self, pointer_id: int) -> None:
+        """End the capture of ``pointer_id``; its owner gets a cancel event."""
         record = self._captures.pop(pointer_id, None)
         widget = record.widget() if record else None
         last_event = record.last_event if record else None

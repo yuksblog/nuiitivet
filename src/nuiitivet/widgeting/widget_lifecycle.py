@@ -29,7 +29,8 @@ def set_mount_listener(
     """Install the function called with each widget as its mount begins, or clear it with ``None``.
 
     The widget is as its constructor left it, with its parent set: no hook has
-    run, and ``on_mount`` has not.
+    run, and ``on_mount`` has not. A mount to the app the widget is mounted to
+    does not call it.
 
     Args:
         listener: Called on the UI thread. An exception it raises is logged.
@@ -120,6 +121,18 @@ class LifecycleHostMixin(SubscriptionOwner):
 
     # --- Lifecycle ---------------------------------------------------------
     def mount(self, app) -> None:
+        """Mount the widget to ``app``, then its children.
+
+        A mount to the app the widget is mounted to returns at once.
+
+        Args:
+            app: The window the tree is shown in, or ``None`` for a tree no
+                window owns.
+
+        Raises:
+            RuntimeError: In a debug run, after the mount, when the ``on_mount``
+                of a ``ComposableWidget`` ran clean but never reached the base.
+        """
         if __debug__:
             assert_ui_thread()
         # Mounting is idempotent: a widget already mounted to this app must not
@@ -164,6 +177,14 @@ class LifecycleHostMixin(SubscriptionOwner):
             )
 
     def unmount(self) -> None:
+        """Unmount the widget, then its children, cancel its pointer captures, and drop its app.
+
+        A second unmount with no mount between returns at once.
+
+        Raises:
+            RuntimeError: In a debug run, after the unmount, when ``on_unmount``
+                ran clean but never reached the base.
+        """
         if __debug__:
             assert_ui_thread()
         if self._unmounted:
@@ -234,10 +255,26 @@ class LifecycleHostMixin(SubscriptionOwner):
             )
 
     def on_mount(self) -> None:
+        """Called at each mount, after the pre-mount hooks, with the held subscriptions attached.
+
+        A held subscription whose value changed while the widget was unmounted
+        has already been called with the current value. The mount callbacks and
+        the children's mounts follow. A subscription made here with a method of
+        the widget ends at the next unmount. An override calls
+        ``super().on_mount()``: a ``ComposableWidget`` builds its subtree there.
+        """
         if __debug__:
             self._on_mount_chained = True
 
     def on_unmount(self) -> None:
+        """Called at each unmount, with the held subscriptions detached.
+
+        A ``State`` written here does not reach the widget's own methods. The
+        unmount callbacks, the dispose callbacks and the children's unmounts
+        follow. A subscription made here with a method of the widget is
+        attached at the next mount. An override calls ``super().on_unmount()``:
+        the bindings are disposed there.
+        """
         if __debug__:
             self._on_unmount_chained = True
 
@@ -268,7 +305,9 @@ class LifecycleHostMixin(SubscriptionOwner):
         that is cancelled when the widget unmounts.
 
         Registering after the widget is already mounted invokes the callback
-        immediately, so that modifiers applied to a live widget still fire.
+        immediately, so that modifiers applied to a live widget still fire. A
+        subscription the callback makes with a method of the widget ends at the
+        next unmount.
 
         Args:
             callback: A no-argument callable, sync or async.

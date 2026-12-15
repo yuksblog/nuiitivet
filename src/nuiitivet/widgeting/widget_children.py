@@ -72,6 +72,7 @@ class ChildContainerMixin:
         return self.children_snapshot()
 
     def clear_children(self) -> None:
+        """Remove every child and clear its parent link. A child that has an app unmounts."""
         try:
             self._children_store.clear()
             return
@@ -84,6 +85,13 @@ class ChildContainerMixin:
 
     # --- Mutation helpers --------------------------------------------------
     def add_child(self, widget) -> None:
+        """Append ``widget`` to the children, with this widget as its parent.
+
+        The child mounts at once when this widget has an app.
+
+        Args:
+            widget: The child to add.
+        """
         try:
             self._children_store.add(widget)
             return
@@ -101,6 +109,11 @@ class ChildContainerMixin:
                 exception_once(logger, "children_store_mount_child_exc", "widget.mount failed in fallback add_child")
 
     def remove_child(self, widget_or_index) -> None:
+        """Remove a child and clear its parent link. A child that has an app unmounts.
+
+        Args:
+            widget_or_index: The child, or its position among the children.
+        """
         try:
             self._children_store.remove(widget_or_index)
             return

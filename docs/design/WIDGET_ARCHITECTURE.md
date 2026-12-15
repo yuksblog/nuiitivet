@@ -1,512 +1,608 @@
 # Widget Architecture
 
-`Widget` and `ComposableWidget` stack one mixin module per responsibility.
-
 ## Overview
 
-`widget.py` composes `Widget` from the binding, lifecycle, input and children
-mixins over the base class `WidgetKernel`. `ComposableWidget` puts
-`BuilderHostMixin` on top of `Widget`. A call chains down the method
-resolution order.
+The widget architecture gives each widget its children, its mount, the
+`State`s it follows, the subtree its `build()` returns and how far its paint
+reaches.
 
 ### Structure
 
-```mermaid
-flowchart TB
-    widget["widgeting/<br>widget.py"]
-    builder["widgeting/<br>widget_builder.py"]
-    binding["widgeting/<br>widget_binding.py"]
-    lifecycle["widgeting/<br>widget_lifecycle.py"]
-    input["widgeting/<br>widget_input.py"]
-    children["widgeting/<br>widget_children.py"]
-    kernel["widgeting/<br>widget_kernel.py"]
+#### A mount spreads through the tree
 
-    widget -- "ComposableWidget is a" --> builder
-    builder -- "super(), into Widget" --> widget
-    widget -- "Widget is a, in this order" --> binding
-    binding -- "super()" --> lifecycle
-    lifecycle -- "super()" --> input
-    input -- "super()" --> children
-    children -- "super()" --> kernel
-```
-
-On one widget, the mixins call each other:
+A mount or an unmount, from the window or a parent to each widget below it.
 
 ```mermaid
 flowchart LR
-    widget["widgeting/<br>widget.py"]
-    builder["widgeting/<br>widget_builder.py"]
-    binding["widgeting/<br>widget_binding.py"]
-    lifecycle["widgeting/<br>widget_lifecycle.py"]
-    input["widgeting/<br>widget_input.py"]
-    children["widgeting/<br>widget_children.py"]
-    kernel["widgeting/<br>widget_kernel.py"]
-
-    lifecycle -- "on_mount()<br>on_unmount()" --> builder
-    lifecycle -- "on_unmount()" --> binding
-    builder -- "super().on_mount()<br>built.mount()<br>built.unmount()" --> lifecycle
-    builder -- "super().on_unmount()" --> binding
-    binding -- "super().on_unmount()<br>_hold()<br>_app" --> lifecycle
-    lifecycle -- "children_snapshot()" --> children
-    children -- "_app<br>child.mount()" --> lifecycle
-    input -- "_app" --> lifecycle
-    kernel -- "children" --> children
-    builder -- "built._parent<br>super().layout()<br>super().paint()<br>super().hit_test()" --> kernel
-    builder -- "invalidate()<br>mark_needs_layout()" --> widget
-    binding -- "invalidate()<br>_handle_dependency_invalidation()" --> widget
-    widget -- "_handle_scope_dependency()<br>_handle_scope_invalidation()" --> builder
-    widget -- "_built" --> builder
-```
-
-| Module | Role |
-| --- | --- |
-| `widgeting/widget.py` | composes `Widget`, the leaf-friendly base, and `ComposableWidget`, a widget with a `build()`; declares the layout and paint dependencies |
-| `widgeting/widget_builder.py` | `BuilderHostMixin`: builds a subtree in `build()`, holds it, and recomposes its scopes |
-| `widgeting/widget_binding.py` | `BindingHostMixin`: disposes what is bound to the widget at its next unmount; follows a `State` into the widget's own state |
-| `widgeting/widget_lifecycle.py` | `LifecycleHostMixin`: mounts and unmounts the widget and its children; attaches the subscriptions made with the widget's own methods while it is mounted |
-| `widgeting/widget_input.py` | `InputHubMixin`: receives the pointer, key, focus, scroll and file-drop events ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
-| `widgeting/widget_children.py` | `ChildContainerMixin`: keeps the child list in a `ChildrenStore` |
-| `widgeting/widget_kernel.py` | `WidgetKernel`: sizes, lays out, paints and hit-tests the widget, and keeps its rects ([LAYOUT.md](LAYOUT.md)) |
-
-### Promises
-
-- The rects and `_needs_layout` are written through `set_layout_rect`,
-  `set_last_rect`, `clear_last_rect`, `mark_needs_layout` and
-  `clear_needs_layout`.
-- Outside `widgeting/`, the built subtree is read as `built_child`.
-- `_parent` is written by the children store and the builder only.
-- The children store and the builder clear a child's `_parent` only while it
-  still points at their owner.
-- A child's link to its parent does not keep the parent alive. Neither does a
-  link the framework keeps from a widget's part back to the widget, such as
-  its children store, its layout engine or its interaction node, nor a
-  callback the widget handed a node of its own. With no link back from app
-  code, a subtree its parent dropped is freed by reference counting.
-
-## The Builder
-
-A `ComposableWidget`, the host, assembles the built subtree in `build()`.
-A scope of the built subtree recomposes alone.
-
-### Structure
-
-```mermaid
-flowchart LR
-    builder["widgeting/<br>widget_builder.py"]
-    widget["widgeting/<br>widget.py"]
-    lifecycle["widgeting/<br>widget_lifecycle.py"]
-    kernel["widgeting/<br>widget_kernel.py"]
-    dependency["theme/<br>dependency.py"]
-    window["runtime/<br>window.py"]
-    layout[layout/]
-    app[app code]
-
-    builder -- "build()<br>factory()" --> app
-    app -- "render_scope()<br>scope()<br>render_scope_with_handle()<br>handle.invalidate()" --> builder
-    builder -- "push_theme_reader()<br>pop_theme_reader()" --> dependency
-    dependency -- "rebuild()" --> builder
-    builder -- "built._parent" --> kernel
-    builder -- "built.mount()<br>built.unmount()" --> lifecycle
-    builder -- "super().layout()<br>super().paint()<br>super().hit_test()<br>super().preferred_size()" --> kernel
-    builder -- "invalidate()<br>mark_needs_layout()" --> widget
-    widget -- "_built" --> builder
-    window -- "flush_scope_recompositions()" --> builder
-    layout -- "invalidate_scope_id()" --> builder
-
-    classDef endpoint fill:none
-    class widget,lifecycle,kernel,dependency,window,layout,app endpoint
-```
-
-| Module | Role |
-| --- | --- |
-| `widgeting/widget_builder.py` | `BuilderHostMixin`: builds, holds and rebuilds the subtree; queues the scopes to recompose. `flush_scope_recompositions` flushes the queue. `RecomposeScope` names a scope, `ScopeHandle` invalidates it, and `ScopedFragment` holds its subtree |
-| `widgeting/widget.py` | asks the app for a frame; marks the host and its ancestors for layout; reads the built subtree's layout metadata where the host declares none (Overview) |
-| `widgeting/widget_lifecycle.py` | mounts and unmounts the built subtree (The Lifecycle) |
-| `widgeting/widget_kernel.py` | holds the parent link; lays out, paints, hit-tests and measures the host where its overrides chain to the base (Overview) |
-| `theme/dependency.py` | attributes a theme read inside `build()` to the host, and rebuilds the host when the theme changes ([THEME_CONSUMPTION.md](THEME_CONSUMPTION.md)) |
-| `runtime/window.py` | flushes the recompositions at the start of a frame ([GEOMETRY.md](GEOMETRY.md)) |
-| `layout/` | `ForEach` (`for_each.py`), a host that invalidates a scope itself ([LAYOUT.md](LAYOUT.md)) |
-| app code | the widget's `build()` and the scopes it renders |
-
-### Sequence
-
-#### A scope recomposes
-
-```mermaid
-sequenceDiagram
-    participant A as app code
-    participant B as widget_builder.py
-    participant W as widget.py
-    participant Win as runtime/window.py
-
-    A->>B: handle.invalidate()
-    B->>B: _schedule_scope_recomposition(scope_id): dirty, queued
-    opt the first entry for this host
-        B->>W: invalidate()
-    end
-    alt the host has an app
-        Note over Win: the next frame starts
-        Win->>B: flush_scope_recompositions()
-    else the host has no app
-        B->>B: flush_scope_recompositions(), at once
-    end
-    B->>B: _process_scope_recompositions(scope_ids)
-    B->>B: fragment.rebuild(), the scope alone
-```
-
-### Promises
-
-- A built subtree is parented to its host as soon as it is built.
-- A host holds the subtree it built when that subtree's mount begins.
-- A re-entry of a host's `build()` rebuilds only a scope that is new,
-  invalidated or holds no subtree. The caller that changed a scope's inputs
-  invalidates the scope.
-- An invalidation of a scope that holds a subtree calls the host's
-  `invalidate()` once until the next flush. An invalidation on a host with
-  no app flushes the queue at once.
-
-## The Bindings
-
-A widget binds a `Disposable` to its next unmount. `_observe` and `_follow`
-carry a `State` into the widget's own state. `_observe` with a dependency or
-a scope id names what a change invalidates.
-
-### Structure
-
-```mermaid
-flowchart LR
-    binding["widgeting/<br>widget_binding.py"]
-    lifecycle["widgeting/<br>widget_lifecycle.py"]
-    held["widgeting/<br>held_subscription.py"]
-    probe["widgeting/<br>binding_probe.py"]
-    widget["widgeting/<br>widget.py"]
-    builder["widgeting/<br>widget_builder.py"]
-    observable[observable/]
-    window["runtime/<br>window.py"]
-    app[app code]
-    framework[a widget of the framework]
-
-    app -- "bind()" --> binding
-    framework -- "_observe()<br>_follow()" --> binding
-    binding -- "_hold()" --> lifecycle
-    binding -- "subscribe()<br>dispose()" --> observable
-    observable -- "_on_change()" --> binding
-    binding -- "callback()" --> framework
-    binding -- "notify_binding_probe()" --> probe
-    held -- "after_deliver()" --> binding
-    binding -- "invalidate()" --> widget
-    window -- "flush_binding_invalidations()" --> binding
-    binding -- "_handle_dependency_invalidation()" --> widget
-    widget -- "_handle_scope_dependency()<br>_handle_scope_invalidation()" --> builder
-    binding -- "flush_scope_recompositions()" --> builder
-
-    classDef endpoint fill:none
-    class lifecycle,held,probe,widget,builder,observable,window,app,framework endpoint
-```
-
-| Module | Role |
-| --- | --- |
-| `widgeting/widget_binding.py` | `BindingHostMixin`: disposes the bound `Disposable`s at the next unmount; follows a `State` into the widget's own state; queues the invalidations a change names and flushes the queue |
-| `widgeting/widget_lifecycle.py` | holds a widget's method that `_observe` hands over (The Lifecycle) |
-| `widgeting/held_subscription.py` | delivers a value to a held method, then calls `after_deliver` (The Lifecycle) |
-| `widgeting/binding_probe.py` | counts the updates delivered to each widget for the dev profiler (The Lifecycle) |
-| `widgeting/widget.py` | routes a named dependency or a scope id to the builder; drops the cache a dependency names when no scope takes it (Overview) |
-| `widgeting/widget_builder.py` | recomposes the scopes that read a dependency, or the scope an id names (The Builder) |
-| `observable/` | `State` and `ComputedState` (`value.py`, `computed.py`) call `_on_change` for a callback that is no method of the widget ([OBSERVABLE.md](OBSERVABLE.md)) |
-| `runtime/window.py` | flushes the queue at the start of a frame, before and after the scope flush ([GEOMETRY.md](GEOMETRY.md)) |
-| app code | binds what ends at the widget's next unmount |
-| a widget of the framework | follows a `State` passed to it, with `_observe`, or with `_follow` from a property setter |
-
-### Sequence
-
-#### A State fires into a widget
-
-```mermaid
-sequenceDiagram
-    participant O as observable/
-    participant H as held_subscription.py
-    participant B as widget_binding.py
-    participant F as a widget of the framework
-    participant W as widget.py
-    participant Bu as widget_builder.py
-    participant Win as runtime/window.py
-
-    alt the callback is a method of the widget
-        opt _observe named a dependency or a scope
-            H->>B: after_deliver(widget), once the method has the value
-        end
-    else any other callable
-        O->>B: _on_change(value)
-        B->>F: the callback(value)
-    end
-    opt a dependency or a scope is named
-        B->>B: queue (widget, dependency, scope_id)
-        opt the first entry for this widget
-            B->>W: invalidate()
-        end
-        alt the widget has an app
-            Note over Win: the next frame starts
-            Win->>B: flush_binding_invalidations()
-        else the widget has no app
-            B->>B: flush_binding_invalidations(), at once
-        end
-        B->>W: _handle_dependency_invalidation(scope_id), each scope
-        W->>Bu: _handle_scope_invalidation(scope_id)
-        B->>W: _handle_dependency_invalidation(dependency, or None when none is named), when no scope took it
-        opt a named dependency on a ComposableWidget
-            W->>Bu: _handle_scope_dependency(dependency)
-        end
-        opt no dependency is named, or no scope reads it
-            W->>W: drop the layout cache, the paint cache, or both
-        end
-        B->>Bu: flush_scope_recompositions()
-    end
-```
-
-### Promises
-
-- A change that names a dependency or a scope calls the widget's
-  `invalidate()` once until the next flush. A change on a widget with no app
-  flushes the queue at once.
-
-## The Lifecycle
-
-`mount` and `unmount` run the hooks, the callbacks and the children. A
-widget holds the `State` subscriptions made with its own methods: a mount
-attaches them, an unmount detaches them.
-
-### Structure
-
-```mermaid
-flowchart LR
-    lifecycle["widgeting/<br>widget_lifecycle.py"]
-    lookup["widgeting/<br>context_lookup.py"]
-    geometry["layout/<br>geometry.py"]
-    callbacks["widgeting/<br>callbacks.py"]
-    binding["widgeting/<br>widget_binding.py"]
-    builder["widgeting/<br>widget_builder.py"]
+    window[the window]
+    entries[the overlay's entries]
     store["widgeting/<br>children_store.py"]
-    pointer["runtime/<br>pointer.py"]
-    window["runtime/<br>window.py"]
-    viewmodel["widgeting/<br>view_model.py"]
-    snapshot["dev/<br>snapshot.py"]
-    held["widgeting/<br>held_subscription.py"]
-    observable[observable/]
-    probe["widgeting/<br>binding_probe.py"]
-    app[app code]
+    builder["widgeting/<br>widget_builder.py"]
+    lifecycle["widgeting/<br>widget_lifecycle.py"]
+    children["widgeting/<br>widget_children.py"]
 
-    window -- "root.mount()<br>root.unmount()" --> lifecycle
-    lifecycle -- "child.mount()<br>child.unmount()" --> lifecycle
-    store -- "child.mount()<br>child.unmount()" --> lifecycle
-    builder -- "built.mount()<br>built.unmount()" --> lifecycle
-    lifecycle -- "forget_app_scope()" --> lookup
-    lookup -- "_add_pre_mount_hook()" --> lifecycle
-    geometry -- "_add_pre_mount_hook()<br>add_unmount_callback()" --> lifecycle
-    viewmodel -- "_add_pre_mount_hook()<br>_add_unmount_hook()" --> lifecycle
-    snapshot -- "set_mount_listener()" --> lifecycle
-    lifecycle -- "write()" --> snapshot
-    lifecycle -- "report_contained()<br>invoke_event_handler()" --> callbacks
-    lifecycle -- "on_mount()<br>on_unmount()<br>callback()" --> app
-    app -- "super().on_mount()<br>super().on_unmount()" --> builder
-    app -- "super().on_unmount()" --> binding
-    builder -- "super().on_mount()" --> lifecycle
-    builder -- "super().on_unmount()" --> binding
-    binding -- "super().on_unmount()" --> lifecycle
-    lifecycle -- "cancel_all_for()" --> pointer
-    app -- "add_mount_callback()<br>add_unmount_callback()<br>on_dispose()<br>super().on_mount()" --> lifecycle
-    app -- "state.subscribe()" --> observable
-    observable -- "_hold_subscription()" --> lifecycle
-    binding -- "_hold()" --> lifecycle
-    lifecycle -- "hold()<br>attach()<br>detach_all()" --> held
-    held -- "_attach()<br>dispose()" --> observable
-    observable -- "value" --> held
-    held -- "method()" --> app
-    held -- "notify_binding_probe()" --> probe
-    held -- "after_deliver()" --> binding
+    window -- "mounts and unmounts the root" --> lifecycle
+    lifecycle -- "the children to mount and unmount" --> children
+    store -- "mounts an added child, unmounts a removed one" --> lifecycle
+    builder -- "mounts and unmounts the built subtree" --> lifecycle
+    entries -- "unmount the widget of a disposed entry" --> lifecycle
 
     classDef endpoint fill:none
-    class lookup,geometry,callbacks,binding,builder,store,pointer,window,viewmodel,snapshot,observable,app endpoint
+    class window,entries endpoint
 ```
+
+#### A mount runs on one widget
+
+One widget's mount or unmount, from its lifecycle to the code each step
+runs.
+
+```mermaid
+flowchart LR
+    lifecycle["widgeting/<br>widget_lifecycle.py"]
+    builder["widgeting/<br>widget_builder.py"]
+    binding["widgeting/<br>widget_binding.py"]
+    held["widgeting/<br>held_subscription.py"]
+    subclass[a Widget subclass]
+    lifecyclemods["modifiers/<br>lifecycle.py"]
+    lookup["widgeting/<br>context_lookup.py"]
+    started[the objects the mount starts]
+    snapshot["dev/<br>snapshot.py"]
+    pointer["runtime/<br>pointer.py"]
+    callbacks["widgeting/<br>callbacks.py"]
+    observable[observable/]
+
+    lifecycle -- "the mount and unmount overrides" --> subclass
+    lifecycle -- "the mount and unmount overrides" --> builder
+    lifecycle -- "the unmount override" --> binding
+    binding -- "disposes what is bound" --> observable
+    subclass & lifecyclemods -- "mount and unmount callbacks" --> lifecycle
+    lifecycle -- "attaches and detaches the held subscriptions" --> held
+    lookup -- "a hook for each mount" --> lifecycle
+    lifecycle -- "forgets the remembered app scope" --> lookup
+    started -- "what runs at each mount and each unmount" --> lifecycle
+    snapshot -- "listens for each mount as it begins" --> lifecycle
+    lifecycle -- "releases the pointer captures" --> pointer
+    lifecycle -- "runs the callbacks and contains a failure" --> callbacks
+
+    classDef endpoint fill:none
+    class subclass,lifecyclemods,lookup,started,snapshot,pointer,callbacks,observable endpoint
+```
+
+#### An owner holds its subscriptions
+
+A subscription, from the widget or the `ViewModel` that makes it to the part
+that keeps it.
+
+```mermaid
+flowchart LR
+    lifecycle["widgeting/<br>widget_lifecycle.py"]
+    binding["widgeting/<br>widget_binding.py"]
+    kernel["widgeting/<br>widget_kernel.py"]
+    held["widgeting/<br>held_subscription.py"]
+    subclass[a Widget subclass]
+    viewmodel["widgeting/<br>view_model.py"]
+    observable[observable/]
+
+    subclass -- "subscribes with its own method" --> observable
+    observable -- "hands that subscription to the widget" --> lifecycle
+    subclass -- "follows a State" --> binding
+    kernel -- "follows the State a size or the padding is given as" --> binding
+    binding -- "holds a followed method" --> lifecycle
+    subclass -- "binds what ends at the next unmount" --> binding
+    binding -- "subscribes a plain callback" --> observable
+    lifecycle -- "attaches while mounted" --> held
+    viewmodel -- "holds its own subscriptions while it is active" --> held
+    held -- "attaches the method" --> observable
+    held -- "the value it missed" --> subclass
+
+    classDef endpoint fill:none
+    class subclass,viewmodel,observable endpoint
+```
+
+#### A change invalidates a widget
+
+A `State`'s change, from its new value to the flush at the next frame's
+start.
+
+```mermaid
+flowchart LR
+    held["widgeting/<br>held_subscription.py"]
+    binding["widgeting/<br>widget_binding.py"]
+    widget["widgeting/<br>widget.py"]
+    kernel["widgeting/<br>widget_kernel.py"]
+    builder["widgeting/<br>widget_builder.py"]
+    subclass[a Widget subclass]
+    observable[observable/]
+    window[the window]
+    settle[the settle]
+    profiler[the dev profiler]
+    engine["layout/<br>layout_engine.py"]
+    callbacks["widgeting/<br>callbacks.py"]
+
+    observable -- "each new value" --> held
+    held -- "delivers the value" --> subclass
+    held & binding -- "count each update" --> profiler
+    held -- "what the change invalidates" --> binding
+    observable -- "a plain callback's change" --> binding
+    binding -- "calls the plain callback" --> subclass
+    binding -- "requests a frame" --> widget
+    binding -- "what the change invalidates" --> widget
+    widget -- "marks the widget for layout and paint" --> kernel
+    widget -- "drops the paint cache a change names" --> subclass
+    widget -- "drops the cache of the widget's layout" --> engine
+    widget -- "requests a frame" --> window
+    widget -- "a dependency or a scope to recompose" --> builder
+    builder -- "requests a frame" --> widget
+    window -- "flushes the invalidations at the frame's start" --> binding
+    window -- "flushes the recompositions at the frame's start" --> builder
+    settle -- "flushes the invalidations before its layout" --> binding
+    settle -- "flushes the recompositions before its layout" --> builder
+    binding -- "flushes the recompositions after its own queue" --> builder
+    builder -- "counts each recomposition" --> profiler
+    binding & builder -- "contain a failing invalidation or rebuild" --> callbacks
+
+    classDef endpoint fill:none
+    class subclass,observable,window,settle,profiler,engine,callbacks endpoint
+```
+
+#### A child joins its parent
+
+A child, from the code that adds it to its parent link and its mount.
+
+```mermaid
+flowchart LR
+    children["widgeting/<br>widget_children.py"]
+    store["widgeting/<br>children_store.py"]
+    kernel["widgeting/<br>widget_kernel.py"]
+    builder["widgeting/<br>widget_builder.py"]
+    lifecycle["widgeting/<br>widget_lifecycle.py"]
+    widget["widgeting/<br>widget.py"]
+    subclass[a Widget subclass]
+    foreach["layout/<br>for_each.py"]
+
+    subclass -- "adds and removes children" --> children
+    children -- "keeps the children" --> store
+    foreach -- "reconciles the children with its items" --> store
+    store -- "sets and clears the parent link" --> kernel
+    builder -- "sets and clears the built subtree's parent link" --> kernel
+    store -- "mounts an added child, unmounts a removed one" --> lifecycle
+    builder -- "mounts and unmounts the built subtree" --> lifecycle
+    store -- "marks the owner for layout" --> widget
+
+    classDef endpoint fill:none
+    class subclass,foreach endpoint
+```
+
+#### A walk climbs the parent links
+
+A walk, from a widget up through its ancestors.
+
+```mermaid
+flowchart LR
+    widget["widgeting/<br>widget.py"]
+    kernel["widgeting/<br>widget_kernel.py"]
+    walks[the upward walks]
+
+    walks -- "find the nearest ancestor of a type" --> widget
+    walks -- "follow the parent links" --> kernel
+    widget -- "climbs the parent links" --> kernel
+
+    classDef endpoint fill:none
+    class walks endpoint
+```
+
+#### A walk descends into the children
+
+A walk, from a widget down through its children and its built subtree.
+
+```mermaid
+flowchart LR
+    children["widgeting/<br>widget_children.py"]
+    builder["widgeting/<br>widget_builder.py"]
+    kernel["widgeting/<br>widget_kernel.py"]
+    walks[the downward walks]
+
+    kernel -- "the children to paint and hit-test" --> children
+    walks -- "the children a walk descends into" --> children
+    walks -- "the built subtree a walk descends into" --> builder
+
+    classDef endpoint fill:none
+    class walks endpoint
+```
+
+#### A reach is reported
+
+A widget's reach, from the widget that knows it to the code that reads it.
+
+```mermaid
+flowchart LR
+    bounds["rendering/<br>visual_bounds.py"]
+    widget["widgeting/<br>widget.py"]
+    kernel["widgeting/<br>widget_kernel.py"]
+    transformers[the transform modifiers]
+    movers[the other widgets whose reach changes without a layout]
+    cull[the cull]
+    paintcache["rendering/skia/<br>paint_cache.py"]
+
+    transformers -- "measure their child's reach under the transform" --> bounds
+    movers & transformers -- "tell the containers above that their reach changed" --> kernel
+    cull -- "skips a child whose rect and reach lie outside the clip" --> widget
+    cull -- "keeps the children's largest reach on their container" --> kernel
+    paintcache -- "sizes a recording to its widget's rect and reach" --> widget
+
+    classDef endpoint fill:none
+    class transformers,movers,cull,paintcache endpoint
+```
+
+#### A subtree is faded
+
+A fade, from the widget that fades a subtree to the layer cut to where the
+subtree paints.
+
+```mermaid
+flowchart LR
+    reach["widgeting/<br>paint_reach.py"]
+    widget["widgeting/<br>widget.py"]
+    kernel["widgeting/<br>widget_kernel.py"]
+    children["widgeting/<br>widget_children.py"]
+    builder["widgeting/<br>widget_builder.py"]
+    faders[the faders]
+    measured[the measured widgets]
+    canvas[the canvas]
+
+    faders -- "ask where a subtree paints" --> reach
+    reach -- "asks each widget for its reach at its layout rect" --> widget
+    reach -- "walks the children" --> children
+    reach -- "walks the built subtree" --> builder
+    measured -- "measure how far they paint past their rect" --> reach
+    reach -- "lapses a kept reach the paint generation outran" --> kernel
+    widget -- "advances the paint generation at each invalidation" --> kernel
+    faders -- "fade the subtree on a layer cut to where it paints" --> canvas
+
+    classDef endpoint fill:none
+    class faders,measured,canvas endpoint
+```
+
+#### The participants
 
 | Module | Role |
 | --- | --- |
-| `widgeting/widget_lifecycle.py` | `LifecycleHostMixin`, a `SubscriptionOwner`: links the widget to its app; runs the hooks and the callbacks at each mount and unmount; holds the subscriptions made with the widget's methods; checks that the overrides chained |
-| `widgeting/context_lookup.py` | forgets the remembered `AppScope` at a mount or unmount ([THEME_CONSUMPTION.md](THEME_CONSUMPTION.md)); `ContextProxy`, the base of a service proxy; for `AppProxy` and `WindowProxy`, a hook that remembers the app or the window at each mount ([APP_WINDOW.md](APP_WINDOW.md)) |
-| `layout/geometry.py` | `GeometryProxy`, whose hook follows the nearest `Geometry` at each mount ([GEOMETRY.md](GEOMETRY.md)) |
-| `widgeting/callbacks.py` | `report_contained`, which hands a contained hook exception to the listening sinks; `invoke_event_handler`, which contains a mount or unmount callback ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
-| `widgeting/widget_binding.py` | disposes the bound `Disposable`s in the unmount chain; hands the lifecycle a widget's method that `_observe` follows, with what a change invalidates (The Bindings) |
-| `widgeting/widget_builder.py` | builds the subtree in the mount chain and mounts it; unmounts it in the unmount chain (The Builder) |
-| `widgeting/children_store.py` | mounts a child added to a mounted owner and unmounts a child it removes (The Children) |
-| `runtime/pointer.py` | releases a widget's pointer captures when it unmounts ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
-| `runtime/window.py` | mounts and unmounts the root ([APP_WINDOW.md](APP_WINDOW.md)) |
-| `widgeting/view_model.py` | `ViewModel`, whose hooks start it at its owner's mount, or take its queued stop back, and at the unmount queue its stop, or stop it when the owner has no app ([VIEW_MODEL.md](VIEW_MODEL.md)) |
-| `dev/snapshot.py` | a reload's mount listener, which writes the `State` values of a widget's ViewModels and of the widget as its mount begins ([HOT_RELOAD.md](HOT_RELOAD.md)) |
-| `widgeting/held_subscription.py` | `HeldSubscription`: attaches one held subscription while its widget is mounted; keeps its method as the plain function; calls it with a value it missed |
-| `observable/` | `State` and `ComputedState` (`value.py`, `computed.py`) attach a held method and deliver its value; `StateBase.subscribe` (`protocols.py`) hands a subscription made with a widget's method to the widget ([OBSERVABLE.md](OBSERVABLE.md)) |
-| `widgeting/binding_probe.py` | counts the updates delivered to each widget for the dev profiler |
-| app code | the widget's overrides, callbacks and subscribed methods |
+| `widgeting/widget.py` | `Widget`, built on `BindingHostMixin`, `LifecycleHostMixin`, `InputHubMixin`, `ChildContainerMixin` and `WidgetKernel`, and `ComposableWidget`, a `Widget` with a `build()`: the bases every widget derives from |
+| `widgeting/widget_builder.py` | `BuilderHostMixin`, the host of the subtree `build()` returns and of the scopes in it (The Builder) |
+| `widgeting/widget_binding.py` | `BindingHostMixin`: the `State`s a widget follows, and the queue of what their changes invalidate |
+| `widgeting/widget_lifecycle.py` | `LifecycleHostMixin`, a `SubscriptionOwner`: the one path a widget and its children are mounted and unmounted through |
+| `widgeting/held_subscription.py` | `HeldSubscription`, a `State` subscription its owner holds, attached while the owner listens and called with the value it missed |
+| `widgeting/widget_children.py` | `ChildContainerMixin`: the widget's calls on its children, and the children a walk descends into |
+| `widgeting/children_store.py` | `ChildrenStore`, the children of one widget in order, each linked and mounted as it joins and unmounted and unlinked as it leaves |
+| `widgeting/widget_kernel.py` | `WidgetKernel`, the state every widget carries, such as its parent link, its rects, its paint generation and its children's largest reach |
+| `widgeting/paint_reach.py` | `subtree_paint_bounds`, where a subtree paints, and `DrawnReach`, what one paint drew past its rect |
+| `rendering/visual_bounds.py` | `transformed_outsets`, the reach of a rect under a transform, from the reach it has before it |
+| a Widget subclass | the widget's own code: its overrides, the callbacks registered on it, the methods it subscribes with and the children it adds |
+| the window | the window, which owns the root and runs each frame: `runtime/window.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
+| the overlay's entries | the entries an overlay shows, each of which unmounts its widget as it is disposed: `overlay/overlay_entry.py` ([OVERLAY.md](OVERLAY.md)) |
+| `observable/` | the `State`s a widget follows, whose subscriptions land on `StateBase` in `observable/protocols.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
+| `modifiers/lifecycle.py` | `on_mount` and `on_unmount`, a callback registered on the widget itself ([MODIFIER.md](MODIFIER.md)) |
+| `widgeting/context_lookup.py` | the `.of()` lookups, with the remembered `AppScope` and `ContextProxy` ([APP_WINDOW.md](APP_WINDOW.md)) |
+| the objects the mount starts | the objects a widget holds whose start runs at the widget's mount and whose stop follows its unmount: `GeometryProxy` in `layout/geometry.py` and `ViewModel` in `widgeting/view_model.py` ([GEOMETRY.md](GEOMETRY.md), [VIEW_MODEL.md](VIEW_MODEL.md)) |
+| `widgeting/view_model.py` | `ViewModel`, a `SubscriptionOwner` that listens while it is active ([VIEW_MODEL.md](VIEW_MODEL.md)) |
+| `dev/snapshot.py` | the hot reload's mount listener ([HOT_RELOAD.md](HOT_RELOAD.md)) |
+| `runtime/pointer.py` | the pointer captures ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
+| `widgeting/callbacks.py` | the run of a callback, an async one as a task, and the containment of its failure ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
+| the dev profiler | the count of the updates delivered to each widget and of each recomposition: `widgeting/binding_probe.py` and `dev/profiling.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| the settle | the pass a dev bridge action or a test runs to bring the tree up to date outside a frame: `_interaction/action.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| `layout/layout_engine.py` | the layout engine a container lays its children out with, and its cache ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
+| `layout/for_each.py` | `ForEach`, which reconciles its children with its items ([LAYOUT.md](LAYOUT.md)) |
+| the upward walks | the code that climbs the parent links, such as `widgeting/context_lookup.py`, `runtime/shortcut_dispatch.py` and a design system's menus ([APP_WINDOW.md](APP_WINDOW.md), [KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md), [MATERIAL.md](MATERIAL.md)) |
+| the downward walks | the code that descends through a widget's children and its built subtree, such as the Tab traversal in `runtime/window.py`, `theme/dependency.py` and `layout/layout_utils.py` ([APP_WINDOW.md](APP_WINDOW.md), [THEME.md](THEME.md), [RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
+| the transform modifiers | the modifiers that move, scale or fade their child at paint: `modifiers/transform.py` and `modifiers/visible.py` ([MODIFIER.md](MODIFIER.md)) |
+| the other widgets whose reach changes without a layout | the widgets whose shadows, focus ring or divider change their reach: `widgets/box.py`, `widgets/clickable.py` and a design system's list items ([BOX.md](BOX.md), [MATERIAL.md](MATERIAL.md)) |
+| the cull | the paint of a container's children, which skips a child that lies outside the clip: `layout/layout_utils.py` ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
+| `rendering/skia/paint_cache.py` | `CachedPaintMixin`, a widget's recording sized to its rect and reach ([BOX.md](BOX.md)) |
+| the faders | the widgets that fade a subtree on a layer: `modifiers/transform.py` and `modifiers/visible.py`, and a design system's disabled button and page transition ([MODIFIER.md](MODIFIER.md), [MATERIAL.md](MATERIAL.md)) |
+| the measured widgets | the widgets whose reach is known once painted: `widgets/text.py`, and a design system's text fields, search bars and date pickers ([TYPOGRAPHY.md](TYPOGRAPHY.md), [MATERIAL.md](MATERIAL.md)) |
+| the canvas | the Skia canvas, with the opacity layer a fade is drawn on: `rendering/skia/color.py` |
 
 ### Sequence
 
 #### A widget mounts
 
+One widget's mount, from the store that mounts it to its children's mounts.
+
 ```mermaid
 sequenceDiagram
-    participant S as children_store.py
-    participant L as widget_lifecycle.py
-    participant A as app code
-    participant B as widget_builder.py
-    participant D as dev/snapshot.py
+    participant S as widgeting/<br>children_store.py
+    participant L as widgeting/<br>widget_lifecycle.py
+    participant D as dev/<br>snapshot.py
+    participant K as widgeting/<br>context_lookup.py
+    participant F as the objects the mount starts
+    participant H as widgeting/<br>held_subscription.py
+    participant W as a Widget subclass
+    participant B as widgeting/<br>widget_builder.py
+    participant C as widgeting/<br>widget_lifecycle.py (child)
 
-    S->>L: mount(app)
+    S->>L: mounts the widget
     opt a mount listener is set
-        L->>D: write(widget)
+        L->>D: reports the widget as its mount begins
     end
-    L->>L: _mounted = True, _app = app, forget_app_scope
-    L->>L: the pre-mount hooks
-    L->>L: attach the held subscriptions
-    L->>L: _mounting = True
-    L->>A: on_mount(), contained
-    A->>B: super().on_mount()
-    B->>L: super().on_mount(), down the MRO, sets _on_mount_chained
-    opt the host holds no built subtree
-        B->>B: evaluate_build()
+    L->>K: forgets the remembered app scope
+    loop each pre-mount hook, in the order it was added
+        alt a ContextProxy's
+            L->>K: runs the hook
+        else a GeometryProxy's or a ViewModel's
+            L->>F: runs the hook
+        end
     end
-    B->>B: _mount_built(built), unless build() returned the host
-    L->>L: the mount callbacks
-    L->>L: _mounting = False
-    L->>L: mount(app) on each child
-    alt the override ran clean and a ComposableWidget never chained
-        L->>L: raise RuntimeError naming the widget and the hook
+    L->>H: attaches the held subscriptions
+    L->>W: runs the mount override
+    W->>B: chains the mount override
+    B->>L: chains to the base
+    opt the host holds no subtree
+        B->>W: builds the subtree
     end
+    B->>C: mounts the subtree it holds
+    L->>W: runs the mount callbacks
+    L->>C: mounts each child
 ```
 
 #### A widget unmounts
 
-```mermaid
-sequenceDiagram
-    participant S as children_store.py
-    participant L as widget_lifecycle.py
-    participant A as app code
-    participant B as widget_builder.py
-    participant Bi as widget_binding.py
-
-    S->>L: unmount()
-    L->>L: _unmounting = True, detach the held subscriptions
-    L->>A: on_unmount(), contained
-    A->>B: super().on_unmount()
-    B->>B: _unmount_built()
-    B->>Bi: super().on_unmount()
-    Bi->>Bi: _dispose_bindings()
-    Bi->>L: super().on_unmount(), sets _on_unmount_chained
-    L->>L: the unmount callbacks, the dispose callbacks, cancel the mount tasks
-    L->>L: unmount() on each child, cancel the pointer captures
-    L->>L: the unmount hooks
-    L->>L: _app = None, forget_app_scope, _unmounting = False
-    alt the override ran clean and never chained
-        L->>L: raise RuntimeError naming the widget and the hook
-    end
-```
-
-#### A widget mounts again
+One widget's unmount, from the store that unmounts it to the app scope it
+forgets.
 
 ```mermaid
 sequenceDiagram
-    participant L as widget_lifecycle.py
-    participant H as held_subscription.py
+    participant S as widgeting/<br>children_store.py
+    participant L as widgeting/<br>widget_lifecycle.py
+    participant H as widgeting/<br>held_subscription.py
+    participant W as a Widget subclass
+    participant B as widgeting/<br>widget_builder.py
+    participant Bi as widgeting/<br>widget_binding.py
     participant O as observable/
-    participant A as app code
+    participant C as widgeting/<br>widget_lifecycle.py (child)
+    participant P as runtime/<br>pointer.py
+    participant F as the objects the mount starts
+    participant K as widgeting/<br>context_lookup.py
 
-    Note over L: unmount()
-    L->>H: detach_all(the held subscriptions)
-    H->>O: dispose() each attachment
-    H->>H: keep the value each one saw
-    H->>H: drop the ones made in on_mount or a mount callback
-    Note over O: a writer changes the State
-    Note over L: mount(app)
-    L->>H: attach(widget), each one, after the pre-mount hooks
-    H->>O: _attach(the method, bound to the widget)
-    opt the value differs from the one it saw
-        H->>A: the method(the current value)
+    S->>L: unmounts the widget
+    L->>H: detaches the held subscriptions
+    L->>W: runs the unmount override
+    W->>B: chains the unmount override
+    B->>C: unmounts the built subtree
+    B->>Bi: chains the unmount override
+    Bi->>O: disposes what is bound
+    Bi->>L: chains to the base
+    loop each unmount callback, in the order it was added
+        alt a GeometryProxy's
+            L->>F: runs the callback
+        else
+            L->>W: runs the callback
+        end
     end
-    L->>A: on_mount(), with _mounting set
-    A->>O: state.subscribe(method)
-    O->>L: _hold_subscription(state, method)
-    L->>H: hold(), dropped at the next unmount
+    L->>W: runs the dispose callbacks
+    L->>W: cancels the mount callbacks still running
+    L->>C: unmounts each child
+    L->>P: releases the pointer captures
+    L->>F: runs a ViewModel's unmount hook
+    L->>K: forgets the remembered app scope
 ```
 
-### Promises
+#### A change reaches the next frame
 
-- A second `mount(app)` on a widget mounted to the same app returns at once.
-- The mount listener is called with a widget as its mount begins, ahead of
-  the mounted flag and of every pre-mount hook. A mount that returns at once
-  does not call it.
-- A pre-mount hook runs at each mount, ahead of `on_mount`. One added to a
-  mounted widget runs at once.
-- An unmount hook runs at each unmount, once the children have unmounted.
-  The widget still has its app while the hook runs.
-- A hook added above `super().__init__()` is kept.
-- The base `on_mount` and `on_unmount` end the chains. In a debug run, an
-  override that ran clean but never reached them raises after the mount or
-  the unmount. The `on_mount` check covers a `ComposableWidget` only. The
-  window, the children store, the builder and a parent's `mount` or
-  `unmount` contain the error.
-- `StateBase.subscribe` hands a subscription made with a widget's own method
-  to that widget. So does `_observe`.
-- A held subscription is attached only while its widget is mounted.
-- A mount attaches the held subscriptions ahead of `on_mount`. One whose
-  value changed while it was detached calls its method once, with the
-  current value.
-- An unmount detaches the held subscriptions ahead of `on_unmount`.
-- A held subscription made in its widget's `on_mount` or in a mount callback
-  is dropped at the next unmount.
-- A held subscription made during an unmount is attached at the next mount.
-- A detached held subscription holds no reference to its widget.
+One change of a held `State`, from its new value to the recomposed scopes.
 
-## The Children
+```mermaid
+sequenceDiagram
+    participant O as observable/
+    participant H as widgeting/<br>held_subscription.py
+    participant W as a Widget subclass
+    participant Bi as widgeting/<br>widget_binding.py
+    participant Wi as widgeting/<br>widget.py
+    participant K as widgeting/<br>widget_kernel.py
+    participant Win as the window
+    participant B as widgeting/<br>widget_builder.py
 
-A widget's children live in a `ChildrenStore`. The store links each child to
-its owner.
+    O->>H: a new value
+    H->>W: delivers it to the widget's method
+    opt the subscription names a dependency or a scope
+        H->>Bi: queues what the change invalidates
+        Bi->>Wi: requests a frame, at the widget's first entry
+        Wi->>Win: requests a frame
+        Win->>Bi: flushes the queue at the start of the frame
+        Bi->>Wi: the dependency or the scope the change names
+        alt it names a scope, or a dependency a scope reads
+            Wi->>B: queues the scopes that read it or that it names
+        else
+            Wi->>K: marks the widget for layout, unless only its paint is named
+            Wi->>W: drops its paint cache, unless only its layout is named
+        end
+        Bi->>B: flushes the queued recompositions
+    end
+```
+
+#### A faded subtree over two frames
+
+One faded subtree over two frames, from the paint that keeps a reach to the
+fade that reads it.
+
+```mermaid
+sequenceDiagram
+    participant M as the measured widgets
+    participant R as widgeting/<br>paint_reach.py
+    participant Wi as widgeting/<br>widget.py
+    participant K as widgeting/<br>widget_kernel.py
+    participant F as the faders
+    participant C as the canvas
+
+    M->>R: measures how far this paint draws past its rect
+    opt a change after that paint
+        Wi->>K: advances the paint generation of the changed widget and each ancestor
+    end
+    F->>R: asks where the subtree paints
+    loop each widget of the subtree, at its layout rect
+        alt the widget measures its paint
+            R->>M: asks the widget for its reach
+            M->>R: checks the reach its last paint kept
+            R->>K: reads the widget's paint generation
+            M->>R: answers the reach, none when the size or the generation moved
+        else
+            R->>Wi: asks the widget for its reach
+            Wi->>R: answers the reach
+        end
+    end
+    alt every reach is known
+        R->>F: the bounds
+        F->>C: saves a layer cut to the bounds
+    else
+        R->>F: no bounds
+        F->>C: saves a layer over the whole clip
+    end
+    F->>Wi: paints the subtree on the layer
+    opt a widget of the subtree measures its paint
+        M->>R: measures how far this paint draws past its rect, for the next frame
+    end
+    F->>C: restores the layer
+```
+
+### Rules
+
+- In the bases of `Widget` and `ComposableWidget`, `LifecycleHostMixin`
+  follows every mixin that overrides `on_mount` or `on_unmount`.
+- `widget_binding.py`, `widget_builder.py`, `widget_children.py`,
+  `widget_input.py`, `widget_kernel.py` and `widget_lifecycle.py` import
+  from `widget.py` only inside a function or under `TYPE_CHECKING`.
+- `widgeting/` and `rendering/visual_bounds.py` import no design system's
+  package.
+- Above `super().__init__()`, `_mounted` is `False`.
+- A pre-mount hook, an unmount hook or a held subscription added above
+  `super().__init__()` is kept.
+- After construction, `_layout_rect`, `_last_rect` and `_needs_layout` are
+  written through `set_layout_rect`, `set_last_rect`, `clear_last_rect`,
+  `mark_needs_layout` and `clear_needs_layout` only.
+- `_parent` is written by the children store and the builder only.
+- The children store and the builder clear a child's `_parent` only while it
+  still points at their owner.
+- A child is among its owner's `children` as its mount begins.
+- A part a widget holds links back to the widget weakly or not at all, such
+  as a child's parent link, the store's owner and a held subscription's
+  method, kept as the plain function.
+- A subtree its parent dropped is freed by reference counting.
+- The queues of pending invalidations and pending recompositions hold each
+  widget by a weak reference.
+- `_paint_generation` is written by `WidgetKernel._mark_replay_dirty`
+  alone.
+
+## The Builder
+
+The builder lets a widget describe its subtree in a `build()`. It rebuilds
+only the part a change touches.
 
 ### Structure
 
+#### A build renders its scopes
+
+One build, from the host to the subtrees of its scopes.
+
 ```mermaid
 flowchart LR
-    children["widgeting/<br>widget_children.py"]
-    store["widgeting/<br>children_store.py"]
-    lifecycle["widgeting/<br>widget_lifecycle.py"]
+    host[BuilderHostMixin]
+    context[BuildScopeContext]
+    scope[RecomposeScope]
+    handle[ScopeHandle]
+    fragment[ScopedFragment]
+    metadata[ScopeMetadata]
+    code[the host's code]
+    dependency["theme/<br>dependency.py"]
     kernel["widgeting/<br>widget_kernel.py"]
-    widget["widgeting/<br>widget.py"]
-    layout[layout/]
-    window["runtime/<br>window.py"]
-    app[app code]
+    lifecycle["widgeting/<br>widget_lifecycle.py"]
 
-    app -- "add_child()<br>remove_child()<br>clear_children()" --> children
-    children -- "add()<br>remove()<br>clear()<br>snapshot()<br>view()" --> store
-    store -- "child._parent" --> kernel
-    store -- "child.mount()<br>child.unmount()" --> lifecycle
-    store -- "owner.mark_needs_layout()" --> widget
-    layout -- "children_snapshot()" --> children
-    layout -- "reconcile()" --> store
-    window -- "focus_traversal_children()" --> children
+    host -- "builds the subtree" --> code
+    host -- "marks itself the theme's reader" --> dependency
+    host -- "opens the scope tree for one build" --> context
+    code -- "renders a scope" --> host
+    context -- "enters a named scope" --> scope
+    context -- "yields the scope's handle" --> handle
+    host -- "rebuilds a scope's fragment when it is new or invalidated" --> fragment
+    host -- "unmounts the fragment of a scope the build left out" --> fragment
+    fragment -- "builds the scope's subtree" --> code
+    host -- "records the dependencies a scope's widget declares" --> metadata
+    host -- "links the built subtree to the host" --> kernel
+    host -- "mounts the built subtree" --> lifecycle
 
     classDef endpoint fill:none
-    class lifecycle,kernel,widget,layout,window,app endpoint
+    class code,dependency,kernel,lifecycle endpoint
 ```
 
-| Module | Role |
+#### A rebuild is asked for
+
+A rebuild, from the code, the change or the theme that asks for it to the
+subtree built again.
+
+```mermaid
+flowchart LR
+    host[BuilderHostMixin]
+    handle[ScopeHandle]
+    fragment[ScopedFragment]
+    code[the host's code]
+    widget["widgeting/<br>widget.py"]
+    flushes[the flushes]
+    dependency["theme/<br>dependency.py"]
+
+    code -- "invalidates a scope" --> handle
+    handle -- "invalidates its scope" --> host
+    code -- "invalidates a scope by its id" --> host
+    code -- "rebuilds the whole subtree" --> host
+    widget -- "a dependency or a scope a change names" --> host
+    host -- "requests a frame" --> widget
+    flushes -- "flush the queued recompositions" --> host
+    host -- "rebuilds the scope" --> fragment
+    fragment -- "builds the scope's subtree" --> code
+    dependency -- "rebuilds a host that read the theme" --> host
+
+    classDef endpoint fill:none
+    class code,widget,flushes,dependency endpoint
+```
+
+#### The participants
+
+| Class | Role |
 | --- | --- |
-| `widgeting/widget_children.py` | `ChildContainerMixin`: adds, removes and lists the children through the store; names the children keyboard traversal descends into |
-| `widgeting/children_store.py` | `ChildrenStore`: keeps the children in order, applies the capacity and the overflow policy, sets and clears the parent link |
-| `widgeting/widget_lifecycle.py` | mounts and unmounts a child (The Lifecycle) |
+| `BuilderHostMixin` | the host of the built subtree and of the scopes in it |
+| `BuildScopeContext` | the stack of scopes entered while one `build()` runs |
+| `RecomposeScope` | one scope, a part of the subtree named inside `build()` within its enclosing scope |
+| `ScopeHandle` | what `scope()` yields: the scope's id and its invalidation |
+| `ScopedFragment` | a `ComposableWidget` that holds one scope's subtree and rebuilds it from the scope's factory |
+| `ScopeMetadata` | the layout and paint dependencies that one scope's widget declares |
+| the host's code | the subclass's `build()`, its scope factories, its invalidations and its rebuilds, such as those of `ForEach` and a design system's card |
+| `widgeting/widget.py` | requests the frame and routes what a change names to the host (Overview) |
 | `widgeting/widget_kernel.py` | holds the parent link (Overview) |
-| `widgeting/widget.py` | marks the owner and its ancestors for layout (Overview) |
-| `layout/` | the containers that lay the children out; `ForEach` (`for_each.py`) reconciles the store with its items ([LAYOUT.md](LAYOUT.md)) |
-| `runtime/window.py` | the Tab traversal ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
-| app code | adds and removes children |
+| `widgeting/widget_lifecycle.py` | mounts and unmounts a widget (Overview) |
+| the flushes | the code that flushes the queued recompositions: the window, the settle and `widgeting/widget_binding.py` (Overview) |
+| `theme/dependency.py` | the record of which host read the theme ([THEME.md](THEME.md)) |
 
-### Promises
+### Sequence
 
-- A child added to a mounted owner is mounted at once. A child removed is
-  unmounted.
-- A child is among its owner's `children` when its mount begins.
+One scope, from its invalidation to its rebuild at the next frame.
+
+```mermaid
+sequenceDiagram
+    participant A as the host's code
+    participant Hd as ScopeHandle
+    participant Ho as BuilderHostMixin
+    participant Wi as widgeting/<br>widget.py
+    participant Fl as the flushes
+    participant F as ScopedFragment
+
+    A->>Hd: invalidates the scope
+    Hd->>Ho: invalidates its scope
+    opt the first scope queued for this host
+        Ho->>Wi: requests a frame
+    end
+    Fl->>Ho: flushes the queued recompositions
+    Ho->>F: rebuilds the scope
+    F->>A: builds the scope's subtree
+```
+
+### Rules
+
+- A host holds the subtree it built when that subtree's mount begins.
+- Outside `widgeting/`, the built subtree is read as `built_child`.

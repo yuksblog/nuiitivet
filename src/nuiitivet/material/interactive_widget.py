@@ -28,17 +28,11 @@ logger = logging.getLogger(__name__)
 
 
 class InteractiveWidget(Clickable):
-    """
-    Base class for interactive Material Design 3 widgets.
+    """Base class for interactive Material Design 3 widgets.
 
-    Implements the MD3 State Layer visual effects for:
-    - Hover state
-    - Focus state
-    - Press state
-    - Drag state
-
-    The State Layer is an overlay drawn on top of the container (background)
-    but behind the content (children).
+    Adds the MD3 state layer, the focus ring and activation by Space and
+    Enter to a ``Clickable``. The state layer lies over the container and
+    under the content. The focus ring lies outside the content rect.
     """
 
     # MD3 State Layer Opacity Standard
@@ -84,6 +78,7 @@ class InteractiveWidget(Clickable):
         self.invalidate()
 
     def _create_focus_node(self) -> FocusNode:
+        """Build the focus node that tells this widget its focus source and its keys."""
         return FocusNode(
             traversable=self._traversable,
             on_focus_change=self._handle_focus_change,
@@ -91,7 +86,7 @@ class InteractiveWidget(Clickable):
         )
 
     def on_key_event(self, key: str, modifier_keys: int = 0) -> bool:
-        """Handle key events (Space/Enter to click)."""
+        """Activate the click on Space and Enter while enabled."""
         if self.disabled:
             return False
 
@@ -116,12 +111,21 @@ class InteractiveWidget(Clickable):
 
     @property
     def should_show_focus_ring(self) -> bool:
-        """Return True if the focus ring should be visible."""
+        """Whether the focus ring is drawn: focused, and not by the pointer.
+
+        A keyboard or programmatic focus shows the ring. The answer follows
+        the latest ``FocusSource`` the focus node was told, also when the
+        focus did not move.
+        """
         # MD3: Hide focus ring if focus came from pointer interaction
         return self.state.focused and not self._focus_from_pointer
 
     def paint_outsets(self) -> Tuple[int, int, int, int]:
-        """Compute visual overflow (outsets) including focus ring."""
+        """Return the base outsets, each side widened to the focus ring's reach.
+
+        The ring's reach counts while the widget is unfocused too. It does
+        not count while the widget is disabled.
+        """
         # Get base outsets (e.g. from Box shadow)
         base = super().paint_outsets()
 
@@ -179,7 +183,11 @@ class InteractiveWidget(Clickable):
         return cx <= x < cx + cw and cy <= y < cy + ch
 
     def _get_active_state_layer_opacity(self) -> float:
-        """Return the opacity for the current state layer based on interaction state."""
+        """Return the state layer's opacity: the drag's, else the press's, else the hover's, else 0.0.
+
+        Focus adds no layer here. A subclass that shows the focus with a
+        layer overrides this.
+        """
         state = self.state
         if state.dragging:
             return self._DRAG_OPACITY

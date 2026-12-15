@@ -74,9 +74,9 @@ def _is_displayed(widget: Widget) -> bool:
         # test that drops its subtree out of the Tab sequence.
         if isinstance(parent, FocusTraversalBlocker) and parent.blocks_focus_traversal:
             return False
-        # An inert subtree is not on the interactable layer. This is also how
-        # visible(False) presents itself: it composes to opacity(0) +
-        # passthrough_pointer(True).
+        # An inert subtree is not on the interactable layer. visible(False) is
+        # one: it composes passthrough_pointer(True) with opacity(0) and
+        # block_focus_traversal.
         if isinstance(parent, HitParticipationBox) and parent.is_inert:
             return False
         if _covers(parent, widget):

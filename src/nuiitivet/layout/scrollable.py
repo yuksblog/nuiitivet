@@ -318,12 +318,7 @@ class _ScrollableBase(Widget):
     # --- Painting ---
 
     def paint(self, canvas, x: int, y: int, width: int, height: int):
-        """
-        1. Measure the child's preferred size and record it on the controller.
-        2. Clip to the viewport region.
-        3. Apply the scroll offset and paint the child.
-        4. Paint the scrollbar.
-        """
+        """Paint the viewport, then the scrollbar over it while the content overflows."""
         # Record the painted rect (for hit-testing)
         self.set_last_rect(x, y, width, height)
         if self._viewport.layout_rect is None:

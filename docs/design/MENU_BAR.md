@@ -1,388 +1,422 @@
 # Menu Bar
 
-The menu is a model registered on the window, `Window(menu=...)`. One model
-feeds the in-app bar on Windows and Linux and the global bar on macOS.
-
 ## Overview
 
-Four groups of modules take part, with the window, the app and the tray at
-their edges.
+A window's menu is declared once, as data. The menu bar shows it on every
+platform. It runs the entry a user chooses.
 
 ### Structure
+
+#### A window's menu reaches a surface
+
+A window's menu, from the window that holds it to the surface that shows
+it.
+
+```mermaid
+flowchart LR
+    window[the window]
+    controller["menubar/<br>controller.py"]
+    surface[The Surface]
+    model[The Model]
+    clock[the clock]
+
+    window -- "the menu" --> controller
+    window -- "asks after each mount whether a surface shows the menu" --> controller
+    controller -- "the model and each change to it" --> surface
+    surface -- "renders the entries" --> model
+    controller -- "checks on the next tick that a surface shows the menu" --> clock
+
+    classDef endpoint fill:none
+    class window,clock endpoint
+```
+
+#### An entry is activated
+
+An activation, from the surface a user chooses an entry on to the command
+the entry runs.
+
+```mermaid
+flowchart LR
+    surface[The Surface]
+    controller["menubar/<br>controller.py"]
+    model[The Model]
+    window[the window]
+    app[the app]
+
+    surface -- "the chosen entry" --> controller
+    controller -- "runs the entry" --> model
+    controller -- "runs a standard item's command" --> window
+    controller -- "quits" --> app
+
+    classDef endpoint fill:none
+    class window,app endpoint
+```
+
+#### An entry's gesture is bound
+
+A shortcut, from the entry that declares it to the bindings that fire it.
 
 ```mermaid
 flowchart LR
     model[The Model]
-    controller[The Controller]
-    bar[The In-App Bar]
-    bridge[The macOS Bridge]
-    window[runtime/window.py]
-    app[runtime/app.py]
-    tray[platform/tray.py]
+    surface[The Surface]
+    shortcuts[the keyboard shortcuts]
 
-    window -- "MenuBarController(window, menu) · set_model(model) · warn_if_unshown() · warn_if_unshown_soon() · install_platform_bridge() · os_focus_changed(active) · window_closed()" --> controller
-    bar -- "register_slot(slot) · activate(item)" --> controller
-    controller -- "menubar_changed(active, model)" --> bar
-    controller -- "MenuBarFocusCoordinator.attach(app) · window_created · focus_changed · model_changed · window_closed" --> bridge
-    bridge -- "activate(entry)" --> controller
-    controller -- "window.close() · minimize() · maximize() · restore() · full_screen()" --> window
-    controller -- "app.exit()" --> app
-    bar -- "MenuEntry · MenuBar.style · MenuBarThemeData" --> model
-    bridge -- "MenuEntry · MenuBar" --> model
-    tray -- "MenuEntry" --> model
+    model -- "parses each entry's gesture" --> shortcuts
+    surface -- "binds each entry's gesture" --> shortcuts
+
+    classDef endpoint fill:none
+    class shortcuts endpoint
 ```
 
-| Module | Role |
-| --- | --- |
-| The Model | the entries, the bar root, the style and the palette, as data |
-| The Controller | per window: the registered model, the slot that renders it, the one activation path |
-| The In-App Bar | the slots and the bar widget drawn on Windows and Linux |
-| The macOS Bridge | the global bar, following the focused window |
-| `runtime/window.py` | holds the controller, exposes `menu`, reports the OS focus and the close ([APP_WINDOW.md](APP_WINDOW.md)) |
-| `runtime/app.py` | holds the one focus coordinator, `exit()` ([APP_WINDOW.md](APP_WINDOW.md)) |
-| `platform/tray.py` | the tray menu, built from the same entries ([TRAY_ICON.md](TRAY_ICON.md)) |
+#### The tray reads the same entries
 
-### Promises
-
-- Every surface activates an entry through the controller.
-- Structure is replaced wholesale through `window.menu`. `label`, `enabled`
-  and the check move live on every surface.
-- A checkable entry inside a menu shows the check `resolved_checked()`
-  returns, on every surface.
-- On each platform exactly one mechanism fires a menu shortcut: the in-app
-  bar's bindings, or the native key equivalents.
-
-## The Model
-
-The entries, the bar root, the style and the palette are plain data,
-rendered by whichever surface the platform has.
-
-### Structure
+The entries a tray icon's menu is made of, outside any window.
 
 ```mermaid
 flowchart LR
-    entry[menus/model.py]
-    menubar[menubar/model.py]
-    mbstyle[menubar/style.py]
-    themedata[menubar/theme_data.py]
-    shortcut[input/shortcut.py]
-    material[material/theme/material_theme.py]
-    plain[theme/plain_theme.py]
-    tray[platform/tray.py]
-    bar[menubar/bar.py]
+    tray[the tray icon]
+    model[The Model]
 
-    menubar -- "items, a tuple of MenuEntry" --> entry
-    menubar -- "style" --> mbstyle
-    mbstyle -- "merged_palette(theme_data)" --> themedata
-    entry -- "to_shortcut(spec) · shortcut.display" --> shortcut
-    material & plain -- "register MenuBarThemeData(ColorSpec tokens)" --> themedata
-    tray -- "MenuEntry" --> entry
-    bar -- "theme.extension(MenuBarThemeData)" --> themedata
+    tray -- "builds its own menu from the entries" --> model
+    tray -- "runs an entry it activates" --> model
+
+    classDef endpoint fill:none
+    class tray endpoint
 ```
+
+#### The participants
 
 | Module | Role |
 | --- | --- |
-| `menus/model.py` | `MenuEntry`, one entry: an action, a submenu, a separator or a standard item with a `MenuRole`; `label` and `enabled` plain or `State`; a check box (`checked`) or a radio entry (`group`, `option`) |
-| `menubar/model.py` | `MenuBar`, the root holding the top-level entries and a style |
-| `menubar/style.py` | `MenuBarStyle`, per-instance geometry and nullable colour overrides |
-| `menubar/theme_data.py` | `MenuBarThemeData`, the palette of the bar and of its popups, neutral literals by default |
-| `input/shortcut.py` | the gesture and its display form ([KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
-| `material/theme/material_theme.py` | registers the Material palette, MD3 role tokens ([STYLE_THEME.md](STYLE_THEME.md)) |
-| `theme/plain_theme.py` | registers the plain palette ([STYLE_THEME.md](STYLE_THEME.md)) |
-| `platform/tray.py` | consumes the entries ([TRAY_ICON.md](TRAY_ICON.md)) |
-| `menubar/bar.py` | reads the palette (The In-App Bar) |
+| The Model | the menu as plain data, its entries and the root that holds a window's top-level entries: `menus/model.py` and `menubar/model.py` |
+| `menubar/controller.py` | `MenuBarController`, one per window: holds the window's model and is the one path its entries are activated through |
+| The Surface | the window's menu on screen, one implementation per platform (The In-App Bar, The Global Bar) |
+| the window | the window that owns the controller: `runtime/window.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
+| the app | the application a quit entry exits: `runtime/app.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
+| the clock | the installed clock, which runs a callback on the next tick on the UI thread: `observable/runtime.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
+| the keyboard shortcuts | the gestures and the bindings that fire them: `input/shortcut.py`, `input/codes.py`, `modifiers/key_shortcut.py` and `widgets/interaction.py` ([KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md), [INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
+| the tray icon | the tray icon, whose menu is a list of entries of its own: `platform/tray.py`, `platform/tray_cocoa.py`, `platform/tray_win32.py`, `platform/tray_win32_plan.py`, `platform/tray_sni.py` and `platform/tray_sni_plan.py` ([TRAY_ICON.md](TRAY_ICON.md)) |
 
-### Promises
+### Platforms
 
-- `menus/` imports no surface. `menubar/` imports `menus/`.
-- The palette holds `ColorSpec` tokens, resolved at paint.
-- `MenuBarThemeData` and `MenuBarStyle` live outside `material/`. The bar
-  reads its palette from `Theme.extension(MenuBarThemeData)`, never from a
-  Material colour role.
+| Role | Windows | Linux | macOS | Browser |
+| --- | --- | --- | --- | --- |
+| The Surface | The In-App Bar | The In-App Bar | The Global Bar | The In-App Bar |
 
-## The Controller
+A menu shortcut fires through one surface only: the in-app bar's bindings,
+or the global bar's key equivalents.
 
-One controller per window holds the model. Every activation runs through
-it. It chooses the slot that renders.
+### Rules
 
-### Structure
-
-```mermaid
-flowchart LR
-    controller[menubar/controller.py]
-    window[runtime/window.py]
-    app[runtime/app.py]
-    slots[menubar/slots.py]
-    bar[menubar/bar.py]
-    focus[menubar/focus.py]
-    nsmenu[menubar/nsmenu.py]
-    builder[menus/nsmenu.py]
-    entry[menus/model.py]
-    clock[observable/runtime.py]
-
-    window -- "MenuBarController(window, menu) · set_model(model) · warn_if_unshown() · warn_if_unshown_soon() · install_platform_bridge() · os_focus_changed(active) · window_closed()" --> controller
-    slots -- "register_slot(slot) · unregister_slot(slot)" --> controller
-    controller -- "menubar_changed(active, model)" --> slots
-    bar -- "activate(item)" --> controller
-    builder -- "activate(entry)" --> controller
-    controller -- "MenuBarFocusCoordinator.attach(window.app) · window_created · focus_changed · model_changed · window_closed" --> focus
-    controller -- "NSMenuBridge.is_supported()" --> nsmenu
-    controller -- "apply_check() · on_select()" --> entry
-    controller -- "close() · minimize() · maximize() · restore() · full_screen()" --> window
-    controller -- "app.exit(), for QUIT" --> app
-    controller -- "schedule_once(warn_if_unshown, 0)" --> clock
-```
-
-| Module | Role |
-| --- | --- |
-| `menubar/controller.py` | `MenuBarController`: the registered model, the registry of mounted slots, the activation of an entry, the role dispatch, the warning for a model with no slot |
-| `runtime/window.py` | creates the controller with the window, forwards `menu`, the end of a root mount, the backend window's creation, the OS focus and the close |
-| `runtime/app.py` | `exit()` |
-| `menubar/slots.py` | the slots that register on mount (The In-App Bar) |
-| `menubar/bar.py` | activates from a popup or a shortcut (The In-App Bar) |
-| `menubar/focus.py` | the coordinator the controller attaches to on macOS (The macOS Bridge) |
-| `menubar/nsmenu.py` | answers whether the bridge is supported here (The macOS Bridge) |
-| `menus/nsmenu.py` | activates from an `NSMenuItem`, through the `activate` the bridge handed it (The macOS Bridge) |
-| `menus/model.py` | the entry activated (The Model) |
-| `observable/runtime.py` | the installed clock ([OBSERVABLE.md](OBSERVABLE.md)) |
-
-### Sequence
-
-#### An entry is activated
-
-```mermaid
-sequenceDiagram
-    participant S as bar.py, or menus/nsmenu.py
-    participant C as controller.py
-    participant E as menus/model.py
-    participant W as runtime/window.py
-    participant A as runtime/app.py
-
-    S->>C: activate(item)
-    C->>E: apply_check()
-    alt item.role is QUIT
-        C->>A: exit()
-    else another standard role
-        C->>W: the role's method
-    else item.on_select is set
-        C->>E: on_select(), exceptions contained
-    end
-```
-
-#### The slot that renders is chosen
-
-```mermaid
-sequenceDiagram
-    participant S as slots.py
-    participant C as controller.py
-
-    S->>C: register_slot(slot), on mount
-    alt a platform bridge is attached
-        Note over C: no slot is active
-    else a user area is mounted
-        Note over C: the first mounted area is active, the rest are inert, warned once
-    else
-        Note over C: the most recently mounted default slot is active
-    end
-    C->>S: menubar_changed(active, model), every registered slot
-```
-
-### Promises
-
-- A window-scoped role calls the owning window. `QUIT` calls that window's
-  app.
-- A disabled entry is never activated by a shortcut.
-- The model stays on the window wherever it renders.
-- A mounted user area takes over from the default slot.
-- The window inserts the default slot only when it holds a model as its tree
-  is built. A model left with no mounted slot is logged as a warning, once
-  per window, after the mounts in progress have finished. Nothing is logged
-  where the platform supports a bridge.
+- Every surface hands the entry a user chooses to `MenuBarController`.
+- A surface disposes its subscriptions to an entry's `State`s when it stops
+  showing the entry.
+- Neither a surface nor the tray stores anything on an entry.
+- `MenuBarController` holds its window by a weak reference.
+- `menus/` imports neither `menubar/`, `platform/` nor a design system's
+  package.
+- Under `menubar/`, only `bar.py` imports a design system's package.
+- `bar.py` is imported only inside a call.
 
 ## The In-App Bar
 
-On Windows and Linux a slot builds the bar widget. A top-level entry opens a
-popup through the overlay.
+The in-app bar draws a window's menu as widgets in the window, on every
+platform but macOS.
 
 ### Structure
 
+#### Where the bar renders
+
+A bar's place, from the window that inserts the default slot to the slot
+that builds the bar.
+
 ```mermaid
 flowchart LR
-    slots[menubar/slots.py]
-    bar[menubar/bar.py]
-    controller[menubar/controller.py]
-    window[runtime/window.py]
-    menu[material/menu.py]
-    overlay[overlay/overlay.py]
-    keysc[modifiers/key_shortcut.py]
-    clickable[modifiers/clickable.py]
-    theme[theme/theme.py]
-    entry[menus/model.py]
+    window[the window]
+    slots["menubar/<br>slots.py"]
+    controller["menubar/<br>controller.py"]
+    bar["menubar/<br>bar.py"]
 
-    window -- "DefaultMenuBarSlot(), under the chrome when a menu is registered" --> slots
-    slots -- "register_slot(self) · unregister_slot(self)" --> controller
-    controller -- "menubar_changed(active, model)" --> slots
-    slots -- "MenuBarWidget(model), at build when active" --> bar
-    bar -- "Theme.of(self).extension(MenuBarThemeData)" --> theme
-    bar -- "KeyShortcutModifier(binding).apply(bar), MOUNT" --> keysc
-    bar -- "ClickableModifier(close_menu, any_button=True).apply(bar)" --> clickable
-    bar -- "resolved_label() · resolved_enabled() · is_checkable · resolved_checked() · shortcut.display · tree_live_states() subscriptions while open" --> entry
-    bar -- "Menu(entries, on_dismiss, style) · MenuItem · SubMenuItem · MenuDivider · focus_first_item()" --> menu
-    bar -- "Overlay.of(self, root=True).show(popup, passthrough=False, dismiss_on_outside_tap=True, passthrough_rect=the bar's rect, position) · handle.close() · handle.done()" --> overlay
-    menu -- "on_dismiss · on_click · popup_gone(popup) on unmount" --> bar
-    bar -- "activate(item)" --> controller
+    window -- "inserts the default slot" --> slots
+    slots -- "finds its window's controller" --> window
+    slots -- "registers where the bar renders" --> controller
+    controller -- "the model, and whether the slot renders it" --> slots
+    slots -- "builds the bar while it renders the model" --> bar
+
+    classDef endpoint fill:none
+    class window,controller endpoint
 ```
+
+#### The bar shows the model
+
+The titles and the open popup, from the bar to the widgets they are built
+from.
+
+```mermaid
+flowchart LR
+    bar["menubar/<br>bar.py"]
+    model[The Model]
+    widgets[the design system's widgets]
+
+    bar -- "renders the entries" --> model
+    bar -- "builds each title and the open popup" --> widgets
+
+    classDef endpoint fill:none
+    class model,widgets endpoint
+```
+
+#### A popup opens and closes
+
+The open popup, from the title that opens it to the overlay that dismisses
+it.
+
+```mermaid
+flowchart LR
+    widgets[the design system's widgets]
+    bar["menubar/<br>bar.py"]
+    overlay[the overlay]
+    clickable[the clickable modifier]
+
+    widgets -- "drive which popup is open" --> bar
+    bar -- "shows and closes the popup under its title" --> overlay
+    overlay -- "removes the popup it dismissed" --> bar
+    clickable -- "a click on the bar that no title takes" --> bar
+
+    classDef endpoint fill:none
+    class widgets,overlay,clickable endpoint
+```
+
+#### The bar takes its colours
+
+A colour of the bar, from the theme that fills the palette to the widget
+that draws it.
+
+```mermaid
+flowchart LR
+    themes[the themes]
+    themedata[the palette]
+    theme[the theme]
+    bar["menubar/<br>bar.py"]
+    mbstyle["menubar/<br>style.py"]
+    widgets[the design system's widgets]
+
+    themes -- "fill the palette with their tokens" --> themedata
+    themes -- "put the palette in a theme" --> theme
+    bar -- "reads its palette" --> theme
+    bar -- "applies the model's overrides" --> mbstyle
+    mbstyle -- "overrides the palette" --> themedata
+    bar -- "passes the palette's colours" --> widgets
+    widgets -- "resolve the colours, their own roles where the bar passes none" --> theme
+
+    classDef endpoint fill:none
+    class themes,themedata,theme,widgets endpoint
+```
+
+#### An entry is chosen in the bar
+
+A choice, from the title, the popup or the shortcut that makes it to the
+controller.
+
+```mermaid
+flowchart LR
+    widgets[the design system's widgets]
+    shortcuts[the keyboard shortcuts]
+    bar["menubar/<br>bar.py"]
+    model[The Model]
+    window[the window]
+    controller["menubar/<br>controller.py"]
+
+    bar -- "binds each entry's shortcut while mounted" --> shortcuts
+    shortcuts -- "fire an entry's shortcut" --> bar
+    widgets -- "choose an entry" --> bar
+    bar -- "checks that the entry is enabled" --> model
+    bar -- "finds its window's controller" --> window
+    bar -- "the chosen entry" --> controller
+
+    classDef endpoint fill:none
+    class widgets,shortcuts,model,window,controller endpoint
+```
+
+#### The participants
 
 | Module | Role |
 | --- | --- |
-| `menubar/slots.py` | `DefaultMenuBarSlot` and `MenuBarArea`: a widget marking where the bar renders; a zero-size spacer when inactive |
-| `menubar/bar.py` | `MenuBarWidget`: the row of titles, the open popup, the subscriptions of the open entries, the model's shortcut bindings |
-| `menubar/controller.py` | the active slot and the activation (The Controller) |
-| `runtime/window.py` | inserts the default slot into the wrapped root ([APP_WINDOW.md](APP_WINDOW.md)) |
-| `material/menu.py` | the popup surface, its keyboard traversal and its submenus ([MATERIAL_INTERACTION.md](MATERIAL_INTERACTION.md)) |
-| `overlay/overlay.py` | anchors the popup under its title ([OVERLAY.md](OVERLAY.md)) |
-| `modifiers/key_shortcut.py` | the binding of each entry's shortcut ([KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
-| `modifiers/clickable.py` | a click on the bar that no title takes |
-| `theme/theme.py` | the theme extension the palette comes from ([THEME_CONSUMPTION.md](THEME_CONSUMPTION.md)) |
-| `menus/model.py` | the entries drawn (The Model) |
+| `menubar/slots.py` | `DefaultMenuBarSlot` and `MenuBarArea`: a widget that marks where the bar renders, and builds it while it is the active slot |
+| `menubar/bar.py` | `MenuBarWidget`: the row of titles, the open popup and the shortcut bindings of a window's menu |
+| `menubar/style.py` | `MenuBarStyle`, held by the model's root: the bar's geometry and its per-instance colour overrides |
+| the palette | the colours of the bar and its popups, which each theme puts among its extensions: `menubar/theme_data.py` ([THEME.md](THEME.md)) |
+| the window | the window that inserts the default slot, and the lookup that finds it from a widget: `runtime/window.py` and `widgeting/context_lookup.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
+| `menubar/controller.py` | picks the active slot and runs the activation (Overview) |
+| The Model | the entries the bar shows (Overview) |
+| the design system's widgets | the widgets the bar builds its titles and its popups from: a design system's control base, text, symbols and menu, with their styles ([MATERIAL.md](MATERIAL.md)) |
+| the overlay | the layer that anchors the popup under its title and dismisses it on an outside tap: `overlay/overlay.py`, `overlay/overlay_position.py` and `overlay/overlay_handle.py` ([OVERLAY.md](OVERLAY.md)) |
+| the clickable modifier | takes a click on the bar that no title takes: `modifiers/clickable.py` ([MODIFIER.md](MODIFIER.md)) |
+| the themes | the themes that fill the palette: `theme/plain_theme.py` and a design system's theme ([THEME.md](THEME.md), [MATERIAL.md](MATERIAL.md)) |
+| the theme | the theme above the bar, which resolves a colour token: `theme/theme.py` ([THEME.md](THEME.md)) |
+| the keyboard shortcuts | the bindings that fire an entry's shortcut while the bar is mounted: `input/shortcut.py`, `modifiers/key_shortcut.py` and `widgets/interaction.py` ([KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md), [INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
 
 ### Sequence
 
-#### A top-level menu opens and closes
+The stages that bring a window's menu into a slot.
 
 ```mermaid
 sequenceDiagram
-    participant B as bar.py
-    participant E as menus/model.py
-    participant O as overlay.py
-    participant M as material/menu.py
+    participant W as the window
+    participant S as menubar/<br>slots.py
+    participant C as menubar/<br>controller.py
+    participant B as menubar/<br>bar.py
 
-    B->>B: close_menu(), the open popup if any
-    B->>M: Menu(entries, on_dismiss=close_menu, style), from the entry's submenu
-    B->>O: show(popup, passthrough=False, dismiss_on_outside_tap=True, passthrough_rect=the bar's rect, anchored under the title)
-    B->>E: subscribe to tree_live_states() of the open entries
-    alt an item is clicked
-        M->>B: activate(item)
-        B->>B: close_menu(): handle.close(), dispose the subscriptions
-    else another title is hovered or clicked
-        B->>B: open_menu(index), from top_item_hovered or toggle_menu
-    else the open title is clicked, or a click on the bar no title takes
-        B->>B: close_menu()
-    else an outside tap
-        O->>M: unmount
-        M->>B: popup_gone(popup)
-        B->>O: handle.done()
-        O-->>B: True
-        B->>B: close_menu()
-    else the overlay host remounts
-        O->>M: unmount
-        M->>B: popup_gone(popup)
-        B->>O: handle.done()
-        O-->>B: False, the popup stays open
+    opt the window holds a menu as its tree is built
+        W->>S: inserts the default slot
+    end
+    S->>W: finds the window's controller, on mount
+    S->>C: registers the slot
+    C->>S: the model, and whether each slot renders it
+    S->>B: builds the bar, in the slot that renders the model
+    opt the platform has a global bar
+        W->>C: the OS window exists
+        C->>S: no slot renders the model
     end
 ```
 
-### Promises
+## The Global Bar
 
-- The popups are the MD3 `Menu` widgets. Their `MenuStyle` is derived from
-  the bar's palette, never from the Material defaults.
-- A popup that holds a checkable entry reserves the leading icon's space on
-  every `MenuItem` and `SubMenuItem`, checked or not.
-- A popup's unmount is a dismissal only when its overlay entry is settled.
-- The popup's blocking layer never covers the bar, wherever the bar renders.
-- The overlay never sees a click on the bar. The bar closes the menu itself,
-  unless a title takes the click.
-- `menubar/bar.py` imports `nuiitivet.material`. The slot imports it at its
-  first build. No other module under `menubar/` imports `material`.
-
-## The macOS Bridge
-
-On macOS the model is installed as the application's main menu.
+The global bar shows the focused window's menu as the macOS main menu.
 
 ### Structure
 
+#### The bar follows the focused window
+
+The window whose menu the bar shows, from the window's changes to the
+bridge that installs its menu.
+
 ```mermaid
 flowchart LR
-    focus[menubar/focus.py]
-    nsmenu[menubar/nsmenu.py]
-    builder[menus/nsmenu.py]
-    controller[menubar/controller.py]
-    app[runtime/app.py]
-    clock[observable/runtime.py]
-    appkit["AppKit, through pyglet's cocoapy"]
-    entry[menus/model.py]
+    windows[the windows]
+    controller["menubar/<br>controller.py"]
+    focus["menubar/<br>focus.py"]
+    clock[the clock]
+    bridge["menubar/<br>nsmenu.py"]
 
-    controller -- "attach(app) · window_created(window) · focus_changed(window, active) · model_changed(window) · window_closed(window)" --> focus
-    focus -- "windows · _main_window · title" --> app
-    focus -- "NSMenuBridge(controller, app_name) · install(model) · uninstall()" --> nsmenu
-    focus -- "schedule_once(apply, 0)" --> clock
-    nsmenu -- "NSMenuBuilder(controller.activate) · new_menu(title, entries) · dispose()" --> builder
-    nsmenu -- "setMainMenu_(main_menu)" --> appkit
-    builder -- "NSMenuItem · setTitle_ · setEnabled_ · setState_ · key equivalents" --> appkit
-    builder -- "is_checkable · resolved_checked() · live_states() subscriptions · key_equivalent(shortcut)" --> entry
-    builder -- "schedule_once(apply, 0)" --> clock
-    appkit -- "nuiitivetMenuAction_(sender)" --> builder
-    builder -- "activate(entry)" --> controller
+    windows -- "the window's focus and lifetime" --> controller
+    controller -- "asks whether the platform has a global bar" --> bridge
+    controller -- "the changes of its window" --> focus
+    focus -- "a reinstall on the next tick" --> clock
+    focus -- "the open windows, the main window, their menus and controllers" --> windows
+    focus -- "installs the chosen window's menu" --> bridge
+
+    classDef endpoint fill:none
+    class windows,controller,clock endpoint
 ```
+
+#### Entries become native menus
+
+A native menu, from the bridge or the tray that asks for it to the AppKit
+items that show it.
+
+```mermaid
+flowchart LR
+    bridge["menubar/<br>nsmenu.py"]
+    builder["menus/<br>nsmenu.py"]
+    model[The Model]
+    shortcuts[the keyboard shortcuts]
+    appkit[AppKit]
+    clock[the clock]
+    tray[the tray icon]
+
+    bridge -- "arranges the menus, the application menu first" --> model
+    bridge -- "builds each top-level menu" --> builder
+    builder -- "follows the entries" --> model
+    builder -- "translates each gesture into a key equivalent" --> shortcuts
+    builder -- "builds and updates the items" --> appkit
+    builder -- "an item's update on the next tick" --> clock
+    bridge -- "sets the main menu" --> appkit
+    tray -- "builds the tray menu" --> builder
+
+    classDef endpoint fill:none
+    class model,shortcuts,appkit,clock,tray endpoint
+```
+
+#### An item fires
+
+A fired item, from AppKit to the code that runs its entry.
+
+```mermaid
+flowchart LR
+    appkit[AppKit]
+    builder["menus/<br>nsmenu.py"]
+    controller["menubar/<br>controller.py"]
+    tray[the tray icon]
+
+    appkit -- "an item fired" --> builder
+    builder -- "a bar item's entry" --> controller
+    builder -- "a tray item's entry" --> tray
+
+    classDef endpoint fill:none
+    class appkit,controller,tray endpoint
+```
+
+#### The participants
 
 | Module | Role |
 | --- | --- |
-| `menubar/focus.py` | `MenuBarFocusCoordinator`: picks the window whose model belongs on the bar, owns the bridge, coalesces reinstalls onto the next tick |
-| `menubar/nsmenu.py` | `plan_menus`, the arrangement with the application menu first; `NSMenuBridge`, installs the planned menus as the main menu |
-| `menus/nsmenu.py` | `NSMenuBuilder`: entries to `NSMenu` trees, the action target, the retained objects, the property subscriptions; `key_equivalent` ([TRAY_ICON.md](TRAY_ICON.md) shares it) |
-| `menubar/controller.py` | attaches the window, receives the activations (The Controller) |
-| `runtime/app.py` | the open windows, the main window, the coordinator slot ([APP_WINDOW.md](APP_WINDOW.md)) |
-| `observable/runtime.py` | the installed clock ([OBSERVABLE.md](OBSERVABLE.md)) |
+| `menubar/focus.py` | `MenuBarFocusCoordinator`, one per app: picks the window whose model the bar shows and holds the bridge that installed it |
+| `menubar/nsmenu.py` | `NSMenuBridge`: installs one window's model as the main menu, the application menu first |
+| `menus/nsmenu.py` | `NSMenuBuilder`: turns entries into the items of a native menu, the global bar's and the tray's |
+| the windows | the app, which holds the coordinator, and its open windows: `runtime/app.py` and `runtime/window.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
+| `menubar/controller.py` | attaches its window to the coordinator and runs the activation (Overview) |
+| the clock | runs a callback on the next tick, on the UI thread: `observable/runtime.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
+| The Model | the entries installed (Overview) |
+| the keyboard shortcuts | the gesture and its modifier keys: `input/shortcut.py` and `input/codes.py` ([KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
 | AppKit | the main menu and its items |
-| `menus/model.py` | the entries installed (The Model) |
+| the tray icon | the tray icon, whose macOS menu the builder builds and which runs the entries the builder hands it: `platform/tray_cocoa.py` and `platform/tray.py` ([TRAY_ICON.md](TRAY_ICON.md)) |
 
 ### Sequence
 
-#### The bar follows the windows
+The stages that put the focused window's menu on the bar.
 
 ```mermaid
 sequenceDiagram
-    participant W as controller.py
-    participant F as focus.py
-    participant K as observable/runtime.py
-    participant N as nsmenu.py
-
-    W->>F: window_created(window), the backend window is up
-    F->>F: apply, at once
-    W->>F: focus_changed(window, active=True), model_changed, or window_closed
-    F->>K: schedule_once(apply, 0), once per burst
-    K->>F: apply
-    F->>F: the owner: the focused window with a menu, else the main window with one
-    alt the owner and the model are the installed ones
-        Note over F: nothing
-    else another owner
-        F->>N: NSMenuBridge(owner's controller, app_name).install(model)
-        F->>N: old.uninstall()
-    else the same owner, a replaced model
-        F->>N: install(model), the same bridge
-    end
-```
-
-#### A property changes
-
-```mermaid
-sequenceDiagram
-    participant E as menus/model.py
-    participant B as menus/nsmenu.py
-    participant K as observable/runtime.py
+    participant W as the windows
+    participant C as menubar/<br>controller.py
+    participant F as menubar/<br>focus.py
+    participant K as the clock
+    participant B as menubar/<br>nsmenu.py
+    participant N as menus/<br>nsmenu.py
     participant A as AppKit
 
-    E->>B: a State of live_states() fires, any thread
-    B->>K: schedule_once(apply, 0)
-    K->>B: apply, on the UI thread
-    B->>A: setTitle_ · setEnabled_ · setState_
+    W->>C: the window gained the OS focus
+    C->>F: the window's focus changed
+    F->>K: an apply on the next tick
+    K->>F: the tick
+    F->>W: the open windows, the main window, their menus and controllers
+    opt the owner or its menu changed
+        alt another window owns the bar
+            F->>B: a new bridge installs the owner's menu
+        else the same window holds a replaced menu
+            F->>B: the bridge installs the replaced menu
+            B->>N: the old builder drops its subscriptions
+        end
+        B->>N: builds each top-level menu
+        N->>A: builds the items
+        B->>A: sets the main menu
+        opt another window owned the bar
+            F->>B: the old bridge drops its builder
+        end
+    end
 ```
 
-### Promises
+### Rules
 
-- One coordinator and one bridge per app.
-- The bar shows the focused window's model. The main window's model stands
-  in for a window with `menu=None`.
-- The Cocoa imports happen lazily, on macOS only. `plan_menus` and
-  `key_equivalent` import on every platform.
-- AppKit is touched on the UI thread only.
+- Inside the framework, only a bridge that `MenuBarFocusCoordinator`
+  created sets the main menu.
+- `MenuBarFocusCoordinator` holds the app and every window by a weak
+  reference.
+- Every AppKit object `NSMenuBridge` or `NSMenuBuilder` allocates is held
+  by the builder until the builder is disposed.
+- The Python class behind the action target of `NSMenuBuilder` stays
+  referenced for the life of the process.
+- `NSMenuBridge` and `NSMenuBuilder` call AppKit on the UI thread only.
+- `menubar/nsmenu.py` and `menus/nsmenu.py` import AppKit only inside a
+  call.

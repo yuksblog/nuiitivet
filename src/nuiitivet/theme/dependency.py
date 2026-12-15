@@ -129,6 +129,9 @@ class ThemeKept(Generic[T]):
 
     A widget with no ``AppScope`` above it is told of no theme change, so
     nothing is kept for it: every :meth:`get` resolves.
+
+    It keeps colours, never a Skia paint. A paint comes from ``shared_paint``
+    by what it draws.
     """
 
     __slots__ = ("_generation", "_key", "_value")
@@ -232,9 +235,9 @@ def invalidate_theme_readers(root: Any) -> None:
                 )
             continue
         # The theme carries shape and typography as well as colour, so a change
-        # can move geometry. Re-measure rather than only repaint. Dropping the
-        # paint cache subsumes invalidate(), so only fall back to it when the
-        # reader has no cache to drop.
+        # can move geometry. Re-measure rather than only repaint. Every widget
+        # has invalidate_paint_cache, which drops what it recorded and
+        # repaints; a reader that is no widget falls back to invalidate().
         names = ("mark_needs_layout", "invalidate_paint_cache")
         if not callable(getattr(reader, "invalidate_paint_cache", None)):
             names = ("mark_needs_layout", "invalidate")

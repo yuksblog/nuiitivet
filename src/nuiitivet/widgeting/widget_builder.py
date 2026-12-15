@@ -37,6 +37,8 @@ def _get_scoped_fragment_class():
     from .widget import ComposableWidget, Widget
 
     class ScopedFragment(ComposableWidget):
+        """The widget that holds one scope's subtree and rebuilds it from the scope's factory."""
+
         def __init__(self, *, scope_id: str, factory: Callable[[], "Widget"]) -> None:
             super().__init__()
             self._scope_id = scope_id
@@ -208,6 +210,10 @@ class ScopeHandle:
         return self._scope
 
     def invalidate(self) -> None:
+        """Rebuild this scope at the start of the next frame.
+
+        On a host with no app, the scope rebuilds at once.
+        """
         if self._invalidate_cb is not None:
             try:
                 self._invalidate_cb(self._scope)
@@ -284,7 +290,11 @@ if TYPE_CHECKING:  # pragma: no cover - typing helpers only
 
 @runtime_checkable
 class BuildContext(Protocol):  # pragma: no cover - extension hook marker
-    """Placeholder for future diff-build context."""
+    """The return type ``create_build_context`` declares.
+
+    The context it returns is a ``BuildScopeContext``, which has no
+    ``invalidate``.
+    """
 
     def invalidate(self) -> None: ...
 
@@ -320,6 +330,7 @@ def set_recomposition_probe(probe: Optional[Callable[[Any, int], None]]) -> None
 
 
 def flush_scope_recompositions() -> None:
+    """Rebuild the scopes queued on each host. A host gone since its queueing is skipped."""
     if not _pending_scope_recompositions:
         return
     pending = list(_pending_scope_recompositions.items())
@@ -383,11 +394,12 @@ class BuilderHostMixin:
 
     @property
     def built_child(self) -> Optional["Widget"]:
+        """The subtree this host holds: what ``build()`` returned, or ``None``."""
         return self._built
 
     # --- Extension hooks ---------------------------------------------------
-    def create_build_context(self) -> Optional[BuildContext]:  # pragma: no cover - forward-looking hook
-        """Reserved for future diff-build infrastructure."""
+    def create_build_context(self) -> Optional[BuildContext]:
+        """Open a new scope tree for one build and return its context."""
 
         self._scope_registry = {}
         self._active_scope_ids.clear()
@@ -410,6 +422,12 @@ class BuilderHostMixin:
 
     # --- Build entrypoints -------------------------------------------------
     def build(self) -> "Widget":  # pragma: no cover - override in builder-style widgets
+        """Return the subtree this widget is made of. A subclass overrides it.
+
+        It is called through :meth:`evaluate_build` alone. That call opens the
+        build's scopes and makes this host the reader of a theme value read
+        here. Called on its own, it renders no scope: ``scope()`` raises.
+        """
         raise NotImplementedError("ComposableWidget.build() must be implemented and must return a Widget")
 
     def _build_function(self) -> Callable[[], "Widget"]:
@@ -417,6 +435,16 @@ class BuilderHostMixin:
         return self.build
 
     def evaluate_build(self) -> "Widget":
+        """Run ``build()`` once and return its subtree.
+
+        The host neither holds nor links the result: the caller adopts it at
+        once.
+
+        Raises:
+            NotImplementedError: When the host defines no ``build()``.
+            TypeError: When ``build()`` raises, returns ``None`` or returns no
+                ``Widget``; the exception it raised is logged.
+        """
         from nuiitivet.theme.dependency import pop_theme_reader, push_theme_reader
 
         outer_ctx = self._build_ctx
@@ -898,6 +926,14 @@ class BuilderHostMixin:
                 )
 
     def invalidate_scope_id(self, scope_id: str) -> None:
+        """Rebuild the scope ``scope_id`` names at the start of the next frame.
+
+        On a host with no app, the scope rebuilds at once. An id that names no
+        scope of this host invalidates the host alone.
+
+        Args:
+            scope_id: The scope's id, as ``handle.id`` gives it.
+        """
         if self._schedule_scope_recomposition(scope_id):
             return
         invalidate = getattr(self, "invalidate", None)

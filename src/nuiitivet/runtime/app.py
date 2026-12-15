@@ -199,7 +199,11 @@ class App:
         return tuple(self._windows)
 
     def _register_window(self, window: Window) -> None:
-        """Track an opened window; realize it at once when the loop runs."""
+        """Track an opened window.
+
+        Call once the window's root is mounted and its size resolved: a running
+        loop realizes it at once.
+        """
         if window not in self._windows:
             self._windows.append(window)
             instrument = self._instrument_window_hook
@@ -270,7 +274,8 @@ class App:
         Unlike :meth:`of` it can be called in ``__init__``, to hand the app to
         a ViewModel. Before ``context`` is mounted a call raises
         ``RuntimeError``. After it is unmounted, calls go to the app it was
-        mounted in. It holds ``context`` weakly.
+        mounted in. It holds ``context`` and that app weakly. Once the app is
+        gone, a call does nothing.
 
         Args:
             context: The widget to resolve from.
@@ -484,7 +489,7 @@ class App:
         self.main_window.render_to_png(path)
 
     def run(self, draw_fps: Optional[float] = None, *, renderer: RendererMode = "auto"):
-        """Run the application using the pyglet backend.
+        """Run the application on the platform's backend.
 
         Realizes an OS window for every open :class:`Window`, runs the event
         loop, and returns when the exit policy says so (see

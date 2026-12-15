@@ -102,8 +102,10 @@ class ActionObserver(Protocol):
     ``None`` when the verb was aimed at raw coordinates or an unkeyed widget.
 
     Called *after* the input is dispatched and before :func:`settle`, on the UI
-    thread. A raising hook propagates -- containing that is the driver's business,
-    since only it knows whether its side effect is worth failing an action over.
+    thread. :func:`scroll_into_view` calls ``on_scroll`` after its settle: only
+    the settled tree has the revealed target's rect. A raising hook
+    propagates -- containing that is the driver's business, since only it
+    knows whether its side effect is worth failing an action over.
     """
 
     def on_click(self, app: Any, x: float, y: float, *, target: Optional[str]) -> None:
@@ -512,7 +514,7 @@ def _settle_strict(
 ) -> None:
     """Settle with nothing swallowed, looping until the tree stops changing.
 
-    Mirrors :meth:`nuiitivet.runtime.app.App._settle_pending_size_changes`, the
+    Mirrors :meth:`nuiitivet.runtime.window.Window._settle_pending_size_changes`, the
     framework's settle for a one-shot render, which is the caller of the same
     kind: it must be *correct* rather than merely survive. No ``invalidate`` --
     there is no frame to request, and a caller counting repaints must not count

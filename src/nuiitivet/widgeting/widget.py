@@ -85,7 +85,11 @@ class Widget(
         return int(self._layout_cache_token)
 
     def mark_needs_layout(self) -> None:
-        """Mark this widget as needing layout recalculation."""
+        """Mark this widget and every ancestor as needing layout; a widget that was clean requests a frame.
+
+        The measurements of this widget and of every ancestor are dropped,
+        and those of no other widget.
+        """
         already_dirty = self._needs_layout
         self._needs_layout = True
         self._replay_dirty = True
@@ -93,15 +97,8 @@ class Widget(
         self._measure_cache = None
         parent = getattr(self, "_parent", None)
         if isinstance(parent, Widget):
-            # Always propagate to root.  An early-return guard ("if already
-            # dirty, skip") would be valid only if the invariant "every dirty
-            # node's ancestors are also dirty" were globally maintained.
-            # However, clear_needs_layout() is called only on AppScope (the
-            # root), leaving intermediate nodes dirty.  When the next animation
-            # tick fires, a selective guard would stop propagation at the first
-            # already-dirty intermediate, never reaching the cleared root.
-            # Walking all the way to the root on every call is O(tree-depth)
-            # – the same cost as the original code when no ancestor was dirty.
+            # Always up to the root: an ancestor can stay dirty under a clean
+            # root, such as one a layout skipped, and stopping there would leave the root clean.
             try:
                 parent.mark_needs_layout()
             except Exception:
@@ -115,6 +112,11 @@ class Widget(
             self.invalidate()
 
     def invalidate(self, immediate: bool = False) -> None:
+        """Mark this widget and its ancestors changed, and request a frame from the window.
+
+        Args:
+            immediate: Ask the window to skip its frame-rate throttle for the next frame.
+        """
         self._mark_replay_dirty()
         app = getattr(self, "_app", None)
         if app is None:
@@ -254,12 +256,18 @@ class Widget(
         self.invalidate()
 
     def paint_outsets(self) -> Tuple[int, int, int, int]:
+        """How far this widget draws beyond its layout rect, as ``(left, top, right, bottom)``.
+
+        A container's clip test reads it. A change without a layout calls
+        :meth:`_paint_outsets_changed`.
+        """
         return (0, 0, 0, 0)
 
     def _drawn_outsets(self) -> Optional[Tuple[int, int, int, int]]:
         """How far this widget's own pixels reach past its layout rect; ``None`` when it cannot say.
 
-        ``None`` also when it paints a child away from the child's layout rect.
+        ``None`` also when it paints itself or a child away from the layout
+        rect without clipping it to its own.
         """
         return self.paint_outsets()
 

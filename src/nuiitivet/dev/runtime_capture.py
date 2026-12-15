@@ -20,7 +20,7 @@ handlers, so console output, ``logging.basicConfig`` and the app's own handlers
 behave as in a plain run; capture is purely additive.
 
 **Verbose mode.** De-duplication of repeated failures lives at the emit sites
-(``logging_once``): a record suppressed there never reaches the handler, so by
+(``logging_once``): a record suppressed there is never created, so by
 default the journal shows each distinct failure once rather than a flood of the
 same one. :meth:`RuntimeLogCapture.set_verbose` flips that global switch off so a
 debugging session can see *every* occurrence -- the dev bridge exposes it as the

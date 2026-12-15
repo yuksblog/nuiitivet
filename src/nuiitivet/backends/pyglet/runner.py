@@ -113,6 +113,10 @@ def run_app(app: Any, draw_fps: Optional[float] = None, renderer: RendererMode =
     ``renderer`` selects the drawing backend: ``"auto"`` (GPU with raster
     fallback), ``"gpu"`` (require GPU; raise on failure), or ``"cpu"`` (always
     raster). See :class:`nuiitivet.runtime.renderer.RendererMode`.
+
+    When it returns, the app holds neither the ended loop nor its realize
+    hook. No open window holds its OS window or the loop in ``_window`` or
+    ``_event_loop`` then.
     """
 
     # Import here so unit tests can monkeypatch a minimal `pyglet` module

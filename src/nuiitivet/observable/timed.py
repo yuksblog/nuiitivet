@@ -49,7 +49,7 @@ class DebouncedState(ShapingState[T]):
 
 
 class ThrottledState(ShapingState[T]):
-    """Throttled State that emits first value then ignores changes for duration.
+    """Throttled State: a change at once, then the latest change of each window that follows.
 
     ``value`` is the last throttled emission — the construction-time value of the
     source until the first change, which is emitted on the leading edge — so

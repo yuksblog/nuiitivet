@@ -10,9 +10,9 @@ def iter_child_widgets(node: Any) -> Iterator[Any]:
 
     The mounted tree hangs off two attributes: ``children`` (the widgets a
     container laid out) and ``built_child`` (the subtree a
-    :class:`ComposableWidget` produced). Every walk in :mod:`.perception`
-    descends through this, so the tree description and the target search agree on
-    exactly which nodes are "in" the mounted tree.
+    :class:`ComposableWidget` produced). ``describe_tree`` and ``describe_state``
+    descend through this; the walks of what is on screen descend through
+    ``_visible_children``.
     """
     children = getattr(node, "children", ()) or ()
     for child in children:

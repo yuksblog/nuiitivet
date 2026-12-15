@@ -27,9 +27,9 @@ _logger = logging.getLogger(__name__)
 class TextFieldBase(InteractionHostMixin, ComposableWidget):
     """Base text input widget (design-agnostic).
 
-    This class provides the core text editing functionality without any
-    specific design system styling. Material Design specific features
-    (floating labels, M3 styling) should be implemented in subclasses.
+    A plain field around one :class:`EditableText`, with no design system's
+    styling. A design system's text field wraps its own ``EditableText``
+    rather than subclassing this one.
 
     Parameters:
     - value: Initial text (str), or the State that holds the field's value.

@@ -40,9 +40,8 @@ class MenuRole(Enum):
     """Built-in command a standard :class:`MenuEntry` invokes.
 
     A role entry needs no ``on_select``: activating it calls the mapped
-    built-in method (see ``nuiitivet.menubar.controller``). Roles are also what
-    the macOS bridge will use to relocate items to their conventional places
-    (e.g. Quit into the application menu).
+    built-in method (see ``nuiitivet.menubar.controller``). On the macOS
+    global menu bar a Quit entry moves into the application menu.
     """
 
     NONE = "none"
@@ -254,8 +253,8 @@ class MenuEntry:
 
     # ---- Standard items --------------------------------------------------
     # Prebuilt commands the framework owns as built-in intents. They absorb
-    # platform conventions (labels, accelerators, and — on macOS, once the
-    # NSMenu bridge exists — placement), so app code stays platform-free.
+    # platform conventions (labels, accelerators, and on macOS placement),
+    # so app code stays platform-free.
 
     @classmethod
     def quit(

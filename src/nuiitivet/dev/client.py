@@ -3,7 +3,7 @@
 The CLI subcommands (``python -m nuiitivet.dev screenshot`` /
 ``describe-tree``) run in a *separate* process from the app. They locate the
 running bridge by reading the discovery file the app wrote
-(``<project_root>/.nuiitivet/dev-bridge.json``), then issue plain HTTP GETs.
+(``<project_root>/.nuiitivet/dev-bridge.json``), then issue plain HTTP requests.
 Kept dependency-free (``urllib``) so the CLI has no runtime requirements beyond
 the standard library. The client speaks plain HTTP to the loopback address only,
 so it opens requests through its own handler set and never builds a TLS context.

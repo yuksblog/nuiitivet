@@ -1,7 +1,4 @@
-"""Standard dialog intent types.
-
-These intents are used by the default dialog registry.
-"""
+"""Standard dialog intent types."""
 
 from __future__ import annotations
 

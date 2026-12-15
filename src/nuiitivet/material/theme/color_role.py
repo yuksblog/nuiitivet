@@ -1,8 +1,4 @@
-"""ColorRole enum separated into its own module.
-
-This file contains the Material 3 canonical color role enumeration so it can
-be imported independently from other theme utilities.
-"""
+"""The Material 3 color roles."""
 
 from __future__ import annotations
 
@@ -14,9 +10,18 @@ if TYPE_CHECKING:
 
 
 class ColorRole(Enum):
-    """Material 3 Color Roles — canonical 26 roles used by M3."""
+    """A Material 3 color role, a color token a Material theme resolves."""
 
     def resolve(self, theme: "Theme | None" = None) -> str | None:
+        """Return this role's color in ``theme``'s Material extension.
+
+        Args:
+            theme: The theme to read. ``None`` resolves nothing.
+
+        Returns:
+            The color as a hex string, or ``None`` when ``theme`` holds no
+            Material extension or no color for this role.
+        """
         if theme is None:
             return None
         try:

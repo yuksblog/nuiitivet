@@ -49,9 +49,8 @@ class Card(ComposableWidget, Box):
         """Return the style currently in effect.
 
         This is the explicit ``style`` when one was given, otherwise the theme's
-        filled card style — pushed in by :meth:`on_mount` and kept current by the
-        theme subscription. It is *not* pulled from ``Theme.of``, which cannot
-        answer before the card is attached.
+        filled card style, read at each build. Before the first build it is
+        :meth:`CardStyle.default`.
         """
         return self._effective_style
 

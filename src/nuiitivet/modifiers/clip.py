@@ -24,4 +24,12 @@ class ClipModifier(ModifierElement):
 
 
 def clip() -> ClipModifier:
+    """Clip the widget's content to its box, for paint and for hits.
+
+    A ``Box`` turns its own clip on; any other widget is wrapped in a box
+    with its sizing.
+
+    Returns:
+        The modifier to apply.
+    """
     return ClipModifier()

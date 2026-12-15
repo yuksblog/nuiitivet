@@ -1,270 +1,198 @@
 # Concurrency Model
 
-The UI runs on one thread. A value produced on another thread reaches the UI
-through a `State` or a `Topic`.
-
-## Overview
-
-Four groups of modules take part.
-
-### Structure
-
-```mermaid
-flowchart LR
-    thread[The UI Thread]
-    marshal[The Marshal]
-    workers[The Workers]
-    harness[The Harness]
-    tree[the widget tree]
-    backend[the backend]
-
-    backend -- "set_ui_thread()" --> thread
-    backend -- "set_clock(clock)" --> marshal
-    tree -- "assert_ui_thread()" --> thread
-    marshal -- "is_ui_thread()" --> thread
-    workers -- "obs.value = result · topic.publish(event), off the UI thread" --> marshal
-    marshal -- "the subscribers, on the UI thread" --> tree
-    harness -- "set_clock(harness)" --> marshal
-```
-
-| Module | Role |
-| --- | --- |
-| The UI Thread | one definition of which thread the UI runs on |
-| The Marshal | carries a `State` write or a `Topic` publish from any thread onto the UI thread |
-| The Workers | the places work runs away from the UI thread |
-| The Harness | runs a test on the UI thread with its own clock |
-| the widget tree | the subscribers ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
-| the backend | names the UI thread and installs the clock ([APP_WINDOW.md](APP_WINDOW.md)) |
-
-### Promises
-
-- A worker thread never touches a widget.
-- Every value that crosses from a worker to the UI crosses through a
-  `State` or a `Topic`.
-
 ## The UI Thread
 
-`runtime/threading.py` holds the one answer to "is this the UI thread".
+Work on the widget tree runs on the UI thread. What another thread hands the
+tree reaches it on the UI thread.
 
 ### Structure
 
+#### The backend installs the UI thread
+
+The thread the app runs on, from the backend to the one answer that names
+it and the clock that runs on it.
+
 ```mermaid
 flowchart LR
-    threading[runtime/threading.py]
-    runner[backends/pyglet/runner.py]
-    lifecycle[widgeting/widget_lifecycle.py]
-    kernel[widgeting/widget_kernel.py]
-    value[observable/value.py]
-    os[os]
+    backend[the backend]
+    threading["runtime/<br>threading.py"]
+    observable[observable/]
 
-    runner -- "set_ui_thread()" --> threading
-    lifecycle -- "assert_ui_thread(), in mount and unmount" --> threading
-    kernel -- "assert_ui_thread(), in layout and paint" --> threading
-    value -- "is_ui_thread()" --> threading
-    os -- "register_at_fork: the child's main thread" --> threading
+    backend -- "installs the thread that installs its clock as the UI thread" --> threading
+    backend -- "installs its clock" --> observable
+
+    classDef endpoint fill:none
+    class backend,observable endpoint
 ```
 
-| Module | Role |
-| --- | --- |
-| `runtime/threading.py` | the cached thread ident; `set_ui_thread`, `is_ui_thread`, `assert_ui_thread` |
-| `backends/pyglet/runner.py` | names the thread that runs the frame loop ([APP_WINDOW.md](APP_WINDOW.md)) |
-| `widgeting/widget_lifecycle.py` | asserts at mount and unmount ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
-| `widgeting/widget_kernel.py` | asserts at layout and paint ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
-| `observable/value.py` | asks on every write (The Marshal) |
-| `os` | re-seats the ident after a fork |
+#### Code asks whether it runs on the UI thread
 
-### Promises
-
-- The UI thread is the main thread until a backend names another.
-- The thread that installs the clock is the thread the marshal targets.
-
-## The Marshal
-
-A `State` written off the UI thread notifies on the UI thread. A `Topic`
-published off the UI thread delivers there.
-
-### Structure
+A check of the calling thread, from the code that makes it to the one
+answer.
 
 ```mermaid
 flowchart LR
-    value[observable/value.py]
-    computed[observable/computed.py]
-    batching[observable/batching.py]
-    topic[observable/topic.py]
-    clock[observable/runtime.py]
-    threading[runtime/threading.py]
-    worker[a worker thread]
+    tree[the widget tree]
+    observable[observable/]
+    slowcalls["dev/<br>slow_calls.py"]
+    threading["runtime/<br>threading.py"]
+
+    tree -- "asserts its thread, in a debug run" --> threading
+    observable -- "asks whether a change is made on it" --> threading
+    slowcalls -- "asks whether a call runs on it" --> threading
+
+    classDef endpoint fill:none
+    class tree,observable,slowcalls endpoint
+```
+
+#### Another thread hands work to the UI thread
+
+A value or a callback from another thread, from the thread that hands it
+over to the code that takes it up on the UI thread.
+
+```mermaid
+flowchart LR
+    code[the app's code]
+    threads[the framework's threads]
+    remote[remote/]
+    observable[observable/]
+    backend[the backend]
     tree[the widget tree]
 
-    worker -- "obs.value = v" --> value
-    worker -- "topic.publish(v)" --> topic
-    value & computed & batching & topic -- "is_ui_thread()" --> threading
-    value & computed & batching -- "schedule_once(_process_pending_update, 0)" --> clock
-    topic -- "schedule_once(_drain_on_tick, 0)" --> clock
-    clock -- "the tick, on the UI thread" --> value & computed & batching & topic
-    value & computed & topic -- "the subscribers" --> tree
+    code -- "writes a State or publishes to a Topic from another thread" --> observable
+    threads -- "schedule a callback on the installed clock" --> observable
+    threads -- "hand work to the loop or its clock" --> backend
+    remote -- "writes the newest progress value on the UI thread" --> observable
+    backend -- "ticks the installed clock on the UI thread" --> observable
+    observable -- "notifies the widgets that follow it, on the UI thread" --> tree
+    observable -- "runs the scheduled callback on the UI thread" --> threads
+    backend -- "runs the handed work on the UI thread" --> threads
+
+    classDef endpoint fill:none
+    class code,threads,remote,observable,backend,tree endpoint
 ```
+
+#### An awaited call resumes on the UI thread
+
+A call the app awaits, from the await to the line after it.
+
+```mermaid
+flowchart LR
+    code[the app's code]
+    remote[remote/]
+    aio[the asyncio loop]
+    backend[the backend]
+
+    code -- "awaits a worker or server function" --> remote
+    code -- "awaits a function run on another thread" --> aio
+    remote -- "hands a call's messages and its result to the UI thread" --> aio
+    backend -- "runs the loop on the UI thread, on the desktop" --> aio
+    aio -- "resumes the awaiting code on the UI thread" --> code
+
+    classDef endpoint fill:none
+    class code,remote,aio,backend endpoint
+```
+
+#### Async work runs as a task
+
+An async handler or a coroutine, from the code that hands it over to the
+task on the UI thread's loop.
+
+```mermaid
+flowchart LR
+    callers[the async callers]
+    tasks[the framework's tasks]
+    aio[the asyncio loop]
+    code[the app's code]
+    backend[the backend]
+
+    callers -- "hand over an async handler or a coroutine" --> tasks
+    tasks -- "creates a task" --> aio
+    backend -- "runs the loop on the UI thread, on the desktop" --> aio
+    aio -- "runs an async handler on the UI thread" --> code
+
+    classDef endpoint fill:none
+    class callers,tasks,aio,code,backend endpoint
+```
+
+#### The waiting work starts or is dropped
+
+The work handed over while no asyncio loop runs, from the code that starts
+or drops it to the code that holds it.
+
+```mermaid
+flowchart LR
+    backend[the backend]
+    window[the window]
+    tasks[the framework's tasks]
+
+    backend -- "starts or drops the waiting work" --> tasks
+    window -- "drops the waiting work after a render to a file" --> tasks
+
+    classDef endpoint fill:none
+    class backend,window,tasks endpoint
+```
+
+#### The participants
 
 | Module | Role |
 | --- | --- |
-| `observable/value.py` | `State`: holds a pending value and the scheduled flag; applies and notifies |
-| `observable/computed.py` | `ComputedState`: the same for a derived value |
-| `observable/batching.py` | `BatchContext`: flushes the queued recomputes |
-| `observable/topic.py` | `Topic`: holds the queue of published values and the scheduled flag; drains the queue on the tick ([OBSERVABLE.md](OBSERVABLE.md)) |
-| `observable/runtime.py` | the installed clock ([OBSERVABLE.md](OBSERVABLE.md)) |
-| `runtime/threading.py` | the thread test (The UI Thread) |
-| a worker thread | writes a value or publishes one |
-| the widget tree | the subscribers |
+| `runtime/threading.py` | the one answer to whether code runs on the UI thread |
+| the backend | the loop that runs the app on the UI thread: `backends/pyglet/runner.py` and `backends/pyglet/event_loop.py` on the desktop, `backends/web/runner.py` in a browser ([APP_WINDOW.md](APP_WINDOW.md), [RENDERING_PIPELINE.md](RENDERING_PIPELINE.md), [WEB_TARGET.md](WEB_TARGET.md)) |
+| `observable/` | the `State`, the `Topic` and the installed clock: `observable/value.py`, `observable/computed.py`, `observable/batching.py`, `observable/topic.py` and `observable/runtime.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
+| the widget tree | the widgets an app shows: `widgeting/widget_lifecycle.py`, `widgeting/widget_kernel.py`, `widgeting/widget_binding.py`, `widgeting/held_subscription.py` and `layout/scrollable.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [LAYOUT.md](LAYOUT.md)) |
+| `dev/slow_calls.py` | the dev bridge's report of a slow call ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| the app's code | the app's own code: its handlers and the threads it starts |
+| the framework's threads | the framework's code outside `observable/` and `remote/` that runs on a thread other than the UI thread, such as `platform/tray_win32.py`, `platform/tray_sni.py` and `backends/pyglet/accessibility.py` ([TRAY_ICON.md](TRAY_ICON.md), [ACCESSIBILITY.md](ACCESSIBILITY.md)) |
+| `remote/` | the worker and server functions, which run away from the UI thread: `remote/function.py`, `remote/pool.py` and `remote/writer.py` ([WORKER_AND_SERVER_FUNCTIONS.md](WORKER_AND_SERVER_FUNCTIONS.md)) |
+| the asyncio loop | asyncio's event loop on the UI thread, run by the pyglet backend on the desktop and always running under Pyodide in a browser |
+| the async callers | the code that hands an async handler or a coroutine over to run, such as `widgets/interaction.py`, `navigation/navigator.py` and a design system's widgets ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md), [NAVIGATION.md](NAVIGATION.md), [MATERIAL.md](MATERIAL.md)) |
+| the framework's tasks | where the framework's tasks are born, the waiting work included: `widgeting/callbacks.py` ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
+| the window | the holder of a window's tree, whose render to a file runs no loop: `runtime/window.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
 
 ### Sequence
 
-#### A State is written
+Async work handed over while no asyncio loop runs, from the hand-over to the
+task or the drop.
 
 ```mermaid
 sequenceDiagram
-    participant W as a worker thread
-    participant V as observable/value.py
-    participant Th as runtime/threading.py
-    participant K as observable/runtime.py
-    participant T as the widget tree
+    participant Ca as the async callers
+    participant T as the framework's tasks
+    participant B as the backend
+    participant A as the asyncio loop
+    participant R as the window
 
-    W->>V: obs.value = 1
-    V->>Th: is_ui_thread()
-    alt on the UI thread
-        V->>V: _apply(1), notify
-        V->>T: the subscribers, with 1
-    else off the UI thread
-        V->>V: _pending_value = 1, scheduled
-        V->>K: schedule_once(_process_pending_update, 0)
-        W->>V: obs.value = 2
-        V->>V: _pending_value = 2, already scheduled
-        Note over K: the next tick, on the UI thread
-        K->>V: _process_pending_update
-        V->>V: _apply(2), notify
-        V->>T: the subscribers, with 2
+    Ca->>T: hand over a coroutine before any loop runs
+    T-->>Ca: a handle to the waiting work
+    alt the backend runs its asyncio loop
+        B->>A: runs the loop on the UI thread
+        B->>T: starts the waiting work
+        T->>A: creates a task for each, in the order they were handed over
+        B->>T: drops the work handed over after the loop ends
+    else the backend runs the synchronous loop
+        B->>T: drops the waiting work as the loop starts
+        B->>T: drops the work handed over during the loop, after it ends
+    else a render to a file
+        R->>T: drops the waiting work after the render
     end
 ```
 
-### Promises
+### Rules
 
-- A write off the UI thread is applied on the next tick. Writes before the
-  tick coalesce to the latest value.
-- A write on the UI thread applies inline.
-- A batch whose `State`s want the UI thread flushes its recomputes there.
-- A publish off the UI thread is delivered no later than the next tick.
-  Every publish before the tick is delivered. The order is the order of
-  publishing.
-
-## The Workers
-
-Work leaves the UI thread through `switch_map`, a `@worker` or `@server`
-function, or a thread the app starts.
-
-### Structure
-
-```mermaid
-flowchart LR
-    switched[observable/switched.py]
-    worker[remote/worker.py]
-    function[remote/function.py]
-    threads[remote/threads.py]
-    process[remote/process.py]
-    web[backends/web/]
-    callbacks[widgeting/callbacks.py]
-    stdthread[threading]
-    value[observable/value.py]
-    app[the app]
-
-    app -- "source.switch_map(fn)" --> switched
-    switched -- "Thread(run), for a plain fn" --> stdthread
-    switched -- "spawn_task(run), for a coroutine fn" --> callbacks
-    app -- "@worker · @server · await fn(args)" --> worker
-    worker -- "is a: RemoteFunction · call(args)" --> function
-    function -- "a thread" --> threads
-    function -- "a child process, with process=True" --> process
-    function -- "a Web Worker, or the server, in a browser" --> web
-    switched & function -- "obs.value = result" --> value
-    app -- "Thread(target), writing States" --> stdthread
-```
-
-| Module | Role |
-| --- | --- |
-| `observable/switched.py` | `switch_map`: a mapped value whose `fn` takes time to answer ([OBSERVABLE.md](OBSERVABLE.md)) |
-| `remote/worker.py` | `@worker`, a function the app awaits that runs away from the UI |
-| `remote/function.py` | `RemoteFunction`, `@server`: the declared types and the call |
-| `remote/threads.py` | the desktop's threads |
-| `remote/process.py` | the desktop's child processes |
-| `backends/web/` | the Web Worker and the server call ([WEB_TARGET.md](WEB_TARGET.md)) |
-| `widgeting/callbacks.py` | the task a coroutine `fn` runs as ([ASYNCIO_INTEGRATION.md](ASYNCIO_INTEGRATION.md)) |
-| `threading` | the standard library's threads |
-| `observable/value.py` | the values the work reports through (The Marshal) |
-| the app | starts the work |
-
-### Sequence
-
-#### A source changes before its run has answered
-
-```mermaid
-sequenceDiagram
-    participant S as the source, observable/value.py
-    participant M as observable/switched.py
-    participant R as the run, on its thread
-    participant O as the result, observable/value.py
-
-    S->>M: value 1
-    M->>R: fn(1, token 1)
-    S->>M: value 2
-    M->>M: cancel token 1
-    M->>R: fn(2, token 2)
-    R->>M: the answer to 1
-    M->>M: token 1 is stale, discarded
-    R->>M: the answer to 2
-    M->>O: obs.value = the answer to 2
-```
-
-### Promises
-
-- A superseded `switch_map` run publishes nothing.
-- A `@worker` or `@server` function shares nothing with its caller. Arguments
-  and the result are copied.
-
-## The Harness
-
-The pytest plugin runs a test on the UI thread. The harness is the clock.
-
-### Structure
-
-```mermaid
-flowchart LR
-    plugin[testing/plugin.py]
-    hclock[testing/clock.py]
-    tasks[testing/_tasks.py]
-    callbacks[widgeting/callbacks.py]
-    runtime[observable/runtime.py]
-    asyncio[asyncio]
-    test[the test]
-
-    plugin -- "set_clock(harness) · set_clock(previous)" --> runtime
-    runtime -- "schedule_once(fn, delay), while installed" --> hclock
-    plugin -- "new_event_loop() · set_event_loop() · run_until_complete" --> asyncio
-    plugin -- "_task_observers.add(record) · install_sink · drop_pending_tasks()" --> callbacks
-    callbacks -- "record(task) · the contained error" --> tasks
-    test -- "await app.idle() · settle()" --> hclock
-```
-
-| Module | Role |
-| --- | --- |
-| `testing/plugin.py` | installs the harness clock, owns the loop, registers the task observer and the error sink |
-| `testing/clock.py` | the clock a test pumps by hand |
-| `testing/_tasks.py` | `TaskRegistry`: the tasks a harness caused and the failures it contained |
-| `widgeting/callbacks.py` | the hooks the harness observes through ([ASYNCIO_INTEGRATION.md](ASYNCIO_INTEGRATION.md)) |
-| `observable/runtime.py` | the clock slot ([OBSERVABLE.md](OBSERVABLE.md)) |
-| `asyncio` | the loop the harness owns |
-| the test | drives the app |
-
-### Promises
-
-- A test body runs on the UI thread.
-- A write from a worker lands on the harness clock. Nothing runs it until the
-  test pumps the clock.
-- An exception a handler raised reaches the test.
+- A backend installs the UI thread with `set_ui_thread()` on the thread that
+  installs its clock.
+- A backend runs its clock's callbacks on that thread.
+- A backend runs its asyncio loop on that thread.
+- Code that decides whether it runs on the UI thread asks `is_ui_thread()`
+  or `assert_ui_thread()`.
+- While a backend or the test harness runs, the framework's own code on
+  another thread touches no widget.
+- The framework's own code on another thread reaches the UI thread only
+  through a `State` write, a `Topic` publish, a callback on the installed
+  clock, a queue or a flag such a callback drains, an event posted to the
+  backend's loop, or the asyncio loop.
+- Every coroutine the framework runs as a task is handed to `spawn_task()`.
+- The waiting work is started once the backend's asyncio loop runs. It is
+  dropped where no loop will run it. Work handed over after the loop ends is
+  dropped too.

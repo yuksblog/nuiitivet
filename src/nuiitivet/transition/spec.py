@@ -16,11 +16,12 @@ class TransitionPhase(str, Enum):
 class TransitionSpec(Protocol):
     """Declarative transition contract.
 
-    Core transition specs intentionally carry no visual policy.
-    Visual parameter resolution belongs to design implementations.
+    A spec carries no visual policy: a design system resolves the visuals.
+    The core reads a spec's motion by name. ``resolve_phase_motion`` takes
+    the ``motion`` of the definition a spec holds under ``enter``,
+    ``exit_``, ``enter_back`` or ``exit_back``. A spec without them runs on
+    the engine's default motion.
     """
-
-    # Marker protocol. Concrete specs are opaque lifecycle tokens.
 
 
 def resolve_phase_motion(spec: TransitionSpec, phase: TransitionPhase, *, back: bool = False) -> object | None:

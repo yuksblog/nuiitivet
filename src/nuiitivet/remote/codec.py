@@ -1,4 +1,4 @@
-"""The values a server function exchanges with its caller, and their JSON form.
+"""The values a worker or server function exchanges with its caller, and their JSON form.
 
 A codec is built from a type annotation, never from the data. The receiving
 side constructs only the types the function declares, so a message cannot
@@ -227,7 +227,9 @@ def _build(hint: Any, memo: dict[Any, Codec]) -> Codec:
         return _fixed_tuple([_build(arg, memo) for arg in args])
     elif origin is dict and len(args) == 2 and args[0] is str:
         return _mapping(_build(args[1], memo))
-    raise TypeError(f"{_describe(hint)} cannot cross to a server function; the types that can are {_SUPPORTED}")
+    raise TypeError(
+        f"{_describe(hint)} cannot cross to a worker or server function; the types that can are {_SUPPORTED}"
+    )
 
 
 def _describe(hint: Any) -> str:

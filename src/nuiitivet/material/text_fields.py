@@ -724,6 +724,7 @@ class TextField(InteractiveWidget):
 
     @property
     def value(self) -> str:
+        """The field's text."""
         return self._editable.value
 
     @value.setter

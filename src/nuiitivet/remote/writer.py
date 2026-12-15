@@ -1,4 +1,4 @@
-"""The write-only side of a State that a server function is handed."""
+"""The write-only side of a State that a worker or server function is handed."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ T_contra = TypeVar("T_contra", contravariant=True)
 
 
 class WriteOnlyState(Protocol[T_contra]):
-    """What a server function receives for a State its caller passed.
+    """What a worker or server function receives for a State its caller passed.
 
     Annotate the parameter with it; the caller passes a plain ``State``::
 

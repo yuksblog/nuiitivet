@@ -1,362 +1,587 @@
 # Dev Bridge
 
-The dev bridge lets a tool see and drive a running app. Hot reload lets its
-author edit it ([HOT_RELOAD.md](HOT_RELOAD.md)). The human's side of the same session is
-[DEV_MODES.md](DEV_MODES.md).
+## The Dev Bridge
 
-## Overview
-
-Five groups of modules take part, with the dev runner, the hot reload
-controller and the backend's input handlers at their edges.
+The dev bridge lets a coding agent read and drive a running app, and read
+what happened in it between the agent's turns. A test drives the app with the
+same verbs and queries.
 
 ### Structure
 
+#### The bridge opens
+
+The bridge, from the dev runner that opens it to the address a client finds.
+
 ```mermaid
 flowchart LR
-    clients[The Clients]
-    bridge[The Bridge]
-    perception[The Perception and the Actions]
-    journals[The Journals]
-    reporter[The Slow-Call Reporter]
-    runner[dev/__main__.py]
-    controller[dev/controller.py]
-    backend[backends/pyglet/runner.py]
+    runner[the dev runner]
+    bridge["dev/<br>bridge.py"]
+    session[the dev session]
+    dir[the dev directory]
+    backend[the backend]
+
+    runner -- "opens the bridge before the loop, and closes it after" --> bridge
+    bridge -- "asks whether a dev session is active" --> session
+    bridge -- "writes its address and its run into the discovery file, until it closes" --> dir
+    bridge -- "schedules the drain of its jobs on the clock, until it closes" --> backend
+
+    classDef endpoint fill:none
+    class runner,session,dir,backend endpoint
+```
+
+#### A request reaches the app
+
+A request, from the coding agent's tool call or subcommand to the app that
+holds the window it names.
+
+```mermaid
+flowchart LR
     agent[the coding agent]
+    cli[the CLI]
+    sdk[the mcp SDK]
+    mcp["dev/<br>mcp_server.py"]
+    client["dev/<br>client.py"]
+    dir[the dev directory]
+    bridge["dev/<br>bridge.py"]
+    backend[the backend]
+    app["runtime/<br>app.py"]
 
-    agent -- "MCP tools · python -m nuiitivet.dev verb" --> clients
-    clients -- "HTTP on 127.0.0.1" --> bridge
-    bridge -- "call_on_ui_thread(job)" --> perception
-    bridge -- "recent(limit)" --> journals
-    runner -- "DevBridge(...) · install() · start()" --> bridge
-    runner -- "the journals · InteractionRecorder · RuntimeLogCapture" --> journals
-    controller -- "record_success · record_error" --> journals
-    backend -- "on_mouse_press · on_mouse_scroll · on_key_press · on_text" --> journals
-    runner -- "SlowCallReporter() · install()" --> reporter
-    controller -- "paused() · reset()" --> reporter
-    perception -- "run_frame_start(run)" --> reporter
-    reporter -- "a WARNING for slow app code" --> journals
+    agent -- "calls a tool, over stdio" --> sdk
+    sdk -- "runs the tool" --> mcp
+    agent -- "runs a subcommand" --> cli
+    mcp -- "forwards each call to a client discovered for it" --> client
+    cli -- "forwards the subcommand to a client" --> client
+    client -- "finds the discovery file of a running app, removing a stale one" --> dir
+    client -- "sends the request over HTTP" --> bridge
+    backend -- "runs the queued jobs on the UI thread" --> bridge
+    bridge -- "finds the window a request names" --> app
+
+    classDef endpoint fill:none
+    class agent,cli,sdk,dir,backend,app endpoint
 ```
 
-| Module | Role |
-| --- | --- |
-| The Clients | the MCP server and the CLI |
-| The Bridge | the HTTP server the clients talk to |
-| The Perception and the Actions | what a tool reads, and the input it synthesises |
-| The Journals | what happened while the agent was not looking |
-| The Slow-Call Reporter | names the app code that held the UI thread |
-| `dev/__main__.py` | the dev runner ([HOT_RELOAD.md](HOT_RELOAD.md)) |
-| `dev/controller.py` | the reloader ([HOT_RELOAD.md](HOT_RELOAD.md)) |
-| `backends/pyglet/runner.py` | the real input path ([APP_WINDOW.md](APP_WINDOW.md)) |
-| the coding agent | reads and acts in turns |
+#### The agent asks for the status
 
-### Promises
-
-- The bridge opens inside a dev session only.
-- Everything the bridge does to the tree runs on the UI thread.
-- The agent pulls. Nothing is pushed to it.
-
-## The Bridge
-
-A localhost HTTP server on a port the OS picks, started by the dev runner
-beside hot reload.
-
-### Structure
+The status, from the bridge to the signals it rolls up.
 
 ```mermaid
 flowchart LR
-    bridge[dev/bridge.py]
-    session[dev/session.py]
-    loader[dev/loader.py]
-    clock[pyglet.clock]
-    runner[dev/__main__.py]
-    client[dev/client.py]
-    verbs[the verbs]
-    journals[the journals]
-    fs[the project root]
+    bridge["dev/<br>bridge.py"]
+    app["runtime/<br>app.py"]
+    window[the window]
+    reload["dev/<br>journal.py"]
+    runtime["dev/<br>runtime_journal.py"]
+    comments["dev/<br>comments.py"]
 
-    runner -- "DevBridge(app, discovery_root, journals, capture, comments, restarter) · install() · start() · shutdown()" --> bridge
-    runner -- "find_discovery_root(project_root)" --> loader
-    bridge -- "current_dev_session()" --> session
-    bridge -- "schedule_interval(_drain, 0.03) · unschedule(_drain)" --> clock
-    bridge -- ".nuiitivet/dev-bridge.json: host, port, pid, run" --> fs
-    client -- "GET /status · /describe_tree · /reload_log · POST /click · /type · /key · /scroll · /wait_for" --> bridge
-    bridge -- "describe_tree · describe_state · click · type_text · press_key · scroll · settle, on the UI thread" --> verbs
-    bridge -- "recent(limit) · set_verbose(enabled)" --> journals
+    bridge -- "lists the open windows" --> app
+    bridge -- "reads the main window's title, and whether its frame is blank" --> window
+    bridge -- "reads the last reload" --> reload
+    bridge -- "counts the errors it holds" --> runtime
+    bridge -- "reads how many comments the human sent" --> comments
+
+    classDef endpoint fill:none
+    class app,window,comments endpoint
 ```
 
-| Module | Role |
-| --- | --- |
-| `dev/bridge.py` | `DevBridge`: the HTTP server on a daemon thread, the handler per route, the discovery file; `_UIThreadMarshaller`: a queue drained on the clock, each worker blocking on its job's event |
-| `dev/session.py` | answers whether a dev session is active |
-| `dev/loader.py` | the anchor of the discovery file, the user-facing project root |
-| `pyglet.clock` | the UI thread's tick the drain runs on |
-| `dev/__main__.py` | wires the bridge around the app. Tears it down after the loop |
-| `dev/client.py` | the HTTP client (The Clients) |
-| the verbs | the work the bridge runs on the UI thread (The Perception and the Actions) |
-| the journals | read by the bridge (The Journals) |
-| the project root | holds the discovery file |
+#### The agent reads the tree
 
-### Sequence
-
-#### A request touches the tree
-
-```mermaid
-sequenceDiagram
-    participant C as client.py
-    participant B as bridge.py, the worker thread
-    participant D as bridge.py, the drain on pyglet.clock
-    participant V as the verbs
-
-    C->>B: POST /click, key or label
-    B->>B: queue.put(job, holder, event), event.wait(timeout)
-    D->>D: _drain(dt): get_nowait()
-    D->>V: click(app, key, label)
-    V-->>D: the result, or an exception
-    D->>B: holder, event.set()
-    B-->>C: 200 with the result, or an error status with the message
-```
-
-### Promises
-
-- The discovery file is removed on shutdown.
-- A worker thread never touches the tree.
-- A job's exception reaches the client as an error response.
-
-## The Perception and the Actions
-
-A tool reads the tree, the state behind it or a screenshot. A tool
-synthesises the input the real backend delivers.
-
-### Structure
+A window's tree, from the bridge to the widgets and the `State`s it
+describes.
 
 ```mermaid
 flowchart LR
-    perception[_interaction/perception.py]
-    action[_interaction/action.py]
-    devaction[dev/action.py]
-    observer[dev/action_observer.py]
-    bridge[dev/bridge.py]
-    window[runtime/window.py]
+    bridge["dev/<br>bridge.py"]
+    perception["_interaction/<br>perception.py"]
+    tree[the widget tree]
+    observable[observable/]
+    animatable["animation/<br>animatable.py"]
+
+    bridge -- "describes the window's tree, or the State values behind it" --> perception
+    perception -- "reads what each widget publishes, and where it is laid out" --> tree
+    perception -- "reads the value of each State a widget holds" --> observable
+    perception -- "leaves the animated values out, unless asked for them" --> animatable
+
+    classDef endpoint fill:none
+    class tree,observable,animatable endpoint
+```
+
+#### The agent takes a screenshot
+
+A screenshot, from the bridge to the image the window renders.
+
+```mermaid
+flowchart LR
+    bridge["dev/<br>bridge.py"]
+    action["_interaction/<br>action.py"]
+    perception["_interaction/<br>perception.py"]
+    window[the window]
+
+    bridge -- "resolves the region a widget covers" --> action
+    action -- "finds the widget on screen" --> perception
+    bridge -- "renders the window, or a region of it, to an image" --> window
+
+    classDef endpoint fill:none
+    class window endpoint
+```
+
+#### A widget is found on screen
+
+A lookup, from the code that names a widget or a point to the widget on
+screen.
+
+```mermaid
+flowchart LR
+    action["_interaction/<br>action.py"]
+    harnesses[the harnesses]
+    modes[the dev modes]
+    perception["_interaction/<br>perception.py"]
+    hiding[the hiding containers]
+    overlay["overlay/<br>overlay.py"]
+    clipping[the clipping widgets]
     tree[the widget tree]
 
-    bridge -- "describe_tree(root) · describe_state(root, include_animations) · find_target" --> perception
-    bridge -- "click · scroll · scroll_into_view · type_text · press_key · check_condition" --> devaction
-    devaction -- "the same verb, on_action=OVERLAY_OBSERVER" --> action
-    action -- "find_target(root, key, label) · find_obstruction · visible_rect" --> perception
-    action -- "_dispatch_mouse_press · _dispatch_mouse_release · _dispatch_mouse_motion · _dispatch_mouse_scroll · _dispatch_text · _dispatch_key_press · _modal_blocked()" --> window
-    action -- "flush bindings and recompositions · layout_frame(root, w, h, root_pass)" --> tree
-    bridge -- "_render_snapshot(scale)" --> window
-    devaction -- "on_click · on_scroll · on_key" --> observer
-    perception -- "key · label · text · title · global rect · published state · State values" --> tree
+    action -- "finds the target, and checks that its point reaches it" --> perception
+    harnesses -- "find the widgets a query names on screen" --> perception
+    modes -- "pick the widget under a point, and read where it is on screen" --> perception
+    perception -- "asks which children are shown" --> hiding
+    perception -- "asks whether the overlay draws anything" --> overlay
+    perception -- "reads the displacement and the clip each gives its children" --> clipping
+    perception -- "reads each widget's layout rect" --> tree
+    perception -- "asks the root for the widget under a point" --> tree
+
+    classDef endpoint fill:none
+    class harnesses,modes,hiding,overlay,clipping,tree endpoint
 ```
+
+#### An action reaches the tree
+
+An action, from the code that drives the app to the input the window
+dispatches.
+
+```mermaid
+flowchart LR
+    bridge["dev/<br>bridge.py"]
+    devaction["dev/<br>action.py"]
+    harnesses[the harnesses]
+    action["_interaction/<br>action.py"]
+    perception["_interaction/<br>perception.py"]
+    window[the window]
+    input[input/]
+    regions[the scroll regions]
+
+    bridge -- "runs a verb" --> devaction
+    devaction -- "runs the verb with the action overlay's observer" --> action
+    harnesses -- "act through the verbs" --> action
+    action -- "finds the target, and checks that its point reaches it" --> perception
+    action -- "dispatches the input, unless a modal child blocks the window" --> window
+    action -- "names a synthesized key's codes and its text motion" --> input
+    action -- "reads where a wheel left the offset" --> regions
+    action -- "scrolls each region around a target" --> regions
+
+    classDef endpoint fill:none
+    class harnesses,window,input,regions endpoint
+```
+
+#### An action is marked on screen
+
+An action the bridge drives, from the verb that reports it to the marker
+painted over the frame.
+
+```mermaid
+flowchart LR
+    devaction["dev/<br>action.py"]
+    action["_interaction/<br>action.py"]
+    observer["dev/<br>action_observer.py"]
+    overlay["dev/<br>action_overlay.py"]
+    session[the dev session]
+    observable[observable/]
+    input[input/]
+    window[the window]
+
+    devaction -- "runs the verb with the action overlay's observer" --> action
+    action -- "tells what each verb did" --> observer
+    observer -- "reads where the focused widget is" --> window
+    observer -- "records a marker for each action" --> overlay
+    overlay -- "asks whether a dev session is active" --> session
+    overlay -- "ticks on the installed clock while a marker lives" --> observable
+    overlay -- "asks for a frame on each tick" --> window
+    overlay -- "names the modifiers of a captioned key" --> input
+    window -- "paints the markers over each frame on screen" --> overlay
+
+    classDef endpoint fill:none
+    class session,observable,input,window endpoint
+```
+
+#### The tree settles outside a frame
+
+A settle, from the code that needs the tree up to date to the work a frame
+would have run.
+
+```mermaid
+flowchart LR
+    bridge["dev/<br>bridge.py"]
+    harnesses[the harnesses]
+    a11y[the accessibility bridge]
+    action["_interaction/<br>action.py"]
+    queues[the frame-start queues]
+    probe["common/<br>call_probe.py"]
+    pass[the layout pass]
+    window[the window]
+
+    bridge -- "settles a window before it reads it" --> action
+    harnesses -- "settle the tree" --> action
+    a11y -- "lays out a window never laid out" --> action
+    action -- "runs the frame-start queues in each pass" --> queues
+    action -- "runs each pass as one frame start" --> probe
+    action -- "lays the tree out" --> pass
+    action -- "scrolls the keyboard focus on screen after each layout" --> window
+    action -- "asks for a frame" --> window
+
+    classDef endpoint fill:none
+    class harnesses,a11y,queues,pass,window endpoint
+```
+
+#### The agent waits for a condition
+
+A wait, from the bridge's polls to the widgets on screen each poll matches.
+
+```mermaid
+flowchart LR
+    bridge["dev/<br>bridge.py"]
+    action["_interaction/<br>action.py"]
+    perception["_interaction/<br>perception.py"]
+
+    bridge -- "checks the condition once per poll, after a settle" --> action
+    action -- "matches the condition against what is on screen" --> perception
+```
+
+#### A reload is recorded
+
+A reload's outcome, from the controller that records it to the bridge that
+serves it.
+
+```mermaid
+flowchart LR
+    controller["dev/<br>controller.py"]
+    reload["dev/<br>journal.py"]
+    bridge["dev/<br>bridge.py"]
+
+    controller -- "records each reload's outcome" --> reload
+    bridge -- "serves the recent reloads" --> reload
+
+    classDef endpoint fill:none
+    class controller endpoint
+```
+
+#### The human's input is recorded
+
+The human's input, from the backend's input handlers to the bridge that
+serves the entries.
+
+```mermaid
+flowchart LR
+    runner[the dev runner]
+    backend[the backend]
+    comment["dev/<br>comment_mode.py"]
+    interaction["dev/<br>interaction.py"]
+    tree[the widget tree]
+    perception["_interaction/<br>perception.py"]
+    regions[the scroll regions]
+    input[input/]
+    bridge["dev/<br>bridge.py"]
+
+    runner -- "gives each window a recorder" --> interaction
+    runner -- "records each window as it opens and closes" --> interaction
+    backend -- "reports the human's input that no dev input layer took" --> interaction
+    comment -- "records that the human made a comment" --> interaction
+    interaction -- "asks the root for the widget under a press" --> tree
+    interaction -- "reads the caption a keyless widget shows" --> perception
+    interaction -- "reads where a gesture left the offset" --> regions
+    interaction -- "reads the modifiers of a key press" --> input
+    bridge -- "serves the recent entries" --> interaction
+
+    classDef endpoint fill:none
+    class runner,backend,comment,tree,regions,input endpoint
+```
+
+#### A dev mode names a widget
+
+A widget a dev mode marks or edits, from the mode to the name a recorded
+click gives it.
+
+```mermaid
+flowchart LR
+    modes[the dev modes]
+    interaction["dev/<br>interaction.py"]
+    tree[the widget tree]
+
+    modes -- "name a widget as a recorded click names it" --> interaction
+    interaction -- "walks up from the widget to the one with a key" --> tree
+
+    classDef endpoint fill:none
+    class modes,tree endpoint
+```
+
+#### The runtime log is recorded
+
+A log record or an uncaught exception, from the standard library to the
+bridge that serves the entries.
+
+```mermaid
+flowchart LR
+    runner[the dev runner]
+    capture["dev/<br>runtime_capture.py"]
+    stdlib[the standard library]
+    runtime["dev/<br>runtime_journal.py"]
+    once["common/<br>logging_once.py"]
+    bridge["dev/<br>bridge.py"]
+
+    runner -- "installs the taps for the run" --> capture
+    capture -- "chains a tap to the log record factory and to each exception hook" --> stdlib
+    stdlib -- "hands over each log record and each uncaught exception" --> capture
+    capture -- "records each record at WARNING and above, and each uncaught exception" --> runtime
+    bridge -- "turns the verbose runtime log on and off" --> capture
+    capture -- "turns the de-duplication off for a verbose log, and on again" --> once
+    bridge -- "serves the recent entries" --> runtime
+
+    classDef endpoint fill:none
+    class runner,stdlib,once endpoint
+```
+
+#### A slow call is reported
+
+App code the framework calls on the UI thread, from its call site to the
+WARNING the reporter logs.
+
+```mermaid
+flowchart LR
+    runner[the dev runner]
+    slow["dev/<br>slow_calls.py"]
+    probe["common/<br>call_probe.py"]
+    observable[observable/]
+    callers[the calls of app code]
+    window[the window]
+    action["_interaction/<br>action.py"]
+    controller["dev/<br>controller.py"]
+    frameclock["widgeting/<br>frame_clock.py"]
+    threading["runtime/<br>threading.py"]
+    once["common/<br>logging_once.py"]
+    stdlib[the standard library]
+
+    runner -- "installs the reporter for the run" --> slow
+    slow -- "sits in the slot" --> probe
+    slow -- "wraps the installed clock" --> observable
+    callers -- "run the app's code through the probe" --> probe
+    observable -- "runs each scheduled callback through the probe" --> probe
+    window -- "runs the frame-start queues as one frame start" --> probe
+    action -- "runs each pass of the settle as one frame start" --> probe
+    probe -- "hands each call and each frame start to the reporter" --> slow
+    controller -- "holds the reporter around a reload" --> slow
+    slow -- "reads a frame's length" --> frameclock
+    slow -- "asks whether a call runs on the UI thread" --> threading
+    slow -- "asks whether the de-duplication is on" --> once
+    slow -- "logs a WARNING for a slow call or a slow frame start" --> stdlib
+
+    classDef endpoint fill:none
+    class runner,observable,callers,window,controller,frameclock,threading,once,stdlib endpoint
+```
+
+#### A profiling session records the work of the frames
+
+A profiling session, from the bridge that starts it to the report it
+returns at its stop.
+
+```mermaid
+flowchart LR
+    bridge["dev/<br>bridge.py"]
+    profiling["dev/<br>profiling.py"]
+    base[the widget base]
+    replay["widgeting/<br>paint_replay.py"]
+    window[the window]
+
+    bridge -- "starts and stops a profiling session, on the UI thread" --> profiling
+    profiling -- "installs its counters while it records" --> base
+    base -- "counts each paint, rebuild and update" --> profiling
+    profiling -- "keeps a wrapped paint declared safe to replay" --> replay
+    window -- "records how long each painted frame took" --> profiling
+
+    classDef endpoint fill:none
+    class base,replay,window endpoint
+```
+
+#### The agent reads and answers the comments
+
+The human's comments, from the bridge that serves them to the marks the
+agent answers on.
+
+```mermaid
+flowchart LR
+    bridge["dev/<br>bridge.py"]
+    comments["dev/<br>comments.py"]
+    window[the window]
+
+    bridge -- "serves the human's comments, on the UI thread" --> comments
+    bridge -- "writes the agent's answers on their marks, on the UI thread" --> comments
+    bridge -- "waits on its HTTP thread for the human's send, or its own close" --> comments
+    bridge -- "asks for a frame after an answer" --> window
+
+    classDef endpoint fill:none
+    class comments,window endpoint
+```
+
+#### The agent restarts the app
+
+A restart, from the client that asks for it to the report of the new
+process.
+
+```mermaid
+flowchart LR
+    client["dev/<br>client.py"]
+    bridge["dev/<br>bridge.py"]
+    restart["dev/<br>restart.py"]
+    app["runtime/<br>app.py"]
+    dir[the dev directory]
+    action["_interaction/<br>action.py"]
+
+    client -- "asks for a snapshot or a restart" --> bridge
+    bridge -- "serves the restarter's requests on the UI thread" --> restart
+    bridge -- "closes the app once it answers a restart" --> app
+    bridge -- "writes its address and its run into the discovery file, until it closes" --> dir
+    client -- "waits for a discovery file with another run" --> dir
+    client -- "reads the restore report of the new process" --> bridge
+    bridge -- "settles each window before it reads the report" --> action
+    restart -- "asks whether the previous runner's process is alive" --> client
+
+    classDef endpoint fill:none
+    class restart,app,dir endpoint
+```
+
+#### The participants
 
 | Module | Role |
 | --- | --- |
-| `_interaction/perception.py` | `describe_tree`, each mounted node's type, identity, root rect and published state; `describe_state`, the `State` values reachable from the tree in the same shape; the target lookup and the obstruction test. Re-exported by `dev/perception.py` |
-| `_interaction/action.py` | the verbs |
-| `dev/action.py` | the verbs with the on-screen marker bound |
-| `dev/action_observer.py` | draws the marker of a bridge-driven action ([DEV_MODES.md](DEV_MODES.md)) |
-| `dev/bridge.py` | runs them on the UI thread (The Bridge) |
-| `runtime/window.py` | the dispatch entry points; the offscreen render ([APP_WINDOW.md](APP_WINDOW.md)) |
-| the widget tree | what is described and driven |
+| `dev/bridge.py` | `DevBridge`, the localhost HTTP server of one running app, which runs the work a request does on the tree on the UI thread |
+| `dev/client.py` | `BridgeClient`, the HTTP client that finds a running app through its discovery file |
+| `dev/mcp_server.py` | the MCP server, whose tools each forward to a client discovered for that call |
+| `_interaction/perception.py` | the queries a driver reads a mounted tree with |
+| `_interaction/action.py` | the verbs a driver acts on the app with, and the settle, which brings the tree up to date outside a frame |
+| `dev/action.py` | the verbs the bridge runs, each with the action overlay's observer |
+| `dev/action_observer.py` | `OverlayActionObserver`, which hands each verb's action to the action overlay |
+| `dev/action_overlay.py` | the action overlay, the short-lived markers of the agent's actions over a frame on screen |
+| `dev/journal.py` | `ReloadJournal`, the record of each reload's outcome |
+| `dev/interaction.py` | `InteractionJournal`, the record of what the human did in the app, with `InteractionRecorder`, which writes it from the backend's input handlers |
+| `dev/runtime_journal.py` | `RuntimeJournal`, the record of the log records at WARNING and above and of the uncaught exceptions |
+| `dev/runtime_capture.py` | `RuntimeLogCapture`, the taps that feed the runtime journal, with the verbose switch |
+| `dev/slow_calls.py` | `SlowCallReporter`, which times the app code the framework calls on the UI thread and logs a WARNING for a slow call |
+| `common/call_probe.py` | the slot a dev session's slow-call reporter sits in, `None` in production |
+| `dev/profiling.py` | the profiling session, which counts and times the work of the frames between its start and its stop |
+| the coding agent | the agent that reads and drives the app in turns |
+| the dev runner | the runner of an app under hot reload, which opens the bridge and installs the taps, the reporter and the recorders around the loop: `dev/__main__.py` ([HOT_RELOAD.md](HOT_RELOAD.md)) |
+| the CLI | the one-shot subcommands of `python -m nuiitivet.dev`: `dev/__main__.py` ([HOT_RELOAD.md](HOT_RELOAD.md)) |
+| the mcp SDK | the optional `mcp` package, 1.x or 2.x, which serves the MCP server's tools over stdio |
+| the dev session | the answer to whether a dev session is active: `dev/session.py` ([HOT_RELOAD.md](HOT_RELOAD.md)) |
+| the dev directory | the dev runner's directory under the discovery root, which holds the discovery file: `.nuiitivet/` |
+| the backend | the loop that delivers the OS events and runs the app on the UI thread, with its clock: `backends/pyglet/runner.py` and pyglet ([APP_WINDOW.md](APP_WINDOW.md)) |
+| `runtime/app.py` | the app, which holds the open windows and closes them all ([APP_WINDOW.md](APP_WINDOW.md)) |
+| the window | the window, which takes every input event, paints each frame on screen and renders its tree offscreen on request: `runtime/window.py` and `backends/pyglet/gpu_frame.py` ([APP_WINDOW.md](APP_WINDOW.md), [RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
+| the widget tree | the root and the widgets below it, which name themselves, publish their state and keep their rects: `widgeting/widget_kernel.py` and `widgeting/widget.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| the widget base | the base every widget class derives from, which paints, rebuilds a subtree and delivers a `State`'s update, with the slots that count them: `widgeting/widget_kernel.py`, `widgeting/widget_builder.py` and `widgeting/binding_probe.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| `observable/` | the `State`s a widget holds and the installed clock: `observable/protocols.py` and `observable/runtime.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
+| `animation/animatable.py` | `Animatable`, a `State` whose value moves every frame ([ANIMATION_SYSTEM.md](ANIMATION_SYSTEM.md)) |
+| the harnesses | what a test queries, settles and waits on, around the tree each one hosts: `testing/harness.py`, `testing/_support.py` and `testing/node.py` ([TESTING.md](TESTING.md)) |
+| the dev modes | the modes the human points at a widget with and the code they share, such as `dev/comment_mode.py`, `dev/comments.py` and `dev/gesture.py` ([DEV_MODES.md](DEV_MODES.md)) |
+| `dev/comment_mode.py` | comment mode, which marks widgets for the agent ([DEV_MODES.md](DEV_MODES.md)) |
+| `dev/comments.py` | the comment buffer the human writes in and the agent answers on ([DEV_MODES.md](DEV_MODES.md)) |
+| the hiding containers | the containers that show only some of their children and name the ones they show, such as `layout/deck.py` and `navigation/navigator.py` ([LAYOUT.md](LAYOUT.md), [NAVIGATION.md](NAVIGATION.md)) |
+| `overlay/overlay.py` | the overlay of a window, which says whether it draws anything ([OVERLAY.md](OVERLAY.md)) |
+| the clipping widgets | the widgets that paint their children displaced or clipped, such as `layout/scroll_viewport.py`, `widgets/box.py` and `layout/collapsible.py` ([LAYOUT.md](LAYOUT.md), [BOX.md](BOX.md)) |
+| the scroll regions | the widgets a wheel scrolls, which report their offset and scroll a rect into view: `layout/scrollable.py` and `layout/scroll_viewport.py` ([LAYOUT.md](LAYOUT.md)) |
+| `input/` | the codes of the modifier keys and the text motions, and the key names: `input/codes.py` and `input/shortcut.py` ([KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
+| the accessibility bridge | the bridge of an OS window to assistive technology: `backends/pyglet/accessibility.py` ([ACCESSIBILITY.md](ACCESSIBILITY.md)) |
+| the frame-start queues | the size callbacks, the rebuilds and the ViewModel stops a frame runs first: `widgeting/widget_size_change.py`, `widgeting/widget_binding.py`, `widgeting/widget_builder.py` and `widgeting/view_model.py` ([GEOMETRY.md](GEOMETRY.md), [WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [VIEW_MODEL.md](VIEW_MODEL.md)) |
+| the layout pass | the frame's layout: `layout/layout_utils.py` ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
+| `dev/controller.py` | the hot reload controller, which runs each reload ([HOT_RELOAD.md](HOT_RELOAD.md)) |
+| the standard library | Python's `logging` with its log record factory, and the exception hooks of `threading` and `sys` |
+| `common/logging_once.py` | the de-duplication at the emit sites, with its global switch ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
+| the calls of app code | the code that calls an app's event handler, size-change callback, build, ViewModel start function or draw function: `widgeting/callbacks.py`, `widgeting/widget_builder.py`, `widgeting/view_model.py` and `widgets/raster_surface.py` ([ERROR_HANDLING.md](ERROR_HANDLING.md), [WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [VIEW_MODEL.md](VIEW_MODEL.md)) |
+| `widgeting/frame_clock.py` | the length of a frame ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
+| `runtime/threading.py` | the one answer to whether code runs on the UI thread ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
+| `widgeting/paint_replay.py` | the declaration that a draw is safe to replay ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
+| `dev/restart.py` | the restarter, which writes the snapshot, keeps a restart request and reports the restore in the new process ([HOT_RELOAD.md](HOT_RELOAD.md)) |
 
 ### Sequence
 
-#### A click lands and the tree settles
+#### A request waits for the UI thread
+
+One request, from the client that sends it to the job the UI thread runs for
+it.
 
 ```mermaid
 sequenceDiagram
-    participant A as _interaction/action.py
-    participant P as _interaction/perception.py
-    participant W as runtime/window.py
-    participant T as the widget tree
+    participant C as dev/<br>client.py
+    participant B as dev/<br>bridge.py
+    participant L as the backend
+    participant A as dev/<br>action.py
 
-    A->>W: _modal_blocked()
-    A->>P: find_target(root, key, label)
-    A->>P: visible_rect(node) · find_obstruction(root, node, x, y)
-    alt no target, scrolled out, or covered
-        Note over A: TargetNotFoundError or TargetNotVisibleError
-    else
-        A->>W: _dispatch_mouse_press(x, y) · _dispatch_mouse_release(x, y)
-        A->>T: flush_binding_invalidations() · flush_scope_recompositions()
-        A->>T: layout_frame(root, w, h, root_pass)
-        A->>W: invalidate()
+    C->>B: sends a click over HTTP
+    alt the backend drains the queue within the timeout
+        L->>B: runs the queued jobs on the UI thread
+        B->>A: runs the click
+        A->>B: returns the result, or raises
+        B->>C: answers with the result, or an error status
+    else the timeout passes first
+        B->>C: answers that the UI thread did not run the job
     end
 ```
 
-### Promises
+#### A restart is answered before the app closes
 
-- A synthesised action enters at the window's dispatch, below the backend's
-  input handlers.
-- Every verb settles the app before it returns.
-- A container that keeps content mounted off screen returns only what it
-  shows from `focus_traversal_children()`.
-- A target lookup and a `wait_for` condition descend through
-  `focus_traversal_children()`, unless the caller asks for hidden widgets.
-- A visually empty container drops out of a lookup with its subtree.
-- The screenshot is rendered on an offscreen raster surface, never read
-  back from the framebuffer.
-- Perception never paints.
-
-## The Journals
-
-Three ring buffers tell the agent what happened between its turns.
-
-### Structure
+One restart, from the request to the report of the new process.
 
 ```mermaid
-flowchart LR
-    reload[dev/journal.py]
-    interaction[dev/interaction.py]
-    runtime[dev/runtime_journal.py]
-    capture[dev/runtime_capture.py]
-    controller[dev/controller.py]
-    backend[backends/pyglet/runner.py]
-    window[runtime/window.py]
-    logging[logging · threading · sys]
-    once[common/logging_once.py]
-    slow[dev/slow_calls.py]
-    bridge[dev/bridge.py]
+sequenceDiagram
+    participant C as dev/<br>client.py
+    participant B as dev/<br>bridge.py
+    participant R as dev/<br>restart.py
+    participant P as runtime/<br>app.py
+    participant D as the dev directory
+    participant N as dev/<br>bridge.py (new process)
 
-    controller -- "record_success(modules, patched, changed, stale) · record_error(traceback, changed, stale)" --> reload
-    backend -- "on_mouse_press(app, x, y) · on_mouse_scroll(handler, dx, dy) · on_key_press(name, mask) · on_text()" --> interaction
-    window -- "_interaction_recorder" --> interaction
-    capture -- "setLogRecordFactory · threading.excepthook · sys.excepthook, each chained to the previous" --> logging
-    once -- "one record per distinct failure" --> logging
-    slow -- "a WARNING for a slow call or a slow frame start" --> logging
-    capture -- "record(level, message, traceback)" --> runtime
-    bridge -- "recent(limit) · set_verbose(enabled)" --> reload & interaction & runtime & capture
+    C->>B: asks for a restart
+    B->>R: hands over the restart request, on the UI thread
+    B->>C: answers the request
+    B->>P: closes the app, on the UI thread
+    N->>D: writes its address and another run into the discovery file
+    C->>D: finds the discovery file with another run
+    C->>N: asks for the restore report
+    N->>C: answers with the report, after a settle
 ```
 
-| Module | Role |
-| --- | --- |
-| `dev/journal.py` | `ReloadJournal`, each reload's outcome |
-| `dev/interaction.py` | `InteractionJournal`, the human's coarse actions and the window opens and closes; `InteractionRecorder`, the hook on the real input path that writes them |
-| `dev/runtime_journal.py` | `RuntimeJournal`: log records at WARNING and above, uncaught exceptions |
-| `dev/runtime_capture.py` | `RuntimeLogCapture`: the taps on the log record factory and the two exception hooks; the verbose switch |
-| `dev/controller.py` | the reloader ([HOT_RELOAD.md](HOT_RELOAD.md)) |
-| `backends/pyglet/runner.py` | calls the window's recorder from its input handlers ([APP_WINDOW.md](APP_WINDOW.md)) |
-| `runtime/window.py` | the slot the dev runner puts a recorder in, `None` in production |
-| `logging · threading · sys` | the standard library's record factory and exception hooks |
-| `common/logging_once.py` | logs each distinct failure once at its emit site ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
-| `dev/slow_calls.py` | logs app code that held the UI thread (The Slow-Call Reporter) |
-| `dev/bridge.py` | serves the journals (The Bridge) |
+### Rules
 
-### Promises
-
-- Every entry carries a monotonic `seq`.
-- A reload entry's `changed` names the modules whose source bytes changed.
-  A save with identical bytes leaves it empty.
-- The interaction journal records the human only. A synthesised action
-  bypasses the recorder.
-- The interaction journal's vocabulary is the action vocabulary. A semantic
-  event is not recorded.
-- Typed content never enters a journal. A printable key is dropped. A burst
-  of text is one marker.
-- A scroll entry is recorded only for an event a region consumed. A gesture
-  on one region in one direction is one entry.
-- Console output is unchanged by the capture. No handler is added to the
-  root logger.
-- The journal de-duplicates nothing. The verbose switch makes the emit sites
-  record every occurrence.
-
-## The Slow-Call Reporter
-
-A dev session times the app code the framework calls on the UI thread. A
-call that takes more than half a frame is logged as a WARNING.
-
-### Structure
-
-```mermaid
-flowchart LR
-    runner[dev/__main__.py]
-    slow[dev/slow_calls.py]
-    probe[common/call_probe.py]
-    clock[observable/runtime.py]
-    callers[widgeting/callbacks.py · widgeting/widget_builder.py · widgeting/view_model.py · widgets/raster_surface.py]
-    window[runtime/window.py]
-    action[_interaction/action.py]
-    controller[dev/controller.py]
-    once[common/logging_once.py]
-    logging[logging]
-
-    runner -- "SlowCallReporter() · install() · shutdown()" --> slow
-    slow -- "set_call_probe(reporter)" --> probe
-    slow -- "probe_clock() · unprobe_clock()" --> clock
-    callers & clock -- "call_probe()" --> probe
-    callers -- "probed_steps(kind, fn, awaitable)" --> probe
-    window & action -- "run_frame_start(run)" --> probe
-    callers & clock -- "call(kind, fn, *args)" --> slow
-    probe -- "begin_frame_start() · end_frame_start() · call(kind, step, resume, value)" --> slow
-    controller -- "paused() · reset()" --> slow
-    slow -- "is_log_once_enabled()" --> once
-    slow -- "a WARNING for a slow call or a slow frame start" --> logging
-```
-
-| Module | Role |
-| --- | --- |
-| `dev/__main__.py` | creates and installs the reporter; shuts it down after the loop |
-| `dev/slow_calls.py` | `SlowCallReporter`: times each call, holds it against half a frame, logs the WARNING |
-| `common/call_probe.py` | the slot the reporter sits in, `None` in production; tells the reporter of a frame start and of each step of an awaited function |
-| `observable/runtime.py` | the clock, wrapped while the reporter is installed; calls each scheduled callback |
-| `widgeting/callbacks.py · widgeting/widget_builder.py · widgeting/view_model.py · widgets/raster_surface.py` | where the framework calls an event handler or a size-change callback, a `build`, a ViewModel's start function, a draw function |
-| `runtime/window.py` | runs the queued size callbacks and builds at the start of each frame |
-| `_interaction/action.py` | `settle`, whose passes each stand in for the start of a frame (The Perception and the Actions) |
-| `dev/controller.py` | pauses the reporter around a reload; resets it once the save is loaded ([HOT_RELOAD.md](HOT_RELOAD.md)) |
-| `common/logging_once.py` | holds the once-per-failure flag the verbose switch clears ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
-| `logging` | the standard library's logging, tapped by the runtime capture (The Journals) |
-
-### Promises
-
-- A call site with an empty slot calls the app's function directly.
-- The reporter returns the function's result and lets its exception through.
-- The clock runs each callback through the reporter while it is installed.
-- App code that runs off the UI thread is not timed.
-- The steps of an awaited handler or draw function are timed. The wait
-  between them is not.
-- Nothing is timed before the first frame start. Nothing is timed during a
-  reload.
-- The reporter reports a function once, until a reload loads a save.
-
-## The Clients
-
-The MCP server and the CLI issue the same HTTP requests.
-
-### Structure
-
-```mermaid
-flowchart LR
-    mcp[dev/mcp_server.py]
-    cli[dev/__main__.py]
-    client[dev/client.py]
-    bridge[dev/bridge.py]
-    fs[the project root]
-    sdk[the mcp SDK]
-    host[the MCP host]
-    shell[the shell]
-
-    host -- "stdio" --> mcp
-    shell -- "python -m nuiitivet.dev status · describe-tree · click ..." --> cli
-    mcp -- "BridgeClient.discover(), per call" --> client
-    cli -- "BridgeClient.discover()" --> client
-    client -- "find_discovery_file(start), upward · _pid_alive(pid)" --> fs
-    client -- "GET · POST, with urllib" --> bridge
-    mcp -- "FastMCP · Image · the tool descriptions" --> sdk
-```
-
-| Module | Role |
-| --- | --- |
-| `dev/mcp_server.py` | `python -m nuiitivet.dev mcp`: one tool per bridge route, each forwarding to a freshly discovered client; the descriptions that steer the model |
-| `dev/__main__.py` | the one-shot subcommands |
-| `dev/client.py` | `BridgeClient`: finds the discovery file, drops a stale one whose process is gone, speaks HTTP |
-| `dev/bridge.py` | the server (The Bridge) |
-| the project root | holds the discovery file (The Bridge) |
-| the mcp SDK | an optional dependency, 1.x or 2.x |
-| the MCP host | the agent's runtime |
-| the shell | a session without an MCP host |
-
-### Promises
-
-- The MCP server holds no app logic.
-- The MCP server starts with no app running.
-- The CLI depends on the standard library only.
+- `_interaction/` and `common/call_probe.py` import nothing from `dev/`.
+- `_interaction/` calls a widget's hooks by name, never through its class:
+  which children it shows, where it moves and clips them, where it is
+  scrolled, whether it draws anything, and `scroll_rect_into_view()`.
+- A verb dispatches its input through the window's `_dispatch_*` methods,
+  below the backend's input handlers.
+- No synthesized input reaches the interaction recorder.
+- A verb that dispatches input refuses a window a modal child blocks.
+- A verb aimed at a widget checks that its point reaches the widget before it
+  dispatches.
+- Every verb settles the tree before it returns.
+- `settle()` runs every queue `Window._run_frame_queues()` runs.
+- A frame and each pass of the settle run the frame-start queues inside
+  `run_frame_start()`.
+- Perception and the verbs read a widget's rect from its layout, never from
+  `last_rect`.
+- The bridge listens on the loopback address only.
+- The screenshot the bridge serves is rendered from the tree alone, with no
+  dev overlay.
+- The action overlay keeps its markers outside the widget tree.
+- The bridge answers a restart before it closes the app.
+- A journal the bridge serves takes its lock on each write and each read.
+- Every journal entry carries a `seq` that grows over the app's run.
+- The interaction journal holds nothing the human typed.
+- An interaction entry never names its target by a point.
+- `dev/client.py`, with all it imports, loads no third-party package.

@@ -145,11 +145,11 @@ class WindowScope(Widget):
 class _ContentRoot:
     """A built-but-not-installed content root and the pieces it is made of.
 
-    Built by :meth:`App._build_root_navigation_stack` and installed by
-    :meth:`App._commit_content_root`. The navigator and overlay travel with the
-    widget so the App can adopt them *at commit time*: a hot reload that builds
-    successfully but fails to commit must leave the App pointing at the tree
-    that is still on screen, not at an orphan that was never mounted.
+    Built by :meth:`Window._build_root_navigation_stack` and installed by
+    :meth:`Window._commit_content_root`. The navigator and overlay travel with
+    the widget so the Window can adopt them *at commit time*: a hot reload that
+    builds successfully but fails to commit must leave the Window pointing at
+    the tree that is still on screen, not at an orphan that was never mounted.
     """
 
     widget: Widget
@@ -188,24 +188,24 @@ class Window:
 
     @property
     def navigator(self) -> "Navigator":
-        """This App's root :class:`~nuiitivet.navigation.Navigator`.
+        """This window's root :class:`~nuiitivet.navigation.Navigator`.
 
         Raises:
-            RuntimeError: If the App has no content root yet.
+            RuntimeError: If the window has no content root yet.
         """
         if self._navigator is None:
-            raise RuntimeError("App has no navigator yet; its content root is not built.")
+            raise RuntimeError("Window has no navigator yet; its content root is not built.")
         return self._navigator
 
     @property
     def overlay(self) -> "Overlay":
-        """This App's root :class:`~nuiitivet.overlay.Overlay`.
+        """This window's root :class:`~nuiitivet.overlay.Overlay`.
 
         Raises:
-            RuntimeError: If the App has no content root yet.
+            RuntimeError: If the window has no content root yet.
         """
         if self._overlay is None:
-            raise RuntimeError("App has no overlay yet; its content root is not built.")
+            raise RuntimeError("Window has no overlay yet; its content root is not built.")
         return self._overlay
 
     @property
@@ -335,7 +335,8 @@ class Window:
         Unlike :meth:`of` it can be called in ``__init__``, to hand the window
         to a ViewModel. Before ``context`` is mounted a call raises
         ``RuntimeError``. After it is unmounted, calls go to the window it was
-        mounted in. It holds ``context`` weakly.
+        mounted in. It holds ``context`` and that window weakly. Once the
+        window is gone, a call does nothing.
 
         Args:
             context: The widget to resolve from.
@@ -391,13 +392,14 @@ class Window:
         )
 
     def _wrap_with_chrome_and_scope(self, root: Widget) -> Widget:
-        """Wrap a content root with the window chrome and the AppScope.
+        """Wrap a content root with the window chrome and the scopes.
 
         Applies the :class:`CustomChrome` header + drag area (when a custom
-        chrome is in use) and finally the :class:`AppScope` that exposes the App
-        to the widget tree. Reused by both initial construction and hot reload so
-        a rebuilt content subtree is wrapped identically. ``self.chrome`` must be
-        set before calling.
+        chrome is in use) and the default menu bar slot, then puts the root
+        ``Geometry``, the :class:`WindowScope` and, outermost, the
+        :class:`AppScope` above it. Reused by both initial construction and
+        hot reload so a rebuilt content subtree is wrapped identically.
+        ``self.chrome`` must be set before calling.
 
         Args:
             root: The content root (the Navigator/Overlay stack).
@@ -620,7 +622,7 @@ class Window:
         self._os_active = False
         # Per-window IME geometry (cursor rect, window location). Written by
         # this window's focused text field and its backend window, read by the
-        # platform IME hook installed on this OS window. See design doc 8.6.
+        # platform IME hook installed on this OS window.
         self._ime = IMEManager()
 
         self._width_spec: WindowSizingLike = width
@@ -758,8 +760,8 @@ class Window:
         against the default light theme.
 
         Args:
-            width: The window width specification, as passed to the App.
-            height: The window height specification, as passed to the App.
+            width: The window width specification, as passed to the Window.
+            height: The window height specification, as passed to the Window.
             target: The content widget to measure, or ``None`` to skip.
             chrome: The window chrome; a :class:`CustomChrome` header adds its
                 own preferred height to the total.
@@ -895,15 +897,19 @@ class Window:
     def _build_default_navigator(self, content: Widget) -> "Navigator":
         """Wrap ``content`` in a default root Navigator.
 
-        Subclasses (e.g. ``MaterialApp``) can override this to provide a
-        framework-specific Navigator (e.g. ``MaterialNavigator``).
+        A design system's ``Window`` subclass overrides this to give its own
+        Navigator.
         """
         from nuiitivet.navigation import Navigator
 
         return Navigator(content)
 
     def _build_default_overlay(self) -> "Overlay":
-        """Return the overlay a window gets when ``overlay`` is not given."""
+        """Return the overlay a window gets when ``overlay`` is not given.
+
+        A design system's ``Window`` subclass overrides this to give its own
+        Overlay.
+        """
         from nuiitivet.overlay import Overlay
 
         return Overlay()
@@ -1137,8 +1143,6 @@ class Window:
 
         if app is not None:
             app._unregister_window(self)
-        # After unregistration, so the menu bar coordinator re-resolves
-        # against the open set without this window.
         self._menubar_controller.window_closed()
         self._notify_visibility_changed()
 
@@ -1353,13 +1357,13 @@ class Window:
 
     def _update_background_color(self) -> None:
         if self._background_value is None:
-            raise ValueError("App background color could not be resolved")
+            raise ValueError("Window background color could not be resolved")
         try:
             rgba = resolve_color_to_rgba(self._background_value, theme=self._theme_manager.current)
         except Exception as exc:
-            raise ValueError("App background color could not be resolved") from exc
+            raise ValueError("Window background color could not be resolved") from exc
         if rgba is None:
-            raise ValueError("App background color could not be resolved")
+            raise ValueError("Window background color could not be resolved")
 
         self._background_color = rgba
 
@@ -1726,6 +1730,7 @@ class Window:
 
         A keyboard focus scrolls the widget on screen after the next layout,
         also when the node is already focused. A pointer focus does not scroll.
+        A request for the node already focused tells it the new source.
         """
         # A pointer focus leaves the content where it is: the clicked widget is under the cursor.
         keyboard = source is FocusSource.KEYBOARD
@@ -1846,6 +1851,7 @@ class Window:
         ``visible()``), so the walk does not descend into it at all. A container
         that keeps content mounted off screen narrows the walk more finely,
         through :meth:`~nuiitivet.widgeting.widget.Widget.focus_traversal_children`.
+        Each call asks the blockers and the containers anew; nothing is cached.
         """
         try:
             if isinstance(widget, FocusTraversalBlocker) and widget.blocks_focus_traversal:
@@ -1997,7 +2003,7 @@ class Window:
         return None
 
     def _focus_traversal_target(self, node: FocusNode, go_back: bool) -> None:
-        """Focus ``node`` as a Tab traversal target, entering its scope if it owns one.
+        """Focus ``node`` as a Tab traversal target, then enter the innermost scope around it.
 
         A scope entered from the outside starts at its last member on Shift+Tab
         and at its first otherwise, so Shift+Tab into a range slider lands on the
@@ -2012,15 +2018,22 @@ class Window:
             exception_once(logger, "app_focus_scope_enter_exc", "Focus scope entry raised")
 
     def _dispatch_key_press(self, key, modifier_keys=0):
-        """Handle key presses for focus navigation and activation.
+        """Route a key press. Returns True if handled.
 
-        Accepts simple string names: 'tab', 'space', 'enter'. Returns True if handled.
+        Tab moves the focus. Any other key goes to the focused node, then to the
+        shortcut bindings.
 
         Escape is consumed here but *acts* on release: the press only latches
         intent, so it must not reach the focused node or Tab traversal, while
         :meth:`_dispatch_key_release` is what runs :meth:`handle_back_event`.
         Spawning back navigation from both halves would pop twice for every
         caller that synthesizes a full key tap.
+
+        While an open modal child blocks this window, the key is delivered to
+        nothing and the call returns True.
+
+        ``modifier_keys`` holds the physical modifier masks only, never
+        ``MOD_ACCEL``; a sender resolves the primary modifier first.
         """
         # Framework modal: key input to a window blocked by an open modal
         # child is consumed (True), never delivered — reporting it unhandled
@@ -2268,6 +2281,12 @@ class Window:
         :class:`FocusNode` via :meth:`FocusNode.handle_key_release_event`, with
         the same bubbling semantics as key press. Unlike a press there is no Tab
         traversal — traversal is a press-time action. Returns True if handled.
+
+        While an open modal child blocks this window, the key is delivered to
+        nothing and the call returns True.
+
+        ``modifier_keys`` holds the physical modifier masks only, never
+        ``MOD_ACCEL``; a sender resolves the primary modifier first.
         """
         if self._modal_blocked():
             return True
@@ -2389,7 +2408,11 @@ class Window:
             current = getattr(current, "_parent", None)
 
     def _dispatch_text(self, text: str) -> bool:
-        """Handle text input events."""
+        """Deliver text to the focused node. Returns True if handled.
+
+        While an open modal child blocks this window, the text is delivered to
+        nothing and the call returns True.
+        """
         if self._modal_blocked():
             return True
         if self._focused_node:
@@ -2401,7 +2424,11 @@ class Window:
         return False
 
     def _dispatch_text_motion(self, motion: int, select: bool = False) -> bool:
-        """Handle text motion events (arrow keys, home/end, etc)."""
+        """Handle text motion events (arrow keys, home/end, etc).
+
+        While an open modal child blocks this window, the motion is delivered
+        to nothing and the call returns True.
+        """
         if self._modal_blocked():
             return True
         if self._focused_node:
@@ -2417,7 +2444,11 @@ class Window:
         return False
 
     def _dispatch_ime_composition(self, text: str, start: int, length: int) -> bool:
-        """Handle IME composition events."""
+        """Handle IME composition events.
+
+        While an open modal child blocks this window, the composition is
+        delivered to nothing and the call returns True.
+        """
         if self._modal_blocked():
             return True
         if self._focused_node:
@@ -2497,7 +2528,7 @@ class Window:
             exception_once(logger, "app_pointer_cancel_dispatch_exc", "dispatch_pointer_event(CANCEL) raised")
 
     def _render_frame(self, dt: float) -> None:
-        """Render a frame via the pyglet window using current draw callbacks."""
+        """Draw this window's frame on its OS window and flip it."""
         window = self._window
         if window is None or getattr(window, "has_exit", False):
             return
@@ -2562,13 +2593,13 @@ class Window:
         """Rebuild the content subtree from the root factory.
 
         Re-invokes the root factory, rebuilds the Navigator/Overlay stack and
-        re-wraps it with the preserved chrome shell and AppScope. The App shell —
-        window, chrome, theme — is left untouched, and so is the App's current
-        navigator/overlay: the result is **not** mounted, swapped in, or adopted
-        until :meth:`_commit_content_root` takes it. Splitting build from commit
-        lets the hot-reload orchestrator snapshot old state and restore it into
-        the new tree before it is mounted, and keeps a failed commit from leaving
-        the App pointing at a tree that never went on screen.
+        re-wraps it with the preserved chrome shell and AppScope. The window's
+        shell — OS window, chrome, theme — is left untouched, and so is its
+        current navigator/overlay: the result is **not** mounted, swapped in, or
+        adopted until :meth:`_commit_content_root` takes it. Splitting build from
+        commit lets the hot-reload orchestrator snapshot old state and restore it
+        into the new tree before it is mounted, and keeps a failed commit from
+        leaving the window pointing at a tree that never went on screen.
 
         Args:
             new_factory: Optional replacement factory re-fetched from a reloaded
@@ -2606,9 +2637,9 @@ class Window:
 
         The counterpart to :meth:`_rebuild_content_root`. Unmounts the previous
         root, installs the new widget as ``self.root``, adopts its navigator and
-        overlay, mounts it against this App, and forces a repaint. Intended for
-        the hot-reload path; the App shell and window are preserved across the
-        swap.
+        overlay, mounts it against this window, and forces a repaint. Intended
+        for the hot-reload path; the window's shell and its OS window are
+        preserved across the swap.
 
         Adoption happens here rather than at build time so that a reload which
         builds cleanly but fails on the way in leaves ``self.navigator`` and
@@ -2654,9 +2685,9 @@ class Window:
     def _reset_interaction_state(self) -> None:
         """Clear focus/hover/pressed targets and pointer captures.
 
-        Used by the hot-reload swap so no strong reference into the old,
-        unmounted tree survives. Safe to call at any time; it only nulls
-        App-held references and drops capture records (without dispatching a
+        Used by the hot-reload swap and by :meth:`close` so no strong reference
+        into the old, unmounted tree survives. Safe to call at any time; it only
+        nulls window-held references and drops capture records (without dispatching a
         cancel to the — now unmounted — captured widgets).
         """
         self._focused_node = None

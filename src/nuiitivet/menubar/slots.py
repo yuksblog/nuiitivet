@@ -1,7 +1,7 @@
 """Menu bar rendering slots.
 
-A slot is a widget marking *where* the App-registered menu model renders; the
-model itself stays on the App. Two kinds exist:
+A slot is a widget marking *where* the window's menu model renders; the
+model itself stays on the window. Two kinds exist:
 
 - :class:`DefaultMenuBarSlot` — inserted by the Window below the chrome when
   the window holds a menu as its tree is built. The zero-configuration
@@ -9,7 +9,7 @@ model itself stays on the App. Two kinds exist:
 - :class:`MenuBarArea` — public; placed by the app author (e.g. inside a
   ``CustomChrome`` header row) to take over rendering from the default slot.
 
-Both register with the App's :class:`~nuiitivet.menubar.controller.MenuBarController`
+Both register with the window's :class:`~nuiitivet.menubar.controller.MenuBarController`
 on mount; the controller decides which one is active. An inactive slot (and a
 slot with no registered menu) renders nothing and takes no space.
 """
@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 class MenuBarSlotBase(ComposableWidget):
     """Common slot behavior: registry membership and conditional rendering."""
 
-    #: A user-placed area suppresses the App's default slot.
+    #: A user-placed area suppresses the window's default slot.
     is_user_area: bool = False
 
     def __init__(self, *, key: Optional[str] = None) -> None:
@@ -41,6 +41,7 @@ class MenuBarSlotBase(ComposableWidget):
 
     def build(self) -> Widget:
         if self._active and self._model is not None:
+            # A top-level import cycles: the root package imports this one, and material reads the root.
             from .bar import MenuBarWidget
 
             return MenuBarWidget(self._model)
@@ -75,7 +76,7 @@ class MenuBarSlotBase(ComposableWidget):
 
 
 class DefaultMenuBarSlot(MenuBarSlotBase):
-    """The App-inserted slot at the top of the content area. Internal."""
+    """The Window-inserted slot at the top of the content area. Internal."""
 
     is_user_area = False
 

@@ -23,10 +23,11 @@ one kind only, it says so.
 
 ### What belongs on the page
 
-**One sentence test decides where a fact lives.** It is a rule the
-framework's implementation must keep, across more than one module: the
-design doc's promises. It is a surprise or a limit a user of the app meets:
-the guide. It is what a caller of one function can observe: the docstring.
+**One sentence test decides where a fact lives.** It is a constraint an
+editor of the framework breaks without passing any API that would tell
+them: the design doc's rules. It is a surprise or a limit a user of the app
+meets: the guide. It is what a caller of one function can observe: the
+docstring.
 It is what a reader of one function can see: the code. The reason a rule was
 chosen over an alternative lives in the issue that decided it, in none of the
 four. One fact can yield two sentences, the rule for the design doc and the

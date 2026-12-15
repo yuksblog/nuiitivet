@@ -5,7 +5,7 @@ The dev runner accepts either a **file path** (matching the documented
 **module name** (``--module yourpkg.app``). Either way the module must be
 imported under a *stable, real* name — never ``__main__`` — so that:
 
-- ``importlib.reload`` can re-run it (reload needs a name in ``sys.modules``);
+- a reload finds it in ``sys.modules`` and re-runs it in its own namespace;
 - relative imports inside it (``from .widgets import ...``) resolve correctly.
 
 For a path we recover the dotted module name by walking up the directory tree as

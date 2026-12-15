@@ -1,4 +1,4 @@
-"""Theme subsystem: color roles, palette utilities, and manager."""
+"""The theme: its container, its manager and the colour vocabulary."""
 
 from __future__ import annotations
 

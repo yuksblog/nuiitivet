@@ -22,11 +22,10 @@ logger = logging.getLogger(__name__)
 
 
 class BackgroundRenderer:
-    """Encapsulate background/shadow/border drawing and corner-radius logic.
+    """Draw a ``Box``'s shadows, background and border, and clip its child to its corners.
 
-    This class delegates to the owner (typically a Container-like widget) for
-    configuration values but centralizes all skia-specific drawing and
-    compatibility fallbacks.
+    The owner, a ``Box``, holds the decoration; this class resolves its corner
+    radii and does the Skia drawing.
     """
 
     def __init__(self, owner) -> None:
@@ -72,8 +71,11 @@ class BackgroundRenderer:
     def corner_radii_pixels(self, width: int, height: int) -> Radii:
         """Return per-corner radii in pixels as a 4-tuple (tl, tr, br, bl).
 
-        Accepts owner's `corner_radii` (4-tuple of floats) or `corner_radius` scalar.
-        Values <= 1.0 are treated as proportions of min(width,height)/2.
+        Reads the owner's ``corner_radii``, four values. A value below 1.0 is a
+        proportion of half the shorter side; 1.0 or more is pixels, capped at
+        that half. An owner without ``corner_radii`` gives a scalar
+        ``corner_radius``: an int is pixels, a float below 1.0 a proportion, and
+        a float of 1.0 or more the whole half.
         """
         owner = self.owner
         cr_owner = getattr(owner, "corner_radii", None)
@@ -82,7 +84,6 @@ class BackgroundRenderer:
             cr_owner = getattr(owner, "corner_radius", 0.0)
         if isinstance(cr_owner, list):
             cr_owner = tuple(cr_owner)
-        # The type is part of the key: an int radius is pixels, an equal float a proportion.
         key = (cr_owner, type(cr_owner), width, height)
         if key != self._radii_key:
             self._radii = self._resolve_corner_radii(cr_owner, width, height)
@@ -434,10 +435,6 @@ class BackgroundRenderer:
         return True
 
     def paint_background(self, canvas, x, y, width, height):
-        """High-level helper: draw shadow/background/border using owner's config.
-
-        This mirrors the previous sequence from Container.paint where the
-        shadow/background/border were drawn in order.
-        """
+        """Draw the shadows, the background and the border, in that order."""
         self.paint_shadow_and_background(canvas, x, y, width, height)
         self.paint_border(canvas, x, y, width, height)

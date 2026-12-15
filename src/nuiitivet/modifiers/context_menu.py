@@ -29,8 +29,9 @@ class ContextMenuBox(PopupBox):
     from the anchor widget's layout rect. A context menu's anchor is the click
     point — transient, and different on every open — so this subclass overrides
     :meth:`_rect_provider` to report a zero-size rect at the most recent
-    secondary-click position. Everything else (open/close lifecycle, overlay
-    handle monitoring, unmount cleanup) is inherited unchanged.
+    secondary-click position. The open and close, the watch on the overlay
+    entry and the unmount cleanup are inherited; the unmount also disarms the
+    click listener.
     """
 
     def __init__(

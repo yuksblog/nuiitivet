@@ -421,9 +421,9 @@ def popup(
         A :class:`PopupModifier` suitable for :meth:`Widget.modifier`.
 
     Raises:
-        ValueError: When the popup is opened with ``passthrough=True`` and an
-            explicit ``dismiss_on_outside_tap=True`` — a popup that lets a tap
-            through cannot also observe it.
+        ValueError: ``passthrough=True`` with an explicit
+            ``dismiss_on_outside_tap=True``: a popup that lets a tap through
+            cannot also observe it.
 
     Example::
 

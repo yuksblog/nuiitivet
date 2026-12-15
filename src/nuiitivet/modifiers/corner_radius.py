@@ -44,4 +44,15 @@ class CornerRadiusModifier(ModifierElement):
 
 
 def corner_radius(radius: Union[float, Tuple[float, float, float, float]]) -> CornerRadiusModifier:
+    """Round the corners of the widget's box and clip its content to them.
+
+    A ``Box`` takes the radius itself; any other widget is wrapped in a box
+    with its sizing.
+
+    Args:
+        radius: One radius for every corner, or four, one per corner.
+
+    Returns:
+        The modifier to apply.
+    """
     return CornerRadiusModifier(radius=radius)

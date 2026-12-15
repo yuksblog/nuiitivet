@@ -234,7 +234,9 @@ def save_opacity_layer(
         canvas: The canvas to save the layer on.
         opacity: The layer's opacity, 0 to 1.
         bounds: ``(left, top, right, bottom)`` in the canvas's current
-            coordinates; drawing outside it is cut. ``None`` covers the clip.
+            coordinates; drawing outside it is cut, so a fade passes
+            ``subtree_paint_bounds`` of what it fades. ``None`` covers the
+            clip.
 
     Returns:
         Whether a layer was saved; the caller restores only then.

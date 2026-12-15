@@ -94,8 +94,8 @@ What the rest of the app does meanwhile differs by platform:
   app-modal — the app window pauses (no input, no repaints) until the dialog
   is dismissed. The first dialog of a session can take a moment to appear
   (the OS panel service warms up once); later ones open instantly.
-- **Windows / Linux**: the dialog runs in a helper process and your window
-  keeps painting; the `await` simply doesn't resume until the dialog closes.
+- **Windows / Linux**: your window keeps painting while the dialog is open;
+  the `await` simply doesn't resume until the dialog closes.
 
 ## If no dialog appears on Linux
 

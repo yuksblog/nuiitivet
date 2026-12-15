@@ -15,9 +15,11 @@ class OverlayAware(Generic[T]):
     When a widget inheriting ``OverlayAware`` is displayed through any
     :class:`Overlay` show API (``show``, ``dialog``, ``side_sheet``, ``bottom_sheet``,
     ``snackbar``, ``loading``), the framework injects the created handle
-    into the widget instance before mounting. The widget (or its ViewModel)
-    can then close itself via ``self.overlay_handle.close(value)`` without
-    requiring the caller to wire the handle manually.
+    into the widget instance before mounting. The ``OverlayAware`` widget is
+    found as the content itself or among the children it holds, never inside
+    another widget's ``build()``. The widget (or its ViewModel) can then close
+    itself via ``self.overlay_handle.close(value)`` without requiring the
+    caller to wire the handle manually.
 
     Type parameter ``T`` represents the result type returned from
     ``handle.close(value)`` / ``await handle``. Note that the return type
@@ -53,6 +55,9 @@ class OverlayAware(Generic[T]):
 
     def _set_overlay_handle(self, handle: OverlayHandle[T]) -> None:
         """Framework-internal setter. Do not call from user code.
+
+        ``Overlay.show`` calls it before it inserts the entry, so the content
+        has its handle at its first build.
 
         Raises:
             RuntimeError: If the widget is already attached to an active

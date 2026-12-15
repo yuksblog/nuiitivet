@@ -83,18 +83,7 @@ class WidgetKernel:
         self._size_callbacks = None
         self._reported_size = None
 
-        # Initialize with None/default first, as properties will handle States later
-        # But properties rely on binding mixin capabilities already being initialized?
-        # Typically MRO calls Mixins.__init__ FIRST if using super().
-        # Wait, WidgetKernel calls super().__init__() at top.
-        # But WidgetKernel is at the END of Widget MRO.
-        # So BindingHostMixin.__init__ has already run.
-
-        # However, we cannot pass State to parse_sizing.
-        # We should use the setters we defined!
-        # But setters need `self` to be fully initialized?
-
-        # Initialize internal storage to defaults first to satisfy type checker/logic
+        # Defaults first: the setters below may follow a State instead of applying a value.
         self._width_sizing = parse_sizing(None)
         self._height_sizing = parse_sizing(None)
         self._padding = (0, 0, 0, 0)
@@ -139,7 +128,7 @@ class WidgetKernel:
     # ``_replay_key``: the size and scale of that paint, ``None`` before the first.
     # ``_replay_skip``: not recorded until a layout mark at or below it.
     _replay_dirty: bool = True
-    # ``_paint_generation``: advanced with ``_replay_dirty``, so a paint can tell whether what it measured still holds.
+    # ``_paint_generation``: advanced by ``_mark_replay_dirty``, so a paint can tell whether its measure still holds.
     _paint_generation: int = 0
     _replay_picture: Any = None
     _replay_origin: Optional[Tuple[float, float]] = None
@@ -211,6 +200,7 @@ class WidgetKernel:
         return bool(getattr(self, "_needs_layout", True))
 
     def clear_needs_layout(self) -> None:
+        """Mark this widget laid out; its ancestors keep their flags."""
         self._needs_layout = False
 
     @property
@@ -296,6 +286,10 @@ class WidgetKernel:
         return (float(x) + dx, float(y) + dy, float(w), float(h))
 
     def set_layout_rect(self, x: int, y: int, width: int, height: int) -> None:
+        """Set the rect this widget's parent laid it out at, in the parent's coordinates.
+
+        The size is queued for the size callbacks, which run after the layout.
+        """
         self._layout_rect = (int(x), int(y), int(width), int(height))
         if self._size_callbacks:
             # Queue only; the callbacks run after layout. Position is not part of
@@ -307,9 +301,11 @@ class WidgetKernel:
         return self._last_rect
 
     def set_last_rect(self, x: int, y: int, width: int, height: int) -> None:
+        """Set the rect this widget was last painted at, in canvas coordinates."""
         self._last_rect = (int(x), int(y), int(width), int(height))
 
     def clear_last_rect(self) -> None:
+        """Forget the rect this widget was last painted at."""
         self._last_rect = None
 
     # --- Size reporting ----------------------------------------------------
@@ -427,7 +423,11 @@ class WidgetKernel:
         return (cx, cy, cw, ch)
 
     def mark_needs_layout(self) -> None:
-        """Mark this widget as needing layout and propagate up the tree."""
+        """Mark this widget and every ancestor as needing layout.
+
+        The measurements of this widget and of every ancestor are dropped,
+        and those of no other widget.
+        """
         self._needs_layout = True
         self._replay_dirty = True
         self._replay_skip = False
@@ -477,6 +477,9 @@ class WidgetKernel:
         Resolves the internal S x C hit-participation model: descends into
         children first, then falls back to this widget's own surface via the
         ``auto`` policy (see :meth:`_hit_self_opaque`).
+
+        An active ``HitParticipationBox`` around this widget that descends
+        calls :meth:`_hit_test_children` in place of this method.
         """
 
         return self._resolve_hit(x, y, child_hit=self._hit_test_children(x, y))

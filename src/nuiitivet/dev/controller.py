@@ -10,13 +10,16 @@ The reload sequence:
 1. snapshot ``State`` values and the declarative navigation stack from the
    live tree;
 2. apply the saved modules and re-fetch the factory;
-3. rebuild the content root (on commit: unmounts the old tree and hands the App
-   its new navigator/overlay);
-4. restore snapshot state and replay the navigation stack into the new tree;
-5. repaint.
+3. rebuild the content root;
+4. take the overlay's intent-shown entries, then commit the new root, writing
+   each widget's values as its mount begins, and show the entries and push the
+   routes again;
+5. restore the values the mount missed, and forward each old ``State`` to the
+   new one;
+6. rebuild the other windows, repaint and report.
 
-On any error during 2–3 the previous tree is kept and the error is surfaced
-(§9.4); the app and debug session stay alive.
+On any error during 2–3 the previous tree is kept and the error is surfaced;
+the app and debug session stay alive.
 """
 
 from __future__ import annotations

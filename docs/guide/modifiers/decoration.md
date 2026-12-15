@@ -25,7 +25,7 @@ box3 = nv.Container(child=nv.Text("Both")).modifier(
 
 ## Corner Radius and Clip
 
-You can round the corners of a Widget using the `corner_radius` modifier. If you want to clip the content of the Widget to its bounds, use the `clip` modifier.
+The `corner_radius` modifier rounds a Widget's corners and clips its content to the rounded shape. The `clip` modifier clips the content to the Widget's bounds without rounding them.
 
 ```python
 import nuiitivet.material as nv

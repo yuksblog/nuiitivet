@@ -137,7 +137,10 @@ class ProfilingSession:
 
 
 def start() -> ProfilingSession:
-    """Activate profiling; return the (possibly already active) session."""
+    """Activate profiling; return the (possibly already active) session.
+
+    Call it on the UI thread: it swaps the ``paint`` of every widget class.
+    """
     global _active
     if _active is not None:
         return _active
@@ -150,7 +153,10 @@ def start() -> ProfilingSession:
 
 
 def stop() -> Optional[ProfilingSession]:
-    """Deactivate profiling and return the finished session, if any."""
+    """Deactivate profiling and return the finished session, if any.
+
+    Call it on the UI thread: it puts back the ``paint`` of every widget class.
+    """
     global _active
     session = _active
     _active = None

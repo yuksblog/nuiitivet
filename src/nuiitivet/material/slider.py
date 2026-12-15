@@ -872,6 +872,7 @@ class _Slider(_SliderBase):
 
     @property
     def value(self) -> float:
+        """The value the slider shows, the dragged one during a gesture with ``on_commit``."""
         if self._on_commit is not None and self._gesture_value is not None:
             return self._gesture_value
         return self._source_value()

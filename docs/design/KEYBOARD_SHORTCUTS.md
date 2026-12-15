@@ -1,204 +1,147 @@
 # Keyboard Shortcuts
 
-A shortcut is a key gesture bound to a command. It fires whether or not
-anything holds focus.
+## The Shortcuts
 
-## Overview
-
-Three groups of modules take part.
+The shortcuts run the app's commands from key gestures, whether or not a
+widget holds the focus.
 
 ### Structure
 
+#### A gesture is declared
+
+A gesture, from the code that writes it to the bindings and the labels
+made from it.
+
 ```mermaid
 flowchart LR
-    values[The Values]
-    binding[The Binding]
-    dispatch[The Dispatch]
+    app[the app's code]
+    menus[the menus]
+    keysc["modifiers/<br>key_shortcut.py"]
+    shortcut["input/<br>shortcut.py"]
+    nodes[the interaction nodes]
+
+    app -- "binds a command to a gesture on a widget" --> keysc
+    app -- "builds a gesture" --> shortcut
+    app -- "gives a menu entry a gesture" --> menus
+    menus -- "turns each entry's gesture into a binding" --> shortcut
+    menus -- "the label of an entry's gesture" --> shortcut
+    menus -- "puts each binding on the bar" --> keysc
+    keysc -- "parses the gesture into a binding" --> shortcut
+    keysc -- "adds the binding to the widget's shortcut node" --> nodes
+
+    classDef endpoint fill:none
+    class app,menus,nodes endpoint
+```
+
+#### A key press fires a binding
+
+A key press, from the code that sends it to the command a binding runs.
+
+```mermaid
+flowchart LR
     backend[the backend]
-    app[the app]
+    bridge[the dev bridge]
+    window[the window]
+    base[the widget base]
+    nodes[the interaction nodes]
+    shortcut["input/<br>shortcut.py"]
+    codes["input/<br>codes.py"]
+    dispatch["runtime/<br>shortcut_dispatch.py"]
+    app[the app's code]
+    menus[the menus]
 
-    app -- "key_shortcut(spec, on_trigger, scope)" --> binding
-    app -- "MenuEntry(shortcut=spec)" --> values
-    binding -- "to_shortcut(spec) · ShortcutBinding(shortcut, on_trigger, scope) · shortcut.matches(key, modifier_keys)" --> values
-    backend -- "on_key_press(key, modifier_keys)" --> dispatch
-    dispatch -- "match(key, modifier_keys, scope) · trigger(binding)" --> binding
-    dispatch -- "produces_text(key, modifier_keys)" --> values
-    binding -- "on_trigger()" --> app
+    backend -- "a key press" --> window
+    bridge -- "a synthesized key press" --> window
+    window -- "offers the key to the focused chain" --> nodes
+    window -- "whether the focused chain takes text" --> nodes
+    window -- "whether the key may become text" --> shortcut
+    window -- "walks the tree for the shortcut nodes" --> base
+    window -- "fires the one binding that matches, narrowest scope first" --> nodes
+    window -- "whether a binding's widget is in the foreground" --> dispatch
+    nodes -- "matches the key against each gesture" --> shortcut
+    shortcut -- "resolves the primary modifier" --> codes
+    nodes -- "runs the command" --> app
+    nodes -- "activates the entry" --> menus
+
+    classDef endpoint fill:none
+    class backend,bridge,window,base,nodes,app,menus endpoint
 ```
 
-| Module | Role |
-| --- | --- |
-| The Values | the frozen value types |
-| The Binding | the modifier and the menu bar, ending in a widget's `ShortcutNode` |
-| The Dispatch | the key-press tiers in the window |
-| the backend | the source of key presses ([APP_WINDOW.md](APP_WINDOW.md)) |
-| the app | declares the bindings, owns the commands |
+#### A widget is tested for the foreground
 
-### Promises
-
-- A binding lives on a widget. The widget's place in the tree decides
-  whether the binding is live.
-
-## The Values
-
-A gesture, a binding and a scope are frozen values, shared between a menu
-item and a modifier.
-
-### Structure
+The foreground test, from a binding's widget up through its ancestors.
 
 ```mermaid
 flowchart LR
-    shortcut[input/shortcut.py]
-    codes[input/codes.py]
-    menu[menus/model.py]
-    keysc[modifiers/key_shortcut.py]
-    interaction[widgets/interaction.py]
-    window[runtime/window.py]
+    window[the window]
+    dispatch["runtime/<br>shortcut_dispatch.py"]
+    overlay["overlay/<br>overlay.py"]
+    base[the widget base]
+    blockers[the blockers]
+    hitpart["widgeting/<br>hit_participation.py"]
+    containers[the hiding containers]
 
-    shortcut -- "resolve_modifiers(modifiers), at match and display" --> codes
-    menu -- "to_shortcut(spec) · shortcut.display" --> shortcut
-    keysc -- "to_shortcut(spec) · ShortcutBinding(shortcut, on_trigger, scope)" --> shortcut
-    interaction -- "shortcut.matches(key, modifier_keys)" --> shortcut
-    window -- "produces_text(key, modifier_keys)" --> shortcut
+    window -- "whether a binding's widget is in the foreground" --> dispatch
+    dispatch -- "whether a blocking entry hides the widget" --> overlay
+    dispatch -- "climbs the parent links and lists each ancestor's children" --> base
+    dispatch -- "whether an ancestor hides its subtree from Tab" --> blockers
+    dispatch -- "whether an ancestor lets every point through" --> hitpart
+    dispatch -- "the children a narrowing ancestor shows" --> containers
+
+    classDef endpoint fill:none
+    class window,overlay,base,blockers,hitpart,containers endpoint
 ```
 
-| Module | Role |
-| --- | --- |
-| `input/shortcut.py` | `Shortcut`, a key name with its modifier mask; `ShortcutBinding`, the gesture with its callback and its scope, `FOCUS`, `FOREGROUND` or `MOUNT`; `produces_text`, whether a key press may become text |
-| `input/codes.py` | the `MOD_*` masks; turns `MOD_ACCEL` into the platform's primary modifier |
-| `menus/model.py` | `MenuEntry` holds a `Shortcut` and shows its display form ([MENU_BAR.md](MENU_BAR.md)) |
-| `modifiers/key_shortcut.py` | builds the binding (The Binding) |
-| `widgets/interaction.py` | matches a key press against the bindings it holds (The Binding) |
-| `runtime/window.py` | asks whether a key is text (The Dispatch) |
+#### An input is named in the codes
 
-### Promises
-
-- `MOD_ACCEL` is resolved when a gesture is matched or displayed, never when
-  it is constructed.
-- Both sides of a match pass through `normalize_key_name`.
-
-## The Binding
-
-A binding reaches a widget through `key_shortcut` or through a menu bar. Both
-end in the widget's `ShortcutNode`.
-
-### Structure
+A modifier key, a button or a text motion, from the code that names it to
+the code that reads it or resolves the primary modifier in it.
 
 ```mermaid
 flowchart LR
-    keysc[modifiers/key_shortcut.py]
-    interaction[widgets/interaction.py]
-    bar[menubar/bar.py]
-    shortcut[input/shortcut.py]
-    app[the app]
+    backend[the backend]
+    bridge[the dev bridge]
+    menus[the menus]
+    readers[the code readers]
+    shortcut["input/<br>shortcut.py"]
+    codes["input/<br>codes.py"]
 
-    app -- "widget.modifier(key_shortcut(spec, on_trigger, scope))" --> keysc
-    bar -- "KeyShortcutModifier(binding).apply(bar)" --> keysc
-    keysc -- "ensure_interaction_region(widget) · region.add_node(ShortcutNode()) · node.bind(binding)" --> interaction
-    interaction -- "shortcut.matches(key, modifier_keys)" --> shortcut
-    interaction -- "binding.on_trigger()" --> app
+    backend -- "names an OS event in the codes" --> codes
+    bridge -- "names a synthesized event's codes" --> codes
+    shortcut -- "resolves the primary modifier" --> codes
+    menus -- "resolves the primary modifier of a key equivalent" --> codes
+    readers -- "read an event's codes" --> codes
+
+    classDef endpoint fill:none
+    class backend,bridge,menus,readers endpoint
 ```
+
+#### The participants
 
 | Module | Role |
 | --- | --- |
+| `input/shortcut.py` | `Shortcut`, a key gesture; `ShortcutBinding`, a gesture with its command and its `ShortcutScope`; `produces_text`, whether a key press may become text |
+| `input/codes.py` | the backend-agnostic codes of the modifier keys, the pointer buttons and the text motions, with `resolve_modifiers`, which turns `MOD_ACCEL` into the platform's primary modifier |
 | `modifiers/key_shortcut.py` | `key_shortcut`, the modifier that puts a binding on a widget |
-| `widgets/interaction.py` | `ShortcutNode`, one widget's bindings keyed by gesture, on its `InteractionRegion` ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
-| `menubar/bar.py` | binds each menu item's shortcut on the bar widget ([MENU_BAR.md](MENU_BAR.md)) |
-| `input/shortcut.py` | the gesture (The Values) |
-| the app | the widget the binding is applied to, the callback it names |
+| `runtime/shortcut_dispatch.py` | `is_foreground`, the test that says whether a binding's widget is on the topmost interactable layer |
+| the app's code | the app's own code: its widgets, its handlers and its ViewModels |
+| the menus | the menu model and its surfaces, whose entries carry a gesture: `menus/model.py`, `menubar/bar.py` and `menus/nsmenu.py` ([MENU_BAR.md](MENU_BAR.md)) |
+| the interaction nodes | the nodes a widget takes input through, the `ShortcutNode`s and the focused `FocusNode` among them: `widgets/interaction.py` ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
+| the backend | the loop that delivers the OS events: `backends/pyglet/runner.py` on the desktop, `backends/web/runner.py` and `backends/web/input.py` in the browser ([APP_WINDOW.md](APP_WINDOW.md), [WEB_TARGET.md](WEB_TARGET.md)) |
+| the dev bridge | the actions an agent or a test drives the app with, and their echo on screen: `_interaction/action.py` and `dev/action_overlay.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| the window | the entry of every key press, which offers a key the focused chain declines to the bindings of its tree: `runtime/window.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
+| the widget base | the parent link, the children and the built subtree of every widget: `widgeting/widget_kernel.py`, `widgeting/widget_children.py` and `widgeting/widget_builder.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| `overlay/overlay.py` | the overlay, the entries a window shows above its content ([OVERLAY.md](OVERLAY.md)) |
+| the blockers | the `FocusTraversalBlocker`s, which hide their subtree from Tab at times, such as `Clickable` in `widgets/clickable.py`, `Collapsible` in `layout/collapsible.py` and `modifiers/block_focus_traversal.py` ([LAYOUT.md](LAYOUT.md), [MODIFIER.md](MODIFIER.md)) |
+| `widgeting/hit_participation.py` | `HitParticipationBox`, which may let every point through the subtree it wraps ([HIT_TESTING.md](HIT_TESTING.md)) |
+| the hiding containers | the containers that show only some of their children and name the ones they show, such as `layout/deck.py` and `navigation/navigator.py` ([LAYOUT.md](LAYOUT.md), [NAVIGATION.md](NAVIGATION.md)) |
+| the code readers | the code that reads an event's codes, such as `widgets/interaction.py`, `runtime/app_events.py`, `widgets/text_editing.py`, `layout/scrollable.py`, a design system's slider and the dev modes ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md), [TEXT_EDITING.md](TEXT_EDITING.md), [LAYOUT.md](LAYOUT.md), [MATERIAL.md](MATERIAL.md), [DEV_MODES.md](DEV_MODES.md)) |
 
-### Promises
+### Rules
 
-- A `ShortcutNode` holds one binding per gesture.
-- A menu item's shortcut is a `MOUNT` binding on the menu bar.
-- A menu item and a `key_shortcut` binding reference the command's callback.
-  Neither owns it.
-
-## The Dispatch
-
-The window offers a key press to the focused node first, then to the
-bindings, narrowest scope first.
-
-### Structure
-
-```mermaid
-flowchart LR
-    window[runtime/window.py]
-    interaction[widgets/interaction.py]
-    scopes[runtime/shortcut_dispatch.py]
-    overlay[overlay/overlay.py]
-    shortcut[input/shortcut.py]
-    backend[the backend]
-    tree[the widget tree]
-
-    backend -- "on_key_press(key, modifier_keys)" --> window
-    window -- "FocusNode.handle_key_event(key, modifier_keys) · accepts_text_input" --> interaction
-    window -- "produces_text(key, modifier_keys)" --> shortcut
-    window -- "ShortcutNode.match(key, modifier_keys, scope) · trigger(binding)" --> interaction
-    window -- "is_foreground(owner)" --> scopes
-    scopes -- "Overlay.of(widget, root=True).occluding_content_widget() · _LayerStack.is_blocked_above(widget)" --> overlay
-    scopes -- "blocks_focus_traversal · is_inert · focus_traversal_children() · _stack.top()" --> tree
-    window -- "children_snapshot() · built_child, from the root" --> tree
-```
-
-| Module | Role |
-| --- | --- |
-| `runtime/window.py` | resolves a key press in tiers; collects the `ShortcutNode`s of the tree |
-| `widgets/interaction.py` | the focused `FocusNode` and the chain it bubbles along ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)); the `ShortcutNode`s (The Binding) |
-| `runtime/shortcut_dispatch.py` | answers whether a widget is on the topmost interactable layer |
-| `overlay/overlay.py` | names the content of the topmost blocking entry; tells whether a blocking entry is above a widget's own entry ([OVERLAY.md](OVERLAY.md)) |
-| `input/shortcut.py` | `produces_text` (The Values) |
-| the backend | the source of key presses ([APP_WINDOW.md](APP_WINDOW.md)) |
-| the widget tree | the ancestors asked whether they hide the widget ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
-
-### Sequence
-
-#### A key press reaches a binding
-
-```mermaid
-sequenceDiagram
-    participant B as the backend
-    participant W as runtime/window.py
-    participant I as widgets/interaction.py
-    participant S as shortcut_dispatch.py
-
-    B->>W: on_key_press(key, modifier_keys)
-    Note over W: Escape and Tab are handled before this
-    W->>I: handle_key_event(key, modifier_keys), the focused node and its ancestors
-    alt consumed
-        I-->>W: True
-    else declined
-        W->>I: accepts_text_input
-        alt the chain takes text, and produces_text(key, modifier_keys)
-            Note over W: no binding is consulted
-        else
-            W->>I: match(key, modifier_keys, FOCUS), the focused node's ancestors innermost first
-            alt one matched
-                W->>I: trigger(binding)
-            else none
-                W->>S: is_foreground(owner), every node in the tree
-                W->>I: match(key, modifier_keys, FOREGROUND), the nodes in the foreground
-                alt exactly one matched
-                    W->>I: trigger(binding)
-                else several matched
-                    Note over W: warn once, fire none
-                else none
-                    W->>I: match(key, modifier_keys, MOUNT), every node
-                    Note over W: one fires, several warn, none falls through
-                end
-            end
-        end
-    end
-```
-
-### Promises
-
-- A key the focused chain consumes reaches no binding.
-- A key the focused chain can type reaches no binding. When text and a
-  shortcut can both claim a key, the key is text.
-- Among `FOCUS` bindings the innermost enclosing the focused node wins.
-- Several `FOREGROUND` or `MOUNT` matches fire nothing.
-- A widget is in the foreground by the same test that puts it in the Tab
-  sequence.
-- A blocking overlay entry puts everything outside its content out of the
-  foreground. A passthrough entry blocks nothing.
+- A binding fires only from the `ShortcutNode` of a widget in the window's
+  tree.
+- `is_foreground` is false for a `ShortcutNode`'s owner that
+  `_iter_focus_traversal` from `_focus_traversal_root()` does not reach.
+- `input/shortcut.py` and `input/codes.py` import nothing from `widgets/`,
+  `modifiers/`, `runtime/` or `backends/`.

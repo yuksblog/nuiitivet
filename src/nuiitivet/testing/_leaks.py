@@ -8,15 +8,14 @@ one. The failure is silent where it is introduced and loud somewhere unrelated
 later, so the harness asserts it automatically and an author gets the check
 without knowing it exists.
 
-**Where the hook is, and why there.** Every ``subscribe`` implementation in the
-package returns a ``Disposable`` constructed in one of four places -- all of them
-``subscribe`` returns -- and ``Animatable.subscribe`` delegates to the first of
-them. So ``Disposable.__init__`` is the single point every subscription passes
-through, and watching it covers ``debounce``, ``throttle``, ``Computed`` and
-``Animatable`` together. The alternative -- scanning a widget for ``Disposable``s
-it holds -- cannot see the dominant leak shape, which is
-``obs.subscribe(lambda: self.invalidate())`` with the return value dropped on the
-floor: there is nothing on the widget to find.
+**Where the hook is, and why there.** Every node's ``_attach``, every owner's
+``_hold_subscription`` and ``Topic.subscribe`` return a ``Disposable``, and
+``Animatable._attach`` delegates to a ``State``'s. So ``Disposable.__init__`` is
+the single point every subscription passes through, and watching it covers
+``debounce``, ``throttle``, ``Computed`` and ``Animatable`` together. The
+alternative -- scanning a widget for ``Disposable``s it holds -- cannot see the
+dominant leak shape, which is ``obs.subscribe(lambda: self.invalidate())`` with
+the return value dropped on the floor: there is nothing on the widget to find.
 
 **Attribution happens here, not at subscribe time.** There is no ambient "current
 widget" when ``subscribe`` runs, and inventing one would be the whole
@@ -157,7 +156,7 @@ def track_subscriptions() -> Iterator[_Registry]:
 
     Nesting is a no-op: the inner block yields the same registry and does not
     clear it on the way out, so the pytest plugin arming this around a whole test
-    and a ``with mount(...)`` inside that test do not fight over ownership.
+    and a test that arms it again inside do not fight over ownership.
     """
     global _registry, _depth
     if _registry is None:

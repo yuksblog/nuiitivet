@@ -190,6 +190,9 @@ class PointerInputNode(InteractionNode):
     ) -> None:
         """Enable click handling on this node.
 
+        A press that starts a click also focuses the host's ``FocusNode``, as a
+        pointer focus.
+
         Args:
             on_click: Invoked on a completed click inside the bounds.
             on_press: Invoked on press.
@@ -973,6 +976,9 @@ class FocusNode(InteractionNode):
     :class:`FocusTraversalPolicy` of an enclosing :class:`FocusScope`), still
     receives key events, and still bubbles them to its ancestors.
 
+    A key, text or IME event the node's own handler does not take goes to the
+    ``FocusNode`` of the nearest ancestor host.
+
     Traversable nodes given the same ``stop_group`` object share one Tab stop,
     wherever they sit in the tree: the focused member, else the first member
     whose ``stop_preferred`` answers True, else the first member.
@@ -1423,8 +1429,8 @@ class FocusScope(InteractionNode):
 class ShortcutNode(InteractionNode):
     """Holds the keyboard-shortcut bindings attached to a widget subtree.
 
-    The :class:`Application` collects these nodes and decides which ones are live
-    from each binding's :class:`~nuiitivet.input.shortcut.ShortcutScope`. The node
+    The window collects these nodes and decides which ones are live from each
+    binding's :class:`~nuiitivet.input.shortcut.ShortcutScope`. The node
     itself only stores bindings and reports which of them a keystroke matches.
     """
 
@@ -1509,7 +1515,8 @@ class InteractionHostMixin:
         The one set here, through the ``cursor()`` modifier or this setter,
         wins over the host's own answer; set ``None`` to hand the choice back
         to it. The host's own answer follows its role: a disabled host answers
-        the arrow, a host with nothing to say defers to its parent.
+        the arrow, a host with nothing to say defers to its parent. A write
+        reaches the window at once, so a pointer at rest shows it.
         """
         if self._mouse_cursor_override is not None:
             return self._mouse_cursor_override
@@ -1590,7 +1597,7 @@ class InteractionHostMixin:
         self._pointer_node.remove_release_listener(callback)
 
     def request_focus_from_pointer(self) -> None:
-        """Called by PointerInputNode when a click occurs."""
+        """Focus this host's ``FocusNode``, as a pointer focus."""
         focus_node = self.get_node(FocusNode)
         if focus_node and isinstance(focus_node, FocusNode):
             focus_node.request_focus(FocusSource.POINTER)

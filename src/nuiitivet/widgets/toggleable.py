@@ -87,6 +87,10 @@ class Toggleable(Clickable):
 
     @property
     def value(self) -> Optional[bool]:
+        """The checked state: ``True``, ``False``, or ``None`` for indeterminate.
+
+        Assigning to a widget given a read-only State raises ``TypeError``.
+        """
         return self._get_state_obj().value
 
     @value.setter

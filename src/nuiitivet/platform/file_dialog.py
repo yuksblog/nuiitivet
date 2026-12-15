@@ -1,14 +1,17 @@
 """Native file dialogs (open file / save file / open directory).
 
-This module is OS-dependent but backend-agnostic. Each platform shells out to
-an OS helper process (``osascript`` on macOS, ``zenity``/``kdialog`` on Linux,
-PowerShell on Windows) instead of hosting a second GUI toolkit in-process:
-tkinter's Tk mainloop cannot coexist with the pyglet-owned ``NSApplication``
-on macOS. A browser has the page's own file picker.
+This module is OS-dependent but backend-agnostic. macOS and Windows prefer
+an in-process native dialog (``file_dialog_cocoa``, ``file_dialog_win32``)
+and fall back to an OS helper process (``osascript``, PowerShell). Linux
+always runs a helper (``zenity``/``kdialog``). No second GUI toolkit is
+hosted in-process: tkinter's Tk mainloop cannot coexist with the
+pyglet-owned ``NSApplication`` on macOS. A browser has the page's own file
+picker.
 
-The desktop backends block until the dialog is dismissed. Applications use
-the async :class:`FileDialog` facade, which runs a blocking call in a worker
-thread so the UI keeps painting, and awaits the browser's picker.
+A helper backend blocks until the dialog is dismissed. Applications use the
+async :class:`FileDialog` facade, which runs a helper backend in a worker
+thread so the UI keeps painting, runs an in-process backend on the UI
+thread, and awaits the browser's picker.
 """
 
 from __future__ import annotations
@@ -536,9 +539,10 @@ async def _run_backend(call: Callable[[FileDialogBackend], _Result[_T]]) -> _T:
 class FileDialog:
     """Native open-file / save-file / open-directory dialogs.
 
-    All methods are coroutines: the dialog runs in an OS helper process and is
-    awaited from a worker thread, so the UI keeps painting while it is open.
-    In a browser the dialog is the page's file picker, which opens only from
+    All methods are coroutines. A dialog in an OS helper process is awaited
+    from a worker thread, so the UI keeps painting while it is open. An
+    in-process dialog, on macOS and Windows, runs on the UI thread. In a
+    browser the dialog is the page's file picker, which opens only from
     a click or a key press; elsewhere the call raises :class:`FileDialogError`.
     Call them from an async event handler::
 

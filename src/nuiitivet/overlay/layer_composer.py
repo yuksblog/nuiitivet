@@ -55,7 +55,11 @@ class OverlayLayerComposer(Protocol):
     """Composable boundary for visual overlay layer rendering."""
 
     def compose(self, context: OverlayLayerCompositionContext) -> OverlayLayerPaint:
-        """Paint the layers for an overlay entry from its visual facts."""
+        """Paint the layers for an overlay entry from its visual facts.
+
+        An exception it raises is logged, and the entry shows nothing until it
+        is closed.
+        """
 
 
 __all__ = ["OverlayLayerComposer", "OverlayLayerCompositionContext", "OverlayLayerPaint"]

@@ -106,6 +106,15 @@ def test_material_root_reexports_the_core_tooltip() -> None:
     assert md.tooltip is tooltip
 
 
+def test_core_root_imports_no_design_system() -> None:
+    """Importing the core root loads no module of ``nuiitivet.material``."""
+    import subprocess
+
+    probe = "import sys, nuiitivet; print(any(m.startswith('nuiitivet.material') for m in sys.modules))"
+    result = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, check=True)
+    assert result.stdout.strip() == "False"
+
+
 @functools.cache
 def _module_namespace(module_name: str) -> dict[str, object]:
     """The module's globals plus the names its ``if TYPE_CHECKING:`` blocks import."""

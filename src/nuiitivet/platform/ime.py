@@ -50,6 +50,9 @@ class IMEManager:
     def set_cursor_source(self, source: CursorSource) -> None:
         """Register the function asked for the caret's rect on every read.
 
+        The text input that holds the focus registers, and clears its source
+        when it loses the focus or unmounts.
+
         Args:
             source: Returns ``(x, y, width, height)`` in window-local logical
                 coordinates, or ``None`` to keep the last rect.
@@ -66,6 +69,6 @@ class IMEManager:
             self._cursor_source = None
 
     def update_window_info(self, x: int, y: int, width: int, height: int) -> None:
-        """Publish the window's screen location and logical size."""
+        """Publish the window's screen location and its size in device pixels."""
         self.window_location = (x, y)
         self.window_size = (width, height)

@@ -53,9 +53,9 @@ nv.Icon("star", style=nv.IconStyle(custom_font_family="MyIcons"))
 - Call `Fonts.register()` **before** any widget is rendered. Calling it after
   rendering has started may produce stale cache results because resolved
   typefaces are cached per family name.
-- Relative paths are resolved relative to the working directory at call time.
-  Use `pathlib.Path(__file__).parent / "..."` for paths relative to your
-  source files.
+- A relative path is resolved against the working directory at first use,
+  not when `register()` is called. Use `pathlib.Path(__file__).parent / "..."`
+  for paths relative to your source files.
 
 ```python
 from pathlib import Path

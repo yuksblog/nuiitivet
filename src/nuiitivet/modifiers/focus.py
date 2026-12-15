@@ -24,26 +24,14 @@ class FocusableModifier(ModifierElement):
 
         region = ensure_interaction_region(widget)
 
-        # Check if FocusNode already exists
-        # Note: ensure_interaction_region might return an existing region which already has a FocusNode
-        existing_node = region.get_node(FocusNode)
-        if existing_node is None:
+        # A region holds one FocusNode; the region may be an existing one.
+        if region.get_node(FocusNode) is None:
             node = FocusNode(
                 on_focus_change=self.on_focus_change,
                 on_key=self.on_key,
                 on_key_up=self.on_key_up,
             )
             region.add_node(node)
-        else:
-            # If a FocusNode already exists, we might want to update it or chain callbacks.
-            # For this initial implementation, we'll assume the first one wins or
-            # we simply don't support multiple focusable modifiers on the same widget effectively yet.
-            # However, to support "Button(focusable=True)" which internally uses focusable(),
-            # and then user adds ".focusable(on_key=...)", we might need to handle this.
-            # For now, let's just add a new node if we want to support multiple behaviors,
-            # but FocusNode logic assumes one focus per region usually.
-            # Let's stick to "one FocusNode per InteractionRegion" for simplicity in Phase 1.
-            pass
 
         return region
 

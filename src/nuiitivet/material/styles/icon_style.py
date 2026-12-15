@@ -1,9 +1,4 @@
-"""Icon widget style (moved from `nuiitivet.ui.styles.icon`).
-
-This module was moved into the flat `nuiitivet.material.styles` package. It
-uses absolute imports to avoid fragile relative-dot counts during the
-reorg.
-"""
+"""Icon widget style."""
 
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Optional, Tuple

@@ -1,6 +1,6 @@
 """Application menu bar model.
 
-The menu bar is declarative data registered on ``App`` (``App(menu=...)``),
+The menu bar is declarative data registered on a window (``Window(menu=...)``),
 not widgets in the tree: on macOS the global menu bar lives outside the
 window, and ``NSMenu`` renders labels, accelerators and check marks — not
 widget subtrees. The entries themselves are the surface-neutral

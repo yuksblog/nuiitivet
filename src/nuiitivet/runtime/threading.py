@@ -2,7 +2,7 @@
 
 One definition of "the UI thread" lives here. Everything that has to decide
 whether it is running on it -- the widget tree's assertions, and every
-``State`` write, which now marshals by default -- asks :func:`is_ui_thread`
+``State`` write, which marshals by default -- asks :func:`is_ui_thread`
 rather than comparing threads itself.
 
 The test is an integer comparison against a cached ident, not
@@ -36,10 +36,9 @@ _ui_thread_ident: Optional[int] = _main_thread_ident()
 def set_ui_thread(ident: Optional[int] = None) -> None:
     """Register which thread the UI runs on. Defaults to the calling thread.
 
-    The pyglet backend calls this when it installs its clock, so the two
+    A backend calls this on the thread that installs its clock, so the two
     always agree: the thread that runs the frame loop is the thread deferred
-    notifications are marshalled to. Nothing else needs to call it while the
-    UI is the main thread, which is the only arrangement nuiitivet ships.
+    notifications are marshalled to.
     """
     global _ui_thread_ident
     _ui_thread_ident = threading.get_ident() if ident is None else ident

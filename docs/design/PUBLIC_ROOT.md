@@ -1,124 +1,170 @@
 # Public Root
 
-An app imports one root, its design system, and reaches every public symbol
-from there.
-
 ## Overview
 
-Three groups of modules take part.
+An app imports one root, its design system's, and reaches every public
+symbol from there.
 
 ### Structure
 
+#### An app reaches a public symbol
+
+A public symbol, from the app's import to the module that defines it.
+
 ```mermaid
 flowchart LR
-    core[nuiitivet/__init__.py]
-    material[nuiitivet/material/__init__.py]
-    namespaces[The Namespaces]
-    test[tests/test_public_imports.py]
-    apps[the apps and the samples]
+    code[the app's code]
+    ds[the design system]
+    core["nuiitivet/<br>__init__.py"]
+    services[the OS services]
+    modules[the core modules]
 
-    apps -- "import nuiitivet.material as nv" --> material
-    material -- "__all__ · getattr(core, name)" --> core
-    core & material -- "Fonts · Clocks · Desktop · FileDialog" --> namespaces
-    test -- "__all__ · hasattr(root, name) · the signatures" --> core & material
-    test -- "the import statements" --> apps
+    code -- "reads every public symbol from its root" --> ds
+    ds -- "re-exports every core symbol it does not bind itself" --> core
+    core -- "binds each public core symbol" --> services & modules
+
+    classDef endpoint fill:none
+    class code,ds,modules endpoint
 ```
+
+#### The public surface is checked
+
+A check of the public surface, from the test to the core root, the design
+system and the samples.
+
+```mermaid
+flowchart LR
+    test["tests/<br>test_public_imports.py"]
+    core["nuiitivet/<br>__init__.py"]
+    ds[the design system]
+    samples[the samples]
+
+    test -- "checks the symbols it lists" --> core & ds
+    test -- "checks that it holds every symbol an app needs" --> ds
+    test -- "checks their imports" --> samples
+
+    classDef endpoint fill:none
+    class ds,samples endpoint
+```
+
+#### The participants
 
 | Module | Role |
 | --- | --- |
-| `nuiitivet/__init__.py` | the core symbols, imported eagerly, listed in `__all__` |
-| `nuiitivet/material/__init__.py` | the Material symbols, plus the core ones |
-| The Namespaces | the static-method classes |
-| `tests/test_public_imports.py` | holds every invariant of the surface |
-| the apps and the samples | write `nv.` and nothing deeper |
+| `nuiitivet/__init__.py` | the core root: every public core symbol, bound at import and listed in `__all__` |
+| the OS services | the namespaces that call the operating system, and the modules behind them, such as `platform/desktop.py` and `platform/file_dialog.py` (The OS Services) |
+| `tests/test_public_imports.py` | the checks of the public surface: the roots' symbols and the samples' imports |
+| the app's code | the app's own code: its widgets, its handlers and its ViewModels |
+| the design system | the design system an app imports, whose root holds the core symbols beside its own: [MATERIAL.md](MATERIAL.md) |
+| the core modules | the other modules that define a public core symbol, such as `layout/column.py`, `modifiers/background.py` and `rendering/fonts.py` ([LAYOUT.md](LAYOUT.md), [MODIFIER.md](MODIFIER.md), [TYPOGRAPHY.md](TYPOGRAPHY.md)) |
+| the samples | the sample apps: `samples/` |
 
-### Promises
+### Rules
 
-- Every core symbol is reachable from the Material root.
-- A class that a root class's `__init__` or a root function takes is on the
-  root, or a subclass of it is. The rule skips a Protocol.
-- A function sits flat on the root only as DSL vocabulary. Configuration and
-  OS services live on a namespace class.
+- A sample imports its design system's root and no other module of
+  `nuiitivet`.
+- A test imports a symbol from the module that defines it. It imports a root
+  only where the public surface is what it asserts.
+- `nuiitivet/__init__.py` lists every public core symbol in its `__all__`.
+- A design system's root holds every symbol of that `__all__`.
+- Where a design system's root binds a symbol that the core root lists, an
+  app reads the design system's binding.
+- A design system's root rebinds no core modifier.
+- Each class that a public class's `__init__` or a public function takes is
+  public, or a subclass of it is. A Protocol is exempt.
+- Importing `nuiitivet/__init__.py` imports no design system's package.
+- A function on a root is vocabulary an app writes in its widgets and
+  handlers. A call that sets process-wide configuration, such as the fonts
+  or the clock, or asks the OS for a service is a static method of a
+  namespace class, such as `Fonts` and `Desktop`.
+- A namespace class holds static methods alone. Each method hands its call
+  to its subsystem.
+- A namespace class is named for its subsystem in the plural, such as
+  `Fonts`, or for the service it wraps, such as `FileDialog`. A method drops
+  the words the class name carries.
 
-## The Material Root
+## The OS Services
 
-`nuiitivet.material` binds the core symbols at import. Its own symbols
-resolve on first access.
+The OS services hand an app's call to the operating system.
 
 ### Structure
 
-```mermaid
-flowchart LR
-    material[nuiitivet/material/__init__.py]
-    core[nuiitivet/__init__.py]
-    modules[the Material modules]
-    importlib[importlib]
-    apps[the apps and the samples]
+#### A notification is raised
 
-    apps -- "nv.Button · __getattr__(name) · dir(nv)" --> material
-    material -- "__all__ · getattr(core, name), for every name not in _EXPORTS" --> core
-    material -- "import_module(module)" --> importlib
-    importlib -- "the module" --> modules
-```
-
-| Module | Role |
-| --- | --- |
-| `nuiitivet/material/__init__.py` | `_EXPORTS`, the Material names and where each lives; `__getattr__`, the lazy resolution; the eager copy of the core names |
-| `nuiitivet/__init__.py` | the core names (Overview) |
-| the Material modules | the widgets, styles and themes, imported on first access |
-| `importlib` | imports a module by name |
-| the apps and the samples | read the attributes |
-
-### Promises
-
-- A core name the Material root overrides resolves to the Material class.
-
-## The Namespaces
-
-A namespace class holds static methods.
-
-### Structure
+A notification, from the app's call to the backend or the helper that posts
+it.
 
 ```mermaid
 flowchart LR
-    fonts[rendering/fonts.py]
-    clocks[observable/clocks.py]
-    desktop[platform/desktop.py]
-    dialog[platform/file_dialog.py]
-    font[rendering/skia/font.py]
-    runtime[observable/runtime.py]
-    notify[platform/notification.py]
-    shellopen[platform/shell_open.py]
-    backend[the dialog backends]
-    apps[the apps and the samples]
+    code[the app's code]
+    desktop["platform/<br>desktop.py"]
+    notification["platform/<br>notification.py"]
+    backends[the notification backends]
+    os[the operating system]
 
-    apps -- "Fonts.set_default_family(name) · Fonts.register(path, family)" --> fonts
-    apps -- "Clocks.get() · Clocks.set(clock)" --> clocks
-    apps -- "Desktop.notify(title, body) · Desktop.open(path)" --> desktop
-    apps -- "FileDialog.open_file(...) · open_files · save_file · open_directory" --> dialog
-    fonts -- "set_default_font_family · register_font" --> font
-    clocks -- "get_clock() · set_clock(clock)" --> runtime
-    desktop -- "notify(title, body)" --> notify
-    desktop -- "open_path(path)" --> shellopen
-    dialog -- "the platform's dialog" --> backend
+    code -- "raises a notification" --> desktop
+    desktop -- "hands the notification on" --> notification
+    notification -- "posts it in the app's process" --> backends
+    notification -- "runs the OS's helper" --> os
+
+    classDef endpoint fill:none
+    class code,backends,os endpoint
 ```
+
+#### A path is opened
+
+A path, from the app's call to the OS's launcher that opens it.
+
+```mermaid
+flowchart LR
+    code[the app's code]
+    desktop["platform/<br>desktop.py"]
+    shellopen["platform/<br>shell_open.py"]
+    os[the operating system]
+
+    code -- "opens a path" --> desktop
+    desktop -- "hands the path on" --> shellopen
+    shellopen -- "runs the OS's launcher" --> os
+
+    classDef endpoint fill:none
+    class code,os endpoint
+```
+
+#### A file dialog is shown
+
+A file dialog, from the app's call to the backend or the helper that shows
+it.
+
+```mermaid
+flowchart LR
+    code[the app's code]
+    dialog["platform/<br>file_dialog.py"]
+    backends[the dialog backends]
+    os[the operating system]
+
+    code -- "awaits a dialog" --> dialog
+    dialog -- "shows it in the app's process" --> backends
+    dialog -- "runs the OS's helper" --> os
+
+    classDef endpoint fill:none
+    class code,backends,os endpoint
+```
+
+#### The participants
 
 | Module | Role |
 | --- | --- |
-| `rendering/fonts.py` | `Fonts`, the font configuration ([TYPOGRAPHY.md](TYPOGRAPHY.md)) |
-| `observable/clocks.py` | `Clocks`, the clock seam a test swaps ([OBSERVABLE.md](OBSERVABLE.md)) |
-| `platform/desktop.py` | `Desktop`, the OS notification and opening a path with the OS |
-| `platform/file_dialog.py` | `FileDialog`, the OS file dialogs |
-| `rendering/skia/font.py` | the implementation behind `Fonts` |
-| `observable/runtime.py` | the implementation behind `Clocks` |
-| `platform/notification.py` | the implementation behind `Desktop.notify` |
-| `platform/shell_open.py` | the implementation behind `Desktop.open` |
-| the dialog backends | the implementation behind `FileDialog` |
-| the apps and the samples | configure at startup, or call from a handler |
+| `platform/desktop.py` | `Desktop`, the namespace of the OS desktop shell |
+| `platform/notification.py` | `notify`, which raises a notification through the platform's backend, an in-process one where it starts, else the OS's helper |
+| `platform/shell_open.py` | `open_path`, which opens a path with the OS's launcher without waiting for it |
+| `platform/file_dialog.py` | `FileDialog`, the namespace of the OS file dialogs, shown through the platform's backend, an in-process one where it starts, else the OS's helper |
+| the app's code | the app's own code: its widgets, its handlers and its ViewModels |
+| the notification backends | the backends that post a notification inside the app's process: `platform/notification_cocoa.py` on macOS and `platform/notification_win32.py` on Windows ([TRAY_ICON.md](TRAY_ICON.md)) |
+| the dialog backends | the backends that show a dialog inside the app's process: `platform/file_dialog_cocoa.py` on macOS, `platform/file_dialog_win32.py` on Windows and `platform/file_dialog_browser.py` in the browser ([WEB_TARGET.md](WEB_TARGET.md)) |
+| the operating system | the helpers and the launchers on the system, such as `osascript`, `notify-send` and `xdg-open` |
 
-### Promises
+### Rules
 
-- A namespace class is never instantiated. The implementation stays in its
-  subsystem.
-- The class name is a plural or collective noun for the subsystem or the
-  service. A method drops the words the class name carries.
+- Only `_run_backend` calls a file dialog backend.
+- Only `notify` in `platform/notification.py` calls a notification
+  backend.

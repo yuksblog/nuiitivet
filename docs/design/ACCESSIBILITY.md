@@ -1,335 +1,422 @@
 # Accessibility
 
-The window assembles what its widgets say about themselves into a tree of
-entries. A bridge hands that tree to the OS, where assistive technology
-reads it.
-
 ## Overview
 
-Three groups of modules take part, between the widgets and the assistive
-technology.
+Assistive technology reads each window as a tree, with an entry for each
+widget that says something. It acts on a widget through the widget's entry.
 
 ### Structure
 
-```mermaid
-flowchart LR
-    semantics[The Semantics]
-    tree[The Tree]
-    bridge[The Bridge]
-    at[the assistive technology]
+#### A widget takes its node
 
-    tree -- "semantics_node · describe() · parts()" --> semantics
-    tree -- "activate() · adjust(part, direction)" --> semantics
-    bridge -- "semantics_tree() · perform_semantics_action(id, action)" --> tree
-    tree -- "a SemanticsTree" --> bridge
-    bridge -- "the tree, as AccessKit nodes" --> at
-    at -- "the first ask · an action" --> bridge
-```
-
-| Module | Role |
-| --- | --- |
-| The Semantics | the node, the value it answers in, the modifier that overrides the answer, the widgets that attach one |
-| The Tree | the walk that turns the answers into entries, the focused entry, the actions |
-| The Bridge | the tree as AccessKit takes it, the adapter on the OS window, the frame that pushes an update |
-| the assistive technology | reads the tree through the OS, sends an action back |
-
-### Promises
-
-- A widget says what it is. Only the window builds the tree. Only the bridge
-  talks to the OS.
-- A widget's answer is read when the tree is built. Nothing is kept between
-  two trees but the ids.
-- A tree holds no widget. The bridge names an entry by its id.
-- The tree is asked for on the UI thread, after a layout.
-
-## The Semantics
-
-A `SemanticsNode` answers for the widget that carries it, in a `Semantics`
-value. A widget that draws several controls itself answers for each as a
-part, an entry beneath its own.
-
-### Structure
+A widget's node, from the widget or the modifier that makes it to the widget
+that answers with it.
 
 ```mermaid
 flowchart LR
-    widget[Widget]
-    clickable[Clickable]
-    text[TextBase]
-    editable[EditableText]
-    field[TextField]
-    slider[_SliderBase]
-    modifier["semantics()"]
-    node[SemanticsNode]
-    said[Semantics]
-    scope[FocusScope]
+    code[the app's code]
+    described[the described widgets]
+    modifier["modifiers/<br>semantics.py"]
+    semantics["widgets/<br>semantics.py"]
+    base[the widget base]
+    nodes[the interaction nodes]
 
-    clickable & text & editable & slider -- "is a" --> widget
-    widget -- "semantics_node" --> node
-    clickable -- "attach_semantics(self, SemanticsNode(_semantics, on_activate))" --> node
-    text -- "attach_semantics(self, SemanticsNode(_semantics))" --> node
-    editable -- "attach_semantics(self, SemanticsNode(_semantics))" --> node
-    field -- "semantics_node, the EditableText's · semantics_label" --> editable
-    slider -- "SemanticsNode(_semantics, parts, on_adjust)" --> node
-    slider -- "FocusScope(VirtualStopPolicy(count, get_current, set_current))" --> scope
-    modifier -- "label · role" --> node
-    node -- "returns, from describe() · parts()" --> said
+    described -- "attach a node that asks them what they say" --> semantics
+    code -- "names a widget or gives it a role" --> modifier
+    modifier -- "reads the node the widget answers with" --> base
+    modifier -- "writes the label and the role, attaching a node to a widget that has none" --> semantics
+    semantics -- "attaches the node to its widget" --> nodes
+    semantics -- "records the node the widget answers with" --> base
+
+    classDef endpoint fill:none
+    class code,described,base,nodes endpoint
 ```
 
-| Module | Role |
-| --- | --- |
-| `Widget` | answers with its node, or with none |
-| `Clickable` | the host most controls inherit; says it is a button unless a subclass says otherwise |
-| `TextBase` | a text; says its string |
-| `EditableText` | a text field; says its content |
-| `TextField` | answers with its `EditableText`'s node, hands it the label |
-| `_SliderBase` | a slider; a range slider is a group with its handles as parts |
-| `semantics()` | writes a label, or one per part, and a role on the widget's node, attaching one when there is none |
-| `SemanticsNode` | holds the id, the overrides, the callbacks into the widget |
-| `Semantics` | what one entry says, an immutable value |
-| `FocusScope` | the stops the parts line up with ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
+#### A window's tree is built
 
-### Promises
-
-- A widget answers with one node or none. A widget that answers with none
-  has no entry. Its children still have theirs.
-- A widget may answer with a descendant's node. That node has one entry, at
-  the outer widget's rect.
-- A label or a role written by `semantics()` replaces the widget's own. A
-  list of labels replaces the parts' own, in their order.
-- A node's id lasts as long as the node. So does the id of each part.
-- Node ids and part ids come from one counter. It never gives 0, the id of
-  the window's entry.
-- A host that has parts has one per stop of its focus scope, in the stops'
-  order.
-
-## The Tree
-
-A `_Builder` walks a window once per request. It returns the entries with
-the focused one, or carries one action to a widget.
-
-### Structure
+A window's tree, from the window asked for it to the entries one walk
+collects.
 
 ```mermaid
 flowchart LR
-    reader[AccessKitBridge]
-    window[Window]
-    builder[_Builder]
-    tree[SemanticsTree]
-    entry[SemanticsEntry]
-    hooks[the hooks]
-    node[SemanticsNode]
-    focus[FocusNode]
-    scope[FocusScope]
+    window[the window]
+    tree["runtime/<br>semantics_tree.py"]
+    blockers[the blockers]
+    base[the widget base]
+    semantics["widgets/<br>semantics.py"]
+    nodes[the interaction nodes]
 
-    reader -- "semantics_tree() · perform_semantics_action(id, action)" --> window
-    window -- "build_semantics_tree(self) · perform_semantics_action(self, id, action)" --> builder
-    builder -- "_focus_traversal_root() · _focus_traversal_descendants(widget) · _focused_node · _last_input_source" --> window
-    builder -- "blocks_focus_traversal" --> hooks
-    builder -- "describe() · parts() · part_id(index) · activate() · adjust(part, direction)" --> node
-    builder -- "policy.current_index() · policy.set_current(part)" --> scope
-    builder -- "request_focus(KEYBOARD)" --> focus
-    builder -- "SemanticsTree(entries, focus)" --> tree
-    tree -- "entries, by id" --> entry
+    window -- "builds its tree" --> tree
+    tree -- "reads the window it describes" --> window
+    tree -- "whether a widget hides its subtree" --> blockers
+    tree -- "reads each widget's node, rect and parent" --> base
+    tree -- "asks each node what it and its parts say" --> semantics
+    tree -- "reads the focus each widget can take" --> nodes
+
+    classDef endpoint fill:none
+    class window,blockers,base,nodes endpoint
 ```
 
-| Module | Role |
-| --- | --- |
-| `AccessKitBridge` | asks for the tree, sends an action back (The Bridge) |
-| `Window` | `semantics_tree()` and `perform_semantics_action()`, the walk's root, the focused node, the last input source |
-| `_Builder` | builds the entries from the nodes the walk meets, finds the focused entry, finds the node an action goes to |
-| `SemanticsTree` | the entries by id, the window's own at the root, the id of the focused one |
-| `SemanticsEntry` | one entry, with its rect, its children and the actions it takes |
-| the hooks | what hides or narrows the walk ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
-| `SemanticsNode` | the answers the entries are built from (The Semantics) |
-| `FocusNode`, `FocusScope` | where the focus is, which stop is current ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
+#### A node says what its widget is
 
-### Sequence
+What one node says, from the tree that asks to the widget and the label it
+reads.
+
+```mermaid
+flowchart LR
+    tree["runtime/<br>semantics_tree.py"]
+    semantics["widgets/<br>semantics.py"]
+    described[the described widgets]
+    observable[observable/]
+
+    tree -- "asks each node what it and its parts say" --> semantics
+    semantics -- "asks the widget what it and its parts say now" --> described
+    semantics -- "reads a label a State holds" --> observable
+
+    classDef endpoint fill:none
+    class described,observable endpoint
+```
+
+#### An OS window gets its adapter
+
+An OS window's AccessKit adapter, from the backend that realizes the window
+to the bridge that keeps the adapter.
+
+```mermaid
+flowchart LR
+    backend[the backend]
+    bridge["backends/pyglet/<br>accessibility.py"]
+    platform[The Platform Module]
+    adapter[the AccessKit adapter]
+
+    backend -- "makes a bridge for each OS window" --> bridge
+    backend -- "has the adapter installed on an OS window not yet shown" --> platform
+    platform -- "creates the adapter with the bridge's callbacks" --> adapter
+    platform -- "hands over the adapter" --> bridge
+
+    classDef endpoint fill:none
+    class backend,adapter endpoint
+```
+
+#### The tree reaches assistive technology
+
+A window's tree, from the first ask or a changed frame to assistive
+technology that reads it.
+
+```mermaid
+flowchart LR
+    at[assistive technology]
+    adapter[the AccessKit adapter]
+    bridge["backends/pyglet/<br>accessibility.py"]
+    backend[the backend]
+    devbridge[the dev bridge]
+    window[the window]
+
+    at -- "asks for the tree" --> adapter
+    adapter -- "asks for the whole tree, on any thread" --> bridge
+    bridge -- "has a build run on the next loop turn" --> backend
+    backend -- "runs the build on the UI thread" --> bridge
+    bridge -- "lays out a window never laid out" --> devbridge
+    bridge -- "asks for the tree" --> window
+    bridge -- "the OS window's pixels per logical pixel" --> backend
+    backend -- "has the tree pushed after a frame that changed something" --> bridge
+    bridge -- "pushes the tree while assistive technology listens" --> adapter
+    adapter -- "serves the tree through the OS" --> at
+
+    classDef endpoint fill:none
+    class at,adapter,backend,devbridge,window endpoint
+```
+
+#### The OS window's focus reaches the bridge
+
+The OS window's focus, as the backend reports it to the bridge.
+
+```mermaid
+flowchart LR
+    backend[the backend]
+    bridge["backends/pyglet/<br>accessibility.py"]
+
+    backend -- "reports whether the OS window holds the focus" --> bridge
+
+    classDef endpoint fill:none
+    class backend endpoint
+```
 
 #### An action reaches a widget
 
-```mermaid
-sequenceDiagram
-    participant R as AccessKitBridge
-    participant W as Window
-    participant B as _Builder
-    participant N as SemanticsNode
-    participant F as FocusNode
-    participant S as FocusScope
-
-    R->>W: perform_semantics_action(id, action)
-    W->>B: perform_semantics_action(self, id, action)
-    B->>B: build the tree, find the entry and its node
-    alt no such entry, or the entry does not list the action
-        B-->>W: False
-        W-->>R: False
-    else
-        B->>W: _last_input_source = KEYBOARD
-        alt FOCUS
-            B->>F: request_focus(KEYBOARD)
-            opt the entry is a part
-                B->>S: policy.set_current(part)
-            end
-        else ACTIVATE
-            B->>N: activate()
-        else INCREMENT or DECREMENT
-            B->>N: adjust(part, direction)
-        end
-        B-->>W: True
-        W-->>R: True
-    end
-```
-
-### Promises
-
-- The walk starts at the Tab sequence's root. It steps through the same
-  children.
-- A blocked widget that says nothing is left out with its subtree.
-- A blocked host that says something keeps its entry. Nothing beneath it has
-  one.
-- An entry that is not a group, a menu or a radio group takes the text
-  beneath it as its label when it has none. That text has no entry of its
-  own.
-- An entry with a label hides the text beneath it.
-- The focused entry is the entry of the focused node's host, else of the
-  nearest ancestor that has one, else the window's.
-- When the focused host has parts, the focused entry is the part at its
-  scope's current index.
-- An action is looked up in the tree as it is at that moment.
-- An action runs only when its entry lists it.
-- A disabled entry lists no action.
-- An action counts as keyboard input.
-
-## The Bridge
-
-An `AccessKitBridge` keeps one window's tree in an AccessKit adapter. The
-pyglet runner installs it on macOS, Windows and Linux, on a window not yet
-shown. On macOS and Windows the adapter sits on the OS window; on Linux it
-sits on the AT-SPI bus and is told where the window is.
-
-### Structure
+An action, from assistive technology to the widget it focuses, presses or
+steps, and the tree pushed after it.
 
 ```mermaid
 flowchart LR
-    realize["_realize_window()"]
-    bridge[AccessKitBridge]
-    convert["tree_update()"]
-    installer["install()"]
+    at[assistive technology]
     adapter[the AccessKit adapter]
-    oswindow[the OS window]
-    window[Window]
-    at[the assistive technology]
+    bridge["backends/pyglet/<br>accessibility.py"]
+    backend[the backend]
+    window[the window]
+    tree["runtime/<br>semantics_tree.py"]
+    nodes[the interaction nodes]
+    semantics["widgets/<br>semantics.py"]
+    described[the described widgets]
 
-    realize -- "AccessKitBridge(win, pixel_ratio, defer) · sync() after a dirty frame · set_view_focused(active)" --> bridge
-    realize -- "install(window, bridge), before the window is shown" --> installer
-    installer -- "macOS: add_focus_forwarder_to_window_class · setAccessibilityElement_(False) on the content view's subviews" --> oswindow
-    installer -- "macOS: SubclassingAdapter.for_window(activation_handler, action_handler) · Windows: SubclassingAdapter(hwnd, activation_handler, action_handler) · Linux: Adapter(activation_handler, action_handler, deactivation_handler)" --> adapter
-    installer -- "Linux: set_root_window_bounds(client rect) on show, resize, move" --> adapter
-    installer -- "attach(adapter)" --> bridge
-    bridge -- "semantics_tree() · perform_semantics_action(id, action) · settle(window), when never laid out" --> window
-    bridge -- "tree_update(tree, pixel_ratio)" --> convert
-    bridge -- "update_if_active(build) · update_view_focus_state(focused), the events raised" --> adapter
-    adapter -- "activation_handler() · action_handler(request), on any thread" --> bridge
-    bridge -- "defer(perform)" --> realize
-    adapter -- "macOS: the content view's accessibility · Windows: WM_GETOBJECT, WM_SETFOCUS, WM_KILLFOCUS" --> oswindow
-    oswindow -- "NSAccessibility · UI Automation" --> at
-    adapter -- "Linux: AT-SPI, over D-Bus" --> at
+    at -- "requests an action" --> adapter
+    adapter -- "hands over the action, on any thread" --> bridge
+    bridge -- "has the action run on the next loop turn" --> backend
+    backend -- "runs the action on the UI thread" --> bridge
+    bridge -- "carries the action to its entry" --> window
+    window -- "performs the action" --> tree
+    tree -- "marks the input as the keyboard" --> window
+    tree -- "focuses the widget, or a part of it" --> nodes
+    tree -- "presses the node, or steps it" --> semantics
+    semantics -- "runs the press or the step" --> described
+    bridge -- "pushes the tree after the action" --> adapter
+
+    classDef endpoint fill:none
+    class at,adapter,backend,window,nodes,described endpoint
 ```
+
+#### The participants
 
 | Module | Role |
 | --- | --- |
-| `_realize_window()` | the runner's setup of one OS window; creates it hidden, installs the bridge, shows it, pushes after a frame that changed something, reports the window's activation, runs a deferred action on the next loop turn through a posted event |
-| `AccessKitBridge` | answers the adapter's two callbacks, builds the update on the UI thread, pushes it |
-| `tree_update()` | turns a `SemanticsTree` into the whole-tree update AccessKit takes, with the root scaled to backing pixels |
-| `install()` | `accessibility_macos.py`: subclasses the content view with the adapter, routes the OS window's focused element to the content view, hides the content view's subviews. `accessibility_windows.py`: subclasses the HWND with the adapter; the bridge's report of the activation is a no-op there. `accessibility_linux.py`: creates the adapter with the callbacks, hands it the window's client area on show, resize and move |
-| the AccessKit adapter | AccessKit's macOS adapter, answering for the content view; its Windows adapter, answering `WM_GETOBJECT` and following `WM_SETFOCUS` / `WM_KILLFOCUS` itself; or its Unix adapter, serving the tree on AT-SPI from its own thread and calling every callback from there |
-| the OS window | the NSWindow and its content view, which answers the focused element; or the HWND. On Linux the adapter knows the window only as a rect |
-| `Window` | the tree and the actions (The Tree) |
-| the assistive technology | VoiceOver, Narrator, NVDA, Orca, or any client of the accessibility API |
+| `widgets/semantics.py` | `SemanticsNode`, the node a widget answers assistive technology with, and `Semantics`, what one entry says |
+| `modifiers/semantics.py` | `semantics()`, the modifier that writes the label and the role a widget is read with |
+| `runtime/semantics_tree.py` | `SemanticsTree`, what a window says at one moment, built by one walk of the window, and the path an action takes to its widget |
+| `backends/pyglet/accessibility.py` | `AccessKitBridge`, the accessibility bridge of one OS window, which keeps the window's tree in an AccessKit adapter |
+| The Platform Module | the module that creates the AccessKit adapter of one OS window with the bridge's callbacks and hands the bridge an adapter that keeps the bridge's calls, one per platform: `backends/pyglet/accessibility_windows.py`, `backends/pyglet/accessibility_linux.py` and `backends/pyglet/accessibility_macos.py` (Platforms) |
+| the app's code | the app's own code: its widgets and its handlers |
+| the described widgets | the widgets that make the node they answer with and say through it what they are, such as `widgets/clickable.py`, `widgets/text.py`, `widgets/editable_text.py` and a design system's widgets ([TYPOGRAPHY.md](TYPOGRAPHY.md), [TEXT_EDITING.md](TEXT_EDITING.md), [MATERIAL.md](MATERIAL.md)) |
+| the widget base | the base every widget shares, which holds the node a widget answers with, its rect and its parent link: `widgeting/widget_kernel.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| the interaction nodes | the nodes a widget takes input through, the `FocusNode`s and the `FocusScope`s among them: `widgets/interaction.py` ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
+| `observable/` | the `State` a label may be, read through `ReadOnlyStateProtocol` in `observable/protocols.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
+| the window | the holder of the focused `FocusNode` and of the Tab walk, which builds its tree and performs an action on request: `runtime/window.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
+| the blockers | the `FocusTraversalBlocker`s, which hide their subtree from Tab at times, such as `Clickable` in `widgets/clickable.py`, `Collapsible` in `layout/collapsible.py` and `modifiers/block_focus_traversal.py` ([LAYOUT.md](LAYOUT.md), [MODIFIER.md](MODIFIER.md)) |
+| the backend | the loop that delivers the OS events and runs the frames: `backends/pyglet/runner.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
+| the dev bridge | the actions an agent or a test drives the app with, and the settle that lays a window out after them: `_interaction/action.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| the AccessKit adapter | AccessKit's adapter for one OS window, which serves the tree through the OS's accessibility API and calls the bridge back: `accesskit` |
+| assistive technology | the clients of the OS's accessibility API, such as Narrator, Orca and VoiceOver |
+
+### Platforms
+
+| Role | Windows | Linux | macOS | Browser |
+| --- | --- | --- | --- | --- |
+| The Platform Module | The Windows Module | The Linux Module | The macOS Module | none |
 
 ### Sequence
 
-#### The assistive technology asks for the tree
+One action, from its request to the tree pushed on a later loop turn than
+its callback.
 
 ```mermaid
 sequenceDiagram
-    participant AT as the assistive technology
+    participant AT as assistive technology
     participant A as the AccessKit adapter
-    participant B as AccessKitBridge
-    participant W as Window
+    participant B as backends/pyglet/<br>accessibility.py
+    participant L as the backend
+    participant W as the window
 
-    AT->>A: the first ask
-    A->>B: activation_handler(), on the UI thread
-    opt the window never laid out
-        B->>W: settle(window)
+    AT->>A: requests an action
+    A->>B: hands over the action, on any thread
+    B->>L: has the action run on the next loop turn
+    par
+        B->>A: returns, with nothing pushed
+    and
+        L->>B: runs the action on the UI thread
+        B->>W: carries the action to its entry
+        B->>A: pushes the tree
     end
-    B->>W: semantics_tree()
-    W-->>B: a SemanticsTree
-    B-->>A: a TreeUpdate
-    A-->>AT: the nodes
+    A->>AT: the events the action raised
 ```
 
-#### The first ask arrives on another thread
+### Rules
+
+- Only `backends/pyglet/accessibility.py` and The Platform Module's modules
+  import `accesskit`.
+- Every entry id but `ROOT_ID` comes from `_ids` in `widgets/semantics.py`.
+- Every callback handed to an AccessKit adapter catches every exception. It
+  pushes no update.
+
+## The Windows Module
+
+On Windows, the adapter answers for the OS window's HWND and follows its
+focus itself.
+
+### Structure
+
+#### The adapter is installed
+
+The adapter of one OS window, from the backend's install to the bridge that
+keeps it.
 
 ```mermaid
-sequenceDiagram
-    participant AT as the assistive technology
-    participant A as the AccessKit adapter
-    participant B as AccessKitBridge
-    participant R as _realize_window()
-    participant W as Window
+flowchart LR
+    backend[the backend]
+    windows["backends/pyglet/<br>accessibility_windows.py"]
+    adapter[the AccessKit adapter]
+    bridge["backends/pyglet/<br>accessibility.py"]
 
-    AT->>A: the first ask
-    A->>B: activation_handler(), on the adapter's thread
-    B->>R: defer(build)
-    Note over B: waits, at most ACTIVATION_TIMEOUT
-    alt the UI thread answers in time
-        Note over R: the next loop turn
-        R->>B: build
-        B->>W: semantics_tree()
-        W-->>B: a SemanticsTree
-        B-->>A: a TreeUpdate
-    else the UI thread is silent
-        B-->>A: a TreeUpdate with the root alone
-    end
-    A-->>AT: the nodes
+    backend -- "has the adapter installed on an OS window not yet shown" --> windows
+    windows -- "puts the adapter on the HWND, with the bridge's callbacks" --> adapter
+    windows -- "hands over the adapter" --> bridge
+
+    classDef endpoint fill:none
+    class backend,adapter,bridge endpoint
 ```
 
-#### An action from the assistive technology
+#### The adapter follows the focus
+
+The OS window's focus, from the bridge's report and the HWND to the adapter.
 
 ```mermaid
-sequenceDiagram
-    participant AT as the assistive technology
-    participant A as the AccessKit adapter
-    participant B as AccessKitBridge
-    participant R as _realize_window()
-    participant W as Window
+flowchart LR
+    bridge["backends/pyglet/<br>accessibility.py"]
+    windows["backends/pyglet/<br>accessibility_windows.py"]
+    adapter[the AccessKit adapter]
+    pyglet[pyglet]
 
-    AT->>A: a press, a focus, an increment
-    A->>B: action_handler(request), on any thread
-    B->>R: defer(perform)
-    Note over R: the next loop turn, on the UI thread
-    R->>B: perform
-    B->>W: perform_semantics_action(id, action)
-    B->>A: update_if_active(build)
-    A-->>AT: the events raised
+    bridge -- "whether the OS window holds the focus" --> windows
+    adapter -- "follows the HWND's focus" --> pyglet
+
+    classDef endpoint fill:none
+    class bridge,adapter,pyglet endpoint
 ```
 
-### Promises
+#### The participants
 
-- The adapter is installed before the OS window is first shown.
-- The tree is built on the UI thread, whichever thread asks for it. A first
-  ask the UI thread does not answer in time gets a tree with the root alone.
-- A callback the adapter runs never raises. It returns the tree or queues;
-  it never pushes an update.
-- An action runs on the next turn of the UI loop, on the UI thread,
-  whichever thread it arrived on.
-- The tree is pushed after a frame that changed something. It is pushed
-  after an action.
-- Nothing is built while no assistive technology listens.
-- The adapter holds the OS window's activation, from the install on and at
-  each change. On Linux it holds the window's client area too, from the
-  first show on and at each resize and move.
-- On macOS the OS window answers the focused element through its content
-  view. No subview of the content view is an accessibility element.
-- The rects go out in backing pixels, through the root's transform.
-- An install that fails leaves the app running without a bridge.
+| Module | Role |
+| --- | --- |
+| `backends/pyglet/accessibility_windows.py` | `install`, which puts AccessKit's Windows adapter on the HWND of one OS window, and takes the bridge's focus report without handing it on |
+| the backend | the loop that delivers the OS events (Overview) |
+| the AccessKit adapter | AccessKit's Windows adapter, which subclasses the HWND (Overview) |
+| pyglet | the OS window: its HWND and the focus messages it gets |
+| `backends/pyglet/accessibility.py` | the accessibility bridge (Overview) |
+
+## The Linux Module
+
+On Linux, the adapter serves the window's tree on the AT-SPI bus, beside the
+OS window.
+
+### Structure
+
+#### The adapter is installed
+
+The adapter of one OS window, from the backend's install to the bridge that
+keeps it.
+
+```mermaid
+flowchart LR
+    backend[the backend]
+    linux["backends/pyglet/<br>accessibility_linux.py"]
+    adapter[the AccessKit adapter]
+    bridge["backends/pyglet/<br>accessibility.py"]
+
+    backend -- "has the adapter installed on an OS window not yet shown" --> linux
+    linux -- "creates the adapter on AT-SPI, with the bridge's callbacks" --> adapter
+    linux -- "hands over the adapter" --> bridge
+
+    classDef endpoint fill:none
+    class backend,adapter,bridge endpoint
+```
+
+#### The adapter follows the OS window
+
+The OS window's place and size, from pyglet to the adapter.
+
+```mermaid
+flowchart LR
+    linux["backends/pyglet/<br>accessibility_linux.py"]
+    adapter[the AccessKit adapter]
+    pyglet[pyglet]
+
+    linux -- "follows where the OS window is and its size" --> pyglet
+    linux -- "the window's client area" --> adapter
+
+    classDef endpoint fill:none
+    class adapter,pyglet endpoint
+```
+
+#### The focus reaches the adapter
+
+The OS window's focus, from the bridge's report to the adapter.
+
+```mermaid
+flowchart LR
+    bridge["backends/pyglet/<br>accessibility.py"]
+    linux["backends/pyglet/<br>accessibility_linux.py"]
+    adapter[the AccessKit adapter]
+
+    bridge -- "whether the OS window holds the focus" --> linux
+    linux -- "the window's focus state" --> adapter
+
+    classDef endpoint fill:none
+    class bridge,adapter endpoint
+```
+
+#### The participants
+
+| Module | Role |
+| --- | --- |
+| `backends/pyglet/accessibility_linux.py` | `install`, which creates AccessKit's Unix adapter for one OS window and keeps it told of the window's client area and its focus |
+| the backend | the loop that delivers the OS events (Overview) |
+| the AccessKit adapter | AccessKit's Unix adapter, which calls every callback from a thread of its own (Overview) |
+| pyglet | the OS window and its events |
+| `backends/pyglet/accessibility.py` | the accessibility bridge (Overview) |
+
+## The macOS Module
+
+On macOS, the OS window's content view is the one element assistive
+technology reads the window's tree through.
+
+### Structure
+
+#### The adapter is installed
+
+The adapter of one OS window, from the backend's install to the bridge that
+keeps it.
+
+```mermaid
+flowchart LR
+    backend[the backend]
+    macos["backends/pyglet/<br>accessibility_macos.py"]
+    adapter[the AccessKit adapter]
+    pyglet[pyglet]
+    bridge["backends/pyglet/<br>accessibility.py"]
+
+    backend -- "has the adapter installed on an OS window not yet shown" --> macos
+    macos -- "puts the adapter on the content view, with the bridge's callbacks" --> adapter
+    macos -- "has the OS window's class ask the content view for the focused element" --> adapter
+    macos -- "hides the content view's subviews from assistive technology" --> pyglet
+    macos -- "hands over the adapter" --> bridge
+
+    classDef endpoint fill:none
+    class backend,adapter,pyglet,bridge endpoint
+```
+
+#### The focus reaches the adapter
+
+The OS window's focus, from the bridge's report to the adapter.
+
+```mermaid
+flowchart LR
+    bridge["backends/pyglet/<br>accessibility.py"]
+    adapter[the AccessKit adapter]
+
+    bridge -- "whether the OS window holds the focus" --> adapter
+
+    classDef endpoint fill:none
+    class bridge,adapter endpoint
+```
+
+#### The participants
+
+| Module | Role |
+| --- | --- |
+| `backends/pyglet/accessibility_macos.py` | `install`, which puts AccessKit's macOS adapter on the content view of one OS window |
+| the backend | the loop that delivers the OS events (Overview) |
+| the AccessKit adapter | AccessKit's macOS module: its adapter, which subclasses the content view, and the focus forwarder it adds to the window's class (Overview) |
+| pyglet | the OS window: its `NSWindow`, and the content view with pyglet's text view beneath it |
+| `backends/pyglet/accessibility.py` | the accessibility bridge (Overview) |
+
+### Rules
+
+- No subview of an OS window's content view is an accessibility element.

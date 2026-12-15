@@ -31,6 +31,9 @@ class Box(CachedPaintMixin, Widget):
         to implement those modifiers.
 
     A widget that draws a box with optional background, border, and shadow.
+    The border lies inside the rect and insets the child with the padding.
+    With ``clip_content`` the child is painted only inside the rounded rect,
+    and hit only inside the rect.
     """
 
     _theme_state_ready = False
@@ -210,12 +213,13 @@ class Box(CachedPaintMixin, Widget):
         ``None`` when the box clips nothing, which is the common case.
 
         This publishes, under the name geometric readers probe for (see
-        ``nuiitivet._interaction.perception``), the same answer ``paint`` and
-        :meth:`hit_test` already act on. Without it a child laid out *outside*
-        the box -- an oversized decorative shape trimmed to a corner, the idiom
-        that fakes a gradient -- keeps its full layout rect as far as anything
-        reading the tree geometrically is concerned, and so looks reachable at
-        coordinates where none of it is painted.
+        ``nuiitivet._interaction.perception``), the rect :meth:`hit_test` acts
+        on, the bounds of the rounded rect ``paint`` clips to. Without it a
+        child laid out *outside* the box -- an oversized decorative shape
+        trimmed to a corner, the idiom that fakes a gradient -- keeps its full
+        layout rect as far as anything reading the tree geometrically is
+        concerned, and so looks reachable at coordinates where none of it is
+        painted.
 
         Derived from layout state rather than ``last_rect``: an action settles
         the tree by laying it out without painting, so paint state is stale
@@ -414,11 +418,11 @@ class Box(CachedPaintMixin, Widget):
 
 
 class ModifierBox(Box):
-    """A specialized Box used by Modifiers to allow property merging.
+    """The Box a decoration modifier wraps a widget in.
 
-    If a Modifier is applied to a ModifierBox, it can safely merge its properties
-    instead of wrapping it in a new Box, because ModifierBox is known to be
-    a purely decorative wrapper created by the framework, not a user-defined widget.
+    A later decoration sets its property on it in place, as on any ``Box``.
+    It hands a back event to its child, and copies the child's
+    ``cross_align`` when it is made.
     """
 
     def __init__(self, *args, modifier: Optional[Modifier] = None, **kwargs):

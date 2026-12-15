@@ -8,8 +8,8 @@ after it reads that absence as success.
 
 **A sink, not a log handler.** The obvious approach is to watch the log records
 those containments already emit, and it does not survive contact with the
-framework: ``exception_once`` is called from 570 places across 73 modules, the
-great majority of them defensive handling of framework internals -- dereferencing
+framework: ``exception_once`` is called from hundreds of places across the
+package, the great majority of them defensive handling of framework internals -- dereferencing
 a weakref, resetting an internal deque -- where carrying on is the entire point.
 A handler cannot tell those from a user callback, so it would need a permanent
 hand-maintained ignore list covering the framework's own error handling. The

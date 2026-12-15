@@ -40,8 +40,9 @@ def resolve_material_transition_visual_spec(
         progress: Normalized progress in ``[0.0, 1.0]``.
         kind: Navigation direction. On ``"pop"`` the backward-direction
             definitions (``enter_back`` / ``exit_back``) are used when present,
-            so directional patterns such as Shared Axis (Z) reverse correctly
-            instead of replaying the forward motion.
+            so directional patterns such as Shared Axis (X) reverse correctly
+            instead of replaying the forward motion. The choice is the one
+            ``resolve_phase_motion`` makes for the motion.
 
     Progress above ``1.0`` is passed through to the patterns rather than
     clamped: expressive spatial curves overshoot their target and settle, and

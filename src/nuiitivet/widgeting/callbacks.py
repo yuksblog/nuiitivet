@@ -13,9 +13,8 @@ from nuiitivet.observable import detach_batch
 
 logger = logging.getLogger(__name__)
 
-#: Observers notified of every task :func:`spawn_task` creates. Installed by the
-#: test harness and empty in production; a *set*, because one test may drive more
-#: than one harness and each keeps its own registry.
+#: Observers notified of every task :func:`spawn_task` creates. A *set*: one test
+#: may drive more than one harness, and each keeps its own registry.
 _task_observers: Set[Callable[["asyncio.Task[Any]"], None]] = set()
 
 # ``None`` in a plain run; a dev session sets it to tell an event handler's writes from other code's.
@@ -65,8 +64,7 @@ class ContainedError:
 
 
 #: Sinks notified of every exception the framework contains on behalf of user
-#: code. Installed by the test harness and empty in production, exactly like
-#: :data:`_task_observers`; a *set*, for the same reason.
+#: code. A *set*, for the same reason as :data:`_task_observers`.
 _error_sinks: Set[Callable[[ContainedError], None]] = set()
 
 
@@ -80,8 +78,8 @@ def report_contained(exc: BaseException, *, owner: str, site: str) -> None:
     ``on_click`` that raised read as an ``on_click`` that worked. Production
     pays one iteration over an empty set.
 
-    A sink must not raise; it is called mid-containment, where an exception
-    would take out the very frame the containment exists to protect.
+    A sink must not raise. One that does is logged once, and its report is
+    dropped.
     """
     if not _error_sinks:
         return
@@ -102,10 +100,9 @@ class UnschedulableAsyncWork(BaseException):
     """Async work was requested with no event loop to run it on.
 
     Raised only while a test harness is observing (see :data:`_task_observers`).
-    In production the same situation is logged and the work is dropped, because
-    one unschedulable callback must not kill the frame -- but a test that carries
-    on would be asserting against a handler that never ran, which is the failure
-    this package exists to remove.
+    In production the same work waits for the loop, and is logged and dropped
+    only where no loop will run it. A test that carries on would be asserting
+    against a handler that never ran, which is the failure this exists to remove.
 
     **A BaseException on purpose.** Containment does not live at one layer: an
     event handler is invoked inside ``PointerInputNode._invoke_callback``, which
@@ -199,13 +196,7 @@ _pending: list[PendingTask] = []
 def spawn_task(
     coro: "Coroutine[Any, Any, Any]", *, owner_name: str = "<unknown>"
 ) -> "asyncio.Task[Any] | PendingTask":
-    """Schedule framework-owned async work. The one place tasks are born.
-
-    Every task the framework creates goes through here -- async event handlers,
-    ``Navigator`` pops, overlay dismissals gated on ``will_pop``, back-button
-    handling -- so that the no-loop policy is written down once and so a test
-    harness can observe in-flight work by registration rather than by inspecting
-    ``asyncio.all_tasks()`` and guessing which tasks are its own.
+    """Schedule framework-owned async work.
 
     Args:
         coro: The coroutine to run. Always consumed: scheduled, kept until the
@@ -309,11 +300,10 @@ def invoke_event_handler(
 ) -> "asyncio.Task[None] | PendingTask | None":
     """Invoke an event handler, scheduling it as a task if it is async.
 
-    This helper handles:
-    1. Synchronous execution.
-    2. Asynchronous execution (scheduling as task).
-    3. Detaching from the current batch context for async tasks.
-    4. Error logging.
+    An exception the handler raises never reaches the caller. It is logged once
+    per distinct failure and handed to :func:`report_contained`. An async
+    handler runs outside the caller's batch. Its exception is logged in its
+    task. While a test harness observes, it also ends the task.
 
     Args:
         cb: The handler.

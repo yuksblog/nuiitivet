@@ -1,484 +1,592 @@
 # Web Target
 
-One app runs on the desktop and in a browser from the same source. In the
-browser, Pyodide runs the app's Python unmodified. A CanvasKit adapter with
-the shape of skia-python draws it onto one canvas. The browser's event loop
-replaces the pyglet one. The two marks an app makes for the web, `@worker`
-and `@server`, run on the desktop too.
-
 ## Overview
 
-Four groups of modules take part.
+The web target runs the app's unchanged source in a browser. The web tools
+serve its page, build the page as a site, and answer its server calls.
 
 ### Structure
 
-```mermaid
-flowchart LR
-    page[The Page]
-    backend[The Backend]
-    remote[The Remote Functions]
-    server[The Server]
-    app[the app, in Pyodide]
-    pyodide[Pyodide]
-    canvaskit[CanvasKit]
+#### The page is made and served
 
-    server -- "index.html · boot.mjs · host.mjs · workers.mjs · worker.mjs · config.json · bundle.zip" --> page
-    page -- "prepare() · the events" --> backend
-    page -- "runpy.run_path(entry)" --> app
-    app -- "App.run()" --> backend
-    backend -- "frame() · pick() · download() · writeClipboard()" --> page
-    backend -- "Window._dispatch_* · paint" --> app
-    backend -- "skia calls, one crossing per draw" --> canvaskit
-    page -- "loadPyodide · unpackArchive" --> pyodide
-    app -- "await fn(...)" --> remote
-    remote -- "postMessage to worker.mjs" --> page
-    remote -- "POST nv/call/module.fn" --> server
-```
-
-| Module | Role |
-| --- | --- |
-| The Page | the files the browser loads, the boot that starts Pyodide and the worker, the host that owns the canvas and the input |
-| The Backend | the frame loop, the clock, the input translation, the skia adapter and the file dialogs, in Pyodide |
-| The Remote Functions | `@worker` and `@server`: a call that leaves the UI thread, on both targets |
-| The Server | `run`, `build` and `serve`: the page's files, the stubs for server-only modules, the call route |
-| the app | the app's own code, unchanged from the desktop |
-| Pyodide | Python in the browser |
-| CanvasKit | skia in the browser |
-
-### Promises
-
-- The app does not branch on the target.
-- The `@server` functions are the only code that runs on a server.
-- A built site is static files.
-
-## The Page
-
-The files the browser loads, and the two it starts: the page's Pyodide and
-the worker's.
-
-### Structure
+The page's files and the server functions, from the app's sources to the
+browser or a site.
 
 ```mermaid
 flowchart LR
-    index[index.html]
-    boot[boot.mjs]
-    config[config.json]
-    bundle[bundle.zip]
-    host[host.mjs]
-    workers[workers.mjs]
-    worker[worker.mjs]
-    entry[the app's entry script]
-    runner[backends/web/runner.py]
-    side[backends/web/worker.py]
-    remote[remote/worker.py]
-    pyodide[Pyodide]
-    canvaskit[CanvasKit]
-
-    index -- "loads" --> boot
-    boot -- "fetch" --> config & bundle
-    boot -- "loadPyodide · unpackArchive" --> pyodide
-    boot -- "CanvasKitInit" --> canvaskit
-    boot -- "startWorkers(config), when config names a worker module" --> workers
-    workers -- "new Worker · postMessage(init · call) · terminate" --> worker
-    worker -- "loadPyodide · fetch the same zip · unpackArchive" --> pyodide
-    worker -- "prepare(modules) · handle(id, name, values)" --> side
-    boot -- "installHost(CK, canvas, input, fonts)" --> host
-    boot -- "prepare()" --> runner
-    boot -- "runpy.run_path(entry, __main__)" --> entry
-    host -- "onPointer · onWheel · onKey · onText · onCompose · onPaste · onResize" --> runner
-    remote -- "NV_WORKERS.start() · handle.post · handle.end" --> workers
-```
-
-| Module | Role |
-| --- | --- |
-| `index.html` | the canvas, the unseen input element, the script tag for `boot.mjs` |
-| `boot.mjs` | starts the worker, loads the runtimes, the zip and the fonts in parallel, unpacks the zip, installs the host, runs the entry |
-| `config.json` | where Pyodide and CanvasKit are, the Pyodide packages the app imports and where their wheels are, the fonts, the entry, the modules that hold a `@worker` function |
-| `bundle.zip` | the framework under `lib/` and the app's directory under `app/` |
-| `host.mjs` | owns the canvas, the WebGL surface, the input element, the clipboard, the file picker, the download and the favicon |
-| `workers.mjs` | starts Web Workers on request and relays their messages |
-| `worker.mjs` | a second Pyodide that imports the worker modules and runs calls |
-| the app's entry script | the app's `main()`, run as `__main__` |
-| `backends/web/runner.py` | the backend the page hands the events to (The Backend) |
-| `backends/web/worker.py` | the worker's side of a call (The Remote Functions) |
-| `remote/worker.py` | the pool that asks the page for workers (The Remote Functions) |
-| Pyodide | Python in the browser |
-| CanvasKit | skia in the browser |
-
-### Sequence
-
-#### The page boots
-
-```mermaid
-sequenceDiagram
-    participant B as boot.mjs
-    participant Wk as workers.mjs
-    participant P as Pyodide
-    participant CK as CanvasKit
-    participant H as host.mjs
-    participant R as runner.py
-    participant E as the app's entry script
-
-    B->>B: fetch config.json
-    opt config names a worker module
-        B->>Wk: startWorkers(config)
-    end
-    par
-        B->>B: import pyodide.mjs
-    and
-        B->>B: fetch bundle.zip
-    and
-        B->>B: fetch the fonts and the icon font
-    end
-    B->>P: loadPyodide
-    B->>CK: CanvasKitInit
-    B->>P: unpackArchive(bundle, /nuiitivet)
-    B->>H: installHost(CK, canvas, input, fonts)
-    B->>R: prepare()
-    B->>E: runpy.run_path(entry, run_name="__main__")
-    E->>R: App.run() → run_app(app), returns
-    Note over R: the module keeps the app, and the browser's loop drives it
-```
-
-### Promises
-
-- Every URL in the page is relative to the page.
-- A development page loads the runtimes from a CDN. A built site carries
-  them, with the licences of everything it redistributes.
-
-## The Backend
-
-The backend turns the page's events into the window's dispatch calls, draws
-a frame when one is asked for, and keeps time on the browser's loop.
-
-### Structure
-
-```mermaid
-flowchart LR
-    runner[backends/web/runner.py]
-    clock[backends/web/clock.py]
-    input[backends/web/input.py]
-    adapter[backends/web/skia.py]
-    dialogs[platform/file_dialog_browser.py]
-    pacer[runtime/gc_pacing.py]
-    idle[widgeting/idle_work.py]
-    frame[widgeting/frame_clock.py]
-    host[host.mjs]
-    window[runtime/window.py]
+    tools[The Web Tools]
+    code[the app's code]
+    cdn[the CDN]
+    stand[the page's stand-ins]
+    iconfont[the design system's icon font]
+    boot[The Boot]
     browser[the browser]
+    fileserver[a file server]
+
+    tools -- "reads the app's sources" --> code
+    tools -- "imports the modules that hold a server function, before it serves" --> code
+    tools -- "downloads the fonts, and for a build the runtimes and the packages" --> cdn
+    tools -- "writes a stand-in for each server-only module that holds a server function" --> stand
+    tools -- "puts the icon font in the page, and its licence in a build" --> iconfont
+    tools -- "configures the page's start" --> boot
+    tools -- "serves the page's files" --> browser
+    tools -- "writes the page's files as a site" --> fileserver
+    fileserver -- "serves the site" --> browser
+
+    classDef endpoint fill:none
+    class code,cdn,stand,iconfont,browser,fileserver endpoint
+```
+
+#### The page starts
+
+The page, from the browser's load to the app's entry script.
+
+```mermaid
+flowchart LR
+    browser[the browser]
+    boot[The Boot]
+    workers[The Page's Web Workers]
     pyodide[Pyodide]
     canvaskit[CanvasKit]
+    cdn[the CDN]
+    host["backends/web/static/<br>host.mjs"]
+    runner["backends/web/<br>runner.py"]
+    adapter["backends/web/<br>skia.py"]
+    clock["backends/web/<br>clock.py"]
+    thread[the UI thread]
+    observable[observable/]
+    code[the app's code]
 
-    host -- "onPointer · onWheel · onKey · onText · onCompose · onPaste · onResize" --> runner
-    runner -- "button_code · buttons_mask · wheel_steps · key_name" --> input
-    runner -- "_dispatch_mouse_* · _dispatch_key_* · _dispatch_text · _dispatch_ime_composition · _flush_frame_queues · layout · paint" --> window
-    runner -- "tick()" --> clock
-    clock -- "_request_frame()" --> runner
-    clock -- "setTimeout · clearTimeout" --> browser
-    runner -- "requestAnimationFrame · setTimeout, for the idle call after a frame" --> browser
-    runner -- "before_frame() · after_frame(now) · idle(now)" --> pacer
-    runner -- "run_idle_work(budget)" --> idle
-    runner -- "begin_frame(now) · end_frame()" --> frame
-    window -- "Paint · Path · TextBlob · Picture …" --> adapter
-    adapter -- "the matrix once per run of draws, geometry and paint state as numbers" --> canvaskit
-    runner -- "frame() · placeInput · setCursor · setIcon(bytes, type) · writeClipboard" --> host
-    dialogs -- "pick(accept, multiple, directory) · download(name, bytes)" --> host
-    dialogs -- "a fresh directory, the files copied in" --> pyodide
+    browser -- "loads the page" --> boot
+    boot -- "starts the first worker while the page loads" --> workers
+    boot -- "loads it with the app's packages and sources" --> pyodide
+    boot -- "loads it" --> canvaskit
+    boot -- "loads the runtimes and the packages from it under run" --> cdn
+    boot -- "installs the host on the canvas, the input element and the text fonts" --> host
+    boot -- "prepares the backend" --> runner
+    runner -- "installs it as the skia module" --> adapter
+    runner -- "installs the UI thread" --> thread
+    runner -- "installs the browser clock" --> observable
+    observable -- "hands over the timers the fallback clock armed" --> clock
+    boot -- "runs the entry script" --> code
+
+    classDef endpoint fill:none
+    class browser,pyodide,canvaskit,cdn,thread,observable,code endpoint
 ```
 
-| Module | Role |
-| --- | --- |
-| `backends/web/runner.py` | `_Loop`: requests a frame on an invalidation, a resize or a due callback; dispatches the events; draws |
-| `backends/web/clock.py` | `BrowserClock`: keeps the deadlines; asks for a frame or a `setTimeout`; fires what is due on `tick()` |
-| `backends/web/input.py` | translates buttons, wheel deltas and key names once, at the host boundary |
-| `backends/web/skia.py` | the `skia` module the rendering code imports in the browser |
-| `platform/file_dialog_browser.py` | the file picker, and a download in place of a save dialog |
-| `runtime/gc_pacing.py` | `GcPacer`: holds the collector for the page's life; collects on the timer after a frame ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
-| `widgeting/idle_work.py` | the tasks the timer after a frame runs ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
-| `widgeting/frame_clock.py` | whether a frame is under way and when it began; the frame interval stays its default ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
-| `host.mjs` | the canvas, the input element, the clipboard, the picker, the download, the favicon (The Page) |
-| `runtime/window.py` | the dispatch methods and the paint the pyglet backend also calls ([APP_WINDOW.md](APP_WINDOW.md)) |
-| the browser | `requestAnimationFrame` and `setTimeout` |
-| Pyodide | the page's file system, where a picked or saved file lives |
-| CanvasKit | the WebGL surface the adapter draws on |
+#### The app's loop starts
 
-### Sequence
-
-#### A frame is requested and drawn
-
-```mermaid
-sequenceDiagram
-    participant W as runtime/window.py
-    participant L as runner.py
-    participant C as clock.py
-    participant Br as the browser
-    participant H as host.mjs
-    participant A as skia.py
-
-    alt an invalidation, or a resize
-        W->>L: request_draw()
-    else a callback is due within a frame
-        C->>L: _request_frame()
-    end
-    L->>Br: requestAnimationFrame, once until it fires
-    Br->>L: _frame(timestamp)
-    L->>C: tick()
-    opt a draw was wanted
-        L->>H: frame()
-        opt the canvas size or the device pixel ratio changed
-            L->>L: a new skia.Surface over the WebGL surface, the window follows
-        end
-        L->>W: _flush_frame_queues() · layout if needed · paint(canvas)
-        W->>A: the draw calls
-        A->>H: one crossing per draw
-        L->>H: placeInput(caret)
-    end
-```
-
-#### A save becomes a download
-
-```mermaid
-sequenceDiagram
-    participant T as the handler's task
-    participant D as file_dialog_browser.py
-    participant P as Pyodide
-    participant H as host.mjs
-
-    T->>D: await save_file(default_name)
-    D->>P: a fresh directory in the page's file system
-    D->>T: add_done_callback(download the path)
-    D-->>T: the path, at once
-    T->>P: write the file
-    T->>T: the handler returns, the task ends
-    D->>H: download(name, bytes)
-```
-
-### Promises
-
-- The rendering code is the desktop code.
-- The adapter covers the calls the framework makes.
-- The canvas matrix lives in Python. It reaches CanvasKit once per run of
-  draws.
-- Geometry and paint state cross to JS as plain numbers, once per draw.
-- Every font family name resolves to the typefaces the page loaded.
-- A frame runs only when one was asked for. It tells the frame clock when it
-  begins and ends.
-- No collection runs inside a frame. The collector runs on a timer the frame
-  arms as it ends, after the idle work. Idle work left over re-arms the
-  timer at once.
-- The WebGL surface is made again when the canvas or the device pixel ratio
-  changes. That frame repaints everything.
-- A deadline within a frame's time waits for the next frame. A later one is a
-  `setTimeout`.
-- The main window fills the canvas.
-- The page's favicon is the App's icon file.
-- From the host boundary on, the key handling is the desktop's.
-- The clipboard crosses in one direction at a time. A copy writes through
-  `navigator.clipboard`. A paste arrives only as a paste event.
-
-## The Remote Functions
-
-`@worker` and `@server` mark the functions whose call leaves the UI thread,
-on both targets. Nothing is shared with the caller.
-
-### Structure
+The app's loop, from the entry script's run to the main window on the
+canvas.
 
 ```mermaid
 flowchart LR
-    function[remote/function.py]
-    worker[remote/worker.py]
-    codec[remote/codec.py]
-    writer[remote/writer.py]
-    pool[remote/pool.py]
-    threads[remote/threads.py]
-    process[remote/process.py]
-    side[backends/web/worker.py]
-    scope[remote/scope.py]
-    calls[web/calls.py]
-    workersjs[workers.mjs]
-    observable[the caller's State]
-
-    worker -- "WorkerFunction is a RemoteFunction" --> function
-    function -- "a Codec per annotation, at definition" --> codec
-    function -- "CallWriter(State, codec)" --> writer
-    writer -- "the latest value per tick" --> observable
-    worker -- "web_pool · thread_pool · process_pool: Pool.call(name, ceiling, values, writers)" --> pool
-    pool -- "Transport.start(slot) · Worker.post · Worker.end" --> threads & process & worker
-    worker -- "_WebTransport: NV_WORKERS.start() · handle.post · handle.end" --> workersjs
-    side -- "RemoteFunction.run(values, writers, token)" --> function
-    threads & process -- "RemoteFunction.run(values, writers, token)" --> function
-    function -- "POST nv/call/module.fn, ndjson back" --> calls
-    worker -- "is_server_only(module)" --> scope
-```
-
-| Module | Role |
-| --- | --- |
-| `remote/function.py` | `RemoteFunction`: the codecs from the annotations, the call that encodes and decodes, `run()` on the function's side; `ServerFunction`: the server mark's one request; `register`, the two marks |
-| `remote/worker.py` | `WorkerFunction`: `parallel`, `process`, `warm`; the three pools; `_WebTransport`, the page's Web Workers as a transport |
-| `remote/codec.py` | `Codec`: encode and decode by annotation; the scalars, `datetime`, an `Enum`, a dataclass, the containers |
-| `remote/writer.py` | `WriteOnlyState`, the progress parameter; `CallWriter`, which lands each write on the caller's `State` |
-| `remote/pool.py` | `Pool`: the workers of one kind and the calls waiting for them; the ceiling, the machine's limit, `warm`, `retire` |
-| `remote/threads.py` | a pooled thread as a transport |
-| `remote/process.py` | a child process started with `spawn` and fed through a pipe, as a transport |
-| `backends/web/worker.py` | the worker's side in the browser: imports the modules, runs a call, posts the writes and the result |
-| `remote/scope.py` | `server_only()`, which marks a module as one the browser never gets |
-| `web/calls.py` | the server's side of a `@server` call (The Server) |
-| `workers.mjs` | starts and relays the Web Workers (The Page) |
-| the caller's `State` | the app's `State` a progress parameter writes to |
-
-### Sequence
-
-#### A worker call
-
-```mermaid
-sequenceDiagram
-    participant App as the app (UI thread)
-    participant F as remote/function.py
-    participant Wf as remote/worker.py
-    participant P as remote/pool.py
-    participant T as the transport (threads.py, process.py or workers.mjs)
-    participant Wr as remote/writer.py
-    participant O as the caller's State
-
-    App->>F: await fn(args, progress)
-    F->>F: encode the arguments by their codecs
-    F->>Wf: _call_on_web, or _call_on_desktop
-    Wf->>P: call(name, ceiling, values, writers)
-    P->>P: queue, then run when fewer calls of fn run than its ceiling and a worker is idle or can start
-    P->>T: start(slot) if needed, post(call_id, name, values)
-    loop while the function runs
-        T-->>P: a message per write to a progress parameter
-        P->>Wr: CallWriter.receive(value)
-        Wr->>O: the latest value per clock tick
-    end
-    alt the function returns
-        T-->>P: the result, or the error
-        P-->>Wf: the encoded result
-        Wf-->>F: the encoded result
-        F-->>App: decoded, or a builtin exception by type, or RemoteError
-    else the caller cancels
-        App--xP: CancelledError
-        alt the call is queued
-            P->>P: forget it
-        else the call is running
-            P->>T: end(), and another starts when a call needs it
-        end
-    end
-```
-
-### Promises
-
-- Both marks go on a module-level function. The app calls it the same way on
-  both targets, `await fn(...)`.
-- On the desktop a call of either mark runs on a thread the runtime owns, or
-  in a child process under `process`.
-- The arguments, the result and every progress write pass through the codec
-  on both targets.
-- The codec comes from the type annotations, never from the data. A type the
-  codec has no rule for is refused when the function is defined.
-- Progress flows through a `WriteOnlyState` parameter. The caller's
-  `State` takes the latest value per clock tick.
-- The `CancelToken` is a parameter with a default. On a thread, cancelling
-  sets it. In a worker or a child process, cancelling ends the Python running
-  the call.
-- A builtin exception raised in the function is raised again in the caller by
-  type. Any other arrives as `RemoteError`.
-- `@worker` marks a function in a module the browser gets.
-- The ceiling is per function. The pool is per kind, grown to the largest
-  ceiling and never past the machine's cores.
-- A worker that ends on its own fails its call with `ConnectionError`. One
-  that never becomes ready fails every call until the pool is retired.
-- A child process imports the functions' modules by name. It imports the
-  entry script the way `multiprocessing` does.
-- Hot reload retires the desktop's pools.
-
-## The Server
-
-One process serves the page and answers the server functions.
-
-### Structure
-
-```mermaid
-flowchart LR
-    cli[web/__main__.py]
-    server[web/server.py]
-    stubs[web/stubs.py]
-    assets[web/assets.py]
-    calls[web/calls.py]
-    function[remote/function.py]
-    app[the app's sources]
+    code[the app's code]
+    app["runtime/<br>app.py"]
+    runner["backends/web/<br>runner.py"]
+    window["runtime/<br>window.py"]
+    host["backends/web/static/<br>host.mjs"]
     browser[the browser]
 
-    cli -- "site(app, bundle_runtime) · make_server · write_site · write_server · load_server_functions" --> server
-    server -- "ServerOnly(app_dir) · stub_source · server_modules · worker_modules" --> stubs
-    server -- "fetch(asset): Pyodide · CanvasKit · the fonts · the licences" --> assets
-    server -- "do_POST → handle_call" --> calls
-    calls -- "lookup(name) · run(values, writers, token)" --> function
-    stubs -- "ast.parse" --> app
-    server -- "the files of the site" --> browser
-    browser -- "POST nv/call/module.fn" --> calls
+    code -- "runs it" --> app
+    app -- "starts the loop" --> runner
+    runner -- "takes the windows to realize" --> app
+    app -- "hands over each window that opens while the loop runs" --> runner
+    runner -- "installs a badge that shows nothing" --> app
+    runner -- "realizes the main window" --> window
+    runner -- "sets the tab's title" --> browser
+    runner -- "sets the favicon to the app's icon" --> host
+
+    classDef endpoint fill:none
+    class code,app,window,browser endpoint
 ```
+
+#### The loop wakes
+
+A wake of the loop, from what asks for one to the callbacks that are due.
+
+```mermaid
+flowchart LR
+    window["runtime/<br>window.py"]
+    host["backends/web/static/<br>host.mjs"]
+    schedulers[the schedulers]
+    clock["backends/web/<br>clock.py"]
+    runner["backends/web/<br>runner.py"]
+    browser[the browser]
+
+    window -- "requests a frame" --> runner
+    host -- "reports a resize or a new device pixel ratio" --> runner
+    schedulers -- "schedule and cancel their timers" --> clock
+    clock -- "asks for a frame or a timer" --> runner
+    runner -- "asks for an animation frame or a timer" --> browser
+    browser -- "runs the animation frame or the timer" --> runner
+    runner -- "fires what is due" --> clock
+    clock -- "runs each due callback" --> schedulers
+
+    classDef endpoint fill:none
+    class window,schedulers,browser endpoint
+```
+
+#### A frame is drawn
+
+A frame, from the browser's animation frame to the canvas.
+
+```mermaid
+flowchart LR
+    browser[the browser]
+    runner["backends/web/<br>runner.py"]
+    frameclock["widgeting/<br>frame_clock.py"]
+    host["backends/web/static/<br>host.mjs"]
+    window["runtime/<br>window.py"]
+    pass[the layout pass]
+    tree[the widget tree]
+    adapter["backends/web/<br>skia.py"]
+    canvaskit[CanvasKit]
+
+    browser -- "runs the animation frame" --> runner
+    runner -- "marks the frame's start and end" --> frameclock
+    runner -- "takes the frame's surface, the canvas's size and the device pixel ratio" --> host
+    runner -- "keeps the window's scale and size in step" --> window
+    runner -- "runs the window's part of each frame" --> window
+    runner -- "makes a canvas over the frame's surface" --> adapter
+    runner -- "runs the frame's layout" --> pass
+    runner -- "paints the root" --> tree
+    tree -- "draws through it, as through skia-python" --> adapter
+    adapter -- "draws through its helpers, one call a draw" --> host
+    adapter -- "reads the page's text fonts" --> host
+    adapter -- "makes the fonts, the paths and the pictures" --> canvaskit
+    host -- "draws on the frame's surface" --> canvaskit
+
+    classDef endpoint fill:none
+    class browser,frameclock,window,pass,tree,canvaskit endpoint
+```
+
+#### The collector and the idle work run around the frames
+
+The work beside the frames, from the frame that arms a timer to the
+collector and the idle work.
+
+```mermaid
+flowchart LR
+    runner["backends/web/<br>runner.py"]
+    browser[the browser]
+    idle["widgeting/<br>idle_work.py"]
+    pacer["runtime/<br>gc_pacing.py"]
+
+    runner -- "collects around the frames" --> pacer
+    runner -- "arms a timer as each frame ends" --> browser
+    browser -- "runs the timer" --> runner
+    runner -- "runs the idle work" --> idle
+
+    classDef endpoint fill:none
+    class browser,idle,pacer endpoint
+```
+
+#### Input reaches the window
+
+The page's input, from the canvas and the input element to the window.
+
+```mermaid
+flowchart LR
+    browser[the browser]
+    host["backends/web/static/<br>host.mjs"]
+    runner["backends/web/<br>runner.py"]
+    webinput["backends/web/<br>input.py"]
+    window["runtime/<br>window.py"]
+
+    browser -- "the page's input events" --> host
+    host -- "input events, in logical pixels" --> runner
+    runner -- "translates the buttons, the wheel and the keys" --> webinput
+    runner -- "input events, in logical pixels" --> window
+    runner -- "asks whether Escape goes back" --> window
+    host -- "keeps from the browser an event a widget took" --> browser
+
+    classDef endpoint fill:none
+    class browser,window endpoint
+```
+
+#### The input method composes in the input element
+
+A composition, from the input method in the input element to the window.
+
+```mermaid
+flowchart LR
+    browser[the browser]
+    host["backends/web/static/<br>host.mjs"]
+    runner["backends/web/<br>runner.py"]
+    window["runtime/<br>window.py"]
+    ime["platform/<br>ime.py"]
+
+    browser -- "the input method's composition" --> host
+    host -- "the composition, and the text it commits" --> runner
+    runner -- "the composition, and the committed text" --> window
+    runner -- "reads the caret and whether a caret source exists" --> ime
+    runner -- "places the input element at the caret" --> host
+    host -- "moves the input element the input method opens at" --> browser
+
+    classDef endpoint fill:none
+    class browser,window,ime endpoint
+```
+
+#### A paste or a copy crosses the clipboard
+
+A paste or a copy, between the browser's clipboard and the app's.
+
+```mermaid
+flowchart LR
+    browser[the browser]
+    host["backends/web/static/<br>host.mjs"]
+    runner["backends/web/<br>runner.py"]
+    clipboard[the clipboard]
+    window["runtime/<br>window.py"]
+
+    browser -- "a paste" --> host
+    host -- "the pasted text" --> runner
+    runner -- "hands over the browser's paste" --> clipboard
+    runner -- "presses the paste key" --> window
+    clipboard -- "hands a copy to the browser" --> host
+    host -- "writes the copy to the browser's clipboard" --> browser
+
+    classDef endpoint fill:none
+    class browser,clipboard,window endpoint
+```
+
+#### The cursor follows the window
+
+The cursor, from the window to the canvas.
+
+```mermaid
+flowchart LR
+    window["runtime/<br>window.py"]
+    runner["backends/web/<br>runner.py"]
+    webinput["backends/web/<br>input.py"]
+    host["backends/web/static/<br>host.mjs"]
+
+    window -- "shows a cursor" --> runner
+    runner -- "names the cursor in CSS" --> webinput
+    runner -- "sets the canvas's cursor" --> host
+
+    classDef endpoint fill:none
+    class window endpoint
+```
+
+#### A file is picked or saved
+
+A file dialog in a browser, from the app's call to the picker or the
+download.
+
+```mermaid
+flowchart LR
+    filedialog["platform/<br>file_dialog.py"]
+    picker["platform/<br>file_dialog_browser.py"]
+    host["backends/web/static/<br>host.mjs"]
+    browser[the browser]
+    pyodide[Pyodide]
+    tasks[the framework's tasks]
+
+    filedialog -- "opens or saves a file in a browser" --> picker
+    picker -- "opens the browser's picker" --> host
+    host -- "shows the file picker" --> browser
+    picker -- "keeps the picked and the saved files in the page's memory" --> pyodide
+    picker -- "waits for the calling task to end" --> tasks
+    picker -- "downloads the saved file" --> host
+    host -- "downloads a file" --> browser
+
+    classDef endpoint fill:none
+    class filedialog,browser,pyodide,tasks endpoint
+```
+
+#### A Web Worker starts
+
+A Web Worker, from the page's request to the worker modules imported.
+
+```mermaid
+flowchart LR
+    remote[the worker and server functions]
+    workers[The Page's Web Workers]
+    code[the app's code]
+
+    remote -- "asks how many workers the machine runs" --> workers
+    remote -- "takes a worker the pool needs" --> workers
+    workers -- "import the modules that hold a worker function" --> code
+    workers -- "report a worker ready or ended" --> remote
+
+    classDef endpoint fill:none
+    class remote,code endpoint
+```
+
+#### A worker call runs in a Web Worker
+
+A worker function's call, from the page to a Web Worker and back.
+
+```mermaid
+flowchart LR
+    remote[the worker and server functions]
+    workers[The Page's Web Workers]
+
+    remote -- "posts a call to a worker" --> workers
+    workers -- "run the call" --> remote
+    workers -- "report each write and the result" --> remote
+    remote -- "ends the worker of a cancelled call" --> workers
+
+    classDef endpoint fill:none
+    class remote endpoint
+```
+
+#### A server call reaches the server
+
+A server function's call, from the page to the server and back.
+
+```mermaid
+flowchart LR
+    remote[the worker and server functions]
+    tools[The Web Tools]
+    observable[observable/]
+
+    remote -- "posts a server call" --> tools
+    tools -- "runs the call" --> remote
+    tools -- "streams each write and the result back" --> remote
+    tools -- "sets the call's token as the request closes" --> observable
+
+    classDef endpoint fill:none
+    class remote,observable endpoint
+```
+
+#### The participants
 
 | Module | Role |
 | --- | --- |
-| `web/__main__.py` | `run` serves the source tree and opens a browser; `build` writes the site and the server directory; `serve` serves a built site and its calls |
-| `web/server.py` | builds the zip, lists the page's files, writes the two directories, serves both over HTTP |
-| `web/stubs.py` | finds the server-only files and the modules that hold a mark by reading the sources; writes a stub per server-only module |
-| `web/assets.py` | downloads and caches Pyodide, CanvasKit, the fonts and their licences |
-| `web/calls.py` | runs a `@server` function on a thread per request and streams its writes and result back |
-| `remote/function.py` | the function the server runs (The Remote Functions) |
-| the app's sources | what is read, zipped, stubbed and served |
-| the browser | fetches the page and posts the calls |
+| The Web Tools | the tools behind `python -m nuiitivet.web`, which make the page from the app's sources, serve it or write it as a site, and answer its server calls: `web/__main__.py`, `web/server.py`, `web/stubs.py`, `web/packages.py`, `web/assets.py` and `web/calls.py` (The Web Tools) |
+| The Boot | the page's start, which loads the runtimes, installs the host and runs the app's entry script: `backends/web/static/index.html` and `backends/web/static/boot.mjs` |
+| `backends/web/static/host.mjs` | `NV_HOST`, the page's side of the canvas, its surface and the input element, through which the Python side reaches the browser |
+| `backends/web/runner.py` | the browser backend: the frame loop on the browser's event loop, which realizes the main window on the canvas and hands it the page's input |
+| `backends/web/clock.py` | `BrowserClock`, the installed clock in a browser, which wakes the loop for a due callback |
+| `backends/web/input.py` | the translation of the browser's buttons, wheel deltas, keys and cursors into the framework's codes |
+| `backends/web/skia.py` | the `skia` module in a browser, with skia-python's shape over CanvasKit |
+| `platform/file_dialog_browser.py` | `BrowserFileDialogBackend`, the file dialogs in a browser: the page's file picker, and a download in place of a save dialog |
+| The Page's Web Workers | the Web Workers the page runs the worker functions' calls in, each with a Pyodide of its own: `backends/web/static/workers.mjs`, `backends/web/static/worker.mjs` and `backends/web/worker.py` (The Page's Web Workers) |
+| the app's code | the app's own code: its entry script and the other sources in its directory |
+| the browser | the browser the page runs in, and the APIs it gives the page |
+| the CDN | the hosts Pyodide, CanvasKit, the Pyodide packages and the fonts are downloaded from |
+| the page's stand-ins | the modules the web build writes in place of the server-only ones that hold a server function, which mark each server function by its signature ([WORKER_AND_SERVER_FUNCTIONS.md](WORKER_AND_SERVER_FUNCTIONS.md)) |
+| the design system's icon font | the icon font of a design system's default style, and its licence ([MATERIAL.md](MATERIAL.md)) |
+| a file server | any static host a built site is copied to |
+| Pyodide | Python in the browser, with the page's memory a picked or saved file lives in |
+| CanvasKit | Skia in the browser |
+| the UI thread | the one answer to whether code runs on the UI thread: `runtime/threading.py` ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
+| `observable/` | the installed clock, and the `CancelToken` a server call reads: `observable/runtime.py` and `observable/switched.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
+| the schedulers | the code that schedules a timer on the installed clock, such as `animation/animatable.py`, `overlay/overlay.py` and `remote/writer.py` ([ANIMATION_SYSTEM.md](ANIMATION_SYSTEM.md), [OVERLAY.md](OVERLAY.md), [WORKER_AND_SERVER_FUNCTIONS.md](WORKER_AND_SERVER_FUNCTIONS.md)) |
+| `runtime/app.py` | `App`, which starts the loop and hands over the windows to realize ([APP_WINDOW.md](APP_WINDOW.md)) |
+| `runtime/window.py` | `Window`, which takes the input and its part of each frame ([APP_WINDOW.md](APP_WINDOW.md)) |
+| the layout pass | the frame's layout: `layout/layout_utils.py` ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
+| the widget tree | the root and the widgets below it, which paint through `skia`: `widgeting/widget.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| `widgeting/frame_clock.py` | whether a frame is under way, and when it began ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
+| `widgeting/idle_work.py` | the tasks the backend runs between frames, within a budget ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
+| `runtime/gc_pacing.py` | `GcPacer`, which keeps the collector out of the frames ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
+| `platform/ime.py` | `IMEManager`, the caret of the window's focused field ([TEXT_EDITING.md](TEXT_EDITING.md)) |
+| the clipboard | the system clipboard, the browser's among them: `platform/clipboard.py` |
+| `platform/file_dialog.py` | `FileDialog`, the file dialogs the app opens ([PUBLIC_ROOT.md](PUBLIC_ROOT.md)) |
+| the framework's tasks | the task an async handler runs in: `widgeting/callbacks.py` ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
+| the worker and server functions | the functions the app awaits that run away from the UI thread: `remote/function.py`, `remote/worker.py` and `remote/pool.py` ([WORKER_AND_SERVER_FUNCTIONS.md](WORKER_AND_SERVER_FUNCTIONS.md)) |
 
-### Sequence
+### Rules
 
-#### A server call
+- The page names each file of its site by a URL relative to the page.
+- The page asks its server for the site's files and the call route only.
+- The modifier bits `host.mjs` sends are the values of `MOD_SHIFT`,
+  `MOD_CTRL`, `MOD_ALT` and `MOD_META` in `input/codes.py`.
+- `backends/web/skia.py` has every `skia` name that code drawing in a
+  browser uses.
+- `host.mjs` is installed before `backends/web/runner.py` or
+  `backends/web/skia.py` is imported.
+
+## The Web Tools
+
+The web tools put an app's page in a browser, and answer its server calls.
+
+### Structure
+
+#### The page's files are made
+
+The page's files, from the app's sources to the page's configuration and
+its bundle.
 
 ```mermaid
-sequenceDiagram
-    participant App as the app (browser)
-    participant S as web/calls.py
-    participant F as the function, on a thread
+flowchart LR
+    server["web/<br>server.py"]
+    stubs["web/<br>stubs.py"]
+    packages["web/<br>packages.py"]
+    assets["web/<br>assets.py"]
+    code[the app's code]
+    cdn[the CDN]
+    stand[the page's stand-ins]
+    iconfont[the design system's icon font]
+    boot[The Boot]
 
-    App->>S: POST nv/call/module.fn, arguments as JSON
-    S->>F: run(values, writers, token)
-    loop while the function runs
-        F-->>S: a write to a progress parameter
-        S-->>App: a line {"w": name, "v": data}
-    end
-    alt the function returns
-        S-->>App: a line {"r": data}, or {"e": error}
-    else the caller cancels
-        App--xS: the request closes
-        S->>F: token set
-    end
+    server -- "asks for the server-only files, their stand-ins and the worker modules" --> stubs
+    server -- "asks for the Pyodide packages the app imports" --> packages
+    packages -- "leaves out the server-only files" --> stubs
+    stubs -- "reads the marks in the app's sources" --> code
+    packages -- "reads the imports in the app's sources" --> code
+    server -- "zips the app's sources, the server-only files aside" --> code
+    stubs -- "writes a stand-in for each server-only module that holds a server function" --> stand
+    server -- "puts the icon font in the page, and its licence in a build" --> iconfont
+    server -- "fetches the fonts, and for a build the runtimes, the packages and the licences" --> assets
+    assets -- "downloads each file once, checked against its digest" --> cdn
+    server -- "configures the page's start" --> boot
+
+    classDef endpoint fill:none
+    class code,cdn,stand,iconfont,boot endpoint
 ```
 
-#### The build writes the site
+#### The page is served or built
+
+The page's files and the server functions, from a command to the browser
+or a site.
 
 ```mermaid
-sequenceDiagram
-    participant C as web/__main__.py
-    participant S as web/server.py
-    participant St as web/stubs.py
-    participant A as web/assets.py
+flowchart LR
+    main["web/<br>__main__.py"]
+    server["web/<br>server.py"]
+    stubs["web/<br>stubs.py"]
+    browser[the browser]
+    fileserver[a file server]
+    code[the app's code]
 
-    C->>S: site(app, bundle_runtime=True)
-    S->>St: ServerOnly(app_dir), worker_modules(app_dir)
-    St-->>S: the server-only files, their stubs, the worker modules
-    S->>A: fetch(Pyodide, CanvasKit, fonts, licences)
-    S->>S: build_bundle: lib/ · app/ without the server-only files · the stubs
-    C->>S: write_site(files, dist/site)
-    C->>S: write_server(app, dist/server)
+    main -- "serves or builds the app's page" --> server
+    main -- "loads the server functions before it serves" --> server
+    server -- "lists the modules that hold a server function" --> stubs
+    server -- "imports those modules" --> code
+    main -- "opens the page under run" --> browser
+    server -- "serves the page's files" --> browser
+    server -- "writes the page's files as a site" --> fileserver
+    fileserver -- "serves the site" --> browser
+    server -- "copies the app's sources for serve" --> code
+
+    classDef endpoint fill:none
+    class browser,fileserver,code endpoint
 ```
 
-### Promises
+#### A server call is answered
 
-- The server keeps no session state.
-- A server-only module stays out of the zip. A stub with the same signatures
-  takes its place.
-- A dataclass in a `@server` signature comes from a module the page gets.
-- Each progress write streams back as a line of the response. Cancellation is
-  the request closing.
-- `run` reads the sources at every request.
-- `server/` is the only part that needs Python.
+A server call, from the page's post to the function's thread and back.
+
+```mermaid
+flowchart LR
+    server["web/<br>server.py"]
+    webcalls["web/<br>calls.py"]
+    remote[the worker and server functions]
+    observable[observable/]
+
+    remote -- "posts a server call" --> server
+    server -- "hands over a post to the call route" --> webcalls
+    webcalls -- "runs the call on a thread of its own" --> remote
+    webcalls -- "streams each write and the result back" --> remote
+    webcalls -- "sets the call's token as the request closes" --> observable
+
+    classDef endpoint fill:none
+    class remote,observable endpoint
+```
+
+#### The participants
+
+| Module | Role |
+| --- | --- |
+| `web/__main__.py` | `python -m nuiitivet.web`, whose `run`, `build` and `serve` serve the source tree, write a site and its server, and serve what was built |
+| `web/server.py` | the page's files by their paths, and the HTTP server that serves them and hands a call to `web/calls.py` |
+| `web/stubs.py` | the server-only modules and the modules that hold a mark, read from the app's sources, and the stand-in for each server-only module that holds a server function |
+| `web/packages.py` | the Pyodide packages the app's imports need, read from its sources |
+| `web/assets.py` | the files the web tools download, each pinned by its digest and kept once per machine |
+| `web/calls.py` | the server's side of a server call: one post in, the writes and the result streamed back |
+| the app's code | the app's own code (Overview) |
+| the CDN | the hosts the downloads come from (Overview) |
+| the page's stand-ins | the modules written in place of the server-only ones that hold a server function ([WORKER_AND_SERVER_FUNCTIONS.md](WORKER_AND_SERVER_FUNCTIONS.md)) |
+| the design system's icon font | the icon font of a design system's default style, and its licence ([MATERIAL.md](MATERIAL.md)) |
+| The Boot | the page's start (Overview) |
+| the browser | the browser the page runs in (Overview) |
+| a file server | any static host a built site is copied to |
+| the worker and server functions | the functions the app awaits that run away from the UI thread, the page's side and the server's: `remote/function.py` ([WORKER_AND_SERVER_FUNCTIONS.md](WORKER_AND_SERVER_FUNCTIONS.md)) |
+| `observable/` | the `CancelToken` a server call reads: `observable/switched.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
+
+### Rules
+
+- `web/stubs.py` names `server_only`, `server`, `worker` and the `stub` of
+  `remote/function.py` in text, by the names `remote/` gives them.
+- The web tools make the page's files without importing the app's modules.
+- `web/server.py` and `web/calls.py` keep nothing for a page between two
+  requests.
+- A built site carries the licence of each file it redistributes.
+
+## The Page's Web Workers
+
+The page's Web Workers run the worker functions' calls in Pythons of their
+own, while the page keeps answering.
+
+### Structure
+
+#### A worker starts
+
+A Web Worker, from the page's request to the worker modules imported.
+
+```mermaid
+flowchart LR
+    boot[The Boot]
+    remote[the worker and server functions]
+    workersjs["backends/web/static/<br>workers.mjs"]
+    workerjs["backends/web/static/<br>worker.mjs"]
+    side["backends/web/<br>worker.py"]
+    pyodide[Pyodide]
+    cdn[the CDN]
+    code[the app's code]
+
+    boot -- "starts the first worker while the page loads" --> workersjs
+    remote -- "asks how many workers the machine runs" --> workersjs
+    remote -- "takes a worker the pool needs" --> workersjs
+    workersjs -- "boots a worker with the worker modules" --> workerjs
+    workerjs -- "loads it with the app's packages and sources" --> pyodide
+    workerjs -- "loads the runtime and the packages from it under run" --> cdn
+    workerjs -- "hands over the worker modules" --> side
+    side -- "imports the modules that hold a worker function" --> code
+    workerjs -- "reports that it is ready, or why it failed" --> workersjs
+    workersjs -- "reports a worker ready or ended" --> remote
+
+    classDef endpoint fill:none
+    class boot,remote,pyodide,cdn,code endpoint
+```
+
+#### A call runs in a worker
+
+One call, from the page's post to the messages the worker sends back.
+
+```mermaid
+flowchart LR
+    remote[the worker and server functions]
+    workersjs["backends/web/static/<br>workers.mjs"]
+    workerjs["backends/web/static/<br>worker.mjs"]
+    side["backends/web/<br>worker.py"]
+
+    remote -- "posts a call to a worker" --> workersjs
+    workersjs -- "posts the call" --> workerjs
+    workerjs -- "hands over the call" --> side
+    side -- "runs the call" --> remote
+    side -- "posts each write and the result" --> workersjs
+    workersjs -- "hands each message on" --> remote
+    remote -- "ends the worker of a cancelled call" --> workersjs
+    workersjs -- "ends the worker" --> workerjs
+
+    classDef endpoint fill:none
+    class remote endpoint
+```
+
+#### The participants
+
+| Module | Role |
+| --- | --- |
+| `backends/web/static/workers.mjs` | `NV_WORKERS`, the page's side of its Web Workers, which starts them on request and relays their messages |
+| `backends/web/static/worker.mjs` | a Web Worker's start, which loads a Pyodide of its own with the app's sources and hands each call to `backends/web/worker.py` |
+| `backends/web/worker.py` | the worker's side of a call: the page's message in, the writes and the result out |
+| The Boot | the page's start (Overview) |
+| the worker and server functions | the page's pool of Web Workers and the side of a call that runs the function: `remote/pool.py`, `remote/worker.py` and `remote/function.py` ([WORKER_AND_SERVER_FUNCTIONS.md](WORKER_AND_SERVER_FUNCTIONS.md)) |
+| Pyodide | Python in the browser (Overview) |
+| the CDN | the hosts the downloads come from (Overview) |
+| the app's code | the app's own code (Overview) |

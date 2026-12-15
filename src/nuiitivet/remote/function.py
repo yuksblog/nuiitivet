@@ -49,7 +49,11 @@ class RemoteError(Exception):
 
 
 class RemoteFunction(Generic[P, R]):
-    """One function that runs away from the UI: its declared types and how a call runs."""
+    """One function that runs away from the UI: its declared types and how a call runs.
+
+    Every place that runs the function, a worker, the server or a thread the
+    runtime owns, runs it through :meth:`run`.
+    """
 
     # The decorator's name, for the errors a definition raises.
     mark = "remote"

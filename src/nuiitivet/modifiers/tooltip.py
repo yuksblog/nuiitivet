@@ -25,7 +25,12 @@ if TYPE_CHECKING:
 
 
 class TooltipBox(PopupBox):
-    """PopupBox variant that opens and hides a tooltip from pointer, touch and focus events."""
+    """PopupBox variant that opens and hides a tooltip from pointer, touch and focus events.
+
+    Its one child is the widget ``tooltip`` was applied to when that widget
+    takes input itself, an ``InteractionHostMixin``. Any other widget is first
+    wrapped in an ``InteractionRegion``, which becomes the child.
+    """
 
     def __init__(
         self,

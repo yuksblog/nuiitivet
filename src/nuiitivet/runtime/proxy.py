@@ -139,7 +139,7 @@ class WindowProxy(ContextProxy[WindowProtocol]):
 
     @property
     def is_visible(self) -> "StateBase[bool]":
-        """State visibility: ``False`` while hidden or minimized."""
+        """State visibility: ``False`` from :meth:`hide` to :meth:`show`."""
         window = self._provider()
         if window is None:
             return State(False)

@@ -7,7 +7,8 @@ answer arrives, that answer is **discarded** rather than raced against the newer
 one. Everything the operator can and cannot express follows from being ``map``:
 
 - a run starts only because the source's value changed,
-- a run is discarded only because the source's value changed again,
+- a run is discarded only because the source's value changed again, or the
+  State is disposed,
 - a run produces exactly one value.
 
 Work that does not fit those three -- started by a button rather than a value,
@@ -68,10 +69,12 @@ logger = logging.getLogger(__name__)
 class CancelToken:
     """Tells a run whether its result is still wanted.
 
-    One token per run, created and set by the operator; the run only reads it.
-    That is the whole difference from the hand-rolled ``threading.Event`` this
-    replaces: there is no ``clear()`` to misuse and no way to mistake another
-    run's flag for your own.
+    One token per run, created and set by whoever starts the run: ``switch_map``
+    for its plain runs, and the worker and server functions for their calls.
+    The function it is handed to only reads it. That is the whole difference
+    from the hand-rolled ``threading.Event`` this replaces: there is no
+    ``clear()`` to misuse and no way to mistake another run's flag for your
+    own.
 
     Checking is **optional and cooperative** -- a superseded run's result is
     discarded whether or not it ever looks. Python cannot interrupt a thread
@@ -116,6 +119,9 @@ class SwitchMappedState(SourceSubscribingState[TIn, TOut]):
 
         results = query.debounce(0.3).switch_map(search, initial=SearchOutcome())
 
+    A run's result never lands once a newer source value has arrived, whether
+    the run answered before it or after.
+
     ``initial`` is required and keyword-only for the same reason as
     ``filter``'s: this State has no value derivable from its
     source, so the caller states what the UI shows meanwhile. Unlike ``filter``,
@@ -125,8 +131,8 @@ class SwitchMappedState(SourceSubscribingState[TIn, TOut]):
 
     A plain ``fn`` takes ``(value, CancelToken)`` and never runs on the UI
     thread. It may read States, but must not touch widgets or anything
-    else the UI thread owns, the same constraint §2 already places on compute
-    functions. Results are marshalled back before they are published, so
+    else the UI thread owns, the same constraint a compute function
+    keeps. Results are marshalled back before they are published, so
     subscribers and bindings still run on the UI thread.
 
     A coroutine ``fn`` takes ``(value)`` and runs as a task on the event loop;
@@ -247,9 +253,9 @@ class SwitchMappedState(SourceSubscribingState[TIn, TOut]):
                 return
             self._pending_result = result
 
-        # Always through the clock, never straight to subscribers: ``_run`` is
-        # on a worker by construction, so this is the same marshalling every
-        # other off-thread write goes through (§4.4), and the same one-tick delay.
+        # Always through the clock, never straight to subscribers: a plain run
+        # delivers from its worker, and a coroutine run takes the same one-tick
+        # path so that both kinds land alike.
         runtime.clock.schedule_once(self._flush, 0)
 
     def _flush(self, dt: float) -> None:

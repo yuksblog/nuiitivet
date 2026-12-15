@@ -147,7 +147,7 @@ class MaterialTransitionSpec:
     - ``"fade"``  : scrim fades in/out following progress (dialog, sheets)
 
     ``enter_back`` / ``exit_back`` are the backward-direction (pop) variants.
-    Directional transitions such as Shared Axis (Z) reverse their motion when
+    Directional transitions such as Shared Axis (X) reverse their motion when
     navigating back, so a pop must not merely replay the forward ``enter`` /
     ``exit_``. When either is ``None`` the resolver falls back to the forward
     definition, which keeps symmetric transitions (dialog, sheets, snackbar)
@@ -172,19 +172,17 @@ class _MaterialTransitionPresets:
     ) -> MaterialTransitionSpec:
         """Create a Material page transition token.
 
-        Defaults to the MD3 Shared Axis (Z) pattern: push moves the incoming
-        page toward the viewer, and pop reverses that motion via the
-        ``enter_back`` / ``exit_back`` variants.
+        Defaults to the MD3 Shared Axis (X) pattern: on a push the pages
+        slide toward the left and fade through each other, and a pop slides
+        them back toward the right.
 
         Args:
             enter: Forward (push) incoming definition.
             exit_: Forward (push) outgoing definition.
-            enter_back: Backward (pop) returning definition. Falls back to the
-                forward ``enter`` default when omitted alongside a custom
-                ``enter`` override.
-            exit_back: Backward (pop) leaving definition. Falls back to the
-                forward ``exit_`` default when omitted alongside a custom
-                ``exit_`` override.
+            enter_back: Backward (pop) returning definition. Omitted, it is
+                ``enter`` when that is given, else the reversed default.
+            exit_back: Backward (pop) leaving definition. Omitted, it is
+                ``exit_`` when that is given, else the reversed default.
         """
         # An explicit back override wins. Otherwise a custom forward override is
         # mirrored (symmetric pop), and only the untouched default gets the

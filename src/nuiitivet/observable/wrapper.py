@@ -1,9 +1,9 @@
 """Lifetime contract for States that subscribe to an upstream source.
 
-``map`` and ``compute`` derive a value and hold nothing; ``debounce``,
-``throttle``, ``filter`` and anything else that shapes *when* or *whether* a
-source's values are republished must stay subscribed to a source for as long as
-they live. That subscription is an edge the garbage
+``map`` and ``compute`` derive a value from what their function reads.
+``debounce``, ``throttle``, ``filter`` and anything else that shapes *when* or
+*whether* a source's values are republished must stay subscribed to one source
+for as long as they live. That subscription is an edge the garbage
 collector can see, and pointing it the wrong way makes the whole chain
 uncollectable. :class:`SourceSubscribingState` owns that edge so each
 operator does not re-decide it.
@@ -36,10 +36,10 @@ construction and the first emission a wrapper therefore reports the seed: for
 ``debounce``, the construction-time value until the input first settles.
 
 **Teardown releases the source and disarms the clock.** :meth:`dispose` is
-idempotent and runs from ``__del__`` as a backstop, so a wrapper that goes out of
-scope with a timer armed does not fire into a dead chain.
+idempotent. ``__del__`` releases the source and leaves the clock alone: an armed
+callback holds the wrapper, so nothing is armed by the time it is collected.
 
-**Two type parameters, because one operator changes the type.** ``debounce``,
+**Two type parameters, because some operators change the type.** ``debounce``,
 ``throttle`` and ``filter`` reshape *when* or *whether* a value is republished
 and hand on what they were given, so their input and output types agree;
 :class:`ShapingState` names that case and seeds them from the source.
@@ -114,6 +114,9 @@ class SourceSubscribingState(StateBase[TOut], Generic[TIn, TOut]):
     what updates the value this wrapper reports. Any clock callbacks they arm go
     in :meth:`_clock_callbacks` so teardown can disarm them.
 
+    A wrapper emits on the thread its source notified on. What it emits from
+    a timer or a run, it emits on the clock's thread.
+
     ``TIn`` is what the source publishes, ``TOut`` what this State does.
     Operators that hand values on unchanged subclass :class:`ShapingState`
     instead, which fixes the two together.
@@ -146,8 +149,8 @@ class SourceSubscribingState(StateBase[TOut], Generic[TIn, TOut]):
         """Subscribe to ``source`` without letting it hold this object alive.
 
         The callback closes over a ``weakref`` and never over ``self``; once the
-        wrapper is collected the callback becomes a no-op until :meth:`dispose`
-        (from ``__del__``) removes it.
+        wrapper is collected the callback becomes a no-op until ``__del__``
+        removes it.
         """
         weak_self = weakref.ref(self)
 
@@ -274,12 +277,15 @@ class SourceSubscribingState(StateBase[TOut], Generic[TIn, TOut]):
     # chain does not run out of operators partway through. Deliberately not
     # factored into a shared mixin: those two propagate the ``dispatch=False``
     # opt-out into what they build and a wrapper has no opt-out to propagate
-    # (§4.4 -- it emits inside a notification its source already marshalled), so
+    # (it emits inside a notification its source already marshalled), so
     # the bodies only look alike. ``tests/observable/test_operator_parity.py``
     # asserts the three surfaces stay equal instead.
 
     def map(self, fn: Callable[[TOut], Any], *, compare: Optional[CompareFunc[Any]] = None) -> "ComputedState[Any]":
         """State of ``fn`` applied to this one's value.
+
+        A change of the derived State from another thread is delivered on the
+        UI thread.
 
         Args:
             fn: Computes the derived value from this State's value.

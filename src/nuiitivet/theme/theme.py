@@ -26,8 +26,9 @@ class Theme:
     """Theme container holding design system extensions.
 
     The Theme class itself is design-agnostic. It holds a list of
-    ThemeExtension objects (like MaterialThemeData, CupertinoThemeData)
-    that define the actual look and feel.
+    ThemeExtension objects, such as a design system's data or a generic
+    widget's palette, that define the actual look and feel. Two extensions
+    of one type raise ``ValueError``.
     """
 
     mode: str  # 'light' | 'dark' etc.
@@ -40,7 +41,7 @@ class Theme:
             raise ValueError("Duplicate ThemeExtension types are not allowed")
 
     def extension(self, type: Type[T]) -> T | None:
-        """Get an extension by type."""
+        """Return the extension of ``type``, or ``None`` when the theme has none."""
         for ext in self.extensions:
             if isinstance(ext, type):
                 return ext
@@ -64,7 +65,8 @@ class Theme:
         falls back to the light default rather than raising. Paint code runs this
         on every frame, so a raising lookup there would turn a cosmetic problem
         into a crash. Under a pull that fallback is self-correcting: the next
-        read, once the widget is attached, resolves the real theme.
+        read, once the widget is attached, resolves the real theme. A read
+        that falls back records no dependency.
 
         Args:
             context: A widget in the subtree from which to search upward.

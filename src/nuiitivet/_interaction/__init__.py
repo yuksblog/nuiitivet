@@ -6,8 +6,8 @@ rather than under :mod:`nuiitivet.dev` because that package is dev-session gated
 and never enters a production launch, while a test harness runs against a normal
 install.
 
-Private, and stays that way: the dev bridge is the only driver today, so the
-shape is still free to change.
+Private, and stays that way: the dev bridge and the test harness are its only
+drivers, so the shape is still free to change.
 """
 
 from __future__ import annotations

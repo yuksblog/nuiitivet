@@ -148,6 +148,15 @@ class WillPopModifier(ModifierElement):
 def will_pop(on_will_pop: WillPopCallback) -> WillPopModifier:
     """Create a will-pop modifier.
 
+    A back action asks the scopes nested inside this one first; a refusal
+    there stops it before ``on_will_pop`` runs. A back action that arrives
+    while ``on_will_pop`` runs is refused. A callback that raises lets the
+    back action through.
+
+    The back action reaches this scope through the wrapper of every modifier
+    applied after it, such as ``clickable`` or ``opacity``, and through a
+    ``ComposableWidget``.
+
     Args:
         on_will_pop: Callback that returns True to continue pop, False to cancel.
     """

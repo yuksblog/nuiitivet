@@ -86,7 +86,8 @@ class DrawnReach:
     A widget whose drawing outside its rect varies with its content, such as
     text it draws itself, starts one per paint, adds each rect it draws, keeps
     :meth:`kept`, and answers ``_drawn_outsets()`` with :func:`drawn_outsets`.
-    What is kept lapses when the widget invalidates.
+    What is kept lapses when the widget or a descendant invalidates, or when
+    the widget's size changes.
 
     Args:
         widget: The widget that paints.

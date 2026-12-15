@@ -1,246 +1,355 @@
 # Modifier
 
-A modifier wraps a widget to add a capability or a visual effect.
+## The Modifier
 
-## Overview
-
-Four groups of modules take part, with the app at their edge.
-
-### Structure
-
-```mermaid
-flowchart LR
-    chain[The Chain]
-    paint[The Paint Modifiers]
-    interaction[The Interaction Modifiers]
-    composed[The Composed Modifiers]
-    app[the app]
-
-    app -- "widget.modifier(a | b)" --> chain
-    chain -- "apply(widget)" --> paint & interaction & composed
-```
-
-| Module | Role |
-| --- | --- |
-| The Chain | a modifier as a function from a widget to a widget, and the chaining of several |
-| The Paint Modifiers | the decorations |
-| The Interaction Modifiers | the input handlers |
-| The Composed Modifiers | the modifiers built from the others, or wrapping a widget of their own |
-| the app | writes `.modifier(...)` |
-
-### Promises
-
-- A modifier never changes layout.
-- A chain of paint modifiers is one node in the tree. A chain of interaction
-  modifiers is one node in the tree.
-
-## The Chain
-
-A `ModifierElement` turns a widget into a widget. A `Modifier` is a list of
-them.
+A modifier adds a decoration, an input or a behaviour to any widget, with no
+widget class written for it.
 
 ### Structure
-
-```mermaid
-flowchart LR
-    modifier[widgeting/modifier.py]
-    widget[widgeting/widget.py]
-    elements[the modifier modules]
-    app[the app]
-
-    app -- "widget.modifier(m)" --> widget
-    widget -- "m.apply(self)" --> modifier
-    app -- "a | b · m.then(element)" --> modifier
-    modifier -- "element.apply(result)" --> elements
-```
-
-| Module | Role |
-| --- | --- |
-| `widgeting/modifier.py` | the element protocol and the chain |
-| `widgeting/widget.py` | `Widget.modifier`, which hands the widget to the chain ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
-| the modifier modules | the elements (The Paint Modifiers, The Interaction Modifiers, The Composed Modifiers) |
-| the app | chains and applies |
-
-### Sequence
 
 #### A chain is applied
 
-```mermaid
-sequenceDiagram
-    participant A as the app
-    participant W as widgeting/widget.py
-    participant M as widgeting/modifier.py
-    participant E as the modifier modules
-
-    A->>W: widget.modifier(a | b)
-    W->>M: apply(widget)
-    M->>E: a.apply(widget)
-    E-->>M: the result
-    M->>E: b.apply(the result)
-    E-->>M: the result
-    M-->>A: the wrapped widget
-```
-
-### Promises
-
-- An element decides for itself whether to wrap the widget or to merge into
-  it.
-
-## The Paint Modifiers
-
-A paint modifier sets a property of the box around the widget.
-
-### Structure
+A chain of modifiers, from the code that writes it to the widget it returns.
 
 ```mermaid
 flowchart LR
-    background[modifiers/background.py]
-    border[modifiers/border.py]
-    corner[modifiers/corner_radius.py]
-    shadow[modifiers/shadow.py]
-    clip[modifiers/clip.py]
-    box[widgets/box.py]
-    chain[widgeting/modifier.py]
-    willpop[modifiers/will_pop.py]
+    code[the app's code]
+    builders[the framework's widgets]
+    widget[the widget]
+    chain["widgeting/<br>modifier.py"]
+    mods[the modifiers]
+    postures[the posture modifiers]
+    others[the other modifiers]
 
-    chain -- "apply(widget)" --> background & border & corner & shadow & clip
-    background & border & corner & shadow & clip -- "bgcolor · border_width · border_color · corner_radius · shadows · clip_content, set or merged" --> box
-    box -- "handle_back_event(), forwarded to the child" --> willpop
+    code & builders -- "chain elements" --> chain
+    code & builders -- "apply a modifier to a widget" --> widget
+    builders -- "apply an element to a widget" --> mods & postures & others
+    widget -- "hands itself to the chain or the element" --> chain & mods & postures & others
+    chain -- "hands each element what the one before returned" --> mods & postures & others
+
+    classDef endpoint fill:none
+    class code,builders,widget,postures,others endpoint
 ```
 
-| Module | Role |
-| --- | --- |
-| `modifiers/background.py` | the background colour |
-| `modifiers/border.py` | the border width and colour |
-| `modifiers/corner_radius.py` | the corner radii, with the clip on |
-| `modifiers/shadow.py` | the shadow layers |
-| `modifiers/clip.py` | the clip alone |
-| `widgets/box.py` | `Box`, the painted surface; `ModifierBox`, the box the framework created and may rebuild ([BOX_MODEL.md](BOX_MODEL.md)) |
-| `widgeting/modifier.py` | the chain (The Chain) |
-| `modifiers/will_pop.py` | a scope under a decorated widget ([NAVIGATION.md](NAVIGATION.md)) |
+#### A box is decorated
 
-### Sequence
-
-#### Two paint modifiers become one box
-
-```mermaid
-sequenceDiagram
-    participant A as the app
-    participant M as widgeting/modifier.py
-    participant B as modifiers/background.py
-    participant R as modifiers/corner_radius.py
-
-    A->>M: widget.modifier(background(c) | corner_radius(8))
-    M->>B: apply(widget)
-    B-->>M: ModifierBox(child=widget, background_color=c)
-    M->>R: apply(the ModifierBox)
-    R-->>M: ModifierBox(child=widget, background_color=c, corner_radius=8), rebuilt
-    M-->>A: one box around the widget
-```
-
-### Promises
-
-- A paint modifier applied to a `Box` sets the property on that box. Applied
-  to a `ModifierBox`, it rebuilds the box with the property merged. Applied
-  to any other widget, it wraps the widget in a new `ModifierBox`.
-- A `ModifierBox` forwards a back event to its child.
-
-## The Interaction Modifiers
-
-An interaction modifier adds a node to the one region around the widget.
-
-### Structure
+A decoration, from the modifier to the box that keeps it.
 
 ```mermaid
 flowchart LR
-    clickable[modifiers/clickable.py]
-    hover[modifiers/hover.py]
-    focus[modifiers/focus.py]
-    pointer[modifiers/pointer_input.py]
-    shortcut[modifiers/key_shortcut.py]
-    drop[modifiers/drop_target.py]
-    interaction[widgets/interaction.py]
+    decorations[the decoration modifiers]
+    box["widgets/<br>box.py"]
 
-    clickable & hover & focus & pointer & shortcut & drop -- "ensure_interaction_region(widget)" --> interaction
-    clickable -- "region.enable_click(on_click, any_button)" --> interaction
-    hover -- "region.enable_hover(on_hover)" --> interaction
-    focus -- "FocusNode(on_focus_change, on_key, ...)" --> interaction
-    pointer -- "PointerInputNode hooks" --> interaction
-    shortcut -- "ShortcutNode.bind(binding)" --> interaction
-    drop -- "the file-drop handler" --> interaction
+    decorations -- "decorate the widget's box, or a new one around it" --> box
+
+    classDef endpoint fill:none
+    class box endpoint
 ```
 
-| Module | Role |
-| --- | --- |
-| `modifiers/clickable.py` | a click |
-| `modifiers/hover.py` | hover enter and leave |
-| `modifiers/focus.py` | a focus node with its key handler |
-| `modifiers/pointer_input.py` | the raw pointer hooks |
-| `modifiers/key_shortcut.py` | a shortcut binding ([KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
-| `modifiers/drop_target.py` | a file drop |
-| `widgets/interaction.py` | `InteractionRegion`, the one host of the nodes and their shared state ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
+#### A widget takes input
 
-### Promises
-
-- A widget has at most one `InteractionRegion`. Every interaction modifier
-  adds to it.
-
-## The Composed Modifiers
-
-The remaining modifiers are built from the others, or carry a wrapper widget
-of their own.
-
-### Structure
+An input or a cursor, from the modifier to the region the widget takes it
+through.
 
 ```mermaid
 flowchart LR
-    visible[modifiers/visible.py]
-    transform[modifiers/transform.py]
-    passthrough[modifiers/passthrough_pointer.py]
-    blockfocus[modifiers/block_focus_traversal.py]
-    animatable[animation/animatable.py]
-    popup[modifiers/popup.py]
-    overlay[overlay/overlay.py]
+    inputs[the interaction modifiers]
+    interaction["widgets/<br>interaction.py"]
 
-    visible -- "opacity(value)" --> transform
-    visible -- "passthrough_pointer(not condition)" --> passthrough
-    visible -- "block_focus_traversal(not condition)" --> blockfocus
-    visible -- "Animatable(0 or 1, motion) · target, with a transition" --> animatable
-    popup -- "Overlay.of(self, root=True).show(content, position, passthrough, ...)" --> overlay
+    inputs -- "set up the region the widget is, or a new one around it" --> interaction
+
+    classDef endpoint fill:none
+    class interaction endpoint
 ```
 
-| Module | Role |
-| --- | --- |
-| `modifiers/visible.py` | hides a widget, with an optional transition |
-| `modifiers/transform.py` | opacity, scale, translation and rotation at paint, reporting their outsets ([BOX_MODEL.md](BOX_MODEL.md)) |
-| `modifiers/passthrough_pointer.py` | the click-through posture ([HIT_TESTING.md](HIT_TESTING.md)) |
-| `modifiers/block_focus_traversal.py` | takes the subtree out of the Tab sequence ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
-| `animation/animatable.py` | drives the transition ([ANIMATION_SYSTEM.md](ANIMATION_SYSTEM.md)) |
-| `modifiers/popup.py` | shows a layer anchored to the widget; `tooltip` and `context_menu` are built the same way ([OVERLAY.md](OVERLAY.md)) |
-| `overlay/overlay.py` | the layer stack ([OVERLAY.md](OVERLAY.md)) |
+#### A widget is moved or faded at paint
 
-### Sequence
+A run of transforms, from their values to where the widget's pixels land.
+
+```mermaid
+flowchart LR
+    transform["modifiers/<br>transform.py"]
+    state[the State]
+    alignment["layout/<br>alignment.py"]
+    reach[the paint reach]
+    canvas[the canvas]
+
+    transform -- "follows a State of each value" --> state
+    transform -- "reads its origin in the nine points" --> alignment
+    transform -- "reports its reach under the transform" --> reach
+    transform -- "asks where its child paints" --> reach
+    transform -- "moves and fades its child, the fade on a layer" --> canvas
+
+    classDef endpoint fill:none
+    class state,alignment,reach,canvas endpoint
+```
+
+#### A badge is laid over a widget
+
+A badge, from the code that places it to its point on the widget.
+
+```mermaid
+flowchart LR
+    code[the app's code]
+    dsbadge[the design system's badge]
+    stick["modifiers/<br>stick.py"]
+    alignment["layout/<br>alignment.py"]
+    measure["layout/<br>measure.py"]
+
+    code -- "lays a badge over a widget" --> stick
+    dsbadge -- "sets the anchors its spec gives" --> stick
+    stick -- "reads both anchors in the nine points" --> alignment
+    stick -- "measures the widget and the badge" --> measure
+
+    classDef endpoint fill:none
+    class code,dsbadge,alignment,measure endpoint
+```
+
+#### A subtree is skipped while it blocks
+
+A subtree's condition, from its `State` to the walks that skip the subtree.
+
+```mermaid
+flowchart LR
+    block["modifiers/<br>block_focus_traversal.py"]
+    state[the State]
+    walks[the walks that skip a blocker]
+
+    block -- "follows its condition" --> state
+    walks -- "skip the subtree while it blocks" --> block
+
+    classDef endpoint fill:none
+    class state,walks endpoint
+```
+
+#### A widget is hidden at once
+
+A widget hidden with no transition, from the condition to the modifiers that
+hide it.
+
+```mermaid
+flowchart LR
+    visible["modifiers/<br>visible.py"]
+    transform["modifiers/<br>transform.py"]
+    block["modifiers/<br>block_focus_traversal.py"]
+    postures[the posture modifiers]
+    state[the State]
+
+    visible -- "derives the opacity and the hidden State from the condition" --> state
+    visible -- "fades the widget" --> transform
+    visible -- "takes the widget out of the Tab sequence while hidden" --> block
+    visible -- "lets a point through the widget while hidden" --> postures
+
+    classDef endpoint fill:none
+    class postures,state endpoint
+```
 
 #### A widget is hidden with a transition
 
+A widget hidden with a transition, from the condition to its moved and faded
+look.
+
+```mermaid
+flowchart LR
+    visible["modifiers/<br>visible.py"]
+    block["modifiers/<br>block_focus_traversal.py"]
+    postures[the posture modifiers]
+    state[the State]
+    animation[the animation]
+    reach[the paint reach]
+    canvas[the canvas]
+
+    visible -- "follows the condition, and derives the hidden State" --> state
+    visible -- "takes the widget out of the Tab sequence while hidden" --> block
+    visible -- "lets a point through the widget while hidden" --> postures
+    visible -- "animates the transition's look" --> animation
+    visible -- "reports its reach under the transition" --> reach
+    visible -- "asks where its child paints" --> reach
+    visible -- "moves and fades its child, the fade on a layer" --> canvas
+
+    classDef endpoint fill:none
+    class postures,state,animation,reach,canvas endpoint
+```
+
+#### A popup shows its entry
+
+A popup, a tooltip or a context menu, from its open `State` to the overlay
+entry it shows.
+
+```mermaid
+flowchart LR
+    code[the app's code]
+    popups[the popup modifiers]
+    state[the State]
+    overlay[the overlay]
+    clock[the clock]
+
+    code -- "opens and closes a popup" --> state
+    popups -- "follow whether they are open" --> state
+    popups -- "set whether they are open" --> state
+    popups -- "keep their entry in step with whether they are open" --> overlay
+    overlay -- "reads where the anchor is" --> popups
+    popups -- "schedule their checks" --> clock
+
+    classDef endpoint fill:none
+    class code,state,overlay,clock endpoint
+```
+
+#### A tooltip or a context menu opens from input
+
+The input that opens a tooltip or a context menu, from the widget it wraps
+to the popup.
+
+```mermaid
+flowchart LR
+    openers[the tooltip and the context menu]
+    interaction["widgets/<br>interaction.py"]
+
+    openers -- "listen on the widget for the input that opens them" --> interaction
+
+    classDef endpoint fill:none
+    class interaction endpoint
+```
+
+#### A back action asks a scope
+
+A pop or a dismissal, from the navigator or the overlay to the app's answer.
+
+```mermaid
+flowchart LR
+    askers[the back askers]
+    handlers[the back handlers]
+    willpop["modifiers/<br>will_pop.py"]
+    code[the app's code]
+
+    askers -- "ask a route's root or an entry's content before a back action" --> handlers & willpop
+    handlers -- "hand the question to their child" --> willpop
+    willpop -- "hands the question to its child first" --> handlers
+    willpop -- "asks the app's callback" --> code
+
+    classDef endpoint fill:none
+    class askers,handlers,code endpoint
+```
+
+#### A callback runs at a mount or an unmount
+
+A callback, from the modifier to the mount or the unmount that runs it.
+
+```mermaid
+flowchart LR
+    lifecycle["modifiers/<br>lifecycle.py"]
+    wlife["widgeting/<br>widget_lifecycle.py"]
+    code[the app's code]
+
+    lifecycle -- "registers a callback for the mount or the unmount" --> wlife
+    wlife -- "runs the callback after the widget's own hook" --> code
+
+    classDef endpoint fill:none
+    class wlife,code endpoint
+```
+
+#### The participants
+
+| Module | Role |
+| --- | --- |
+| `widgeting/modifier.py` | `ModifierElement`, one step from a widget to a widget, and `Modifier`, the chain that runs its elements in order |
+| the modifiers | the elements under `modifiers/` outside the posture modifiers and the other modifiers, each returning the widget it is given changed, or a new widget around it, such as `modifiers/background.py`, `modifiers/clickable.py` and `modifiers/popup.py` |
+| the decoration modifiers | the modifiers that set a decoration on a widget's box, or wrap the widget in one: `modifiers/background.py`, `modifiers/border.py`, `modifiers/corner_radius.py`, `modifiers/shadow.py` and `modifiers/clip.py` |
+| the interaction modifiers | the input a widget takes through its region, and the cursor it shows there: `modifiers/clickable.py`, `modifiers/hover.py`, `modifiers/focus.py`, `modifiers/pointer_input.py`, `modifiers/drop_target.py` and `modifiers/cursor.py` |
+| `modifiers/transform.py` | `TransformBox`, a rotation, a scale, a translation and an opacity applied at paint, one box for a run of them |
+| `modifiers/stick.py` | `StickBox`, a badge laid over the widget at a point of each |
+| `modifiers/block_focus_traversal.py` | `BlockFocusTraversalBox`, a `FocusTraversalBlocker` that takes its subtree out of the Tab sequence while its condition holds |
+| `modifiers/visible.py` | `visible`, which hides a widget in its place, at once or with a transition |
+| the popup modifiers | the content shown on the overlay, anchored to the widget or to a point on it, while an open `State` is true: `modifiers/popup.py`, and `modifiers/tooltip.py` and `modifiers/context_menu.py`, each a `PopupBox` subclass |
+| the tooltip and the context menu | the popups that open from the input on the widget they wrap: `modifiers/tooltip.py`, opened by a resting pointer, the keyboard focus or a held touch, and `modifiers/context_menu.py`, opened at the point of a secondary click |
+| `modifiers/will_pop.py` | `WillPopScope`, which lets the app refuse a back action after the scopes inside it agree |
+| `modifiers/lifecycle.py` | `on_mount` and `on_unmount`, a callback registered on the widget itself |
+| the app's code | the app's own code: its widgets, its handlers and its ViewModels |
+| the framework's widgets | the framework's own widgets that decorate their parts with modifiers: a design system's widgets, `menubar/bar.py` and `dev/error_overlay.py` ([MATERIAL.md](MATERIAL.md), [MENU_BAR.md](MENU_BAR.md), [HOT_RELOAD.md](HOT_RELOAD.md)) |
+| the widget | the widget, which hands itself to the modifier it is given: `widgeting/widget.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| the other modifiers | the elements for shortcuts, assistive technology and size: `modifiers/key_shortcut.py`, `modifiers/semantics.py` and `modifiers/size_changed.py` ([KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md), [ACCESSIBILITY.md](ACCESSIBILITY.md), [GEOMETRY.md](GEOMETRY.md)) |
+| `widgets/box.py` | `Box`, and `ModifierBox`, the `Box` a decoration modifier wraps a widget in ([BOX.md](BOX.md)) |
+| `widgets/interaction.py` | the regions and the nodes a widget takes input through ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
+| the State | the `State` a modifier follows or sets: `observable/value.py`, `observable/computed.py` and `observable/protocols.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
+| `layout/alignment.py` | the nine-point vocabulary an origin or an anchor is read in ([LAYOUT.md](LAYOUT.md)) |
+| the paint reach | how far a widget paints past its rect, and the containers above told when it changes: `rendering/visual_bounds.py`, `widgeting/paint_reach.py` and `widgeting/widget_kernel.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| the canvas | the Skia canvas, with the opacity layer a fade is drawn on: `rendering/skia/color.py` |
+| the design system's badge | the badge that gives the anchors of its spec ([MATERIAL.md](MATERIAL.md)) |
+| `layout/measure.py` | the measure of a widget's preferred size ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
+| the walks that skip a blocker | the walks that skip a blocking subtree: `runtime/window.py` for Tab and the focus, `runtime/shortcut_dispatch.py` for a shortcut and `runtime/semantics_tree.py` for assistive technology ([APP_WINDOW.md](APP_WINDOW.md), [KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md), [ACCESSIBILITY.md](ACCESSIBILITY.md)) |
+| the posture modifiers | the postures an app gives a subtree: `modifiers/passthrough_pointer.py`, which lets a point through the whole subtree, `modifiers/defer_pointer.py`, `modifiers/block_pointer.py` and `modifiers/absorb_pointer.py` ([HIT_TESTING.md](HIT_TESTING.md)) |
+| the animation | the progress a transition runs on and the look its pattern gives it: `animation/animatable.py`, `animation/transition_definition.py` and `animation/transition_pattern.py` ([ANIMATION_SYSTEM.md](ANIMATION_SYSTEM.md)) |
+| the overlay | the entries a window shows above its content, each placed by its position and ended through its handle: `overlay/overlay.py`, `overlay/overlay_position.py` and `overlay/overlay_handle.py` ([OVERLAY.md](OVERLAY.md)) |
+| the clock | the installed clock every timer runs on: `observable/runtime.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
+| the back askers | the surfaces that ask before a pop or a dismissal: `navigation/navigator.py` and `overlay/overlay.py` ([NAVIGATION.md](NAVIGATION.md), [OVERLAY.md](OVERLAY.md)) |
+| the back handlers | the other widgets that may refuse a back action or hand it to their child: `ModifierBox` in `widgets/box.py`, and `BuilderHostMixin`, the base of `ComposableWidget`, in `widgeting/widget_builder.py` ([BOX.md](BOX.md), [WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| `widgeting/widget_lifecycle.py` | the mount and the unmount of a widget, with the callbacks registered on it ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+
+### Sequence
+
+#### A popup opens and closes
+
+One popup, from its open `State` to the end of its entry.
+
 ```mermaid
 sequenceDiagram
-    participant V as modifiers/visible.py
-    participant P as modifiers/passthrough_pointer.py
-    participant A as animation/animatable.py
-    participant T as modifiers/transform.py
+    participant S as the State
+    participant P as the popup modifiers
+    participant T as the clock
+    participant O as the overlay
 
-    V->>P: the condition turned false, click-through on
-    V->>A: target = 0
-    loop each tick
-        A->>V: the value
-        V->>T: opacity, scale, translation from the pattern
+    S->>P: the open State turns true
+    opt the anchor has no rect yet, or no overlay is found
+        P->>T: retries the open each tick until it can show
+    end
+    P->>O: shows the content anchored to where the anchor is
+    P->>T: polls the entry on a steady interval
+    alt the open State turns false
+        S->>P: the open State turns false
+        P->>T: stops the retry and the poll
+        P->>O: closes the entry
+    else the overlay ends the entry
+        T->>P: the poll finds the entry ended
+        P->>T: stops the poll
+        P->>S: sets the open State false
+    else the popup unmounts
+        P->>T: stops the retry and the poll
+        P->>O: closes the entry
     end
 ```
 
-### Promises
+#### An exit transition
 
-- `visible(False)` keeps the widget mounted.
-- Input is blocked for the whole exit transition.
-- `visible` is `opacity`, `passthrough_pointer` and `block_focus_traversal`
-  composed.
+A widget hidden by `visible` with a transition, from the condition to the
+end of its fade.
+
+```mermaid
+sequenceDiagram
+    participant S as the State
+    participant H as the posture modifiers
+    participant B as modifiers/<br>block_focus_traversal.py
+    participant V as modifiers/<br>visible.py
+    participant A as the animation
+    participant C as the canvas
+
+    par the condition turns false
+        S->>H: the hidden State turns true
+    and
+        S->>B: the hidden State turns true
+    and
+        S->>V: the condition turns false
+    end
+    V->>A: aims the progress at hidden, on the exit motion
+    loop each tick until the motion ends
+        A->>V: the progress
+        V->>A: reads the pattern's look at the progress
+        V->>C: paints the child moved and faded, on a layer cut to its paint
+    end
+```
+
+### Rules
+
+- `modifiers/` imports no design system's package.
+- No other subpackage that `modifiers/` imports imports it back.
+- A `FocusNode`'s `_on_focus_change` is written by its constructor and by
+  `TooltipBox` only.

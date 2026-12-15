@@ -1,14 +1,10 @@
-"""The in-app menu bar widget (Windows/Linux rendering of the menu model).
+"""The in-app menu bar widget (the menu model's rendering everywhere but macOS).
 
-Internal: apps register a model via ``App(menu=...)`` and this widget is
+Internal: apps register a model via ``Window(menu=...)`` and this widget is
 created by the active slot (see ``slots.py``). Popups reuse the Material
 ``Menu`` machinery through a thin adapter, but their colors come from the
 menu bar's own palette so a non-Material design system does not get
 Material-colored popups.
-
-This module imports ``nuiitivet.material``, which the rest of the package
-must not: ``nuiitivet.runtime.app`` imports the package, and only the slots'
-deferred import of this module (at first build) keeps that acyclic.
 """
 
 from __future__ import annotations
@@ -203,6 +199,7 @@ class MenuBarWidget(ComposableWidget):
             popup,
             passthrough=False,
             dismiss_on_outside_tap=True,
+            # The titles stay reachable under an open menu: hovering one switches menus.
             passthrough_rect=lambda: self.global_visual_rect,
             position=position,
         )

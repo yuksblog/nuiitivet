@@ -17,8 +17,9 @@ the answer scoped to *this* window instead of a process-wide global.
 :func:`find_app` resolves the app-wide half through
 :class:`~nuiitivet.runtime.app.AppScope`.
 
-:class:`ContextProxy` is the base of what ``X.proxy(context)`` returns: a
-stand-in made in ``__init__`` that runs the lookup when it is used.
+:class:`ContextProxy` is the base of the ``X.proxy(context)`` stand-ins
+made in ``__init__`` that run the lookup when used; ``Geometry.proxy``
+returns its own kind, which follows the provider from the mount.
 """
 
 from __future__ import annotations
@@ -273,7 +274,9 @@ class ContextProxy(Generic[P]):
 
     It holds the widget weakly and runs the lookup at each use. A use before
     the widget is mounted raises. After the widget is unmounted, or collected,
-    there is no provider: the subclass drops the call.
+    the provider is the one ``keep`` remembered, if any; without one the
+    subclass drops the call. The first dropped call of each proxy logs a debug
+    line.
     """
 
     def __init__(self, api: str, context: Any, lookup: Callable[[Any], P], *, keep: bool = False) -> None:
@@ -283,9 +286,9 @@ class ContextProxy(Generic[P]):
             api: The API that made this proxy, e.g. ``"Overlay.proxy"``.
             context: The widget to look up from.
             lookup: The ``of()`` call, taking the widget.
-            keep: Remember the provider resolved at each mount, and answer
-                with it after the unmount. For a provider that outlives the
-                widget.
+            keep: Remember the provider resolved at each mount, weakly, and
+                answer with it after the unmount. For a provider that outlives
+                the widget.
 
         Raises:
             RuntimeError: If ``context`` has not run ``Widget.__init__`` yet.

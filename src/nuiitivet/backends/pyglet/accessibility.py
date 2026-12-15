@@ -1,7 +1,7 @@
 """The AccessKit bridge: a window's semantics tree, handed to the OS.
 
-The OS side is an AccessKit adapter the platform module installs on the OS
-window. This module turns a :class:`SemanticsTree` into the ``TreeUpdate``
+The OS side is an AccessKit adapter the platform module installs for the
+OS window. This module turns a :class:`SemanticsTree` into the ``TreeUpdate``
 the adapter takes, answers the adapter's two callbacks, and pushes an update
 after a frame.
 """
@@ -202,8 +202,8 @@ class AccessKitBridge:
         """The adapter's first ask: the whole tree, built on the UI thread. Never raises.
 
         Asked from another thread, the build is deferred to the UI thread and
-        waited for. A UI thread that does not answer within
-        ``ACTIVATION_TIMEOUT`` gets the empty tree.
+        waited for. When the UI thread does not answer within
+        ``ACTIVATION_TIMEOUT``, the answer is the tree with the root alone.
         """
         try:
             if threading.current_thread() is self._ui_thread:

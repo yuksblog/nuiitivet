@@ -114,9 +114,16 @@ class BatchContext:
 
 
 def batch() -> BatchContext:
-    """Context manager for batching State updates.
+    """Context manager that holds back the derivations the State writes inside it reach.
 
-    Inside an open batch it returns that batch, which flushes at the outermost exit.
+    A write notifies the State's own subscribers at once. A derivation it
+    reaches recomputes when the outermost batch exits. Exited on another
+    thread, the batch leaves that recompute to the clock's next tick when a
+    State written inside dispatches. A write that a State defers to the UI
+    thread lands outside the batch. An exit by an exception recomputes
+    nothing: the waiting derivations keep their old values.
+
+    Inside an open batch it returns that batch.
     """
     current: Optional[Any] = _batch_context.get()
     if current is not None and current.is_open:

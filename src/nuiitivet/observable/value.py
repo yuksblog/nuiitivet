@@ -55,6 +55,8 @@ def set_write_listener(
     return previous
 
 
+# A reload's forwarding State overrides value, _apply, _latest_value and _attach:
+# every read, write and subscription goes through them.
 class _StateValue(MutableStateBase[T]):
     def __init__(
         self,
@@ -185,6 +187,8 @@ class _StateValue(MutableStateBase[T]):
 
     def map(self, fn: Callable[[T], Any], *, compare: Optional[CompareFunc[Any]] = None) -> "ComputedState[Any]":
         """State of ``fn`` applied to this one's value.
+
+        The derived State keeps this one's ``dispatch``.
 
         Args:
             fn: Computes the derived value from this State's value.

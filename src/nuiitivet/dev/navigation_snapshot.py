@@ -6,7 +6,7 @@ the navigation analogue of the ``State`` restore in :mod:`.snapshot`:
 capture the *descriptors* of routes the author pushed declaratively (intents /
 route-table keys) before the swap, then replay them onto the rebuilt navigator.
 
-Only the App's own navigator is handled. A screen pushed as a widget instance is
+Only the main window's navigator is handled. A screen pushed as a widget instance is
 opaque — it cannot be rebuilt against the new code — and stops the replay,
 leaving the rest collapsed. Overlay entries are handled by :mod:`.overlay_snapshot`.
 """
@@ -24,15 +24,15 @@ logger = logging.getLogger(__name__)
 
 
 def snapshot_navigation(app: "Window") -> list["_PushDescriptor | None"]:
-    """Capture the App navigator's pushed-route descriptors, or ``[]`` if none.
+    """Capture the window navigator's pushed-route descriptors, or ``[]`` if none.
 
     Args:
-        app: The App being reloaded. Read *before* the rebuild, so this is still
-            the navigator that is on screen.
+        app: The main window being reloaded. Read *before* the rebuild, so this
+            is still the navigator that is on screen.
 
     Returns:
         The descriptors to hand to :func:`restore_navigation`. Safe to call in
-        any reload state: an App with no navigator yet yields an empty snapshot
+        any reload state: a window with no navigator yet yields an empty snapshot
         rather than raising, so a reload is never aborted by it.
     """
     navigator = app._navigator
@@ -49,14 +49,14 @@ def restore_navigation(app: "Window", descriptors: Sequence["_PushDescriptor | N
     """Replay pushed-route descriptors onto the freshly committed navigator.
 
     Args:
-        app: The App being reloaded. Must be called *after* the rebuilt content
-            root has been committed, so this is the new navigator.
+        app: The main window being reloaded. Must be called *after* the rebuilt
+            content root has been committed, so this is the new navigator.
         descriptors: The list from :func:`snapshot_navigation`, captured before
             the reload rebuilt the tree.
 
     Returns:
         The number of routes restored. Zero when there is nothing to restore or
-        the App has no navigator.
+        the window has no navigator.
     """
     if not descriptors:
         return 0

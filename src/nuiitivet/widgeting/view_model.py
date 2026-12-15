@@ -44,7 +44,13 @@ _pending_stops: List[Callable[[], None]] = []
 
 
 def flush_view_model_stops() -> None:
-    """Stop each ViewModel whose owner unmounted and has not mounted again."""
+    """Stop each ViewModel whose owner unmounted and has not mounted again.
+
+    Run it after the last rebuild of each pass that rebuilds the tree: an
+    owner that a rebuild unmounts and mounts again keeps its ViewModel active.
+    Code that unmounts the root a window or a harness mounted runs it before
+    returning.
+    """
     if not _pending_stops:
         return
     stops = list(_pending_stops)
@@ -80,6 +86,7 @@ def _constructing_widget() -> Optional[LifecycleHostMixin]:
     return None
 
 
+# Adds nothing to a class beyond what ABCMeta adds: dev/fold.py folds a ViewModel subclass as it folds an ABC.
 class _ViewModelMeta(ABCMeta):
     """Marks the ViewModel being constructed for the length of its constructor.
 

@@ -83,6 +83,8 @@ class Animatable(StateBase[T]):
 
     Assign to ``target`` to retarget motion without reversing.
     ``value`` is read-only and reflects the current animated value.
+    When the motion ends, the last value published is exactly ``target``.
+    It ticks only while its value differs from ``target``.
 
     Subclasses :class:`StateBase` so it is recognised by the pure-C
     ``isinstance`` fast path used on the widget construction hot path;
@@ -185,8 +187,8 @@ class Animatable(StateBase[T]):
 
         Useful when the same animatable must switch motions depending on
         direction (e.g. distinct enter/exit timing). Any in-flight motion
-        continues from its current value/velocity using the new motion on the
-        next ``target`` assignment.
+        continues from its current value/velocity, stepped by the new motion
+        from the next tick.
 
         Args:
             motion: New motion model to drive subsequent retargets.
