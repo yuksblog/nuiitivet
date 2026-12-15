@@ -48,10 +48,11 @@ edges to the endpoint.
 rules the code already shows, such as the Skia wrapper in `rendering/skia/`,
 is drawn on no page as a box of its own; it appears only as an endpoint.
 
-**A design system is drawn on its own page.** Its modules have their home
-there (`MATERIAL.md`). A core page draws a design system only as an endpoint
-named by its role ("the design system's overlay"), never by a design
-system's name.
+**An endpoint reached only through a hook is named by the hook.** An
+endpoint the subject's code reaches only through a hook another package
+fills is named by the hook, not by the package: "the design system's
+overlay", never "Material". The subject's code does not import that package,
+and another package may fill the same hook.
 
 **A rule lives on one page: the page whose story it constrains.** A rule
 about one side of a module whose home is elsewhere, such as the focus the
@@ -163,12 +164,14 @@ endpoints there.
 **An endpoint is a role too.** Modules whose home is elsewhere, and that
 play one part in this page's story, are one endpoint box:
 `runtime/window.py`, `backends/pyglet/runner.py` and pyglet are "the window"
-to a page about drawing a frame. Their homes may differ. The relations
-inside such a box are its home page's story and are not drawn; its row names
-the modules it holds and links their pages. An endpoint whose home is
-another page is drawn as its role, or as the package that page draws
-(`observable/`). An edge between two endpoints is drawn only when this
-page's story passes through it.
+to a page about drawing a frame. Their homes may differ, though none is this
+page. Modules of one part, some homed on this page, are two boxes with the
+same edges: the subject's own and an endpoint. The relations inside such a
+box are its home page's story and are not drawn; its row names the modules
+it holds and links their pages. An endpoint whose home is another page is
+drawn as its role, or as the package that page draws (`observable/`). An
+edge between two endpoints is drawn only when this page's story passes
+through it.
 
 **Modules that play one part in a story are one box, its row naming them.**
 In a zoom, a module is drawn on its own in the story where it has an edge
@@ -255,10 +258,10 @@ have their home on; a module with no home gets no link. A box another
 subject on this page already has a row for, its own or an endpoint, ends its
 row with that subject in parentheses ("(Overview)"), in place of the links.
 An endpoint drawn as another page's package names in its row the files an
-edge lands on. A design system's endpoint row on a core page names no
-module, and links the design system's page. An endpoint that also holds core
-modules names the design system's part by its role in its row ("a design
-system's widgets").
+edge lands on. The row of an endpoint named by a hook names no module of the
+package that fills it, and links that package's page. An endpoint that also
+holds modules the subject's code imports names that package's part by the
+hook in its row ("a design system's widgets").
 
 A box of several modules has one row naming its modules. Where a new
 feature adds a module to the box, as a new widget joins the widgets that
@@ -492,7 +495,7 @@ reviewed.
 - [ ] The `#` title has no paragraph; each Purpose is a sentence or two that explains no mechanism and defines no term; each diagram has its own `####` with one sentence before it saying what the story is, defining no term and retelling no edge, except the one diagram of a section, which stands under the `###`; the Module/Role table closes the Structure, under its own `####` where the Structure has them
 - [ ] Each subject's Structure is at one level, modules or packages, or the classes of one module; a `flowchart` for communication, one per story where several stories cross, no relation of the design left out; no `classDiagram`: `grep -n classDiagram docs/design/<page>.md` prints nothing; every box has a row, its role one sentence
 - [ ] Each overview box is a role; modules that fill one role are one box in every diagram of the first subject, with the role's edges and none for how a member keeps the role's contract; members with a capability the app can see that the others lack are a box of their own only in that capability's story; a box is zoomed only where its modules or classes talk to each other; modules that fill one role on different platforms are one box, with a `### Platforms` table naming them; an overview edge of such a box holds on every platform
-- [ ] Each endpoint is a role, modules playing one part in the story merged into one box with its row naming them and linking each of their home pages; an edge joins two endpoints only where the page's story passes through it; in each diagram, no relation is split into its steps across edges running the same way between two boxes; no `subgraph`: `grep -n subgraph docs/design/<page>.md` prints nothing; no two boxes of one diagram hold the same module; no package box beside a box of one of its modules; a design system's endpoint row on a core page names no module
+- [ ] Each endpoint is a role, modules playing one part in the story merged into one box with its row naming them and linking each of their home pages; an edge joins two endpoints only where the page's story passes through it; in each diagram, no relation is split into its steps across edges running the same way between two boxes; no `subgraph`: `grep -n subgraph docs/design/<page>.md` prints nothing; no two boxes of one diagram hold the same module; no package box beside a box of one of its modules; an endpoint reached only through a hook is named by the hook, its row naming no module of the package that fills it
 - [ ] A concept page is listed in `homes.md`, has one `##` named for the concept, its Purpose the promise; each of its own boxes is a shared part; on a module page each diagram draws a module homed on the page: `uv run pytest tests/test_design_doc_homes.py`
 - [ ] No function name, argument or private member on an edge or in a message: `grep -nE -- '-- "[^"]*(\(|[a-z]_[a-z]|\b_[a-z])' docs/design/<page>.md` prints nothing, and every message line of each `sequenceDiagram` is read; each edge label is one relation in a few words
 - [ ] No self-message and no `Note`: `grep -nP '^\s*(\w+)-+>>[+-]?\1\s*:|^\s*Note ' docs/design/<page>.md` prints nothing; every case is an order a rule rests on, or a process through three or more participants whose stages no one function's body calls in turn; every Sequence participant is a box of the Structure or an actor

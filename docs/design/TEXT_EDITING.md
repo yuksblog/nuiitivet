@@ -15,17 +15,18 @@ A text input, from the app's code to the editable text inside it.
 ```mermaid
 flowchart LR
     app[the app's code]
-    inputs[the text inputs]
+    plain["widgets/<br>text_field.py"]
+    dstext[the design system's text inputs]
     editable["widgets/<br>editable_text.py"]
     filter["widgets/<br>input_filter.py"]
 
-    app -- "builds a text input" --> inputs
+    app -- "builds a text input" --> plain & dstext
     app -- "composes the filters" --> filter
-    inputs -- "wrap an editable text" --> editable
+    plain & dstext -- "wrap an editable text" --> editable
     editable -- "makes a filter of a plain function" --> filter
 
     classDef endpoint fill:none
-    class app endpoint
+    class app,dstext endpoint
 ```
 
 #### An OS window's input is hooked
@@ -128,17 +129,18 @@ selection.
 ```mermaid
 flowchart LR
     nodes[the interaction nodes]
-    inputs[the text inputs]
+    plain["widgets/<br>text_field.py"]
+    dstext[the design system's text inputs]
     editable["widgets/<br>editable_text.py"]
     lines["widgets/<br>text_lines.py"]
 
     nodes -- "a press or a drag" --> editable
-    inputs -- "focus it, on a press of the decoration" --> editable
+    plain & dstext -- "focus it, on a press of the decoration" --> editable
     editable -- "takes the focus, as from the pointer" --> nodes
     editable -- "finds the index under the pointer" --> lines
 
     classDef endpoint fill:none
-    class nodes endpoint
+    class nodes,dstext endpoint
 ```
 
 #### The text reaches the app
@@ -149,20 +151,21 @@ The text, between an editable text and the app's code that owns it.
 flowchart LR
     app[the app's code]
     state[observable/]
-    inputs[the text inputs]
+    plain["widgets/<br>text_field.py"]
+    dstext[the design system's text inputs]
     editable["widgets/<br>editable_text.py"]
 
     editable -- "writes the text back to the bound State, unless it only shows it" --> state
     state -- "a change of the bound State" --> editable
     app -- "writes the text" --> state
-    app -- "reads and assigns the text" --> inputs
-    inputs -- "read and assign the text" --> editable
-    editable -- "reports each change" --> inputs
-    inputs -- "hand the changes on" --> app
+    app -- "reads and assigns the text" --> plain & dstext
+    plain & dstext -- "read and assign the text" --> editable
+    editable -- "reports each change" --> plain & dstext
+    plain & dstext -- "hand the changes on" --> app
     editable -- "reports what the user did" --> app
 
     classDef endpoint fill:none
-    class app,state endpoint
+    class app,state,dstext endpoint
 ```
 
 #### An editable text is drawn
@@ -266,9 +269,8 @@ flowchart LR
 | `widgets/text_lines.py` | the lines of a text at a width, and the caret's line and x in them |
 | `widgets/input_filter.py` | `InputFilter`, a rule over an insertion, and the built-in filters it is composed from |
 | `platform/ime.py` | `IMEManager`, one window's caret source and screen position, which the input method is placed by |
-| `widgets/text_field.py` | `TextFieldBase`, a text input with no design system (the text inputs) |
+| `widgets/text_field.py` | `TextFieldBase`, a text input with no design system |
 | `backends/pyglet/text_commands_macos.py` | on macOS, the text commands pyglet drops, raised as text motions |
-| the text inputs | the widgets that wrap one editable text in a decoration: `widgets/text_field.py`, and a design system's fields and search bars ([MATERIAL.md](MATERIAL.md)) |
 | the IME patches | the hooks on an OS window's input method, which turn a composition into events (Platforms): `backends/pyglet/ime/windows.py`, `backends/pyglet/ime/linux.py` and `backends/pyglet/ime/macos.py` |
 | the app's code | the app's own code: its widgets, its handlers and its ViewModels |
 | the design system's text inputs | the fields and search bars a design system builds around an editable text, which name it, and grow with its lines where they take several ([MATERIAL.md](MATERIAL.md)) |
