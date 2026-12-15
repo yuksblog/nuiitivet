@@ -115,8 +115,9 @@ class Topic(Generic[T]):
         takes no weak reference, such as a built-in method, is held until
         disposed.
 
-        A widget's method is called only while the widget is mounted. A value
-        published at any other time never reaches it. A lambda that calls into
+        A widget's method is called only while the widget is mounted, and a
+        ViewModel's while it is active. A value published at any other time
+        never reaches it. A lambda that calls into
         a widget is called whatever the widget's state.
 
         Args:

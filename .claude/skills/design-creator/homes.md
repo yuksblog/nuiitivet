@@ -179,7 +179,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `observable/batching.py` | OBSERVABLE |  |
 | `observable/clocks.py` | - | also claimed by PUBLIC_ROOT |
 | `observable/combine.py` | OBSERVABLE |  |
-| `observable/computed.py` | OBSERVABLE | also claimed by VIEW_MODEL |
+| `observable/computed.py` | OBSERVABLE |  |
 | `observable/contexts.py` | - |  |
 | `observable/equality.py` | OBSERVABLE |  |
 | `observable/filtered.py` | OBSERVABLE |  |
@@ -189,7 +189,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `observable/switched.py` | OBSERVABLE |  |
 | `observable/timed.py` | OBSERVABLE |  |
 | `observable/topic.py` | OBSERVABLE |  |
-| `observable/value.py` | OBSERVABLE | also claimed by VIEW_MODEL |
+| `observable/value.py` | OBSERVABLE |  |
 | `observable/wrapper.py` | OBSERVABLE |  |
 | `overlay/dialogs.py` | - |  |
 | `overlay/intent_resolver.py` | OVERLAY |  |
