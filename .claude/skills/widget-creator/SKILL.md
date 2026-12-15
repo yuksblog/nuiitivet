@@ -167,6 +167,8 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
     are: the same `stop_group` object on each `FocusNode`
   - The host's own cursor answer changed: `self._mouse_cursor_changed()`;
     the OS cursor is never set directly
+  - An app's handler is called through `invoke_event_handler()`, never
+    directly
 - A Material control is an `InteractiveWidget`, whose `paint()` draws the
   state layer and the focus ring
   - The container, the state layer, the border and the ring are drawn on

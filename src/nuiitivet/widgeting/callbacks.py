@@ -100,10 +100,9 @@ class UnschedulableAsyncWork(BaseException):
     """Async work was requested with no event loop to run it on.
 
     Raised only while a test harness is observing (see :data:`_task_observers`).
-    In production the same situation is logged and the work is dropped, because
-    one unschedulable callback must not kill the frame -- but a test that carries
-    on would be asserting against a handler that never ran, which is the failure
-    this package exists to remove.
+    In production the same work waits for the loop, and is logged and dropped
+    only where no loop will run it. A test that carries on would be asserting
+    against a handler that never ran, which is the failure this exists to remove.
 
     **A BaseException on purpose.** Containment does not live at one layer: an
     event handler is invoked inside ``PointerInputNode._invoke_callback``, which
