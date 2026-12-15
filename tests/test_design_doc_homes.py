@@ -33,8 +33,8 @@ _FENCE = re.compile(r"^```mermaid\n(.*?)^```", re.S | re.M)
 _HOME_ROW = re.compile(r"^\| `([^`]+)` \| ([^|]*) \|", re.M)
 _NODE = re.compile(r"^\s*(\w+)\[\"?(.*?)\"?\]\s*$")
 _ENDPOINT_CLASS = re.compile(r"^\s*class\s+([\w,\s]+?)\s+endpoint\s*$")
-# A box labelled with a module path: "widgeting/<br>widget.py" or "menus/model.py".
-_MODULE_LABEL = re.compile(r"^[\w/]+\.py$")
+# A box labelled with a module path: "widgeting/<br>widget.py", "menus/model.py" or a page's static file.
+_MODULE_LABEL = re.compile(r"^[\w/]+\.(?:py|mjs|html)$")
 
 
 def _homes() -> dict[str, str]:
@@ -123,7 +123,7 @@ def _own_modules(text: str) -> set[str]:
 
 
 _ROW = re.compile(r"^\| ([^|]+?) \| (.*) \|$", re.M)
-_CODE = re.compile(r"`([\w/]+\.py)`")
+_CODE = re.compile(r"`([\w/]+\.(?:py|mjs|html))`")
 
 
 def _own_role_labels(text: str) -> set[str]:

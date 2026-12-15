@@ -489,7 +489,7 @@ class App:
         self.main_window.render_to_png(path)
 
     def run(self, draw_fps: Optional[float] = None, *, renderer: RendererMode = "auto"):
-        """Run the application using the pyglet backend.
+        """Run the application on the platform's backend.
 
         Realizes an OS window for every open :class:`Window`, runs the event
         loop, and returns when the exit policy says so (see

@@ -3,7 +3,8 @@
 The design doc each module is drawn in as a box of its own. A module not
 listed has no home: other pages draw it only as an endpoint. `-` is a
 module decided to have none. A package row homes every module under it
-that has no row of its own. "also claimed by" names the pages still in
+that has no row of its own. A static file of the page (`.mjs`, `.html`)
+has a row as a module does. "also claimed by" names the pages still in
 the older form that draw the module as a box of their own; each redraws it
 as an endpoint when it is rewritten to the skill.
 
@@ -41,6 +42,11 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `backends/web/input.py` | WEB_TARGET |  |
 | `backends/web/runner.py` | WEB_TARGET |  |
 | `backends/web/skia.py` | WEB_TARGET |  |
+| `backends/web/static/boot.mjs` | WEB_TARGET |  |
+| `backends/web/static/host.mjs` | WEB_TARGET |  |
+| `backends/web/static/index.html` | WEB_TARGET |  |
+| `backends/web/static/worker.mjs` | WEB_TARGET |  |
+| `backends/web/static/workers.mjs` | WEB_TARGET |  |
 | `backends/web/worker.py` | WEB_TARGET |  |
 | `common/call_probe.py` | DEV_BRIDGE |  |
 | `common/logging_once.py` | ERROR_HANDLING |  |
@@ -223,14 +229,14 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `platform/tray_sni_plan.py` | TRAY_ICON |  |
 | `platform/tray_win32.py` | TRAY_ICON |  |
 | `platform/tray_win32_plan.py` | TRAY_ICON |  |
-| `remote/codec.py` | WORKER_AND_SERVER_FUNCTIONS | also claimed by WEB_TARGET |
-| `remote/function.py` | WORKER_AND_SERVER_FUNCTIONS | also claimed by WEB_TARGET |
-| `remote/pool.py` | WORKER_AND_SERVER_FUNCTIONS | also claimed by WEB_TARGET |
-| `remote/process.py` | WORKER_AND_SERVER_FUNCTIONS | also claimed by WEB_TARGET |
-| `remote/scope.py` | WORKER_AND_SERVER_FUNCTIONS | also claimed by WEB_TARGET |
-| `remote/threads.py` | WORKER_AND_SERVER_FUNCTIONS | also claimed by WEB_TARGET |
-| `remote/worker.py` | WORKER_AND_SERVER_FUNCTIONS | also claimed by WEB_TARGET |
-| `remote/writer.py` | WORKER_AND_SERVER_FUNCTIONS | also claimed by WEB_TARGET |
+| `remote/codec.py` | WORKER_AND_SERVER_FUNCTIONS |  |
+| `remote/function.py` | WORKER_AND_SERVER_FUNCTIONS |  |
+| `remote/pool.py` | WORKER_AND_SERVER_FUNCTIONS |  |
+| `remote/process.py` | WORKER_AND_SERVER_FUNCTIONS |  |
+| `remote/scope.py` | WORKER_AND_SERVER_FUNCTIONS |  |
+| `remote/threads.py` | WORKER_AND_SERVER_FUNCTIONS |  |
+| `remote/worker.py` | WORKER_AND_SERVER_FUNCTIONS |  |
+| `remote/writer.py` | WORKER_AND_SERVER_FUNCTIONS |  |
 | `rendering/background_renderer.py` | BOX |  |
 | `rendering/fit.py` | - |  |
 | `rendering/fonts.py` | TYPOGRAPHY |  |
@@ -288,6 +294,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `web/__main__.py` | WEB_TARGET |  |
 | `web/assets.py` | WEB_TARGET |  |
 | `web/calls.py` | WEB_TARGET |  |
+| `web/packages.py` | WEB_TARGET |  |
 | `web/server.py` | WEB_TARGET |  |
 | `web/stubs.py` | WEB_TARGET |  |
 | `widgeting/binding_probe.py` | - |  |
