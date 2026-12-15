@@ -217,14 +217,14 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `platform/tray_sni_plan.py` | TRAY_ICON |  |
 | `platform/tray_win32.py` | TRAY_ICON |  |
 | `platform/tray_win32_plan.py` | TRAY_ICON |  |
-| `remote/codec.py` | CONCURRENCY_MODEL |  |
-| `remote/function.py` | CONCURRENCY_MODEL | also claimed by WEB_TARGET |
-| `remote/pool.py` | CONCURRENCY_MODEL |  |
-| `remote/process.py` | CONCURRENCY_MODEL | also claimed by WEB_TARGET |
-| `remote/scope.py` | WEB_TARGET |  |
-| `remote/threads.py` | CONCURRENCY_MODEL | also claimed by WEB_TARGET |
-| `remote/worker.py` | CONCURRENCY_MODEL | also claimed by WEB_TARGET |
-| `remote/writer.py` | CONCURRENCY_MODEL |  |
+| `remote/codec.py` | WORKER_AND_SERVER_FUNCTIONS | also claimed by WEB_TARGET |
+| `remote/function.py` | WORKER_AND_SERVER_FUNCTIONS | also claimed by WEB_TARGET |
+| `remote/pool.py` | WORKER_AND_SERVER_FUNCTIONS | also claimed by WEB_TARGET |
+| `remote/process.py` | WORKER_AND_SERVER_FUNCTIONS | also claimed by WEB_TARGET |
+| `remote/scope.py` | WORKER_AND_SERVER_FUNCTIONS | also claimed by WEB_TARGET |
+| `remote/threads.py` | WORKER_AND_SERVER_FUNCTIONS | also claimed by WEB_TARGET |
+| `remote/worker.py` | WORKER_AND_SERVER_FUNCTIONS | also claimed by WEB_TARGET |
+| `remote/writer.py` | WORKER_AND_SERVER_FUNCTIONS | also claimed by WEB_TARGET |
 | `rendering/background_renderer.py` | BOX |  |
 | `rendering/fit.py` | - |  |
 | `rendering/fonts.py` | TYPOGRAPHY |  |

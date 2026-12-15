@@ -135,7 +135,7 @@ flowchart LR
 | `widgeting/callbacks.py` | the run of an app's event handler, an async one as a task ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
 | the app's code | the app's own code: its widgets, the panes it wraps in a `Geometry` and its size callbacks |
 | `observable/` | the `State`s that hold a `Geometry`'s size and a `GeometryProxy`'s copy of it, in `observable/value.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
-| the hosts | the code that puts a root `Geometry` above a tree it mounts: `runtime/window.py` and `testing/mount.py` ([APP_WINDOW.md](APP_WINDOW.md), [CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
+| the hosts | the code that puts a root `Geometry` above a tree it mounts: `runtime/window.py` and `testing/mount.py` ([APP_WINDOW.md](APP_WINDOW.md), [TESTING.md](TESTING.md)) |
 | `widgeting/context_lookup.py` | the walk up from a widget to the nearest provider of a class ([APP_WINDOW.md](APP_WINDOW.md)) |
 
 ### Sequence
