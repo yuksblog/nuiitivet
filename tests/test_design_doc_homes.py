@@ -14,10 +14,6 @@ A story whose boxes are all homed elsewhere belongs on the page that homes
 its central module, so each diagram of a module page draws a module homed
 on it. A concept page, listed in ``homes.md``, states a promise kept on paths
 through other pages' modules, and is exempt.
-
-Only the pages written to the current skill are checked: a page that styles
-its endpoints and has no ``### Promises``. The pages still in the older form
-style no endpoints, so their own boxes cannot be told apart.
 """
 
 from __future__ import annotations
@@ -92,13 +88,8 @@ def _flowchart_modules(text: str) -> list[set[str] | None]:
     return charts
 
 
-def _migrated_pages() -> list[Path]:
-    pages = []
-    for path in sorted(DESIGN_ROOT.glob("*.md")):
-        text = path.read_text(encoding="utf-8")
-        if "classDef endpoint" in text and "\n### Promises\n" not in text:
-            pages.append(path)
-    return pages
+def _design_pages() -> list[Path]:
+    return sorted(DESIGN_ROOT.glob("*.md"))
 
 
 def _own_modules(text: str) -> set[str]:
@@ -161,13 +152,13 @@ def _drawn_modules(text: str) -> set[str]:
 
 def test_homes_table_is_found() -> None:
     assert _homes(), f"no rows read from {HOMES}"
-    assert _migrated_pages(), f"no design doc in the current form under {DESIGN_ROOT}"
+    assert _design_pages(), f"no design doc under {DESIGN_ROOT}"
 
 
 def test_each_own_box_is_drawn_on_its_home() -> None:
     homes = _homes()
     wrong: list[str] = []
-    for page in _migrated_pages():
+    for page in _design_pages():
         for module in sorted(_own_modules(page.read_text(encoding="utf-8"))):
             home = _home_of(module, homes)
             if home != page.stem:
@@ -178,7 +169,7 @@ def test_each_own_box_is_drawn_on_its_home() -> None:
 def test_each_module_in_an_own_row_is_homed_there() -> None:
     homes = _homes()
     wrong: list[str] = []
-    for page in _migrated_pages():
+    for page in _design_pages():
         for module in sorted(_drawn_modules(page.read_text(encoding="utf-8"))):
             home = _home_of(module, homes)
             if home != page.stem:
@@ -188,7 +179,7 @@ def test_each_module_in_an_own_row_is_homed_there() -> None:
 
 def test_each_module_homed_on_a_page_is_drawn_there() -> None:
     homes = _homes()
-    pages = {page.stem: page for page in _migrated_pages()}
+    pages = {page.stem: page for page in _design_pages()}
     missing: list[str] = []
     for module, home in sorted(homes.items()):
         page = pages.get(home)
@@ -210,7 +201,7 @@ def test_each_diagram_of_a_module_page_draws_a_module_homed_there() -> None:
     homes = _homes()
     concepts = _concept_pages()
     wrong: list[str] = []
-    for page in _migrated_pages():
+    for page in _design_pages():
         if page.stem in concepts:
             continue
         for index, modules in enumerate(_flowchart_modules(page.read_text(encoding="utf-8")), start=1):

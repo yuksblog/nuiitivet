@@ -39,10 +39,9 @@ edge. A module named only in the row of one of the subject's own boxes has
 its home there too. `homes.md` beside this file names each module's home; a
 change that moves a home, or gives a module one, edits that table too
 (`tests/test_design_doc_homes.py`). A module the page no longer draws as its
-own box is given another home or `-`, and the page leaves its "also claimed
-by" notes. A module an endpoint names with no row is reported, and gains
-one. A page that needs one side of a module whose home is elsewhere draws
-that side as edges to the endpoint.
+own box is given another home or `-`. A module an endpoint names with no
+row is reported, and gains one. A page that needs one side of a module whose
+home is elsewhere draws that side as edges to the endpoint.
 
 **A module with nothing to write has no home.** A module whose relations and
 rules the code already shows, such as the Skia wrapper in `rendering/skia/`,
