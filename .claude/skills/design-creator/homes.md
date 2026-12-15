@@ -34,7 +34,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `backends/pyglet/ime/macos.py` | TEXT_EDITING |  |
 | `backends/pyglet/ime/windows.py` | TEXT_EDITING |  |
 | `backends/pyglet/mouse_cursor_macos.py` | - |  |
-| `backends/pyglet/runner.py` | APP_WINDOW | also claimed by DEV_MODES, TRAY_ICON |
+| `backends/pyglet/runner.py` | APP_WINDOW | also claimed by DEV_MODES |
 | `backends/pyglet/text_commands_macos.py` | TEXT_EDITING |  |
 | `backends/pyglet/window_placement.py` | APP_WINDOW |  |
 | `backends/web/clock.py` | WEB_TARGET |  |
@@ -215,6 +215,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `platform/notification.py` | PUBLIC_ROOT |  |
 | `platform/notification_cocoa.py` | - |  |
 | `platform/notification_win32.py` | TRAY_ICON |  |
+| `platform/notify_icon_win32.py` | - |  |
 | `platform/shell_open.py` | PUBLIC_ROOT |  |
 | `platform/tray.py` | TRAY_ICON |  |
 | `platform/tray_cocoa.py` | TRAY_ICON |  |
@@ -244,7 +245,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `rendering/skia/paint_cache.py` | BOX |  |
 | `rendering/skia/skia_module.py` | - |  |
 | `rendering/visual_bounds.py` | WIDGET_ARCHITECTURE |  |
-| `runtime/app.py` | APP_WINDOW | also claimed by TRAY_ICON |
+| `runtime/app.py` | APP_WINDOW |  |
 | `runtime/app_events.py` | INTERACTION_ARCHITECTURE |  |
 | `runtime/chrome.py` | APP_WINDOW |  |
 | `runtime/gc_pacing.py` | RENDERING_PIPELINE |  |
@@ -256,7 +257,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `runtime/threading.py` | CONCURRENCY_MODEL |  |
 | `runtime/title_bar.py` | APP_WINDOW |  |
 | `runtime/ui_scale.py` | UI_SCALE |  |
-| `runtime/window.py` | APP_WINDOW | also claimed by DEV_BRIDGE, DEV_MODES, TRAY_ICON |
+| `runtime/window.py` | APP_WINDOW | also claimed by DEV_BRIDGE, DEV_MODES |
 | `runtime/window_sizing.py` | APP_WINDOW |  |
 | `scrolling/controller.py` | LAYOUT |  |
 | `scrolling/scrollbar_style.py` | - |  |

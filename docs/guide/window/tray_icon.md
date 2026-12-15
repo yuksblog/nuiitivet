@@ -41,8 +41,8 @@ separators, nested submenus, checkable items, and `State` `label` /
 
 The tray menu always renders **natively** — a Win32 popup on Windows, the
 desktop shell's menu on Linux, `NSMenu` on macOS — because it must work while
-no window exists. `shortcut=` is not displayed there (tray menus have no
-accelerator convention).
+no window exists. `shortcut=` is shown on macOS only; Windows and Linux tray
+menus have no accelerator convention.
 
 ## `installed`: whether the icon is actually showing
 
