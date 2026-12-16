@@ -14,6 +14,7 @@ from .focus import focusable
 from .hover import hoverable
 from .key_shortcut import key_shortcut
 from .lifecycle import on_mount, on_unmount
+from .overlay_obstacle import overlay_obstacle
 from .passthrough_pointer import passthrough_pointer
 from .pointer_input import pointer_input
 from .popup import popup
@@ -45,6 +46,7 @@ __all__ = [
     "on_mount",
     "on_size_changed",
     "on_unmount",
+    "overlay_obstacle",
     "passthrough_pointer",
     "pointer_input",
     "opacity",

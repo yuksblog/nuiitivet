@@ -56,6 +56,11 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
   `overlay_handle` (`OverlayAware`) or `close(target=self)`, never a bare
   `close()`
 - An `OverlayAware` widget keeps its handle only in `_overlay_handle`
+- A widget MD3 keeps a snackbar above, as a FAB or a bottom bar, marks
+  itself in `__init__` with `set_overlay_obstacle(self, True)`
+  (`overlay/obstacles.py`), so an `overlay_obstacle()` applied after wins;
+  `inside_padding=True` where its padding is an empty margin; an obstacle it
+  holds inside is cleared with `set_overlay_obstacle(inner, False)`
 - `paint(self, canvas, x, y, width, height)` when needed, side-effect free
   - What it draws beyond its rect is reported by `paint_outsets()`
   - `paint_outsets()` changed without a layout: `self._paint_outsets_changed()`

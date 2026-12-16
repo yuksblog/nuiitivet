@@ -20,6 +20,7 @@ import logging
 from typing import Any, Optional, Tuple, Type, Union, TYPE_CHECKING, cast
 
 from nuiitivet.common.logging_once import debug_once, exception_once
+from nuiitivet.overlay.obstacles import set_overlay_obstacle
 from nuiitivet.observable import ReadOnlyStateProtocol, StateProtocol
 from nuiitivet.widgeting.callbacks import invoke_event_handler, VoidCallback, BoolCallback
 from nuiitivet.animation import Animatable, LinearMotion, RgbaTupleConverter
@@ -1508,6 +1509,7 @@ class Fab(_FabBase):
         )
         self._sync_state_tokens(effective_style)
         self._setup_press_scale()
+        set_overlay_obstacle(self, True, inside_padding=True)
 
 
 class ExtendedFab(_FabBase):
@@ -1636,6 +1638,7 @@ class ExtendedFab(_FabBase):
         self.clip_content = True
         self._sync_state_tokens(effective_style)
         self._setup_press_scale()
+        set_overlay_obstacle(self, True, inside_padding=True)
 
         from nuiitivet.widgets.text import TextBase
 

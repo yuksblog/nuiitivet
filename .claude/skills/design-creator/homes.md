@@ -160,6 +160,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `modifiers/hover.py` | MODIFIER |
 | `modifiers/key_shortcut.py` | KEYBOARD_SHORTCUTS |
 | `modifiers/lifecycle.py` | MODIFIER |
+| `modifiers/overlay_obstacle.py` | - |
 | `modifiers/passthrough_pointer.py` | HIT_TESTING |
 | `modifiers/pointer_input.py` | MODIFIER |
 | `modifiers/popup.py` | MODIFIER |
@@ -200,6 +201,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `overlay/intent_resolver.py` | OVERLAY |
 | `overlay/intents.py` | - |
 | `overlay/layer_composer.py` | OVERLAY |
+| `overlay/obstacles.py` | OVERLAY |
 | `overlay/overlay.py` | OVERLAY |
 | `overlay/overlay_aware.py` | OVERLAY |
 | `overlay/overlay_entry.py` | OVERLAY |

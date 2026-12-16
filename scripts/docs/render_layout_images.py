@@ -117,6 +117,7 @@ SAMPLES = [
     ("samples/design-system/material_app/basic_usage.py", "material_app_basic_usage.png"),
     # Material Overlay
     ("samples/design-system/material_overlay/snackbar.py", "material_overlay_snackbar.png"),
+    ("samples/design-system/material_overlay/snackbar_placement.py", "material_overlay_snackbar_placement.png"),
     ("samples/design-system/material_overlay/bottom_sheet.py", "material_overlay_bottom_sheet.png"),
     ("samples/design-system/material_overlay/side_sheet.py", "material_overlay_side_sheet.png"),
     ("samples/design-system/material_overlay/loading.py", "material_overlay_loading.png"),

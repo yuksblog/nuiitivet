@@ -93,7 +93,7 @@ print(result.reason)    # OverlayDismissReason.CLOSED
 
 | Constructor | Places content relative to |
 | --- | --- |
-| `OverlayPosition.aligned(alignment, *, offset)` | the overlay root (the whole window) |
+| `OverlayPosition.aligned(alignment, *, offset, avoid_obstacles)` | the overlay root (the whole window) |
 | `OverlayPosition.anchored(rect_provider, target_anchor, content_anchor, offset)` | a widget's screen rect |
 | `OverlayPosition.at_point(x, y, *, content_anchor, offset)` | a screen point |
 | `OverlayPosition.at_pointer(event, *, content_anchor, offset)` | a `PointerEvent`'s screen point |
@@ -106,6 +106,12 @@ print(result.reason)    # OverlayDismissReason.CLOSED
 # Bottom center with 24 px upward offset
 position = nv.OverlayPosition.aligned("bottom-center", offset=(0, -24))
 ```
+
+With `avoid_obstacles=True`, a `bottom-*` placement moves up and a `top-*`
+one moves down until it clears the FABs, the toolbars and the widgets marked
+with `overlay_obstacle()`. It stays `abs(dy)` away from them. A `center-*`
+placement refuses the option with a `ValueError`. `snackbar()` places its
+snackbar this way: see [Material Overlay](../design-system/material_overlay.md#placement).
 
 ### Relative to a widget
 

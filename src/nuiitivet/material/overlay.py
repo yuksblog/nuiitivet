@@ -209,7 +209,7 @@ class MaterialOverlay(Overlay):
             widget,
             passthrough=True,
             timeout=float(duration),
-            position=OverlayPosition.aligned("bottom-center", offset=(0.0, -24.0)),
+            position=OverlayPosition.aligned("bottom-center", offset=(0.0, -24.0), avoid_obstacles=True),
             transition=MaterialTransitions.snackbar(),
         )
 

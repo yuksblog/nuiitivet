@@ -202,6 +202,7 @@ static `nv.Navigator.push(...)` calls, and there is no `.root()` accessor. In
 | `showDialog(context:, builder:)` returning a Future | `await nv.Overlay.of(self).dialog(nv.BasicDialog(...))` |
 | close a dialog with a result | `handle.close(value)` on the handle `dialog()` returned, or `self.overlay_handle.close(value)` in an `nv.OverlayAware` dialog (not `Navigator.pop(value)`) |
 | `ScaffoldMessenger.of(context).showSnackBar(...)` | `nv.Overlay.of(self).snackbar("Saved")` |
+| a snackbar kept off a bar by the caller: Android's `setAnchorView(fab)`, or `snackbar(..., position=...)` | `nv.Overlay.of(self).snackbar("Saved")` alone: it already sits above FABs and Material toolbars. Mark a bar of your own with `.modifier(nv.overlay_obstacle())` |
 | `showSearch(context:, delegate: SearchDelegate())` (Flutter) — a full-screen search route | There is **no full-screen search widget**. Put `nv.SearchBar(...)` in a screen you lay out yourself, and push that screen like any other; or use `nv.DockedSearchBar(..., content=...)` for a dropdown. The bar animates its own 24dp → 12dp inset either way |
 | routing tables of string paths only | Intent-based `nv.Navigator.intents(initial=..., routes={Intent: lambda i: Screen()})` |
 

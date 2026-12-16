@@ -39,6 +39,7 @@ from nuiitivet.material.theme.color_role import ColorRole
 from nuiitivet.modifiers.popup import popup
 from nuiitivet.modifiers.transform import opacity, translate
 from nuiitivet.observable import State, StateProtocol
+from nuiitivet.overlay.obstacles import set_overlay_obstacle
 from nuiitivet.observable import runtime
 from nuiitivet.widgeting.callbacks import VoidCallback, invoke_event_handler
 from nuiitivet.widgeting.widget import Widget
@@ -283,6 +284,8 @@ def _build_morph_fab_class() -> type:
             # Progress: 0.0 = closed (full size), 1.0 = open (56dp circle).
             self._morph_anim: Animatable = Animatable(0.0, motion=EXPRESSIVE_DEFAULT_SPATIAL)
             super().__init__(icon, on_click=on_click, style=style)
+            # The menu is the obstacle; one of its parts would outlive the menu's opt-out.
+            set_overlay_obstacle(self, False)
 
         def on_mount(self) -> None:
             super().on_mount()
@@ -531,6 +534,7 @@ class FabMenu(Widget):
             )
         )
         self.add_child(self._inner)
+        set_overlay_obstacle(self, True, inside_padding=True)
 
     @property
     def is_open(self) -> State[bool]:

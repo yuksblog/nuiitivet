@@ -9,6 +9,7 @@ from nuiitivet.layout.row import Row
 from nuiitivet.material.buttons import Button, Fab, IconButton, IconToggleButton, ToggleButton
 from nuiitivet.material.styles.toolbar_style import ToolbarStyle
 from nuiitivet.modifiers.tooltip import TooltipBox
+from nuiitivet.overlay.obstacles import set_overlay_obstacle
 from nuiitivet.rendering.padding import PaddingLike, parse_padding
 from nuiitivet.rendering.sizing import Sizing, SizingLike
 from nuiitivet.layout.measure import preferred_size as measure_preferred_size
@@ -177,6 +178,7 @@ class DockedToolbar(_ToolbarBase):
             alignment="center",
             key=key,
         )
+        set_overlay_obstacle(self, True)
 
     def _apply_toolbar_style(self, style: ToolbarStyle) -> None:
         super()._apply_toolbar_style(style)
@@ -294,6 +296,7 @@ class _FloatingToolbarBase(_ToolbarBase):
             alignment="center",
             key=key,
         )
+        set_overlay_obstacle(self, True, inside_padding=True)
 
     def _apply_toolbar_style(self, style: ToolbarStyle) -> None:
         """Push ``style`` onto the inner container and re-derive the edge inset.
