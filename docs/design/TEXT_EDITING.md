@@ -433,13 +433,13 @@ flowchart LR
 ## The macOS IME Patch
 
 On macOS the IME patch takes the input method's marked text from pyglet's
-text view. It answers where the caret is on the screen.
+text view. On an Intel Mac it answers where the caret is on the screen.
 
 ### Structure
 
 #### The OS asks where the caret is
 
-A question from the OS input method, from the text view to the caret on
+A question from the OS input method on an Intel Mac, to the caret's place on
 the screen.
 
 ```mermaid
@@ -480,8 +480,13 @@ flowchart LR
 
 | Module | Role |
 | --- | --- |
-| `backends/pyglet/ime/macos.py` | the methods added to pyglet's text view through the Objective-C runtime, which take the marked text and answer the caret's rect |
+| `backends/pyglet/ime/macos.py` | the methods added to pyglet's text view through the Objective-C runtime, through which the OS input method talks to the window |
 | `platform/ime.py` | `IMEManager` (Overview) |
 | the OS input method | the OS's composition of text (Overview) |
 | the backend | the loop that delivers the OS events (Overview) |
 | the window | the entry of every input event, and the scale it draws at (Overview) |
+
+### Rules
+
+- No method the patch adds to pyglet's text view returns a struct, except
+  `firstRectForCharacterRange:actualRange:` on an Intel Mac.

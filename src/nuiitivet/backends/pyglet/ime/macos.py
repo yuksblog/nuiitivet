@@ -1,5 +1,6 @@
 import ctypes
 import logging
+import platform
 import sys
 import weakref
 from typing import Any, Optional
@@ -68,7 +69,7 @@ else:
     IMP_TYPE = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, NSRange, NSRange)
 
     # Callback for firstRectForCharacterRange:actualRange:
-    # On x86_64/arm64, large struct return (NSRect) is handled via a hidden first argument (pointer to result).
+    # On x86_64 the NSRect is returned through a hidden first argument (pointer to result).
     # void (*)(NSRect *, id, SEL, NSRange, NSRangePointer)
     IMP_TYPE_RECT = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, NSRange, ctypes.c_void_p)
 
@@ -180,7 +181,8 @@ else:
 
         ``window`` is the pyglet window (composition events are dispatched to
         it), ``win`` the nuiitivet Window model whose per-window ``ime`` state
-        positions the candidate window.
+        positions the candidate window on an Intel Mac. On Apple silicon the
+        candidate window stays where AppKit puts it.
         """
         global _patch_installed
 
@@ -203,7 +205,10 @@ else:
             libobjc.class_addMethod.restype = ctypes.c_bool
 
             libobjc.class_addMethod(PygletTextView, sel, imp_ptr, types)
-            libobjc.class_addMethod(PygletTextView, sel_rect, imp_rect_ptr, types_rect)
+            # arm64 returns the NSRect in registers, which no ctypes callback can fill: there the
+            # hidden-pointer callback overwrites the view itself. The view keeps AppKit's own rect.
+            if platform.machine() == "x86_64":
+                libobjc.class_addMethod(PygletTextView, sel_rect, imp_rect_ptr, types_rect)
 
             _patch_installed = True
 
