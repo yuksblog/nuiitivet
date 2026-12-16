@@ -300,7 +300,7 @@ flowchart LR
     bridge -- "asks whether a modal child blocks it" --> window
     window -- "lists the open windows, for a modal child" --> app
     window -- "hands on a pointer event no modal child blocks" --> input
-    window -- "hands on a key or text no modal child blocks" --> nodes
+    window -- "hands on a key, text or semantics action no modal child blocks" --> nodes
 
     classDef endpoint fill:none
     class bridge,input,nodes endpoint
@@ -395,9 +395,10 @@ sequenceDiagram
 - Every widget of a window's tree, the overlay's entries included, sits
   under the window's `AppScope`, then its `WindowScope`, then the root
   `Geometry`.
-- While an open modal child blocks a window, `_dispatch_mouse_*`,
-  `_dispatch_key_*`, `_dispatch_text*`, `_dispatch_ime_composition` and
-  `_dispatch_file_drop` deliver nothing.
+- While an open modal child blocks a window, no input reaches its tree: no
+  pointer, key, text, IME or file-drop event, no semantics action and no
+  modifier change. The reset of the modifier keys when the window deactivates
+  still reaches it.
 - Nothing in `runtime/` imports `backends/`, `dev/` or pyglet at module top
   level.
 - `runtime/` imports no design system's package.

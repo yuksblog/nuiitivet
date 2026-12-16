@@ -398,3 +398,20 @@ def test_an_action_the_entry_does_not_take_is_refused() -> None:
     assert window.perform_semantics_action(_only(tree, SemanticsRole.TEXT).id, SemanticsAction.ACTIVATE) is False
     assert window.perform_semantics_action(10**9, SemanticsAction.ACTIVATE) is False
     assert clicks == []
+
+
+def test_an_action_in_a_window_a_modal_child_blocks_does_nothing() -> None:
+    clicks: list[bool] = []
+    _ = App(Window(content=Container()))
+    parent = Window(content=Column([Button("Save", on_click=lambda: clicks.append(True))])).open()
+    assert parent.root is not None
+    parent.root.layout(400, 400)
+    modal = Window(content=Container(), parent=parent, modal=True).open()
+    entry = _only(parent.semantics_tree(), SemanticsRole.BUTTON)
+
+    assert parent.perform_semantics_action(entry.id, SemanticsAction.ACTIVATE) is False
+    assert clicks == []
+
+    modal.close()
+    assert parent.perform_semantics_action(entry.id, SemanticsAction.ACTIVATE) is True
+    assert clicks == [True]

@@ -6,6 +6,8 @@ pointer so ``pointer_input(on_modifier_keys_change=...)`` fires even while the
 pointer is stationary. The mask is cleared on window deactivation.
 """
 
+from nuiitivet.layout.container import Container
+from nuiitivet.runtime.app import App
 from nuiitivet.runtime.pointer import PointerCaptureManager
 from nuiitivet.runtime.window import Window
 from nuiitivet.input.codes import BUTTON_LEFT, MOD_ALT
@@ -31,6 +33,9 @@ class _FakeApp:
         self._primary_pointer_id = 1
         self._last_hover_target = hover_target
         self.invalidated = 0
+
+    def _modal_blocked(self) -> bool:
+        return False
 
     def invalidate(self, immediate: bool = False) -> None:
         del immediate
@@ -101,3 +106,40 @@ def test_modifier_change_delivered_while_captured_outside():
 
     app._set_modifier_keys(MOD_ALT)
     assert seen == [MOD_ALT]
+
+
+def _hovered_parent(seen: list[int]) -> Window:
+    region = _region(on_modifier_keys_change=lambda e: seen.append(e.modifier_keys))
+    parent = Window(content=region).open()
+    assert parent.root is not None
+    parent.root.layout(400, 400)
+    parent._dispatch_mouse_motion(10, 15)
+    return parent
+
+
+def test_modifier_press_over_a_modal_blocked_window_reaches_no_handler():
+    seen: list[int] = []
+    _ = App(Window(content=Container()))
+    parent = _hovered_parent(seen)
+    modal = Window(content=Container(), parent=parent, modal=True).open()
+
+    parent._set_modifier_keys(MOD_ALT)
+    assert seen == []
+    assert parent.modifier_keys == MOD_ALT
+
+    modal.close()
+    parent._set_modifier_keys(0)
+    assert seen == [0]
+
+
+def test_deactivation_reset_reaches_a_handler_behind_a_modal():
+    seen: list[int] = []
+    _ = App(Window(content=Container()))
+    parent = _hovered_parent(seen)
+    parent._set_modifier_keys(MOD_ALT)
+
+    # Opening the modal deactivates the parent while the modifier is held.
+    Window(content=Container(), parent=parent, modal=True).open()
+    parent._clear_modifier_keys()
+
+    assert seen == [MOD_ALT, 0]

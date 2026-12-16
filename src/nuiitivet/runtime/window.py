@@ -1792,13 +1792,18 @@ class Window:
     def perform_semantics_action(self, entry_id: int, action: SemanticsAction) -> bool:
         """Do what assistive technology asked of one entry of the tree.
 
+        While an open modal child blocks this window, nothing happens.
+
         Args:
             entry_id: The entry's id in :meth:`semantics_tree`.
             action: What to do.
 
         Returns:
-            Whether the entry exists and takes the action.
+            Whether the entry exists and takes the action; False while a modal
+            child blocks this window.
         """
+        if self._modal_blocked():
+            return False
         return perform_semantics_action(self, entry_id, action)
 
     def _occluding_overlay_content(self) -> Optional[Widget]:
@@ -2335,6 +2340,8 @@ class Window:
         to the widget under (or capturing) the pointer via
         :meth:`_dispatch_modifier_keys_change` so ``pointer_input`` handlers can
         react to a modifier press/release even while the pointer is stationary.
+        While an open modal child blocks this window, the mask changes and no
+        event is delivered.
         """
         try:
             new_mask = int(modifier_keys)
@@ -2344,17 +2351,20 @@ class Window:
         if new_mask == self._modifier_keys:
             return
         self._modifier_keys = new_mask
-        self._dispatch_modifier_keys_change()
+        if not self._modal_blocked():
+            self._dispatch_modifier_keys_change()
 
     def _clear_modifier_keys(self) -> None:
         """Clear the authoritative modifier-key mask (framework-internal).
 
         Called when the window loses focus so that a modifier released while the
-        app was inactive cannot leave a permanently stuck mask.
+        app was inactive cannot leave a permanently stuck mask. The synthetic
+        pointer event goes out even while an open modal child blocks this window.
         """
         if self._modifier_keys == 0:
             return
         self._modifier_keys = 0
+        # Opening a modal deactivates its parent: a gated reset would leave a handler holding the modifier.
         self._dispatch_modifier_keys_change()
 
     def _dispatch_modifier_keys_change(self) -> None:
