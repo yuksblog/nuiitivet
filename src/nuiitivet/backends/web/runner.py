@@ -16,7 +16,7 @@ from nuiitivet.backends.web import skia
 from nuiitivet.backends.web.clock import BrowserClock
 from nuiitivet.backends.web.input import button_code, buttons_mask, cursor_css, key_name, wheel_steps
 from nuiitivet.common.logging_once import exception_once, warning_once
-from nuiitivet.input.codes import MOD_ALT, MOD_CTRL, MOD_META, MOD_SHIFT, text_motion_for_key
+from nuiitivet.input.codes import MOD_ALT, MOD_CTRL, MOD_META, MOD_SHIFT, accel_mask, text_motion_for_key
 from nuiitivet.layout.layout_utils import layout_frame
 from nuiitivet.observable.runtime import set_clock
 from nuiitivet.platform.clipboard import BrowserClipboard, get_system_clipboard
@@ -193,7 +193,7 @@ class _Loop:
         clipboard = get_system_clipboard()
         if isinstance(clipboard, BrowserClipboard):
             clipboard.receive(text)
-        self._edit("web_paste_exc", lambda win: win._dispatch_key_press("v", MOD_CTRL))
+        self._edit("web_paste_exc", lambda win: win._dispatch_key_press("v", accel_mask()))
 
     def _edit(self, key: str, dispatch: Any) -> None:
         win = self._window

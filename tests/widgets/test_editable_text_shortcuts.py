@@ -11,6 +11,7 @@ import pytest
 from nuiitivet.input.codes import MOD_CTRL, MOD_META
 from nuiitivet.widgets.editable_text import EditableText
 from nuiitivet.widgets.text_editing import TextEditingValue, TextRange
+from tests.helpers.browser_host import in_browser
 
 
 class _Clipboard:
@@ -25,18 +26,27 @@ class _Clipboard:
 
 
 def _field(monkeypatch: pytest.MonkeyPatch, platform: str, clipboard: _Clipboard) -> EditableText:
-    """A field holding ``hello`` with ``ell`` selected, on *platform*."""
+    """A field holding ``hello`` with ``ell`` selected, on *platform*.
+
+    ``browser on <navigator.platform>`` stands for a page in a browser.
+    """
     monkeypatch.setattr("nuiitivet.widgets.editable_text.get_system_clipboard", lambda: clipboard)
     field = EditableText(value="hello")
     field._state_internal.value = TextEditingValue("hello", TextRange(1, 4))
-    monkeypatch.setattr("sys.platform", platform)
+    if platform.startswith("browser on "):
+        in_browser(monkeypatch, platform.removeprefix("browser on "))
+    else:
+        monkeypatch.setattr("sys.platform", platform)
     return field
 
 
+@pytest.mark.parametrize("platform", ["darwin", "browser on MacIntel"])
 @pytest.mark.parametrize("key", ["a", "c", "x", "v"])
-def test_ctrl_with_a_shortcut_letter_leaves_the_field_alone_on_macos(monkeypatch: pytest.MonkeyPatch, key: str) -> None:
+def test_ctrl_with_a_shortcut_letter_leaves_the_field_alone_on_macos(
+    monkeypatch: pytest.MonkeyPatch, platform: str, key: str
+) -> None:
     clipboard = _Clipboard("kept")
-    field = _field(monkeypatch, "darwin", clipboard)
+    field = _field(monkeypatch, platform, clipboard)
 
     assert field._handle_key(key, MOD_CTRL) is False
 
@@ -50,8 +60,8 @@ def test_ctrl_with_a_shortcut_letter_leaves_the_field_alone_on_macos(monkeypatch
         ("darwin", MOD_META),
         ("win32", MOD_CTRL),
         ("linux", MOD_CTRL),
-        ("emscripten", MOD_CTRL),
-        ("emscripten", MOD_META),
+        ("browser on MacIntel", MOD_META),
+        ("browser on Win32", MOD_CTRL),
     ],
 )
 def test_the_accelerator_selects_all_copies_cuts_and_pastes(

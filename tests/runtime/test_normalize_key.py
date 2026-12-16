@@ -23,8 +23,8 @@ from nuiitivet.input.codes import (
     TEXT_MOTION_LEFT,
     TEXT_MOTION_RIGHT,
     TEXT_MOTION_UP,
+    accel_held,
 )
-from nuiitivet.widgets.text_editing import shortcut_held
 
 
 @pytest.mark.parametrize(
@@ -86,7 +86,7 @@ def test_normalize_key_ctrl_a_reaches_editable_text_shortcut(monkeypatch: pytest
     name, modifier_keys = _normalize_key(pyglet_key.A, pyglet_key.MOD_CTRL)
     monkeypatch.setattr("sys.platform", "win32")
     assert name == "a"
-    assert shortcut_held(modifier_keys)
+    assert accel_held(modifier_keys)
 
 
 def test_normalize_key_cmd_a_reaches_editable_text_shortcut(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -94,7 +94,7 @@ def test_normalize_key_cmd_a_reaches_editable_text_shortcut(monkeypatch: pytest.
     name, modifier_keys = _normalize_key(pyglet_key.A, pyglet_key.MOD_COMMAND)
     monkeypatch.setattr("sys.platform", "darwin")
     assert name == "a"
-    assert shortcut_held(modifier_keys)
+    assert accel_held(modifier_keys)
 
 
 def test_normalize_key_shift_arrow_reaches_slider_coarse_step() -> None:

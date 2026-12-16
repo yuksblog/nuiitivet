@@ -8,6 +8,7 @@ import pytest
 
 from nuiitivet.input.codes import MOD_ACCEL, MOD_CTRL, MOD_META
 from nuiitivet.input.shortcut import Shortcut
+from tests.helpers.browser_host import in_browser
 
 
 def test_display_macos_symbols(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -41,3 +42,10 @@ def test_display_resolves_accel_per_platform(monkeypatch: pytest.MonkeyPatch) ->
     assert linux_label == "Ctrl+S"
     # Sanity: the underlying masks differ per platform.
     assert MOD_CTRL != MOD_META
+
+
+@pytest.mark.parametrize("host, label", [("MacIntel", "⌘S"), ("Win32", "Ctrl+S")])
+def test_display_in_a_browser_follows_the_host_os(monkeypatch: pytest.MonkeyPatch, host: str, label: str) -> None:
+    in_browser(monkeypatch, host)
+
+    assert Shortcut.parse("Accel+S").display == label
