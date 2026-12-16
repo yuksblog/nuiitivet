@@ -31,6 +31,7 @@ from nuiitivet.theme.theme import Theme
 from nuiitivet.theme.type_scale import TypeScaleToken
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
 from nuiitivet.widgets.box import Box
+from nuiitivet.widgets.interaction import FocusNode, FocusSource
 
 from .controller import MenuBarController
 from nuiitivet.menus import MenuEntry
@@ -68,6 +69,7 @@ class MenuBarWidget(ComposableWidget):
         self._palette = MenuBarThemeData()
         self._top_widgets: Dict[int, "_MenuBarTopItem"] = {}
         self._open_index: Optional[int] = None
+        self._opened_from_keyboard = False
         self._handle: Optional["OverlayHandle[object]"] = None
         self._popup: Optional[Widget] = None
         self._open_subscriptions: List[object] = []
@@ -138,7 +140,7 @@ class MenuBarWidget(ComposableWidget):
         return fire
 
     def on_unmount(self) -> None:
-        self.close_menu()
+        self._close(return_focus=False)
         super().on_unmount()
 
     # ---- Activation ----------------------------------------------------------
@@ -170,6 +172,15 @@ class MenuBarWidget(ComposableWidget):
 
     def open_menu(self, index: int, *, via_keyboard: bool = False) -> None:
         """Open the popup for a top-level item (or activate an action item)."""
+        self._open(index, from_keyboard=via_keyboard)
+
+    def _open(self, index: int, *, from_keyboard: bool, rebuilt_from: Optional[int] = None) -> None:
+        """Open the popup for ``index``.
+
+        ``rebuilt_from`` is the position of the item that held the focus in the
+        popup this one replaces. The new popup focuses the item at that
+        position where the keyboard drives it, in place of the first.
+        """
         item = self._model.items[index]
         if item.is_separator or not item.resolved_enabled():
             return
@@ -177,7 +188,8 @@ class MenuBarWidget(ComposableWidget):
             self.activate(item)
             return
 
-        self.close_menu()
+        # The menu opening next takes the focus.
+        self._close(return_focus=False)
 
         try:
             overlay = Overlay.of(self, root=True)
@@ -189,6 +201,8 @@ class MenuBarWidget(ComposableWidget):
             return
 
         popup = _MenuBarPopup(self, self._build_popup_entries(item.submenu))
+        if rebuilt_from is not None and rebuilt_from < len(popup._focusable_items):
+            popup._open_item = popup._focusable_items[rebuilt_from]
         position = OverlayPosition.anchored(
             lambda: top.global_visual_rect,
             target_anchor="bottom-left",
@@ -205,23 +219,57 @@ class MenuBarWidget(ComposableWidget):
         )
         self._popup = popup
         self._open_index = index
+        self._opened_from_keyboard = from_keyboard
         top.set_open(True)
-        if via_keyboard:
+        if from_keyboard and rebuilt_from is None:
             popup.focus_first_item()
         self._subscribe_open_items(item.submenu)
 
     def close_menu(self) -> None:
-        """Close the open popup, if any, and clear the bar's open state."""
+        """Close the open popup, if any, and clear the bar's open state.
+
+        The focus goes back to the menu's title, as in the WAI-ARIA menubar
+        pattern, when the menu was opened from the keyboard or is closed by a
+        key. A menu the pointer opened and closed leaves no focus behind.
+        """
+        self._close(return_focus=True)
+
+    def _close(self, *, return_focus: bool) -> None:
         handle, self._handle = self._handle, None
-        self._popup = None
-        if self._open_index is not None:
-            top = self._top_widgets.get(self._open_index)
+        popup, self._popup = self._popup, None
+        index, self._open_index = self._open_index, None
+        from_keyboard, self._opened_from_keyboard = self._opened_from_keyboard, False
+        if index is not None:
+            top = self._top_widgets.get(index)
             if top is not None:
                 top.set_open(False)
-            self._open_index = None
+                if return_focus:
+                    self._return_focus(top, popup, from_keyboard=from_keyboard)
         self._dispose_open_subscriptions()
         if handle is not None:
             handle.close()
+
+    def _return_focus(self, top: "_MenuBarTopItem", popup: Optional[Widget], *, from_keyboard: bool) -> None:
+        """Focus ``top`` if the closing menu holds the focus, or nothing does.
+
+        The focus takes the source of the input that closed the menu: a click
+        leaves the title without a focus ring.
+        """
+        from nuiitivet.widgeting.context_lookup import find_window
+
+        window = find_window(self)
+        if window is None:
+            return
+        source = window._last_input_source
+        if not from_keyboard and source is not FocusSource.KEYBOARD:
+            return
+        focused = window._focused_node
+        # An outside tap arrives after the popup's unmount, which cleared the focus.
+        if focused is not None and not (isinstance(popup, Menu) and popup._holds_focus()):
+            return
+        node = top.get_node(FocusNode)
+        if isinstance(node, FocusNode):
+            node.request_focus(source)
 
     def popup_gone(self, popup: Widget) -> None:
         """The popup left the tree: sync the bar state on a real dismissal.
@@ -276,8 +324,15 @@ class MenuBarWidget(ComposableWidget):
                 dispose()
 
     def _refresh_open_menu(self) -> None:
-        if self._open_index is not None:
-            self.open_menu(self._open_index)
+        if self._open_index is None:
+            return
+        popup = self._popup
+        rebuilt_from: Optional[int] = None
+        if isinstance(popup, Menu) and popup._holds_focus():
+            focused = popup._focused_item()
+            if focused is not None:
+                rebuilt_from = popup._focusable_items.index(focused)
+        self._open(self._open_index, from_keyboard=self._opened_from_keyboard, rebuilt_from=rebuilt_from)
 
     # ---- Popup adapter ----------------------------------------------------------
 
