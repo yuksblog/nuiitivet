@@ -80,6 +80,7 @@ ListAction = Union[IconButton, IconToggleButton]
 Corners = Tuple[float, float, float, float]
 
 _SIDES = ("leading", "trailing")
+_SINGLE_CONTROLS = ("radio", None)
 _MULTI_CONTROLS = ("checkbox", "switch")
 _IMAGE_KINDS = ("image", "video", "large_video")
 _MAX_ACTIONS = 3
@@ -103,26 +104,24 @@ _CONTROL_ROLES = {
 class _Selection(Generic[S]):
     """What a list's selection holds, where it is kept, and the control that shows it."""
 
-    _control: str = "radio"
-
     def __init__(
         self,
         selected: Any,
         initial: S,
         on_change: Callable[[S], None] | None,
-        side: SelectionSide,
+        side: Optional[SelectionSide],
+        control: Optional[str],
+        role: str,
     ) -> None:
-        if side not in _SIDES:
+        if control is not None and side not in _SIDES:
             raise ValueError(f"side must be one of {_SIDES}, got {side!r}")
         self._external: ReadOnlyStateProtocol[S] | None = selected if isinstance(selected, StateBase) else None
         self._internal: State[S] = State(initial)
         self._on_change = on_change
-        self._side: SelectionSide = side
-
-    @property
-    def side(self) -> SelectionSide:
-        """The side of each item its control sits on."""
-        return self._side
+        self._side: Optional[SelectionSide] = side
+        # The control each item draws, ``None`` for none; the role each item tells assistive technology.
+        self._control: Optional[str] = control
+        self._role = role
 
     @property
     def _source(self) -> ReadOnlyStateProtocol[S]:
@@ -163,14 +162,22 @@ class _Selection(Generic[S]):
 
 
 class SingleSelection(_Selection[Optional[T]], Generic[T]):
-    """One selected item of a ``ListGroup``, shown by a radio button on each item."""
+    """One selected item of a ``ListGroup``, shown by a radio button on each item.
+
+    With ``control=None`` the items draw no radio button: the selected item
+    shows by its container and content colours alone, and both sides of
+    each item stay free for its own elements. This is the list of a
+    list-detail screen, whose chosen row stays highlighted. The keys and
+    what assistive technology hears stay those of a radio group.
+    """
 
     def __init__(
         self,
         selected: T | None | StateProtocol[T | None] = None,
         *,
+        control: Literal["radio"] | None = "radio",
         on_change: Callable[[T | None], None] | None = None,
-        side: Literal["leading", "trailing"] = "trailing",
+        side: Literal["leading", "trailing"] | None = None,
     ) -> None:
         """Initialize SingleSelection.
 
@@ -179,17 +186,40 @@ class SingleSelection(_Selection[Optional[T]], Generic[T]):
                 or a State of it. A click writes a writable State. A
                 read-only State is never written; the list shows what it
                 holds.
+            control: The control each item draws: ``"radio"``, or ``None``
+                to show the selection by the selected colours alone.
             on_change: Called with the ``value`` of the item the user selects.
             side: The side of each item the radio button sits on:
-                ``"leading"`` or ``"trailing"``.
+                ``"leading"`` or ``"trailing"``. Defaults to ``"trailing"``.
+                A wide list takes ``"leading"``: a trailing radio button
+                ends up far from the label it belongs to.
+
+        Raises:
+            ValueError: ``control`` is neither ``"radio"`` nor ``None``, or
+                ``side`` is given with ``control=None``.
         """
+        if control not in _SINGLE_CONTROLS:
+            raise ValueError(f"control must be one of {_SINGLE_CONTROLS}, got {control!r}")
+        if control is None and side is not None:
+            raise ValueError("SingleSelection.side is not allowed with control=None: no control takes a side")
         initial: T | None = selected.value if isinstance(selected, StateBase) else cast("T | None", selected)
-        super().__init__(selected, initial, on_change, side)
+        side = None if control is None else side or "trailing"
+        super().__init__(selected, initial, on_change, side, control, "radio")
 
     @property
     def selected(self) -> T | None:
         """The ``value`` of the selected item, ``None`` for none."""
         return self._current()
+
+    @property
+    def control(self) -> Optional[str]:
+        """The control each item draws: ``"radio"``, or ``None`` for none."""
+        return self._control
+
+    @property
+    def side(self) -> Optional[SelectionSide]:
+        """The side of each item the radio button sits on, ``None`` with ``control=None``."""
+        return self._side
 
     def _contains(self, value: object) -> bool:
         return value is not None and self._current() == value
@@ -219,15 +249,16 @@ class MultiSelection(_Selection["frozenset[T]"], Generic[T]):
             on_change: Called with the selected values after the user
                 selects or deselects an item.
             side: The side of each item the control sits on: ``"leading"``
-                or ``"trailing"``.
+                or ``"trailing"``. A wide list such as a file list takes
+                ``"leading"``: a trailing control ends up far from the label
+                it belongs to.
         """
         if control not in _MULTI_CONTROLS:
             raise ValueError(f"control must be one of {_MULTI_CONTROLS}, got {control!r}")
         initial: frozenset[T] = (
             selected.value if isinstance(selected, StateBase) else frozenset(cast("frozenset[T]", selected))
         )
-        super().__init__(selected, initial, on_change, side)
-        self._control = control
+        super().__init__(selected, initial, on_change, side, control, control)
 
     @property
     def selected(self) -> frozenset[T]:
@@ -235,9 +266,14 @@ class MultiSelection(_Selection["frozenset[T]"], Generic[T]):
         return self._current()
 
     @property
+    def side(self) -> SelectionSide:
+        """The side of each item the control sits on."""
+        return cast(SelectionSide, self._side)
+
+    @property
     def control(self) -> str:
         """The control each item draws: ``"checkbox"`` or ``"switch"``."""
-        return self._control
+        return cast(str, self._control)
 
     def _assign(self, value: frozenset[T]) -> None:
         super()._assign(frozenset(value))
@@ -346,6 +382,8 @@ class ListItem(InteractiveWidget):
     # What the list tells the item when it mounts; until then the item stands as a list's only one.
     _control_kind: Optional[str] = None
     _control_side: Optional[str] = None
+    # The role the item tells assistive technology in a list with a selection, drawn control or not.
+    _selection_role: Optional[str] = None
     _control: Optional[Widget] = None
     _built_for: Optional[Tuple[ListStyle, Optional[str], Optional[str]]] = None
     _selected = False
@@ -481,6 +519,8 @@ class ListItem(InteractiveWidget):
                 kind = type(self.option_value).__name__
                 message = f"ListItem.value must be hashable in a list with a MultiSelection, got {kind}"
                 raise TypeError(message) from None
+        if selection.side is None:
+            return
         if selection.side == "leading":
             taken = _given(
                 leading_icon=self._leading_icon,
@@ -514,6 +554,7 @@ class ListItem(InteractiveWidget):
             self.enable_click(
                 on_click=self._toggle_selection, on_press=self._handle_press, on_release=self._handle_press
             )
+        self._selection_role = selection._role if selection is not None else None
         self._interactive = selection is not None or self._user_on_click is not None
         self._sync_selected()
 
@@ -866,10 +907,10 @@ class ListItem(InteractiveWidget):
     # --- Behaviour -------------------------------------------------------------
 
     def _semantics(self) -> Optional[Semantics]:
-        kind = self._control_kind
-        if kind is not None:
+        role = self._selection_role
+        if role is not None:
             toggled = ToggleState.ON if self._selected else ToggleState.OFF
-            return Semantics(role=_CONTROL_ROLES[kind], toggled=toggled, disabled=self.disabled)
+            return Semantics(role=_CONTROL_ROLES[role], toggled=toggled, disabled=self.disabled)
         if not self._interactive:
             return None
         return Semantics(role=SemanticsRole.BUTTON, disabled=self.disabled)
@@ -1440,8 +1481,8 @@ class ListGroup(InteractionHostMixin, Container):
             items: The items, top to bottom.
             selection: What the list selects: a ``SingleSelection`` or a
                 ``MultiSelection``. A click on an item selects it, and each
-                item draws the selection's control. ``None`` for a list of
-                action and non-interactive items.
+                item draws the selection's control, if it has one. ``None``
+                for a list of action and non-interactive items.
             width: List width.
             height: List height.
             padding: Insets from the allocated rect to the items.

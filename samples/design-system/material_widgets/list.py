@@ -5,6 +5,7 @@ from __future__ import annotations
 import nuiitivet.material as nv
 
 FILES = [("report.pdf", "1.2 MB"), ("budget.xlsx", "48 KB"), ("notes.txt", "2 KB")]
+STEPS = [("crop", "Crop", 12), ("blur_on", "Blur", 3), ("tune", "Adjust", 7)]
 
 
 class ListDemo(nv.ComposableWidget):
@@ -14,11 +15,12 @@ class ListDemo(nv.ComposableWidget):
         self.checked = nv.State(frozenset({"report.pdf"}))
         self.opened = nv.State("Nothing opened yet")
         self.more_sounds = nv.State(True)
+        self.step = nv.State[str | None]("blur_on")
 
     def build(self) -> nv.Widget:
         return nv.Column(
             [
-                nv.Row([self._settings(), self._ringtones(), self._files()], gap=24, width="wt"),
+                nv.Row([self._settings(), self._ringtones(), self._files(), self._steps()], gap=24, width="wt"),
                 nv.Text(self.opened),
             ],
             gap=16,
@@ -74,6 +76,15 @@ class ListDemo(nv.ComposableWidget):
             selection=nv.MultiSelection(self.checked, side="leading"),
         )
 
+    def _steps(self) -> nv.Widget:
+        return nv.ListGroup.builder(
+            STEPS,
+            lambda step, index: nv.ListItem(step[1], leading_icon=step[0], trailing_text=f"({step[2]})", value=step[0]),
+            # The list of a list-detail screen: the chosen row stays highlighted, with no radio button.
+            selection=nv.SingleSelection(self.step, control=None),
+            width=160,
+        )
+
     def _open(self, name: str) -> None:
         self.opened.value = f"Opened: {name}"
 
@@ -83,7 +94,7 @@ def build_root() -> nv.Widget:
 
 
 def main(png_path: str = "") -> None:
-    app = nv.App(nv.Window(content=build_root, title="List", width=960, height=420))
+    app = nv.App(nv.Window(content=build_root, title="List", width=1160, height=420))
     if png_path:
         app.render_to_png(png_path)
     else:

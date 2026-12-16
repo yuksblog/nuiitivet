@@ -149,6 +149,7 @@ catalog below), not a job for `Container` — its box is layout-only.
 | Slider for a value something else owns | `HorizontalSlider.deferred` (+ vertical/centered variants) | `nv.HorizontalSlider.deferred(device.gain.map(float), on_commit=device.apply_gain)` |
 | Chips | `AssistChip` / `FilterChip` / `InputChip` / `SuggestionChip` | `nv.FilterChip("Tag", selected=obs)` |
 | Pick one row of a list, or several | `ListGroup` + `SingleSelection` / `MultiSelection` | `nv.ListGroup([nv.ListItem("Chime", value="chime")], selection=nv.SingleSelection(obs))` |
+| Pick the row a detail pane shows, highlighted with no radio button | `ListGroup` + `SingleSelection(control=None)` | `nv.ListGroup([nv.ListItem("Crop", value="crop", leading_icon="crop")], selection=nv.SingleSelection(obs, control=None))` |
 | Date selection | `DockedDatePicker` | `nv.DockedDatePicker(value=text_obs, label="Arrival")` |
 | Non-default date pattern | `DateFormat` | `nv.DateFormat("dd.mm.yyyy")` |
 
