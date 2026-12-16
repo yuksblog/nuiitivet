@@ -18,54 +18,99 @@ Collect a Material Design 3 component's specs and design tokens from
 
 ## Workflow
 
-### 1. Inspect the live spec page
+`scripts/m3_tokens.py` does the fetching and resolving; run it with
+`python3 -I` and give it a new, empty scratch directory for the downloads.
 
-Open the component's `specs` page and note which token sets the current
-viewer shows.
+### 1. Fetch the token JSON
 
+```sh
+python3 -I scripts/m3_tokens.py fetch components/<page> <scratch_dir>
+```
+
+It reads the page's content JSON, downloads the `TOKEN_TABLE.<id>.json` behind
+each token viewer on the Specs tab, and prints the data version and the token
+sets each viewer shows. The JSON is the source of truth; when the script
+breaks on a site change, the same files are in the browser's network
+resources under `_dsm/content/m3/` and `_dsm/data/dsdb-m3/`.
+
+### 2. Choose the token sets
+
+```sh
+python3 -I scripts/m3_tokens.py sets <scratch_dir>/TOKEN_TABLE.<id>.json
+```
+
+- Tabulate the sets the viewer shows.
 - `Tokens & specs` and `Baseline tokens & specs` are separate sets.
 - Deprecated and baseline sets stay out unless the user asks.
 - With several viewers, take the first (current) one.
+- An `ACTIVE` set that the JSON holds but the viewer hides goes in a summary
+  bullet; tabulate it when the user asks or the page already carries it.
 
-### 2. Find the token JSON in network resources
+### 3. Print the tables
 
-The JSON is the source of truth; the DOM only confirms which sets are exposed.
-On `m3.material.io` it is `_dsm/data/dsdb-m3/.../TOKEN_TABLE...json`.
+```sh
+python3 -I scripts/m3_tokens.py table <json> "<token set>" ["<token set>" ...]
+```
 
-### 3. Context selection
+Paste the output under `## Tokens & Specs`. Rows are sorted by token name;
+`Label` is the token's display name as published.
 
-A token with several contextual entries takes the first available of:
+### 4. Re-collecting a page
 
-1. Light + Default + Expressive
-2. Light + Default
-3. the first entry
+Diff the new rows against the page's. Keep the page's own sections (design
+notes, summary) and rewrite the summary bullets that changed. Tell a spec
+change apart from a context change: a value that moved only because a
+different contextual entry was picked is not a spec change.
 
-Tag IDs:
+## Context Selection
 
-- Light: `...tags/0b5c40268cdb2499`
-- Default: `...tags/215f4693b82ba1df`
-- Expressive: `...tags/33f628e37aed5bee`
+Most tokens carry several contextual entries, each tagged with context tags
+from tag groups. The script picks the entry that fits this context:
 
-### 4. Source token lineage
+| Tag group | Preferred tag |
+| --- | --- |
+| Audience | 3P |
+| Theme | Light |
+| Contrast | Default |
+| Platform | Android |
+| Font | Static |
+| Motion scheme | Expressive |
+| iOS weight setting | Default |
 
-`Source token` comes from `referenceTree`: the nearest `md.sys.*` token, or
-the nearest referenced token when there is none.
+An entry with a tag of a listed group but another value (Dark, 1P Baseline,
+iOS, Variable, …) is skipped; among the rest the one matching the most
+preferred tags wins. Groups not listed are neutral.
 
-### 5. Value formatting
+- Match tags by group and display name, never by a hard-coded tag ID.
+- Typography tokens carry no Theme tag; this context resolves them to Roboto
+  (Static font, 3P).
+- "Expressive" is only a Motion scheme tag. Expressive component values come as
+  their own token sets, not as a context of an older set.
 
-- Colors: `#RRGGBB`
+## Value Formatting
+
+- Colors: `#RRGGBB`; a shadow that is black with `alpha: 1`: `#000000`
 - Opacity: decimal string (`0.08`)
 - Length, elevation: `dp`
-- Shape: corner size, `20dp`
-- A shadow that is black with `alpha: 1`: `#000000`
+- Shape: corner size, `20dp`; per-corner shapes `4dp top / 0dp bottom`; circular `full`
+- Typography: font, weight, `pt` sizes; a type style is
+  `Font / weight / size / tracking / line height`
 
-### 6. Groups
+## Groups
 
-From the token name suffix: `Enabled`, `Disabled`, `Hovered`, `Focused`,
-`Pressed`, `Layout`, `Shape`, `Motion`.
+From the token name suffix, in this order:
+
+- State parts: `Error`, `Disabled`, `Hovered`, `Focused`, `Pressed`,
+  `Dragged`, joined with ` / ` (`Error / Focused`)
+- Toggle parts: `Toggle selected`, `Toggle unselected`, after the state or
+  `Enabled` (`Enabled / Toggle selected`)
+- `Typography`: font, weight, tracking, line height, type, text size
+- `Shape`, `Motion`, `Layout` (sizes, heights, widths, padding, gaps)
+- `Enabled` otherwise
 
 ## Validation
 
 - Spot-check representative values against the live viewer.
-- No table is empty.
+- No table is empty, and no row notes "first entry used" or "no resolved
+  value" without a summary bullet explaining it.
 - One container color per color variant, one size token per size set.
