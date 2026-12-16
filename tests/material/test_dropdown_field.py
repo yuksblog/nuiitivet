@@ -311,6 +311,27 @@ async def test_the_arrows_move_and_enter_picks(nuiitivet_app) -> None:
     assert dropdown._field.should_show_focus_ring is True
 
 
+async def test_the_keyboard_picks_in_a_dropdown_inside_a_dialog(nuiitivet_app) -> None:
+    value: State[Rule | None] = State(Rule.LINEAR)
+    dropdown = DropdownField(OPTIONS, value=value, key="rule")
+    app = nuiitivet_app(Column([]), size=(600, 500))
+    app.window.overlay.show(Column([dropdown], padding=16), backdrop=True)
+    await app.idle()
+    assert _field_focused(dropdown)
+
+    app.key("enter")
+    await app.idle()
+    assert _focused_label(dropdown) == "Linear"
+    app.key("down")
+    await app.idle()
+    assert _focused_label(dropdown) == "Step"
+    app.key("enter")
+    await app.idle()
+
+    assert value.value is Rule.STEP
+    assert _field_focused(dropdown)
+
+
 async def test_escape_closes_with_no_change_and_returns_the_focus(nuiitivet_app) -> None:
     value: State[Rule | None] = State(Rule.LINEAR)
     changes: list[Rule] = []

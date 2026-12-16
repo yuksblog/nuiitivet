@@ -145,7 +145,7 @@ flowchart LR
     viewport[the scroll viewports]
 
     backend -- "key events" --> window
-    window -- "the open entry that traps the keyboard" --> overlay
+    window -- "the open entries the keyboard reaches" --> overlay
     window -- "whether a subtree is hidden" --> blockers
     window -- "the children the walk descends into" --> containers
     window -- "moves the focus among the stops" --> interaction
@@ -181,7 +181,7 @@ flowchart LR
 
     backend -- "settles the focus after the layout" --> window
     settle -- "settles the focus after its layout, as a frame does" --> window
-    window -- "the open entry that traps the keyboard" --> overlay
+    window -- "the open entries the keyboard reaches" --> overlay
     window -- "whether a subtree is hidden" --> blockers
     window -- "the children the walk descends into" --> containers
     window -- "moves the focus among the stops" --> interaction
@@ -210,7 +210,7 @@ flowchart LR
 | `modifiers/cursor.py` | the `cursor()` modifier, which sets the cursor a widget shows ([MODIFIER.md](MODIFIER.md)) |
 | the hosts with a cursor of their own | the hosts that answer a cursor of their own when no `cursor()` is set, such as `widgets/clickable.py`, `widgets/editable_text.py` and a design system's text fields ([TEXT_EDITING.md](TEXT_EDITING.md), [MATERIAL.md](MATERIAL.md)) |
 | `runtime/shortcut_dispatch.py` | the test that says whether a widget is in the foreground, for a shortcut binding ([KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
-| the overlay | the entries a window shows above its content, the topmost one among them that traps the keyboard: `overlay/overlay.py` and its plain dialogs in `overlay/dialogs.py` ([OVERLAY.md](OVERLAY.md)) |
+| the overlay | the entries a window shows above its content, and those among them the keyboard reaches: `overlay/overlay.py` and its plain dialogs in `overlay/dialogs.py` ([OVERLAY.md](OVERLAY.md)) |
 | the navigator | the routes of a window: `navigation/navigator.py` ([NAVIGATION.md](NAVIGATION.md)) |
 | the blockers | the `FocusTraversalBlocker`s, which hide their subtree from Tab at times: `Clickable` in `widgets/clickable.py`, `Collapsible` in `layout/collapsible.py`, and `modifiers/block_focus_traversal.py`, which `modifiers/visible.py` uses ([LAYOUT.md](LAYOUT.md), [MODIFIER.md](MODIFIER.md)) |
 | the containers | the children a walk descends into, narrowed by a container that keeps children mounted off screen: `widgeting/widget_children.py`, `layout/deck.py` and `navigation/navigator.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [LAYOUT.md](LAYOUT.md), [NAVIGATION.md](NAVIGATION.md)) |
@@ -243,7 +243,7 @@ sequenceDiagram
     alt the scope moved, or its policy took the Tab at the boundary
         W-->>B: consumed
     else the Tab leaves the scope, or no scope encloses the focused node
-        W->>O: the open entry that traps the keyboard, where the walk starts
+        W->>O: the open entries the keyboard reaches, where the walk goes
         W->>K: whether each subtree is hidden
         W->>C: the children to descend into
         W->>I: focuses the next stop in the Tab's direction, as the keyboard

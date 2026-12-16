@@ -88,13 +88,13 @@ class _Builder:
     def build(self) -> SemanticsTree:
         window = self._window
         top: list[int] = []
-        root = window._focus_traversal_root()
-        if root is not None:
+        roots = window._focus_traversal_roots()
+        for root in roots:
             self._walk(root, top, None)
         self.entries[ROOT_ID] = SemanticsEntry(
             id=ROOT_ID,
             semantics=Semantics(role=SemanticsRole.GROUP, label=window.title),
-            rect=_rect_of(root),
+            rect=_rect_of(roots[0] if roots else None),
             children=tuple(top),
         )
         return SemanticsTree(entries=self.entries, focus=self._focused_entry())

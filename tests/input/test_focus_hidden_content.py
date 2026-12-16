@@ -23,6 +23,7 @@ from nuiitivet.navigation import Navigator
 from nuiitivet.observable import State
 from nuiitivet.observable.value import _StateValue
 from nuiitivet.rendering.sizing import Sizing
+from nuiitivet.runtime.shortcut_dispatch import is_foreground
 from nuiitivet.testing import AppHarness
 from nuiitivet.widgets.box import Box
 from nuiitivet.widgets.clickable import Clickable
@@ -266,6 +267,34 @@ async def test_an_entry_that_lets_its_anchor_through_does_not_trap_focus(mounted
 
     assert anchor.state.focused
     assert _owners(app) == [anchor, suggestion]
+
+
+async def test_an_entry_above_a_modal_keeps_the_focus(mounted_app) -> None:
+    background, anchor, suggestion = Clickable(), Clickable(), Clickable()
+    app = mounted_app(Column([background]))
+    app.window.overlay.show(Column([anchor]), backdrop=True)
+    await app.idle()
+    assert anchor.state.focused
+
+    app.window.overlay.show(Column([suggestion]), passthrough_rect=lambda: anchor.global_layout_rect)
+    app.window.request_focus(_focus_node(suggestion), FocusSource.KEYBOARD)
+    await app.idle()
+
+    assert suggestion.state.focused
+    # Tab reaches the modal and the entry above it, never the content behind.
+    assert _owners(app) == [anchor, suggestion]
+
+
+async def test_an_entry_above_a_modal_is_in_the_foreground(mounted_app) -> None:
+    background, anchor, suggestion = Clickable(), Clickable(), Clickable()
+    app = mounted_app(Column([background]))
+    app.window.overlay.show(Column([anchor]), backdrop=True)
+    app.window.overlay.show(Column([suggestion]), passthrough_rect=lambda: anchor.global_layout_rect)
+    await app.idle()
+
+    assert is_foreground(suggestion)
+    assert is_foreground(anchor)
+    assert not is_foreground(background)
 
 
 async def test_a_modal_keeps_the_focus_its_content_took_as_it_opened(mounted_app) -> None:

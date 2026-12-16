@@ -230,6 +230,26 @@ def test_settle_runs_one_more_pass_when_the_upkeep_moves_the_focus(strict: bool)
     assert order == ["frame start", "layout", "upkeep"] * (passes + 1)
 
 
+def test_a_focus_move_leaves_the_size_callbacks_their_passes(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The first pass moves the focus; the pass after it lays out what the move
+    # changed, and two rounds of size callbacks follow, as many as converge
+    # under max_passes=3 with no focus move.
+    _flushes(monkeypatch, False, False, True, True)
+    order: list[str] = []
+    app = _recorded(order, focus_moves=1)
+
+    settle(app, strict=True, max_passes=3)
+
+    assert order.count("layout") == 4
+
+
+def test_strict_settle_raises_when_the_focus_keeps_moving() -> None:
+    app = _recorded([], focus_moves=10)
+
+    with pytest.raises(LayoutNotConvergedError, match="the focus keeps moving"):
+        settle(app, strict=True, max_passes=3)
+
+
 def test_strict_settle_propagates_a_focus_upkeep_error() -> None:
     app = _recorded([], upkeep_error=RuntimeError("upkeep failed"))
 

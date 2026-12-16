@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 from typing import List
 
 import pytest
@@ -18,7 +19,7 @@ from nuiitivet.menus import MenuEntry
 from nuiitivet.menubar.slots import MenuBarArea
 from nuiitivet.menubar.style import MenuBarStyle
 from nuiitivet.observable import State
-from nuiitivet.widgets.interaction import FocusNode
+from nuiitivet.widgets.interaction import FocusNode, FocusSource
 
 
 def _find_bar(root) -> MenuBarWidget:
@@ -220,6 +221,38 @@ def test_menu_bar_area_takes_over_from_default_slot(nuiitivet_app) -> None:
     app.click(label="File")
     app.click(label="Open...")
     assert record == ["open"]
+
+
+def test_an_unmounted_title_holds_no_subscription_to_its_entry(nuiitivet_app) -> None:
+    enabled = State(True)
+    model = MenuBar([MenuEntry("File", submenu=[MenuEntry("Open", on_select=_noop)], enabled=enabled)])
+    app = nuiitivet_app(Text("content"), size=(800, 600), menu=model)
+    assert enabled._subs
+
+    # A cycle collector run would hide a subscription left to the title's garbage.
+    gc.disable()
+    try:
+        app.window.menu = MenuBar([MenuEntry("View", submenu=[MenuEntry("Zoom", on_select=_noop)])])
+        app.settle()
+        assert app.query(label="File") is None
+        assert enabled._subs == []
+    finally:
+        gc.enable()
+
+
+def test_a_title_follows_its_entry_enabled_state(nuiitivet_app) -> None:
+    enabled = State(False)
+    model = MenuBar([MenuEntry("File", submenu=[MenuEntry("Open", on_select=_noop)], enabled=enabled)])
+    app = nuiitivet_app(Text("content"), size=(800, 600), menu=model)
+    top = _find_bar(app.window.root)._top_widgets[0]
+    assert top.disabled is True
+
+    enabled.value = True
+    app.settle()
+
+    assert top.disabled is False
+    app.click(label="File")
+    assert app.get(label="Open") is not None
 
 
 def test_menu_replacement_rebuilds_bar(nuiitivet_app) -> None:
@@ -647,6 +680,43 @@ def test_a_menu_rebuilt_while_open_keeps_the_focused_item(nuiitivet_app) -> None
     focused = popup._focused_item()
     assert focused is not None and focused.state.focused
     assert focused.label == "Large"
+
+
+def test_a_menu_rebuilt_after_a_press_keeps_the_focused_item(nuiitivet_app) -> None:
+    size = State("small")
+    app = nuiitivet_app(Text("content"), size=(800, 600), menu=_view_model(size))
+    app.key("tab")
+    app.key("down")
+    app.key("down")  # Large
+    # A press that closes nothing, such as one on a divider, leaves the pointer as the last input.
+    app.window._last_input_source = FocusSource.POINTER
+
+    size.value = "large"
+    app.settle()
+
+    popup = _find_bar(app.window.root)._popup
+    assert isinstance(popup, Menu)
+    focused = popup._focused_item()
+    assert focused is not None and focused.state.focused
+    assert focused.label == "Large"
+
+
+def test_a_menu_rebuilt_with_the_focus_elsewhere_focuses_no_item(nuiitivet_app) -> None:
+    size = State("small")
+    button = Button("Go", key="go")
+    app = nuiitivet_app(button, size=(800, 600), menu=_view_model(size))
+    app.key("tab")
+    app.key("down")
+    node = button.get_node(FocusNode)
+    assert isinstance(node, FocusNode)
+    node.request_focus()
+
+    size.value = "large"
+    app.settle()
+
+    popup = _find_bar(app.window.root)._popup
+    assert isinstance(popup, Menu)
+    assert not popup._holds_item_focus()
 
 
 def test_a_closing_menu_leaves_a_focus_taken_while_it_was_open(nuiitivet_app) -> None:

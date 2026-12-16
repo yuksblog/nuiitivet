@@ -213,9 +213,9 @@ flowchart LR
     shortcuts["runtime/<br>shortcut_dispatch.py"]
     overlay["overlay/<br>overlay.py"]
 
-    window -- "asks for the entry that traps the keyboard, which the keys do not pass" --> overlay
+    window -- "asks for the entries the keys reach, from the one that traps them up" --> overlay
     window -- "asks for the topmost entry, which takes a back action first" --> overlay
-    shortcuts -- "asks whether an entry that traps the keyboard is above a widget" --> overlay
+    shortcuts -- "asks whether the keys reach a widget" --> overlay
 
     classDef endpoint fill:none
     class window,shortcuts endpoint
@@ -385,8 +385,8 @@ sequenceDiagram
   the entry's outcome in the same call, unless the entry is in
   `_carried_entries`.
 - `Overlay._carried_entries` holds its entries weakly.
-- The window's focus walk and the shortcut dispatch ask for the entry that
-  traps the keyboard, never `occluding_content_widget()`: an entry with a
+- The window's focus walk and the shortcut dispatch ask for the entries the
+  keyboard reaches, never `occluding_content_widget()`: an entry with a
   `passthrough_rect` leaves its anchor reachable to the pointer, and the
   keyboard agrees.
 - `overlay/obstacles.py` holds every widget weakly: the keys of `_MARKS`,

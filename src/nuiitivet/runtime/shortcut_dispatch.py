@@ -60,10 +60,10 @@ def _is_occluded_by_overlay(widget: Widget) -> bool:
         # No App-installed overlay (e.g. a bare widget tree in a test).
         return False
 
-    blocking = overlay.focus_trapping_content_widget()
-    if blocking is None:
+    reachable = overlay.keyboard_reachable_content_widgets()
+    if reachable is None:
         return False
-    return not is_self_or_descendant(widget, blocking)
+    return not any(is_self_or_descendant(widget, content) for content in reachable)
 
 
 def _is_displayed(widget: Widget) -> bool:

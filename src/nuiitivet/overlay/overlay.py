@@ -452,6 +452,25 @@ class Overlay(ComposableWidget):
             return layer._content_widget or layer._widget
         return None
 
+    def keyboard_reachable_content_widgets(self) -> list[Widget] | None:
+        """Return the contents the keyboard reaches while an entry traps it.
+
+        They are the content of the entry :meth:`focus_trapping_content_widget`
+        names, then the content of each entry above it, bottom to top: a
+        suggestion popup opened above a dialog stays usable. ``None`` means
+        nothing traps the keyboard, and the content behind the overlay is
+        reachable too.
+        """
+        reachable: list[Widget] = []
+        for layer in reversed(self._layer_stack.layers):
+            content = layer._content_widget or layer._widget
+            if content is not None:
+                reachable.append(content)
+            if not (layer._passthrough or layer._lets_anchor_through):
+                reachable.reverse()
+                return reachable
+        return None
+
     async def _consult_will_pop(self, widget: Widget | None) -> bool:
         """Return True if dismiss should proceed; False if intercepted."""
         if widget is None:

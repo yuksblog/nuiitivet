@@ -1810,7 +1810,8 @@ class Window:
         """Return what this window says to assistive technology now.
 
         The entries are the widgets Tab can reach, and the disabled controls
-        among them. While a modal is open they are the modal's alone.
+        among them. While a modal is open they are the modal's and those of
+        the entries above it.
         """
         return build_semantics_tree(self)
 
@@ -1845,18 +1846,32 @@ class Window:
             )
             return None
 
-    def _focus_traversal_root(self) -> Optional[Widget]:
-        """Return the widget the Tab sequence starts from.
+    def _focus_traversal_roots(self) -> list[Widget]:
+        """Return the widgets the Tab sequence walks, in order.
 
         The app root, normally. While a modal (or any other input-blocking
-        overlay entry) is open, the sequence is trapped inside that entry:
-        everything behind it is already unreachable to the pointer, and the
-        keyboard has to agree — Tab must not walk out of a dialog into controls
-        the user cannot see or click. An entry that lets its anchor through
-        traps nothing: the anchor stays reachable to the pointer.
+        overlay entry) is open, the sequence is trapped inside that entry and
+        the entries above it: everything behind it is already unreachable to
+        the pointer, and the keyboard has to agree — Tab must not walk out of a
+        dialog into controls the user cannot see or click. An entry that lets
+        its anchor through traps nothing: the anchor stays reachable to the
+        pointer.
         """
-        trapping = self._focus_trapping_overlay_content()
-        return trapping if trapping is not None else getattr(self, "root", None)
+        overlay = self._overlay
+        reachable: Optional[list[Widget]] = None
+        if overlay is not None:
+            try:
+                reachable = overlay.keyboard_reachable_content_widgets()
+            except Exception:
+                exception_once(
+                    logger,
+                    "app_keyboard_reachable_overlay_contents_exc",
+                    "keyboard_reachable_content_widgets raised",
+                )
+        if reachable is not None:
+            return reachable
+        root = getattr(self, "root", None)
+        return [root] if root is not None else []
 
     def _focus_traversal_descendants(self, widget: Widget) -> list[Widget]:
         """Return the widgets one traversal step below ``widget``."""
@@ -1912,20 +1927,18 @@ class Window:
 
     def _traversable_focus_nodes(self) -> list[FocusNode]:
         res: list[FocusNode] = []
-        root = self._focus_traversal_root()
-        if root is None:
-            return res
-        try:
-            for widget in self._iter_focus_traversal(root):
-                try:
-                    if isinstance(widget, InteractionHostMixin):
-                        node = widget.get_node(FocusNode)
-                        if isinstance(node, FocusNode) and node.traversable:
-                            res.append(node)
-                except Exception:
-                    exception_once(logger, "app_collect_focus_nodes_walk_exc", "Collecting FocusNodes raised")
-        except Exception:
-            exception_once(logger, "app_collect_focus_nodes_root_exc", "Collecting FocusNodes from root raised")
+        for root in self._focus_traversal_roots():
+            try:
+                for widget in self._iter_focus_traversal(root):
+                    try:
+                        if isinstance(widget, InteractionHostMixin):
+                            node = widget.get_node(FocusNode)
+                            if isinstance(node, FocusNode) and node.traversable:
+                                res.append(node)
+                    except Exception:
+                        exception_once(logger, "app_collect_focus_nodes_walk_exc", "Collecting FocusNodes raised")
+            except Exception:
+                exception_once(logger, "app_collect_focus_nodes_root_exc", "Collecting FocusNodes from root raised")
         return res
 
     def _is_focus_reachable(self, node: Optional[FocusNode]) -> bool:
@@ -1941,11 +1954,10 @@ class Window:
         owner = node.owner
         if owner is None:
             return False
-        root = self._focus_traversal_root()
-        if root is None:
-            return False
         try:
-            return any(widget is owner for widget in self._iter_focus_traversal(root))
+            return any(
+                widget is owner for root in self._focus_traversal_roots() for widget in self._iter_focus_traversal(root)
+            )
         except Exception:
             exception_once(logger, "app_focus_reachable_exc", "Focus reachability walk raised")
             return True

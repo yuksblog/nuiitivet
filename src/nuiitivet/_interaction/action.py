@@ -423,9 +423,11 @@ def settle(
             ``app.invalidate()``. Default off, because a long-lived session must
             survive a bad frame and re-settles on the next call; a test must fail
             on one, or it asserts against a stale tree and passes.
-        max_passes: Cap on the strict pass count, so a size callback that resizes
-            what it measures raises instead of looping forever. Ignored when
-            ``strict`` is off.
+        max_passes: Cap on the strict passes, so a size callback that resizes
+            what it measures, or a focus that keeps moving, raises instead of
+            looping forever. The rounds of size callbacks and the passes a
+            focus move forces each have this cap. Ignored when ``strict`` is
+            off.
         before_pass: Called in every pass, before the builds. The
             hook a driver needs to advance whatever *it* owns between passes --
             the test harness pumps its clock's zero-delay queue here, so a
@@ -527,13 +529,25 @@ def _settle_strict(
     if root is None:
         return
     run_pass(root, only_if_resized=False)
-    for _ in range(max_passes):
-        if not run_pass(root, only_if_resized=not refocused):
+    # A pass the focus upkeep forces is no round of size callbacks: each kind has its own cap.
+    resize_passes = focus_passes = 0
+    while True:
+        if refocused:
+            if focus_passes >= max_passes:
+                raise LayoutNotConvergedError(
+                    f"tree still changing after {max_passes} settle passes: the focus keeps moving"
+                )
+            focus_passes += 1
+            run_pass(root, only_if_resized=False)
+            continue
+        if resize_passes >= max_passes:
+            raise LayoutNotConvergedError(
+                f"tree still changing after {max_passes} settle passes: a size callback keeps "
+                "resizing what it measures"
+            )
+        resize_passes += 1
+        if not run_pass(root, only_if_resized=True):
             return
-    raise LayoutNotConvergedError(
-        f"tree still changing after {max_passes} settle passes: a size callback keeps "
-        "resizing what it measures, or the focus keeps moving"
-    )
 
 
 def check_condition(
