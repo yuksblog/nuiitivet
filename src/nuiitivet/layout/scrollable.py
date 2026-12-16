@@ -141,12 +141,13 @@ class _ScrollableBase(Widget):
         #: Bar offset from the viewport edge, parsed to (left, top, right, bottom).
         self._scrollbar_padding = parse_padding(self._scrollable_style.scrollbar_padding)
         self._scrollbar_visible: ScrollbarVisibleLike = scrollbar_visible
+        self._viewport_padding = parse_padding(self._scrollable_style.viewport_padding)
 
         self._viewport = ScrollViewport(
             child=child,
             controller=self._controller,
             direction=self.direction,
-            padding=parse_padding(self._scrollable_style.viewport_padding),
+            padding=self._viewport_padding,
         )
         self.add_child(self._viewport)
 
@@ -156,23 +157,13 @@ class _ScrollableBase(Widget):
             style=self._scrollbar_style,
         )
         self.add_child(self._scrollbar)
-
-        # Allow the scrollbar to coordinate with this container (e.g. cancel an
-        # active content drag when the user begins dragging the thumb).
-        try:
-            setattr(self._scrollbar, "_scroll_container", self)
-        except Exception:
-            exception_once(logger, "scrollable_set_scroll_container_exc", "Failed to set scrollbar._scroll_container")
+        self._scrollbar._attach_container(self)
 
         # Drag-scroll state
         self._is_dragging = False
         self._drag_start_pos = 0.0
         self._drag_start_offset = 0.0
         self._content_pointer_id: Optional[int] = None
-
-        # Scrollbar regions (for hit-testing)
-        self._scrollbar_rect: Optional[Tuple[int, int, int, int]] = None
-        self._scrollbar_thumb_rect: Optional[Tuple[int, int, int, int]] = None
 
         # Listener disposal handle (may be a Disposable or a callable)
         self._scroll_unsubscribe: Optional[object] = None
@@ -183,17 +174,14 @@ class _ScrollableBase(Widget):
         """Listen for scroll changes on mount."""
         super().on_mount()
 
-        # Call App.invalidate() on scroll change (compatible with the tests' MockApp)
         def _offset_cb(_val):
-            # Notify the app to redraw content positions
             try:
-                if getattr(self, "_app", None) is not None:
-                    self._app.invalidate()
+                self.invalidate()
             except Exception:
                 exception_once(
                     logger,
                     "scrollable_offset_invalidate_exc",
-                    "App.invalidate failed on scroll offset change",
+                    "invalidate failed on scroll offset change",
                 )
 
         axis_state = self._controller.axis_state(self.direction)
@@ -295,17 +283,19 @@ class _ScrollableBase(Widget):
         scrollbar = self._scrollbar
 
         if wants_scrollbar and self._should_show_scrollbar():
+            # The bar spans the viewport inside its padding, where paint draws it.
+            vp_l, vp_t, vp_r, vp_b = self._viewport_padding
             if self.direction is ScrollDirection.VERTICAL:
                 pad_r = self._scrollbar_padding[2]
                 bar_x = cx + int(width) - scrollbar.thickness - pad_r
-                bar_y = cy
+                bar_y = cy + vp_t
                 bar_w = scrollbar.thickness
-                bar_h = viewport_height
+                bar_h = max(0, viewport_height - vp_t - vp_b)
             else:
                 pad_b = self._scrollbar_padding[3]
-                bar_x = cx
+                bar_x = cx + vp_l
                 bar_y = cy + int(height) - scrollbar.thickness - pad_b
-                bar_w = viewport_width
+                bar_w = max(0, viewport_width - vp_l - vp_r)
                 bar_h = scrollbar.thickness
 
             scrollbar.layout(bar_w, bar_h)
@@ -360,8 +350,6 @@ class _ScrollableBase(Widget):
                 try:
                     scrollbar.set_last_rect(bar_x, bar_y, bar_w, bar_h)
                     scrollbar.paint(canvas, bar_x, bar_y, bar_w, bar_h)
-                    self._scrollbar_rect = getattr(scrollbar, "bar_rect", None)
-                    self._scrollbar_thumb_rect = getattr(scrollbar, "thumb_rect", None)
                 except Exception:
                     exception_once(logger, "scrollable_scrollbar_paint_exc", "Scrollbar paint failed")
             elif self.direction is ScrollDirection.HORIZONTAL:
@@ -373,8 +361,6 @@ class _ScrollableBase(Widget):
                 try:
                     scrollbar.set_last_rect(bar_x, bar_y, bar_w, bar_h)
                     scrollbar.paint(canvas, bar_x, bar_y, bar_w, bar_h)
-                    self._scrollbar_rect = getattr(scrollbar, "bar_rect", None)
-                    self._scrollbar_thumb_rect = getattr(scrollbar, "thumb_rect", None)
                 except Exception:
                     exception_once(logger, "scrollable_scrollbar_paint_h_exc", "Scrollbar paint failed (horizontal)")
 
@@ -457,6 +443,8 @@ class _ScrollableBase(Widget):
         return True
 
     def _start_content_drag(self, event: PointerEvent) -> bool:
+        if self.physics is ScrollPhysics.NEVER:
+            return False
         if not self._point_in_viewport(event.x, event.y):
             return False
         scrollbar = self._scrollbar

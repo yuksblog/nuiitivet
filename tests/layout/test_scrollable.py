@@ -548,3 +548,100 @@ def test_reactive_scrollbar_visibility_binding_is_disposed_on_unmount():
     visible.value = False
 
     assert relayouts == []
+
+
+class _Sized(Widget):
+    """Content whose size the test sets, measured without fonts."""
+
+    def __init__(self, width: int, height: int) -> None:
+        super().__init__()
+        self.size = (width, height)
+
+    def preferred_size(self, max_width=None, max_height=None):
+        return self.size
+
+    def paint(self, canvas, x, y, width, height):
+        pass
+
+
+def test_content_that_shrinks_below_the_offset_leaves_the_viewport_at_its_new_end():
+    content = _Sized(100, 1000)
+    scrollable = VerticalScrollable(child=content)
+    scrollable.layout(100, 200)
+    scrollable.scroll_to_end()
+    assert scrollable.scroll_offset == 800.0
+
+    content.size = (100, 500)
+    content.mark_needs_layout()
+    scrollable.layout(100, 200)
+
+    # The same frame paints and hit-tests at the new end, before any publish.
+    assert scrollable.scroll_offset == 300.0
+    assert scrollable._viewport.visual_offset() == (0.0, -300.0)
+    flush_size_change_callbacks()
+    assert scrollable._controller.axis_state(ScrollDirection.VERTICAL).offset.value == 300.0
+
+
+def test_an_initial_offset_past_the_end_is_clamped_by_the_first_layout():
+    controller = ScrollController(initial_offsets={ScrollDirection.VERTICAL: 5000.0})
+    scrollable = VerticalScrollable(child=_Sized(100, 500), controller=controller)
+    assert controller.get_offset() == 5000.0
+
+    scrollable.layout(100, 200)
+
+    assert controller.get_offset() == 300.0
+    flush_size_change_callbacks()
+    assert controller.axis_state(ScrollDirection.VERTICAL).offset.value == 300.0
+
+
+def test_a_negative_initial_offset_starts_at_zero():
+    controller = ScrollController(initial_offsets={ScrollDirection.VERTICAL: -40.0})
+    assert controller.get_offset() == 0.0
+
+
+@pytest.mark.parametrize("scrollable_class", [VerticalScrollable, HorizontalScrollable])
+def test_a_content_drag_under_physics_never_leaves_the_offset(scrollable_class):
+    direction = scrollable_class._direction
+    controller = ScrollController(axes=(direction,), primary_axis=direction, physics=ScrollPhysics.NEVER)
+    scrollable = scrollable_class(child=_Sized(1000, 1000), controller=controller)
+    scrollable.layout(200, 200)
+
+    assert send_pointer_event_for_test(scrollable, PointerEventType.PRESS, 150, 150) is False
+    send_pointer_event_for_test(scrollable, PointerEventType.MOVE, 50, 50)
+
+    assert scrollable._is_dragging is False
+    assert controller.get_offset(direction) == 0.0
+
+
+@pytest.mark.parametrize("scrollable_class", [VerticalScrollable, HorizontalScrollable])
+def test_the_bar_is_laid_out_where_it_is_drawn(scrollable_class):
+    """A padded viewport insets its bar; the hit test reads the layout, the screen shows the paint."""
+    scrollable = scrollable_class(
+        child=_Sized(1000, 1000),
+        scrollbar_behavior=ScrollbarBehavior(auto_hide=False),
+        style=ScrollableStyle(viewport_padding=10),
+    )
+    scrollable.layout(200, 200)
+    scrollable.paint(DummyCanvas(), 0, 0, 200, 200)
+
+    scrollbar = scrollable._scrollbar
+    assert scrollbar.global_visual_rect == tuple(float(v) for v in scrollbar.last_rect)
+
+
+def test_a_scroll_marks_the_scrollable_for_repaint():
+    """A recorded picture of the region is replayed no more once the offset moves."""
+    scrollable = VerticalScrollable(child=_Sized(100, 1000))
+
+    class _App:
+        def invalidate(self, immediate: bool = False) -> None:
+            del immediate
+
+    scrollable._app = _App()
+    scrollable.on_mount()
+    scrollable.layout(100, 200)
+    scrollable._replay_dirty = False
+
+    scrollable.scroll_to(50.0)
+
+    assert scrollable._replay_dirty is True
+    scrollable.on_unmount()

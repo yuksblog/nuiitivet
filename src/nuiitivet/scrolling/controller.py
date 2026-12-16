@@ -28,9 +28,12 @@ class ScrollAxisState:
     in plain fields — read same-frame by paint, hit-testing and clamping — and
     :meth:`publish_metrics` writes the States between frames; subscribers
     see metrics one frame after the layout that measured them. The
-    controller's scroll calls clamp ``offset`` to ``0 .. max_extent``. An
-    initial offset is not clamped, and content that shrinks leaves
-    ``offset`` where it was.
+    scroll position stays within ``0 .. max_extent``: :attr:`clamped_offset`
+    clamps ``offset`` against the metrics the latest layout recorded, and
+    :meth:`publish_metrics` writes the clamped value back. Content that
+    shrinks below the offset leaves the viewport at its new end in the same
+    frame. An initial offset waits for the first layout to learn its upper
+    bound.
     """
 
     offset = State(0.0)
@@ -43,30 +46,44 @@ class ScrollAxisState:
         self._max_extent: float = 0.0
         self._viewport_size: int = 0
         self._content_size: int = 0
+        self._measured = False
         try:
-            setattr(self, "offset", float(initial))
+            setattr(self, "offset", max(0.0, float(initial)))
         except Exception:
-            try:
-                setattr(self, "offset", float(initial))
-            except Exception:
-                exception_once(
-                    _logger,
-                    "scroll_axis_state_init_offset_exc",
-                    "ScrollAxisState offset initialization failed",
-                )
+            exception_once(
+                _logger,
+                "scroll_axis_state_init_offset_exc",
+                "ScrollAxisState offset initialization failed",
+            )
+
+    @property
+    def clamped_offset(self) -> float:
+        """``offset`` within ``0 .. max_extent``, the position paint and hit tests use.
+
+        Before a layout records the metrics, ``max_extent`` is unknown and
+        only the lower bound applies.
+        """
+        offset = max(0.0, float(self.offset.value))
+        if not self._measured:
+            return offset
+        return min(offset, self._max_extent)
 
     def set_metrics(self, max_extent: float, viewport_size: int, content_size: int) -> bool:
         """Record the metrics synchronously; report whether anything changed."""
         recorded = (float(max_extent), int(viewport_size), int(content_size))
-        changed = recorded != (self._max_extent, self._viewport_size, self._content_size)
+        changed = not self._measured or recorded != (self._max_extent, self._viewport_size, self._content_size)
         self._max_extent, self._viewport_size, self._content_size = recorded
+        self._measured = True
         return changed
 
     def publish_metrics(self) -> None:
-        """Publish the recorded metrics to the States (call between frames)."""
+        """Publish the recorded metrics and the clamped offset to the States (call between frames)."""
         self.max_extent.value = self._max_extent
         self.viewport_size.value = self._viewport_size
         self.content_size.value = self._content_size
+        clamped = self.clamped_offset
+        if clamped != self.offset.value:
+            self.offset.value = clamped
 
 
 class ScrollController:
@@ -107,7 +124,8 @@ class ScrollController:
         Args:
             axes: The set of managed axes (defaults to vertical only).
             primary_axis: The axis referenced by helpers like get_offset()/is_at_start.
-            initial_offsets: Per-axis initial offset overrides.
+            initial_offsets: Per-axis initial offset overrides, clamped to
+                ``0 .. max_extent`` once the first layout measures the axis.
             physics: Scroll behavior (clamp / disabled). See :class:`ScrollPhysics`.
             scroll_multiplier: Scroll amount in pixels per mouse-wheel step.
         """
@@ -215,7 +233,8 @@ class ScrollController:
         return self.get_offset() >= self.max_extent
 
     def get_offset(self, axis: ScrollDirection | None = None) -> float:
-        return self._resolve_axis(axis).offset.value
+        """Return the scroll position of ``axis`` (the primary axis by default), within ``0 .. max_extent``."""
+        return self._resolve_axis(axis).clamped_offset
 
     def metrics(self, axis: ScrollDirection | None = None) -> Dict[str, Any]:
         """Report one axis's scroll position as plain, JSON-safe values.
@@ -228,7 +247,7 @@ class ScrollController:
             ``{"axis", "offset", "max_extent", "at_start", "at_end"}``.
         """
         state = self._resolve_axis(axis)
-        offset = float(state.offset.value)
+        offset = state.clamped_offset
         max_extent = float(state._max_extent)
         return {
             "axis": state.axis.value,
@@ -263,7 +282,7 @@ class ScrollController:
     def scroll_by(self, delta: float, *, axis: ScrollDirection | None = None) -> None:
         """Scroll relative to the current position."""
         axis_state = self._resolve_axis(axis)
-        self.scroll_to(axis_state.offset.value + delta, axis=axis_state.axis)
+        self.scroll_to(axis_state.clamped_offset + delta, axis=axis_state.axis)
 
     def scroll_to_start(self, *, axis: ScrollDirection | None = None) -> None:
         axis_state = self._resolve_axis(axis)

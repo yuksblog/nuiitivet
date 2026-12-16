@@ -18,7 +18,7 @@ delegate behavior.
 from __future__ import annotations
 
 import logging
-from typing import ClassVar, Optional, Tuple
+from typing import Callable, ClassVar, Optional, Protocol, Tuple
 
 from nuiitivet.animation import Animatable, LinearMotion
 from nuiitivet.input.pointer import PointerEvent
@@ -28,6 +28,7 @@ from nuiitivet.widgeting.widget import Widget
 from nuiitivet.colors.utils import apply_alpha_to_rgba
 from nuiitivet.rendering.sizing import SizingLike
 from nuiitivet.rendering.skia import draw_round_rect, get_skia, make_paint, make_rect, rgba_to_skia_color  # noqa: F401
+from nuiitivet.common.back_reference import back_reference
 from nuiitivet.common.logging_once import exception_once
 from nuiitivet.widgets.interaction import (
     DraggableNode,
@@ -37,6 +38,15 @@ from nuiitivet.widgets.interaction import (
 )
 
 logger = logging.getLogger(__name__)
+
+#: A rect as ``(x, y, width, height)``.
+_Rect = Tuple[float, float, float, float]
+
+
+class _ScrollContainer(Protocol):
+    """The container a scrollbar scrolls, whose content drag a bar press ends."""
+
+    def cancel_content_drag(self) -> None: ...
 
 
 class _ScrollbarBase(InteractionHostMixin, Widget):
@@ -96,8 +106,7 @@ class _ScrollbarBase(InteractionHostMixin, Widget):
         self.hide_delay = float(beh.hide_delay)
         self.fade_duration = float(beh.fade_duration)
         self.hide_threshold = float(beh.hide_threshold)
-        self.bar_rect: Optional[Tuple[int, int, int, int]] = None
-        self.thumb_rect: Optional[Tuple[int, int, int, int]] = None
+        self._container_ref: Callable[[], Optional[_ScrollContainer]] = back_reference(None)
         self._dragging = False
         self._drag_axis_start = 0.0
         self._active_pointer_id: Optional[int] = None
@@ -179,14 +188,21 @@ class _ScrollbarBase(InteractionHostMixin, Widget):
         # However, for Hover, both might get it.
         return self._point_in_bar(x, y, include_slop=True)
 
+    def _attach_container(self, container: _ScrollContainer) -> None:
+        """Link back to the container weakly: a press on the bar ends its content drag."""
+        self._container_ref = back_reference(container)
+
+    def _cancel_container_drag(self) -> None:
+        container = self._container_ref()
+        if container is None:
+            return
+        try:
+            container.cancel_content_drag()
+        except Exception:
+            exception_once(logger, "scrollbar_cancel_content_drag_exc", "cancel_content_drag raised")
+
     def _on_thumb_drag_start(self, event: PointerEvent) -> None:
-        container = getattr(self, "_scroll_container", None)
-        cancel = getattr(container, "cancel_content_drag", None)
-        if callable(cancel):
-            try:
-                cancel()
-            except Exception:
-                exception_once(logger, "scrollbar_cancel_content_drag_exc", "cancel_content_drag raised")
+        self._cancel_container_drag()
         self._dragging = True
         self._pressed = True
         self._active_pointer_id = event.id
@@ -215,32 +231,29 @@ class _ScrollbarBase(InteractionHostMixin, Widget):
         self._on_interaction()
 
     def _on_track_press(self, event: PointerEvent) -> None:
-        container = getattr(self, "_scroll_container", None)
-        cancel = getattr(container, "cancel_content_drag", None)
-        if callable(cancel):
-            try:
-                cancel()
-            except Exception:
-                exception_once(logger, "scrollbar_cancel_content_drag_exc", "cancel_content_drag raised")
-        if not self.bar_rect:
+        self._cancel_container_drag()
+        bar = self._bar_rect()
+        if bar is None or self._point_in_thumb(event.x, event.y, include_slop=True):
+            # A press on the thumb is the thumb node's drag, not a page or a jump.
             return
 
         behavior = getattr(self, "track_click_behavior", "none")
         if behavior not in ("page", "jump"):
             return
 
+        thumb = self._thumb_rect()
         if self.direction is ScrollDirection.VERTICAL:
             click_axis = event.y
-            axis_origin = self.bar_rect[1]
-            track_length = self.bar_rect[3]
-            thumb_axis_start = self.thumb_rect[1] if self.thumb_rect else None
-            thumb_length = self.thumb_rect[3] if self.thumb_rect else 0
+            axis_origin = bar[1]
+            track_length = int(bar[3])
+            thumb_axis_start = thumb[1] if thumb else None
+            thumb_length = int(thumb[3]) if thumb else 0
         else:
             click_axis = event.x
-            axis_origin = self.bar_rect[0]
-            track_length = self.bar_rect[2]
-            thumb_axis_start = self.thumb_rect[0] if self.thumb_rect else None
-            thumb_length = self.thumb_rect[2] if self.thumb_rect else 0
+            axis_origin = bar[0]
+            track_length = int(bar[2])
+            thumb_axis_start = thumb[0] if thumb else None
+            thumb_length = int(thumb[2]) if thumb else 0
 
         if behavior == "page":
             viewport = self._controller.axis_viewport_size(self.direction)
@@ -377,11 +390,7 @@ class _ScrollbarBase(InteractionHostMixin, Widget):
 
     # --- drawing ---
     def paint(self, canvas, x: int, y: int, width: int, height: int) -> None:
-        content_extent = self._controller.axis_content_size(self.direction)
-        viewport_extent = self._controller.axis_viewport_size(self.direction)
-        if content_extent <= viewport_extent or viewport_extent <= 0:
-            self.bar_rect = None
-            self.thumb_rect = None
+        if not self._overflows():
             return
 
         bar_x, bar_y, bar_w, bar_h = x, y, width, height
@@ -400,17 +409,8 @@ class _ScrollbarBase(InteractionHostMixin, Widget):
             except Exception:
                 theme_data = None
 
-        progress = 1.0 if not self.auto_hide else float(self._visibility.value)
-
-        try:
-            p = float(progress)
-            vis_progress = 1.0 - (1.0 - p) ** 3
-        except Exception:
-            vis_progress = progress
-
+        vis_progress = self._visibility_progress()
         if vis_progress <= self.hide_threshold:
-            self.bar_rect = (bar_x, bar_y, bar_w, bar_h)
-            self.thumb_rect = None
             self.set_last_rect(bar_x, bar_y, bar_w, bar_h)
             return
 
@@ -434,30 +434,58 @@ class _ScrollbarBase(InteractionHostMixin, Widget):
         if track_rect is not None and track_paint is not None:
             draw_round_rect(canvas, track_rect, corner_radius, track_paint)
 
-        track_length = bar_h if self.direction is ScrollDirection.VERTICAL else bar_w
-        thumb_ratio = min(1.0, viewport_extent / content_extent)
-        thumb_length = max(self.min_thumb_length, int(track_length * thumb_ratio))
-
-        max_offset = self._controller.axis_max_extent(self.direction)
-        current_offset = self._controller.get_offset(self.direction)
-        scroll_ratio = current_offset / max_offset if max_offset > 0 else 0
-        axis_origin = bar_y if self.direction is ScrollDirection.VERTICAL else bar_x
-        thumb_axis = axis_origin + int((track_length - thumb_length) * scroll_ratio)
-
+        thumb_x, thumb_y, thumb_w, thumb_h = self._thumb_in((bar_x, bar_y, bar_w, bar_h))
         thumb_paint = make_paint(color=thumb_color, style="fill", aa=True)
-        if self.direction is ScrollDirection.VERTICAL:
-            thumb_rect = make_rect(bar_x, thumb_axis, bar_w, thumb_length)
-        else:
-            thumb_rect = make_rect(thumb_axis, bar_y, thumb_length, bar_h)
+        thumb_rect = make_rect(thumb_x, thumb_y, thumb_w, thumb_h)
         if thumb_rect is not None and thumb_paint is not None:
             draw_round_rect(canvas, thumb_rect, corner_radius, thumb_paint)
 
-        self.bar_rect = (bar_x, bar_y, bar_w, bar_h)
-        if self.direction is ScrollDirection.VERTICAL:
-            self.thumb_rect = (bar_x, thumb_axis, bar_w, thumb_length)
-        else:
-            self.thumb_rect = (thumb_axis, bar_y, thumb_length, bar_h)
         self.set_last_rect(bar_x, bar_y, bar_w, bar_h)
+
+    # --- geometry ---
+    def _overflows(self) -> bool:
+        """Whether the content is longer than the viewport, so the bar has a thumb to show."""
+        content_extent = self._controller.axis_content_size(self.direction)
+        viewport_extent = self._controller.axis_viewport_size(self.direction)
+        return viewport_extent > 0 and content_extent > viewport_extent
+
+    def _visibility_progress(self) -> float:
+        """The eased auto-hide visibility, from ``0`` (hidden) to ``1``."""
+        if not self.auto_hide:
+            return 1.0
+        return 1.0 - (1.0 - float(self._visibility.value)) ** 3
+
+    def _thumb_in(self, bar: _Rect) -> _Rect:
+        """The thumb inside the track ``bar``, placed by the controller's offset."""
+        bar_x, bar_y, bar_w, bar_h = bar
+        vertical = self.direction is ScrollDirection.VERTICAL
+        track_length = int(bar_h if vertical else bar_w)
+        viewport_extent = self._controller.axis_viewport_size(self.direction)
+        content_extent = self._controller.axis_content_size(self.direction)
+        thumb_ratio = min(1.0, viewport_extent / content_extent) if content_extent > 0 else 1.0
+        thumb_length = max(self.min_thumb_length, int(track_length * thumb_ratio))
+        max_offset = self._controller.axis_max_extent(self.direction)
+        scroll_ratio = self._controller.get_offset(self.direction) / max_offset if max_offset > 0 else 0.0
+        start = int((track_length - thumb_length) * scroll_ratio)
+        if vertical:
+            return (bar_x, bar_y + start, bar_w, thumb_length)
+        return (bar_x + start, bar_y, thumb_length, bar_h)
+
+    def _bar_rect(self) -> Optional[_Rect]:
+        """The track in window coordinates, or ``None`` while the content fits."""
+        if not self._overflows():
+            return None
+        rect = self.global_visual_rect
+        if rect is None or rect[2] <= 0 or rect[3] <= 0:
+            return None
+        return rect
+
+    def _thumb_rect(self) -> Optional[_Rect]:
+        """The thumb in window coordinates, or ``None`` while it is hidden."""
+        bar = self._bar_rect()
+        if bar is None or self._visibility_progress() <= self.hide_threshold:
+            return None
+        return self._thumb_in(bar)
 
     def _drawn_outsets(self) -> Optional[Tuple[int, int, int, int]]:
         # The minimum thumb length outruns a track shorter than it, at either end.
@@ -474,7 +502,7 @@ class _ScrollbarBase(InteractionHostMixin, Widget):
     # Removed manual event handling methods (on_pointer_event, etc.)
 
     def _point_in_bar(self, x: float, y: float, *, include_slop: bool = True) -> bool:
-        rect = self.bar_rect or self.last_rect
+        rect = self._bar_rect()
         if rect is None:
             return False
         bx, by, bw, bh = rect
@@ -488,7 +516,7 @@ class _ScrollbarBase(InteractionHostMixin, Widget):
         return bx <= x <= bx + bw and by <= y <= by + bh
 
     def _point_in_thumb(self, x: float, y: float, *, include_slop: bool = False) -> bool:
-        rect = self.thumb_rect
+        rect = self._thumb_rect()
         if rect is None:
             return False
         tx, ty, tw, th = rect
@@ -512,12 +540,10 @@ class _ScrollbarBase(InteractionHostMixin, Widget):
         return float(event.x)
 
     def cancel_drag(self) -> None:
+        """End an active thumb drag; the dragging pointer's later moves scroll nothing."""
         if not (self._dragging or self._pressed):
             return
-        # Reset state manually since we don't have direct access to node's internal state reset
-        # But DraggableNode handles cancel on pointer cancel event.
-        # If we want to force cancel, we might need to expose a method on DraggableNode.
-        # For now, just reset local flags.
+        self._thumb_node.cancel()
         self._dragging = False
         self._pressed = False
         self._active_pointer_id = None

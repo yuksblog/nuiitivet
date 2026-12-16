@@ -71,8 +71,7 @@ class _Region(_Node):
 
 class _Focus:
     def __init__(self, rect: tuple) -> None:
-        self.last_rect = rect
-        self.global_layout_rect = rect
+        self.global_visual_rect = rect
 
 
 class _App:
@@ -177,6 +176,31 @@ def test_type_verb_reaches_the_overlay_without_the_content() -> None:
     (marker,) = _markers(app)
     assert marker.kind == "type"
     assert "hunter2" not in str(_markers(app) + _captions(app))
+
+
+def test_type_marker_sits_where_the_focused_field_is_shown_without_a_paint() -> None:
+    """The caret follows the layout, scroll included; a rect a paint kept is stale or absent."""
+    from nuiitivet.dev.action_observer import _focus_anchor
+    from nuiitivet.layout.column import Column
+    from nuiitivet.layout.scrollable import VerticalScrollable
+    from nuiitivet.widgeting.widget import Widget
+
+    class _Field(Widget):
+        def preferred_size(self, max_width: Optional[int] = None, max_height: Optional[int] = None) -> tuple:
+            return (100, 40)
+
+        def paint(self, canvas: Any, x: int, y: int, width: int, height: int) -> None:
+            pass
+
+    field = _Field()
+    scroller = VerticalScrollable(Column([_Field() for _ in range(9)] + [field] + [_Field() for _ in range(10)]))
+    scroller.layout(100, 200)
+    scroller.scroll_to(250.0)
+    field.set_last_rect(0, 0, 100, 40)
+    app = _App(_Node())
+    app._focused_target = field  # type: ignore[assignment]
+
+    assert _focus_anchor(app) == (-6.0, 360.0 - 250.0 + 20.0)
 
 
 def test_key_verb_reaches_the_overlay_as_a_caption() -> None:

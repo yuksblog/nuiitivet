@@ -4,34 +4,35 @@ These tests exercise additional mixed interactions to catch ordering and
 state-transition bugs when multiple input sequences occur.
 """
 
-from nuiitivet.scrolling import ScrollController
+from nuiitivet.scrolling import ScrollController, ScrollDirection
 from nuiitivet.input.pointer import PointerEventType
 from nuiitivet.layout.scrollable import VerticalScrollable
-from nuiitivet.layout.column import Column
-from nuiitivet.scrolling import ScrollableStyle, ScrollbarStyle
-from nuiitivet.widgets.text import TextBase as Text
+from nuiitivet.scrolling import ScrollableStyle, ScrollbarBehavior, ScrollbarStyle
+from nuiitivet.widgeting.widget import Widget
 from tests.helpers.pointer import send_pointer_event_for_test_via_app_routing
 
 
+class _Tall(Widget):
+    """Content 500 px tall, sized without fonts."""
+
+    def preferred_size(self, max_width=None, max_height=None):
+        return (200, 500)
+
+    def paint(self, canvas, x, y, width, height):
+        pass
+
+
 def _make_basic_scroller():
-    controller = ScrollController()
-    child = Column([Text(f"Item {i}") for i in range(20)])
+    """A 200x200 scroller laid out and never painted; the thumb spans y 60..140."""
+    controller = ScrollController(initial_offsets={ScrollDirection.VERTICAL: 150.0})
     scroller = VerticalScrollable(
-        child=child,
+        child=_Tall(),
         controller=controller,
+        scrollbar_behavior=ScrollbarBehavior(auto_hide=False),
         scrollbar_style=ScrollbarStyle(thickness=20),
         style=ScrollableStyle(scrollbar_padding=0),
     )
     scroller.layout(200, 200)
-    scroller.set_last_rect(0, 0, 200, 200)
-    # Set metrics after layout so the layout pass does not overwrite them.
-    # On platforms where Text items have no measurable height (e.g. Linux without
-    # matching system fonts), layout would produce content_size=0 and zero out the
-    # scroll metrics needed for these interaction tests.
-    controller._update_metrics(max_extent=300.0, viewport_size=200, content_size=500)
-    if scroller._scrollbar:
-        scroller._scrollbar.set_last_rect(180, 0, 20, 200)
-        scroller._scrollbar.thumb_rect = (180, 80, 20, 40)
     return (scroller, controller)
 
 
