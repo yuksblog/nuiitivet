@@ -34,9 +34,9 @@ class _FakeBridge:
         self.calls: List[str] = []
 
     def install(self) -> None:
+        self.calls.append("install")
         if self.fail:
             raise RuntimeError("no tray host")
-        self.calls.append("install")
 
     def uninstall(self) -> None:
         self.calls.append("uninstall")
@@ -101,6 +101,40 @@ def test_install_failure_never_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     app._install_tray()  # must not propagate
     assert tray.installed.value is False
     app._uninstall_tray()  # nothing installed; still a no-op
+    assert tray.installed.value is False
+
+
+def test_failed_install_uninstalls_what_it_left(monkeypatch: pytest.MonkeyPatch) -> None:
+    bridge = _FakeBridge(fail=True)
+    _wire(monkeypatch, bridge)
+    tray = TrayIcon()
+    tray._install(_app())
+    assert bridge.calls == ["install", "uninstall"]
+
+    # The next install builds a fresh bridge.
+    retry = _FakeBridge()
+    _wire(monkeypatch, retry)
+    tray._install(_app())
+    assert retry.calls == ["install"]
+    assert tray.installed.value is True
+
+
+def test_host_reports_flip_installed(monkeypatch: pytest.MonkeyPatch) -> None:
+    bridge = _FakeBridge()
+    _wire(monkeypatch, bridge)
+    tray = TrayIcon()
+    tray._install(_app())
+
+    tray._set_showing(bridge, False)
+    assert tray.installed.value is False
+    tray._set_showing(bridge, True)
+    assert tray.installed.value is True
+
+    # A report from a bridge that is no longer installed changes nothing.
+    tray._set_showing(_FakeBridge(), False)
+    assert tray.installed.value is True
+    tray._uninstall()
+    tray._set_showing(bridge, True)
     assert tray.installed.value is False
 
 

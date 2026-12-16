@@ -129,6 +129,19 @@ def test_dock_auto_follows_window_visibility(monkeypatch: pytest.MonkeyPatch) ->
     assert bridge.dock_calls == [True, False, True, False]
 
 
+def test_dock_auto_shows_the_dock_before_an_opened_window_is_realized(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app, bridge = _dock_app(monkeypatch, "auto")
+    app.main_window.hide()
+    order: List[str] = []
+    monkeypatch.setattr(bridge, "set_dock_visible", lambda visible: order.append(f"dock {visible}"))
+    app._realize_window_hook = lambda window: order.append("realize")
+
+    Window(content=_Root()).open()
+    assert order == ["dock True", "realize"]
+
+
 def test_dock_always_never_touched_by_visibility(monkeypatch: pytest.MonkeyPatch) -> None:
     app, bridge = _dock_app(monkeypatch, "always")
     app.main_window.hide()
