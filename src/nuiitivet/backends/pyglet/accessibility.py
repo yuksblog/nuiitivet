@@ -16,6 +16,7 @@ import accesskit
 
 from nuiitivet.common.logging_once import exception_once, warning_once
 from nuiitivet.runtime.semantics_tree import ROOT_ID, SemanticsEntry, SemanticsTree
+from nuiitivet.runtime.threading import is_ui_thread
 from nuiitivet.widgets.semantics import Semantics, SemanticsAction, SemanticsRole, ToggleState
 
 if TYPE_CHECKING:
@@ -160,8 +161,7 @@ class AccessKitBridge:
     process, and one that updates the tree deadlocks. So the two callbacks
     here catch everything and only queue. An action runs on the next loop
     turn, through ``defer``, whichever thread it arrived on. The tree is
-    built on the thread that made the bridge, the UI thread, whichever
-    thread asks for it.
+    built on the UI thread, whichever thread asks for it.
     """
 
     def __init__(
@@ -171,7 +171,7 @@ class AccessKitBridge:
         pixel_ratio: Callable[[], float],
         defer: Callable[[Callable[[], None]], None],
     ) -> None:
-        """Initialize the bridge, on the UI thread.
+        """Initialize the bridge.
 
         Args:
             window: The window whose tree is handed over.
@@ -182,7 +182,6 @@ class AccessKitBridge:
         self._window = window
         self._pixel_ratio = pixel_ratio
         self._defer = defer
-        self._ui_thread = threading.current_thread()
         self._adapter: Optional[Adapter] = None
 
     def attach(self, adapter: Adapter) -> None:
@@ -204,10 +203,11 @@ class AccessKitBridge:
 
         Asked from another thread, the build is deferred to the UI thread and
         waited for. When the UI thread does not answer within
-        ``ACTIVATION_TIMEOUT``, the answer is the tree with the root alone.
+        ``ACTIVATION_TIMEOUT``, the answer is the tree with the root alone,
+        and the whole tree is pushed once the UI thread gets to it.
         """
         try:
-            if threading.current_thread() is self._ui_thread:
+            if is_ui_thread():
                 return self.build()
             return self._build_on_ui_thread()
         except Exception:
@@ -216,21 +216,37 @@ class AccessKitBridge:
 
     def _build_on_ui_thread(self) -> accesskit.TreeUpdate:
         answered = threading.Event()
+        # Guards the hand-over: a build that lands after the wait gave up is pushed instead.
+        lock = threading.Lock()
         answer: list[accesskit.TreeUpdate] = []
+        gave_up = False
 
         def build() -> None:
             try:
-                answer.append(self.build())
+                update = self.build()
             except Exception:
                 exception_once(logger, "accesskit_activation_build_exc", "Building the semantics tree raised")
-            finally:
                 answered.set()
+                return
+            with lock:
+                if not gave_up:
+                    answer.append(update)
+                    answered.set()
+                    return
+            # A turn later: the adapter turns active only once the asker has returned.
+            try:
+                self._defer(self.sync)
+            except Exception:
+                exception_once(logger, "accesskit_activation_push_defer_exc", "Queueing the late tree push raised")
 
         self._defer(build)
-        if not answered.wait(ACTIVATION_TIMEOUT) or not answer:
-            warning_once(logger, "accesskit_activation_timeout", "The UI thread did not answer the first ask in time")
-            return self._empty_tree()
-        return answer[0]
+        answered.wait(ACTIVATION_TIMEOUT)
+        with lock:
+            if answer:
+                return answer[0]
+            gave_up = True
+        warning_once(logger, "accesskit_activation_timeout", "The UI thread did not answer the first ask in time")
+        return self._empty_tree()
 
     @staticmethod
     def _empty_tree() -> accesskit.TreeUpdate:

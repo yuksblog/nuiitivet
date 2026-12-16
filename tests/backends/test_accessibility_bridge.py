@@ -20,10 +20,11 @@ from nuiitivet.material import Checkbox, Icon, Text  # noqa: E402
 from nuiitivet.material.buttons import Button  # noqa: E402
 from nuiitivet.material.slider import HorizontalRangeSlider  # noqa: E402
 from nuiitivet.modifiers import semantics  # noqa: E402
+from nuiitivet.observable import State  # noqa: E402
 from nuiitivet.runtime.app import App  # noqa: E402
 from nuiitivet.runtime.semantics_tree import ROOT_ID, SemanticsEntry, SemanticsTree  # noqa: E402
 from nuiitivet.runtime.window import Window  # noqa: E402
-from nuiitivet.widgets.semantics import SemanticsRole  # noqa: E402
+from nuiitivet.widgets.semantics import SemanticsNode, SemanticsRole, attach_semantics  # noqa: E402
 
 
 def _mounted(root) -> Window:
@@ -284,6 +285,93 @@ def test_the_first_ask_from_another_thread_gets_the_empty_tree_when_the_ui_threa
 
     (update,) = answers
     assert [entry_id for entry_id, _ in update.nodes] == [ROOT_ID]
+
+
+def test_a_build_the_first_ask_gave_up_on_is_pushed_when_the_ui_thread_gets_to_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import nuiitivet.backends.pyglet.accessibility as module
+
+    monkeypatch.setattr(module, "ACTIVATION_TIMEOUT", 0.05)
+    bridge, _, deferred, adapter = _bridge(Column([Button("Save", on_click=lambda: None)]))
+    answers: list[Any] = []
+
+    asker = threading.Thread(target=lambda: answers.append(bridge.activation_handler()))
+    asker.start()
+    asker.join(timeout=5)
+    (build,) = deferred
+    build()
+
+    # Pushed a turn later, once the adapter took the answer the asker gave.
+    assert adapter.updates == []
+    _, push = deferred
+    push()
+    (update,) = adapter.updates
+    assert any(node.role == accesskit.Role.BUTTON for _, node in update.nodes)
+
+
+def test_the_first_ask_on_the_ui_thread_is_built_there_whichever_thread_made_the_bridge(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import nuiitivet.backends.pyglet.accessibility as module
+
+    monkeypatch.setattr(module, "ACTIVATION_TIMEOUT", 0.05)
+    window = _mounted(Column([Button("Save", on_click=lambda: None)]))
+    deferred: list[Callable[[], None]] = []
+    made: list[AccessKitBridge] = []
+    maker = threading.Thread(
+        target=lambda: made.append(AccessKitBridge(window, pixel_ratio=lambda: 1.0, defer=deferred.append))
+    )
+    maker.start()
+    maker.join(timeout=5)
+
+    update = made[0].activation_handler()
+
+    assert deferred == []
+    assert any(node.role == accesskit.Role.BUTTON for _, node in update.nodes)
+
+
+def test_a_state_label_written_alone_asks_for_a_frame_that_pushes_it() -> None:
+    label = State("Unread: 1")
+    badge = Column([]).modifier(semantics(label=label, role=SemanticsRole.IMAGE))
+    bridge, window, _, adapter = _bridge(Column([badge]))
+    window._dirty = False
+
+    label.value = "Unread: 2"
+
+    # The runner pushes the tree after a frame that changed something.
+    assert window._dirty
+    bridge.sync()
+    (update,) = adapter.updates
+    assert [node.label for _, node in update.nodes if node.role == accesskit.Role.IMAGE] == ["Unread: 2"]
+
+
+def test_a_state_label_written_before_the_node_is_attached_is_followed() -> None:
+    label = State("Unread: 1")
+    node = SemanticsNode()
+    node.label = label
+    badge = Column([])
+    attach_semantics(badge, node)
+    _, window, _, _ = _bridge(Column([badge]))
+    window._dirty = False
+
+    label.value = "Unread: 2"
+
+    assert window._dirty
+
+
+def test_a_state_label_asks_for_no_frame_once_replaced_or_unmounted() -> None:
+    first, second = State("First"), State("Second")
+    labelled = Column([]).modifier(semantics(label=first)).modifier(semantics(label=second))
+    _, window, _, _ = _bridge(Column([labelled]))
+    window._dirty = False
+
+    first.value = "First again"
+    assert not window._dirty
+
+    labelled.unmount()
+    second.value = "Second again"
+    assert not window._dirty
 
 
 def test_a_raising_tree_build_answers_an_empty_tree() -> None:
