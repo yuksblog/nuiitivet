@@ -23,9 +23,11 @@ from nuiitivet.layout.container import Container
 from nuiitivet.observable import State
 from nuiitivet.observable.runtime import _ProbedCallback, _ProbedClock, _ThreadClock, get_clock, set_clock
 from nuiitivet.rendering.size import Size
+from nuiitivet.runtime.app import App
 from nuiitivet.runtime.pointer import PointerCaptureManager
 from nuiitivet.runtime.window import Window
 from nuiitivet.testing.clock import HarnessClock
+from nuiitivet.widgeting import frame_start
 from nuiitivet.widgeting.callbacks import invoke_event_handler
 from nuiitivet.widgeting.view_model import ViewModel
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
@@ -622,13 +624,19 @@ def test_settle_reports_the_frame_start_it_stands_in_for(
     assert report.startswith("Slow frame start on the UI thread: 2 calls took 10.0 ms in total")
 
 
-def test_the_window_brackets_its_frame_queues() -> None:
+def test_the_window_brackets_its_frame_queues(monkeypatch: pytest.MonkeyPatch) -> None:
     steps: list[str] = []
     probe = SimpleNamespace(
         begin_frame_start=lambda: steps.append("begin"),
         end_frame_start=lambda: steps.append("end"),
     )
-    window: Any = SimpleNamespace(_run_frame_queues=lambda: steps.append("queues"))
+
+    def flush_size_change_callbacks() -> bool:
+        steps.append("queues")
+        return False
+
+    monkeypatch.setattr(frame_start, "flush_size_change_callbacks", flush_size_change_callbacks)
+    window: Any = SimpleNamespace()
 
     set_call_probe(probe)  # type: ignore[arg-type]
     try:
@@ -637,6 +645,54 @@ def test_the_window_brackets_its_frame_queues() -> None:
         set_call_probe(None)
 
     assert steps == ["begin", "queues", "end"]
+
+
+def test_a_strict_settle_tells_the_probe_of_each_of_its_passes() -> None:
+    steps: list[str] = []
+    probe = SimpleNamespace(
+        begin_frame_start=lambda: steps.append("begin"),
+        end_frame_start=lambda: steps.append("end"),
+        call=lambda _kind, fn, *args: fn(*args),
+    )
+    root = Column([])
+    app: Any = SimpleNamespace(
+        width=200,
+        height=100,
+        root=root,
+        invalidate=lambda immediate=False: None,
+        _pointer_capture_manager=PointerCaptureManager(),
+    )
+    root.mount(app)
+    set_call_probe(probe)  # type: ignore[arg-type]
+    try:
+        settle(app, strict=True)
+    finally:
+        set_call_probe(None)
+        root.unmount()
+
+    # The first pass, then the one that finds no size callback to run.
+    assert steps == ["begin", "end", "begin", "end"]
+
+
+def test_a_one_shot_render_tells_the_probe_of_its_frame_starts() -> None:
+    steps: list[str] = []
+    probe = SimpleNamespace(
+        begin_frame_start=lambda: steps.append("begin"),
+        end_frame_start=lambda: steps.append("end"),
+        call=lambda _kind, fn, *args: fn(*args),
+    )
+    window = Window(content=Container(), width=200, height=100)
+    _ = App(window)
+    window.root.unmount()
+
+    set_call_probe(probe)  # type: ignore[arg-type]
+    try:
+        window._render_to_png_bytes()
+    finally:
+        set_call_probe(None)
+
+    assert steps
+    assert steps == ["begin", "end"] * (len(steps) // 2)
 
 
 # --- The runtime log and the plain run --------------------------------------------

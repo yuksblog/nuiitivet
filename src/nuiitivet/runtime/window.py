@@ -29,9 +29,7 @@ from .proxy import WindowProxy
 from .renderer import RendererError
 from nuiitivet.input.cursor import MouseCursor
 from nuiitivet.input.pointer import PointerEvent, PointerEventType, PointerType
-from ..widgeting.widget_binding import flush_binding_invalidations
-from ..widgeting.widget_builder import flush_scope_recompositions
-from ..widgeting.widget_size_change import flush_size_change_callbacks
+from ..widgeting.frame_start import run_frame_queues
 
 from ..rendering.skia import make_raster_surface, require_skia, rgba_to_skia_color, save_png
 from nuiitivet.observable import State
@@ -52,7 +50,6 @@ from nuiitivet.platform.ime import IMEManager
 from .semantics_tree import SemanticsTree, build_semantics_tree, perform_semantics_action
 from ..widgets.semantics import SemanticsAction
 from .shortcut_dispatch import is_foreground
-from nuiitivet.common.call_probe import run_frame_start
 from nuiitivet.common.logging_once import debug_once, exception_once, warning_once
 from .app_events import (
     dispatch_file_drop as _dispatch_file_drop_fn,
@@ -1471,10 +1468,8 @@ class Window:
         if root is None:
             return
         for _ in range(self._MAX_SNAPSHOT_SETTLE_PASSES):
-            if not flush_size_change_callbacks():
+            if not run_frame_queues(strict=True, only_if_resized=True):
                 return
-            flush_binding_invalidations()
-            flush_scope_recompositions()
             root.layout(w, h)
             root.clear_needs_layout()
 
@@ -1579,19 +1574,14 @@ class Window:
             clip: A logical ``(x, y, w, h)`` rect to render instead of the whole
                 window. Layout is unchanged; the surface is just that region,
                 so paint outside it is culled rather than cropped afterwards.
-            settle: When ``True`` this is a one-shot capture, so run the reactive
-                work that the next frames would have done (see
-                :meth:`_settle_pending_size_changes`). Live frame paths leave it
-                ``False``; there, the next frame does that work as usual.
+            settle: When ``True`` this is a one-shot capture, so run the frame
+                start and the reactive work that the next frames would have
+                done (see :meth:`_settle_pending_size_changes`). Live frame
+                paths leave it ``False``: the frame start has run before them,
+                and the next frame does that work as usual.
         """
-        try:
-            flush_binding_invalidations()
-        except Exception:
-            exception_once(logger, "app_snapshot_flush_binding_invalidations_exc", "flush_binding_invalidations failed")
-        try:
-            flush_scope_recompositions()
-        except Exception:
-            exception_once(logger, "app_snapshot_flush_scope_recompositions_exc", "flush_scope_recompositions failed")
+        if settle:
+            run_frame_queues()
         require_skia()
 
         clip_x, clip_y, clip_w, clip_h = clip if clip is not None else (0.0, 0.0, self.width, self.height)
@@ -2595,36 +2585,8 @@ class Window:
             self.invalidate()
 
     def _flush_frame_queues(self) -> None:
-        """Run what is queued for the start of a frame: size callbacks, then builds."""
-        run_frame_start(self._run_frame_queues)
-
-    def _run_frame_queues(self) -> None:
-        # Size callbacks queued by the previous frame's layout run first, so the
-        # States they write are picked up by the build flush below and land
-        # in this frame. Between frames is the only safe point for them: they are
-        # arbitrary user code, and layout must never be re-entered from within.
-        try:
-            flush_size_change_callbacks()
-        except Exception:
-            exception_once(logger, "app_flush_size_change_callbacks_exc", "flush_size_change_callbacks failed")
-        try:
-            flush_binding_invalidations()
-        except Exception:
-            exception_once(logger, "app_flush_binding_invalidations_pre_exc", "flush_binding_invalidations failed")
-        try:
-            flush_scope_recompositions()
-        except Exception:
-            exception_once(logger, "app_flush_scope_recompositions_pre_exc", "flush_scope_recompositions failed")
-        try:
-            flush_binding_invalidations()
-        except Exception:
-            exception_once(logger, "app_flush_binding_invalidations_post_exc", "flush_binding_invalidations failed")
-        try:
-            flush_scope_recompositions()
-        except Exception:
-            exception_once(logger, "app_flush_scope_recompositions_post_exc", "flush_scope_recompositions failed")
-        # Last: a rebuild above has mounted again what it unmounted.
-        flush_view_model_stops()
+        """Run what is queued for the start of a frame: size callbacks, builds, then ViewModel stops."""
+        run_frame_queues()
 
     def _rebuild_content_root(self, new_factory: "RootFactory | None" = None) -> _ContentRoot:
         """Rebuild the content subtree from the root factory.

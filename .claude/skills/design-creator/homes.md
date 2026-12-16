@@ -303,6 +303,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `widgeting/children_store.py` | WIDGET_ARCHITECTURE |
 | `widgeting/context_lookup.py` | APP_WINDOW |
 | `widgeting/frame_clock.py` | RENDERING_PIPELINE |
+| `widgeting/frame_start.py` | - |
 | `widgeting/held_subscription.py` | WIDGET_ARCHITECTURE |
 | `widgeting/hit_participation.py` | HIT_TESTING |
 | `widgeting/idle_work.py` | RENDERING_PIPELINE |

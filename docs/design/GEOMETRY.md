@@ -131,7 +131,7 @@ flowchart LR
 | `modifiers/size_changed.py` | `on_size_changed`, the modifier that registers a size callback on the widget it is applied to |
 | the widget base | the base every widget shares, which holds a widget's size callbacks, asks the window for a frame and runs its mount and unmount hooks: `widgeting/widget_kernel.py`, `widgeting/widget_lifecycle.py` and `widgeting/widget.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | the deferred publishers | the code that queues a `State` write no layout may make, or work for the next frame start, such as `scrolling/controller.py` and `widgets/raster_surface.py` ([LAYOUT.md](LAYOUT.md)) |
-| the frame starts | the code that runs the queue at each frame start, and in the passes a one-shot render and a settle run in its place: `runtime/window.py` and `_interaction/action.py` ([APP_WINDOW.md](APP_WINDOW.md), [DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| the frame starts | the code that runs the queue at each frame start, and in the passes a one-shot render and a settle run in its place: `runtime/window.py`, `_interaction/action.py` and `widgeting/frame_start.py` ([APP_WINDOW.md](APP_WINDOW.md), [DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 | `widgeting/callbacks.py` | the run of an app's event handler, an async one as a task ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
 | the app's code | the app's own code: its widgets, the panes it wraps in a `Geometry` and its size callbacks |
 | `observable/` | the `State`s that hold a `Geometry`'s size and a `GeometryProxy`'s copy of it, in `observable/value.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
