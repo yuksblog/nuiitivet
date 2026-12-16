@@ -22,6 +22,8 @@ pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="macOS IME hook
 
 def _added_selectors(monkeypatch: pytest.MonkeyPatch, machine: str) -> list[int]:
     """Install the hook as on ``machine``; the selectors it adds to the text view class."""
+    from pyglet.libs.darwin import cocoapy
+
     from nuiitivet.backends.pyglet.ime import macos as ime_macos
 
     added: list[int] = []
@@ -32,7 +34,7 @@ def _added_selectors(monkeypatch: pytest.MonkeyPatch, machine: str) -> list[int]
 
     monkeypatch.setattr(ime_macos.platform, "machine", lambda: machine)
     monkeypatch.setattr(ime_macos, "_patch_installed", False)
-    monkeypatch.setattr(ime_macos.libobjc, "class_addMethod", class_add_method)
+    monkeypatch.setattr(cocoapy.objc, "class_addMethod", class_add_method)
     monkeypatch.setattr(ime_macos, "_find_text_view", lambda window: None)
 
     ime_macos.install_patch(SimpleNamespace(register_event_type=lambda name: None), SimpleNamespace())
@@ -40,9 +42,9 @@ def _added_selectors(monkeypatch: pytest.MonkeyPatch, machine: str) -> list[int]
 
 
 def _selector(name: bytes) -> int:
-    from nuiitivet.backends.pyglet.ime import macos as ime_macos
+    from pyglet.libs.darwin.cocoapy import get_selector
 
-    return int(ctypes.cast(ime_macos.get_selector(name), ctypes.c_void_p).value or 0)
+    return int(ctypes.cast(get_selector(name), ctypes.c_void_p).value or 0)
 
 
 def test_apple_silicon_keeps_appkits_caret_rect(monkeypatch: pytest.MonkeyPatch) -> None:
