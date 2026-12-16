@@ -138,7 +138,7 @@ image.modifier(nv.pointer_input(on_press=on_press))
 
 Prefer `at_pointer(event)` over `at_point(event.x, event.y)`: a `PointerEvent` carries both screen (`x`/`y`) and widget-relative (`local_x`/`local_y`) coordinates, and only the screen pair is meaningful to an overlay. Passing the event lets the constructor pick the right one.
 
-For the common "right-click → menu at the cursor" case, reach for the [`context_menu` modifier](../modifiers/popup.md#context_menu) instead — it owns the click coordinate and the open state for you.
+For the common "right-click → menu at the cursor" case, reach for the [`context_menu` modifier](../modifiers/popup.md#context_menu) instead — it tracks the click point for you.
 
 ### Staying on screen
 

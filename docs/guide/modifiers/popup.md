@@ -1,16 +1,16 @@
 # Popup Modifiers
 
-Popup modifiers show content on top of the window, next to the widget they
-modify: a menu, a tooltip, a right-click menu. The content shows whole, even
-when the widget sits in a scroll view or a clipped card.
+Popup modifiers show content on top of the window, at the widget they modify:
+a menu, a tooltip, a right-click menu. A scroll view or a clipped card around
+the widget does not cut the content off.
 
-Pick the one that matches how the content opens:
+Pick the one that matches how the content opens and closes:
 
 | Modifier | Opens when | Anchored to | Closes when |
 | --- | --- | --- | --- |
-| [`popup`](#popup) | your `State[bool]` turns `True` | the widget's rect | you set it back to `False`, an outside click, or Escape |
+| [`popup`](#popup) | you set your `State[bool]` to `True` | the widget's rect | you set it back to `False`, an outside click, or Escape |
 | [`tooltip`](#tooltip) | the pointer rests on the widget or focus arrives | the widget's rect | the pointer or focus leaves, or the widget is clicked |
-| [`context_menu`](#context_menu) | the widget is right-clicked | the click point | an outside click, or Escape |
+| [`context_menu`](#context_menu) | the widget is right-clicked | the click point | you set its `State[bool]` to `False`, an outside click, or Escape |
 
 The samples of this page are in `samples/modifiers/popup/`.
 
@@ -51,8 +51,7 @@ back to `False`.
 ### Let input through
 
 Pass `passthrough=True` for a panel the user works around, such as a list of
-keyboard shortcuts. A click behind it reaches the widget there, and the panel
-stays up:
+keyboard shortcuts:
 
 ```python
 nv.popup(info_panel, is_open=is_open, passthrough=True)
@@ -60,23 +59,21 @@ nv.popup(info_panel, is_open=is_open, passthrough=True)
 
 ![popup Modifier (passthrough)](../../assets/modifier_popup_passthrough.png)
 
-For a blocking popup that must stay open on an outside click, pass
-`dismiss_on_outside_tap=False`.
+The user clicks the widgets behind the panel while it stays up.
 
-### Clicks on the anchor
+### Let clicks reach the widget
 
-A click on the widget closes a blocking popup and does not reach the widget. On
-a search field with suggestions, that click closes the suggestions instead of
-moving the caret. Pass `anchor_passthrough=True`, and the click moves the caret
-while the suggestions stay.
+On a search field with suggestions, a click on the field closes the
+suggestions instead of moving the caret. Pass `anchor_passthrough=True`, and
+the click moves the caret while the suggestions stay.
 
 ### Placement
 
-To centre the content above the widget, place the content's bottom centre on
-the widget's top centre. Both anchors take the nine points of [alignment](../layout/alignment.md#positioning-a-single-element):
+To centre the content 4 px above the widget, place the content's bottom centre
+(`content_anchor`) on the widget's top centre (`target_anchor`). Both take the
+nine points of [alignment](../layout/alignment.md#positioning-a-single-element):
 
 ```python
-# Centred above the widget, with a 4 px gap
 nv.popup(
     panel,
     is_open=is_open,
@@ -86,18 +83,19 @@ nv.popup(
 )
 ```
 
-### Staying on screen
+#### Staying on screen
 
 Near the bottom of the window, content anchored below the widget opens above
-it instead. A gap set by `offset` stays a gap.
+it instead. The gap from `offset` stays between the widget and the content.
 
 Pass `flip=False` when the content must stay on the side you asked for, such as
-a calendar below its date field. In a short window, the calendar then runs past
-the bottom edge instead of opening above the field:
+a calendar below its date field:
 
 ```python
 field.modifier(nv.popup(calendar, is_open=is_open, offset=(0.0, 2.0), flip=False))
 ```
+
+In a short window, the calendar then runs past the bottom edge.
 
 ## tooltip
 
@@ -110,13 +108,11 @@ nv.IconButton("delete", on_click=delete).modifier(nv.tooltip(nv.Tooltip("Delete"
 
 ![tooltip Modifier](../../assets/modifier_popup_tooltip.png)
 
-`target_anchor`, `content_anchor` and `offset` move it as in [Placement](#placement).
+### If the tooltip hides before its button is clicked
 
-### If the tooltip needs a button
-
-A `RichTooltip` with a button opens through `popup`: the pointer cannot reach a
-button on a `tooltip`. A click on the widget opens it, and the action closes
-it:
+On a `tooltip`, a `RichTooltip` hides as the pointer moves onto its button.
+Show it through `popup` instead. The icon button's click opens it, and the
+action's handler closes it:
 
 ```python
 is_open = nv.State(False)
@@ -150,28 +146,45 @@ nv.IconButton("info", on_click=show).modifier(
 
 ![Rich tooltip with actions](../../assets/modifier_popup_rich_tooltip.png)
 
-A `RichTooltip` without actions goes in `tooltip`, as a `Tooltip` does.
-
 ## context_menu
 
 Use `context_menu` for a menu on a right-click, such as on a photo or a list
-row. No `State` is needed:
+row. Hold the open state in a `State[bool]` and pass it as `is_open`. A
+right-click opens the menu at the click point:
 
 ```python
+is_open = nv.State(False)
+
+
+def run(action: str) -> None:
+    print(action)
+    is_open.value = False
+
+
 photo.modifier(
     nv.context_menu(
         nv.Menu(
             items=[
-                nv.MenuItem("Open", leading_icon="open_in_new"),
-                nv.MenuItem("Rename", leading_icon="edit"),
+                nv.MenuItem("Open", leading_icon="open_in_new", on_click=lambda: run("Open")),
+                nv.MenuItem("Rename", leading_icon="edit", on_click=lambda: run("Rename")),
                 nv.MenuDivider(),
-                nv.MenuItem("Delete", leading_icon="delete"),
+                nv.MenuItem("Delete", leading_icon="delete", on_click=lambda: run("Delete")),
             ],
-        )
+        ),
+        is_open=is_open,
     )
 )
 ```
 
 ![context_menu Modifier](../../assets/modifier_popup_context_menu.png)
 
-To place other content at a click point, use [`OverlayPosition.at_pointer()`](../overlay/primitives.md#relative-to-a-point).
+As with `popup`, a click on an item leaves the menu open, so each item's
+handler sets `is_open` back to `False`.
+
+To open content at the point of a click other than a right-click, use
+[`OverlayPosition.at_pointer()`](../overlay/primitives.md#relative-to-a-point).
+
+## Next Steps
+
+- [Lifecycle](lifecycle.md)
+- [Modifiers Overview](index.md)

@@ -139,7 +139,7 @@ def _tooltip() -> _Case:
 
 def _context_menu() -> _Case:
     label = State("right-click me")
-    return _Case(Text(label).modifier(context_menu(Text("menu"))), (_set(label, "changed"),))
+    return _Case(Text(label).modifier(context_menu(Text("menu"), is_open=State(False))), (_set(label, "changed"),))
 
 
 def _stick() -> _Case:

@@ -19,6 +19,7 @@ from nuiitivet.widgets.interaction import (
 )
 
 if TYPE_CHECKING:
+    from nuiitivet.observable.value import State
     from nuiitivet.transition.spec import TransitionSpec
 
 
@@ -29,9 +30,9 @@ class ContextMenuBox(PopupBox):
     from the anchor widget's layout rect. A context menu's anchor is the click
     point — transient, and different on every open — so this subclass overrides
     :meth:`_rect_provider` to report a zero-size rect at the most recent
-    secondary-click position. The open and close, the watch on the overlay
-    entry and the unmount cleanup are inherited; the unmount also disarms the
-    click listener.
+    secondary-click position, and falls back to the widget's rect before the
+    first one. The open and close, the watch on the overlay entry and the
+    unmount cleanup are inherited; the unmount also disarms the click listener.
     """
 
     def __init__(
@@ -39,6 +40,7 @@ class ContextMenuBox(PopupBox):
         child: Widget,
         content: Widget,
         *,
+        is_open: "State[bool]",
         content_anchor: AlignmentLike = "top-left",
         offset: Tuple[float, float] = (0.0, 0.0),
         transition: Optional["TransitionSpec"] = None,
@@ -50,6 +52,7 @@ class ContextMenuBox(PopupBox):
         Args:
             child: Widget that responds to the secondary click.
             content: Menu widget shown at the pointer.
+            is_open: State that opens and closes the menu.
             content_anchor: Reference point on the menu placed at the click point.
             offset: Additional ``(dx, dy)`` offset in screen pixels.
             transition: Optional overlay transition.
@@ -59,7 +62,7 @@ class ContextMenuBox(PopupBox):
         super().__init__(
             child,
             content,
-            is_open=None,
+            is_open=is_open,
             # A zero-size rect makes every target_anchor equivalent; the menu is
             # placed by content_anchor alone.
             target_anchor="top-left",
@@ -119,11 +122,13 @@ class ContextMenuBox(PopupBox):
     # Position
     # ------------------------------------------------------------------
 
-    def _rect_provider(self) -> Optional[Tuple[int, int, int, int]]:
-        """Return a zero-size rect at the last secondary-click point."""
+    def _rect_provider(self) -> Optional[Tuple[float, float, float, float]]:
+        """Return a zero-size rect at the last secondary-click point, else the widget's rect."""
         point = self._point
         if point is None:
-            return None
+            # Opened through is_open before any secondary click: with no point
+            # the open would retry every frame and never show.
+            return super()._rect_provider()
         px, py = point
         return (int(round(px)), int(round(py)), 0, 0)
 
@@ -133,6 +138,7 @@ class ContextMenuModifier(ModifierElement):
     """Modifier that opens a menu at the pointer on secondary click."""
 
     content: Widget
+    is_open: "State[bool]"
     content_anchor: AlignmentLike = "top-left"
     offset: Tuple[float, float] = (0.0, 0.0)
     transition: Optional["TransitionSpec"] = None
@@ -154,6 +160,7 @@ class ContextMenuModifier(ModifierElement):
         return ContextMenuBox(
             host,
             self.content,
+            is_open=self.is_open,
             content_anchor=self.content_anchor,
             offset=self.offset,
             transition=self.transition,
@@ -165,21 +172,25 @@ class ContextMenuModifier(ModifierElement):
 def context_menu(
     content: Widget,
     *,
+    is_open: "State[bool]",
     content_anchor: AlignmentLike = "top-left",
     offset: Tuple[float, float] = (0.0, 0.0),
     transition: Optional["TransitionSpec"] = None,
 ) -> ContextMenuModifier:
     """Open *content* at the pointer when the widget is secondary-clicked.
 
-    Unlike :func:`popup`, which anchors to the widget's
-    rect and is driven by an external ``is_open``, a context menu is driven by
-    the click itself: the modifier owns both the open state and the transient
-    click coordinate, so neither appears in caller code. The menu closes on an
-    outside tap.
+    Unlike :func:`popup`, which anchors to the widget's rect, a context menu
+    opens at the click point. The menu closes on an outside tap or Escape. A
+    click on one of its items does not close it: the app closes it by setting
+    *is_open* to ``False`` in the item's handler.
 
     Args:
         content: Menu widget to display. Usually a ``Menu`` from
             ``nuiitivet.material``, but any widget is accepted.
+        is_open: ``State[bool]`` that the secondary click sets to ``True``
+            and that closes the menu when set to ``False``. Set to ``True`` by
+            the app, the menu opens at the last click point, or at the widget's
+            rect before the first click.
         content_anchor: Reference point on the menu that lands on the click point
             (default ``"top-left"``, so the menu hangs down-right of the cursor).
         offset: Additional ``(dx, dy)`` offset in screen pixels.
@@ -191,9 +202,15 @@ def context_menu(
 
     Example::
 
+        is_open: State[bool] = State(False)
+
+        def close() -> None:
+            is_open.value = False
+
         image.modifier(
             context_menu(
-                Menu(items=[MenuItem("Open"), MenuItem("Rename")]),
+                Menu(items=[MenuItem("Open", on_click=close), MenuItem("Rename", on_click=close)]),
+                is_open=is_open,
             )
         )
 
@@ -207,6 +224,7 @@ def context_menu(
     """
     return ContextMenuModifier(
         content=content,
+        is_open=is_open,
         content_anchor=content_anchor,
         offset=offset,
         transition=transition,

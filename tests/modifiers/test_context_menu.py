@@ -13,7 +13,9 @@ from typing import Optional, Tuple
 import nuiitivet as nv
 from nuiitivet.input.codes import BUTTON_LEFT, BUTTON_RIGHT
 from nuiitivet.input.pointer import PointerEvent, PointerEventType as T
+from nuiitivet.material.menu import Menu, MenuItem
 from nuiitivet.modifiers.context_menu import ContextMenuBox, ContextMenuModifier, context_menu
+from nuiitivet.observable.value import State
 from nuiitivet.rendering.sizing import Sizing
 from nuiitivet.widgeting.widget import Widget
 from nuiitivet.widgets.box import Box
@@ -38,7 +40,7 @@ class _FixedWidget(Widget):
 
 def _wrap(menu: Widget) -> ContextMenuBox:
     child = Box(width=Sizing.fixed(100), height=Sizing.fixed(50))
-    box = context_menu(menu).apply(child)
+    box = context_menu(menu, is_open=State(False)).apply(child)
     assert isinstance(box, ContextMenuBox)
     return box
 
@@ -63,7 +65,7 @@ def test_exported_from_modifiers_and_root() -> None:
 
 
 def test_factory_returns_modifier_with_defaults() -> None:
-    modifier = context_menu(_FixedWidget(10, 10))
+    modifier = context_menu(_FixedWidget(10, 10), is_open=State(False))
     assert isinstance(modifier, ContextMenuModifier)
     assert modifier.content_anchor == "top-left"
     assert modifier.offset == (0.0, 0.0)
@@ -87,9 +89,11 @@ def test_menu_blocks_input_and_closes_on_outside_tap() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_no_anchor_rect_before_any_click() -> None:
+def test_anchor_is_the_widget_rect_before_any_click() -> None:
+    """Opened through is_open before any click, the menu has the widget to anchor to."""
     box = _wrap(_FixedWidget(120, 90))
-    assert box._rect_provider() is None
+    box.set_layout_rect(30, 40, 100, 50)
+    assert box._rect_provider() == (30, 40, 100, 50)
     assert box.is_open.value is False
 
 
@@ -106,7 +110,6 @@ def test_primary_press_does_not_open_the_menu() -> None:
     _press(box, 240, 310, BUTTON_LEFT)
 
     assert box.is_open.value is False
-    assert box._rect_provider() is None
 
 
 def test_uses_screen_coordinates_not_widget_local_ones() -> None:
@@ -181,3 +184,51 @@ def test_menu_near_the_edge_is_clamped_into_view() -> None:
     placed.layout(800, 600)
 
     assert menu.layout_rect == (680, 510, 120, 90)
+
+
+# ---------------------------------------------------------------------------
+# is_open
+# ---------------------------------------------------------------------------
+
+
+def test_is_open_is_the_state_the_app_passes() -> None:
+    is_open = State(False)
+    box = context_menu(_FixedWidget(10, 10), is_open=is_open).apply(Box(width=100, height=50))
+    assert isinstance(box, ContextMenuBox)
+    assert box.is_open is is_open
+
+
+def _photo(is_open: State[bool], clicked: list[str]) -> Widget:
+    def open_photo() -> None:
+        clicked.append("Open")
+        is_open.value = False
+
+    menu = Menu(items=[MenuItem("Open", on_click=open_photo)])
+    return Box(width=200, height=120, key="photo").modifier(context_menu(menu, is_open=is_open))
+
+
+def test_item_click_closes_the_menu_through_is_open(nuiitivet_app) -> None:
+    is_open = State(False)
+    clicked: list[str] = []
+    app = nuiitivet_app(_photo(is_open, clicked), size=(400, 300))
+
+    app.click(key="photo", button=BUTTON_RIGHT)
+    assert is_open.value is True
+    assert len(app.open_overlays) == 1
+
+    app.click(label="Open")
+
+    assert clicked == ["Open"]
+    assert is_open.value is False
+    assert app.open_overlays == ()
+
+
+def test_app_opens_the_menu_before_any_click(nuiitivet_app) -> None:
+    """With no click point yet, the menu opens at the widget instead of never opening."""
+    is_open = State(False)
+    app = nuiitivet_app(_photo(is_open, []), size=(400, 300))
+
+    is_open.value = True
+    app.settle()
+
+    assert len(app.open_overlays) == 1
