@@ -71,6 +71,8 @@ class RasterSurface(Widget):
         self._in_thread: bool = False
         self._running: bool = False
         self._again: bool = False
+        # Set by a thread whose result never reached the UI thread; the UI thread ends that run.
+        self._landing_lost = threading.Event()
         self._task: "asyncio.Task[Any] | PendingTask | None" = None
         self._pixel_ratio: float = 1.0
         # The device size the next render is for, and the one last requested:
@@ -205,8 +207,11 @@ class RasterSurface(Widget):
         self.request_render()
 
     def on_mount(self) -> None:
-        """Follow the data while mounted. A surface mounted again draws the data's current value."""
+        """Follow the data and the UI scale while mounted; a surface mounted again draws the data's current value."""
         super().on_mount()
+        window = find_window(self)
+        if window is not None:
+            window._relayout_on_scale_change(self)
         if self._source is not None:
             self._observe(self._source[0], lambda _value: self.request_render())
 
@@ -223,6 +228,9 @@ class RasterSurface(Widget):
         size = self._wanted_px
         if size == (0, 0) or self._unmounted:
             return
+        if self._landing_lost.is_set():
+            self._landing_lost.clear()
+            self._running = False
         if self._running:
             self._again = True
             return
@@ -258,7 +266,7 @@ class RasterSurface(Widget):
                 try:
                     runtime.clock.schedule_once(lambda _dt: self._land(raster, size), 0)
                 except Exception:
-                    self._running = False
+                    self._landing_lost.set()
                     exception_once(logger, "raster_surface_land_exc", "RasterSurface could not hand its raster over")
 
         self._running = True

@@ -657,6 +657,8 @@ class Window:
         self._title_disposable: Optional[Disposable] = None
 
         self._scale = 1.0
+        # Widgets whose layout reads the scale; see :meth:`_relayout_on_scale_change`.
+        self._scale_readers: "weakref.WeakSet[Widget]" = weakref.WeakSet()
         # Device pixels per unit of the platform's window API: the backing
         # scale on macOS, where that API counts points; 1.0 elsewhere.
         self._window_unit_ratio = 1.0
@@ -957,6 +959,31 @@ class Window:
         """Return the OS window's client size in window units; pyglet reports it in device pixels."""
         ratio = float(self._window_unit_ratio or 1.0)
         return int(round(window.width / ratio)), int(round(window.height / ratio))
+
+    def _set_scale(self, scale: float) -> None:
+        """Set the UI scale; a change re-lays out the root and every widget whose layout reads the scale.
+
+        A layout skips a child that is clean at the same logical size, so a
+        widget that sizes a device-pixel buffer at layout would keep the old
+        size without this.
+        """
+        if scale == self._scale:
+            return
+        self._scale = scale
+        self._last_layout_size = None
+        for widget in list(self._scale_readers):
+            if widget._app is self:
+                widget.mark_needs_layout()
+            else:
+                self._scale_readers.discard(widget)
+
+    def _relayout_on_scale_change(self, widget: Widget) -> None:
+        """Mark ``widget`` for layout at each UI scale change while it is mounted in this window.
+
+        Called from the widget's ``on_mount``; an unmounted widget is dropped
+        at the next change.
+        """
+        self._scale_readers.add(widget)
 
     def _apply_ui_scale(self) -> None:
         """Hand a change of the app's UI scale to the backend."""

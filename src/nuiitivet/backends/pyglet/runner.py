@@ -484,7 +484,7 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
     try:
         scale = _effective_scale()
         unit_ratio = _window_unit_ratio()
-        win._scale = scale
+        win._set_scale(scale)
         win._window_unit_ratio = unit_ratio
         log_w = int(getattr(win, "width", 800))
         log_h = int(getattr(win, "height", 600))
@@ -663,10 +663,7 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
             prev_scale = win._scale
             win.width = logical_w
             win.height = logical_h
-            win._scale = scale
-            if prev_scale != scale:
-                # Device-pixel buffers sized at layout re-read the scale.
-                win._last_layout_size = None
+            win._set_scale(scale)
 
             if (
                 not auto_recreate_always

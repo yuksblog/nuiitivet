@@ -44,7 +44,8 @@ def fake_skia(monkeypatch: pytest.MonkeyPatch) -> list[tuple[int, int]]:
 
 
 def _on_display(monkeypatch: pytest.MonkeyPatch, ratio: float) -> None:
-    monkeypatch.setattr(raster_mod, "find_window", lambda _widget: SimpleNamespace(pixel_ratio=ratio))
+    window = SimpleNamespace(pixel_ratio=ratio, _relayout_on_scale_change=lambda _widget: None)
+    monkeypatch.setattr(raster_mod, "find_window", lambda _widget: window)
 
 
 def _pixels(width: int, height: int) -> bytes:
@@ -600,6 +601,48 @@ def test_a_result_that_cannot_be_handed_over_does_not_stop_the_surface(
     assert _painted(surface, 80, 40).size == (80, 40)
 
 
+def test_a_result_that_cannot_be_handed_over_ends_the_run_on_the_ui_thread(
+    fake_skia: list[tuple[int, int]], clock: _ManualClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    writers: list[str] = []
+
+    class _Watched(RasterSurface):
+        """Records the thread of every write to the running flag."""
+
+        @property  # type: ignore[override]
+        def _running(self) -> bool:
+            return bool(self.__dict__.get("_running_value", False))
+
+        @_running.setter
+        def _running(self, value: bool) -> None:
+            writers.append(threading.current_thread().name)
+            self.__dict__["_running_value"] = value
+
+    def refuse(fn: Callable[[float], None], delay: float) -> None:
+        raise RuntimeError("the clock is gone")
+
+    data: State[int] = State(1)
+    draw = MagicMock(side_effect=lambda value, w, h: _pixels(w, h))
+    surface = _Watched.draw_in_thread(data, draw, width=80, height=40)
+    surface.mount(None)
+    surface.layout(80, 40)
+    with monkeypatch.context() as patched:
+        patched.setattr(clock, "schedule_once", refuse)
+        flush_size_change_callbacks()
+        for thread in threading.enumerate():
+            if thread.name == "RasterSurface.draw_in_thread":
+                thread.join(_TIMEOUT)
+    data.value = 2
+    flush_size_change_callbacks()
+    for thread in threading.enumerate():
+        if thread.name == "RasterSurface.draw_in_thread":
+            thread.join(_TIMEOUT)
+    clock.tick()
+
+    assert draw.call_count == 2
+    assert set(writers) == {threading.main_thread().name}
+
+
 # --- Edges every way of drawing shares -------------------------------------------
 
 
@@ -809,3 +852,26 @@ async def test_a_surface_built_once_by_a_column_builder_follows_its_data_when_it
         await app.wait_for(lambda: drawn == [1, 2])
         value.value = 3
         await app.wait_for(lambda: drawn == [1, 2, 3])
+
+
+def test_a_surface_away_during_a_scale_change_asks_at_the_new_scale_when_it_comes_back(
+    fake_skia: list[tuple[int, int]],
+) -> None:
+    shown: State[list[str]] = State(["surface"])
+    surface = RasterSurface.draw(State(0), lambda _value, w, h: _pixels(w, h), width=100, height=50, key="surface")
+
+    class _Pane(ComposableWidget):
+        def build(self) -> Widget:
+            return Column.builder(shown, lambda _item, _index: surface, key_fn=lambda item, _index: item)
+
+    with AppHarness(_Pane, size=(300, 300)) as app:
+        assert fake_skia == [(100, 50)]
+        shown.value = []
+        app.settle()
+        app.window._set_scale(2.0)
+        app.settle()
+        shown.value = ["surface"]
+        app.settle()
+
+        assert fake_skia[-1] == (200, 100)
+        assert surface.pixel_ratio == 2.0
