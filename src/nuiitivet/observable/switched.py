@@ -50,7 +50,7 @@ import logging
 import threading
 from typing import TYPE_CHECKING, Any, Awaitable, Callable, Optional, Sequence, TypeVar, Union
 
-from nuiitivet.common.contained import report_contained
+from nuiitivet.common.contained import boundary, listening, report_contained
 from nuiitivet.common.logging_once import exception_once_per_exc
 
 if TYPE_CHECKING:
@@ -201,7 +201,7 @@ class SwitchMappedState(SourceSubscribingState[TIn, TOut]):
 
         thread = threading.Thread(
             target=self._run,
-            args=(value, token, runtime.clock),
+            args=(value, token, runtime.clock, boundary()),
             name=f"switch_map:{self._fn_name()}",
             daemon=True,
         )
@@ -210,7 +210,7 @@ class SwitchMappedState(SourceSubscribingState[TIn, TOut]):
     def _fn_name(self) -> str:
         return getattr(self._fn, "__qualname__", None) or type(self._fn).__name__
 
-    def _run(self, value: TIn, token: CancelToken, started_under: runtime.Clock) -> None:
+    def _run(self, value: TIn, token: CancelToken, started_under: runtime.Clock, since: int) -> None:
         """The body of one run, on its own thread."""
         try:
             result = self._fn(value, token)
@@ -224,16 +224,17 @@ class SwitchMappedState(SourceSubscribingState[TIn, TOut]):
                 f"switch_map_fn_raised:{self._fn_name()}",
                 f"switch_map function {self._fn_name()!r} raised; no value was published",
             )
-            # On the clock the run started under: a run that outlives its test reports to no later test.
-            started_under.schedule_once(functools.partial(self._report_on_clock, exc), 0)
+            # On the clock the run started under, and only to the test it started in.
+            if listening():
+                started_under.schedule_once(functools.partial(self._report_on_clock, exc, since), 0)
             return
         self._deliver(result, token)
 
-    def _report(self, exc: BaseException) -> None:
-        report_contained(exc, owner=self._fn_name(), site="switch_map function")
+    def _report(self, exc: BaseException, since: Optional[int] = None) -> None:
+        report_contained(exc, owner=self._fn_name(), site="switch_map function", since=since)
 
-    def _report_on_clock(self, exc: BaseException, _dt: float) -> None:
-        self._report(exc)
+    def _report_on_clock(self, exc: BaseException, since: int, _dt: float) -> None:
+        self._report(exc, since)
 
     async def _run_task(self, value: TIn, token: CancelToken) -> None:
         """The body of one run, as a task on the event loop."""

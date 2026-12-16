@@ -6,7 +6,7 @@ import time
 from typing import Any, Callable, List, Optional, Protocol
 
 from nuiitivet.common.call_probe import call_probe
-from nuiitivet.common.contained import callback_owner, report_contained
+from nuiitivet.common.contained import boundary, callback_owner, report_contained
 from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
 
 
@@ -61,15 +61,15 @@ def _same_callback(a: ClockCallback, b: ClockCallback) -> bool:
 class _Entry:
     """One armed callback on the fallback clock."""
 
-    __slots__ = ("fn", "delay", "deadline", "is_interval", "generation")
+    __slots__ = ("fn", "delay", "deadline", "is_interval", "since")
 
-    def __init__(self, fn: ClockCallback, delay: float, deadline: float, is_interval: bool, generation: int) -> None:
+    def __init__(self, fn: ClockCallback, delay: float, deadline: float, is_interval: bool) -> None:
         self.fn = fn
         self.delay = delay
         self.deadline = deadline
         self.is_interval = is_interval
-        # The clock's ``cancel_all()`` count when this entry was armed.
-        self.generation = generation
+        # The test this entry was armed in: its failure reports to no later one.
+        self.since = boundary()
 
 
 class _ThreadClock:
@@ -97,7 +97,6 @@ class _ThreadClock:
         self._cond = threading.Condition()
         self._entries: List[_Entry] = []
         self._worker: Optional[threading.Thread] = None
-        self._generation = 0
 
     # -- Clock protocol ----------------------------------------------------
 
@@ -121,7 +120,7 @@ class _ThreadClock:
         """
         with self._cond:
             self._entries = [e for e in self._entries if not _same_callback(e.fn, fn)]
-            self._entries.append(_Entry(fn, delay, time.monotonic() + delay, is_interval, self._generation))
+            self._entries.append(_Entry(fn, delay, time.monotonic() + delay, is_interval))
             self._ensure_worker()
             self._cond.notify()
 
@@ -157,11 +156,7 @@ class _ThreadClock:
                 entry.fn(entry.delay)
             except Exception as exc:
                 exception_once_per_exc(_logger, "thread_clock_callback_exc", "Scheduled callback failed")
-                # Under the lock, so no cancel_all() lands between the check and the report.
-                with self._cond:
-                    # An entry armed before the last cancel_all() belongs to a test that has ended.
-                    if entry.generation == self._generation:
-                        report_contained(exc, owner=callback_owner(entry.fn), site="clock callback")
+                report_contained(exc, owner=callback_owner(entry.fn), site="clock callback", since=entry.since)
 
     # -- teardown ----------------------------------------------------------
 
@@ -174,12 +169,10 @@ class _ThreadClock:
         tree then trip :func:`assert_ui_thread` off the UI thread, and the
         resulting error surfaces in unrelated code. This drops the whole
         schedule in one call, for teardown paths that must leave no timer
-        behind. A callback already running when this is called reports
-        no failure to a test's harness.
+        behind.
         """
         with self._cond:
             self._entries.clear()
-            self._generation += 1
             self._cond.notify()
 
     def pending_count(self) -> int:

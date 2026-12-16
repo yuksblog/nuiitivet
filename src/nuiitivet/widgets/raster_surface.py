@@ -10,7 +10,7 @@ from functools import partial
 from typing import Any, Awaitable, Callable, Optional, Tuple, TypeVar
 
 from nuiitivet.common.call_probe import call_probe, probed_steps
-from nuiitivet.common.contained import report_contained
+from nuiitivet.common.contained import boundary, listening, report_contained
 from nuiitivet.common.logging_once import exception_once, exception_once_per_exc, warning_once
 from nuiitivet.observable import runtime
 from nuiitivet.observable.protocols import StateBase
@@ -275,7 +275,7 @@ class RasterSurface(Widget):
         return partial(draw, data.value, width_px, height_px)
 
     def _start_thread(self, job: Callable[[], Any], size: tuple[int, int]) -> None:
-        report = partial(self._report_draw_later, runtime.clock)
+        report = partial(self._report_draw_later, runtime.clock, boundary())
 
         def run() -> None:
             raster: Any = _KEEP
@@ -341,12 +341,13 @@ class RasterSurface(Widget):
         self._task = None
         self._land(_raster(result, size), size)
 
-    def _report_draw(self, exc: BaseException) -> None:
-        report_contained(exc, owner=type(self).__name__, site="draw function")
+    def _report_draw(self, exc: BaseException, since: Optional[int] = None) -> None:
+        report_contained(exc, owner=type(self).__name__, site="draw function", since=since)
 
-    def _report_draw_later(self, started_under: runtime.Clock, exc: BaseException) -> None:
-        # On the clock the run started under: a run that outlives its test reports to no later test.
-        started_under.schedule_once(lambda _dt: self._report_draw(exc), 0)
+    def _report_draw_later(self, started_under: runtime.Clock, since: int, exc: BaseException) -> None:
+        # On the clock the run started under, and only to the test it started in.
+        if listening():
+            started_under.schedule_once(lambda _dt: self._report_draw(exc, since), 0)
 
     def _land(self, raster: Any, size: tuple[int, int]) -> None:
         """Show what a background run made, and start the next when a request waited for it."""

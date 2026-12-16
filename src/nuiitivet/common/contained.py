@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import dataclasses
 import logging
-from typing import Callable, Set
+import threading
+from typing import Callable, Optional, Set
 
 from nuiitivet.common.logging_once import exception_once_per_exc
 
@@ -37,8 +38,30 @@ class ContainedError:
 #: code. A *set*: one test may drive more than one harness, and each keeps its own.
 _error_sinks: Set[Callable[[ContainedError], None]] = set()
 
+# How many tests have started. Held while a report checks it and reaches the
+# sinks, so a test that starts meanwhile cannot receive a report of the last one.
+_boundary_lock = threading.RLock()
+_boundary = 0
 
-def report_contained(exc: BaseException, *, owner: str, site: str) -> None:
+
+def boundary() -> int:
+    """How many tests have started: the value to pass as ``since`` for work that can outlive its test."""
+    return _boundary
+
+
+def listening() -> bool:
+    """Whether a harness listens: work that would defer a report arms nothing when none does."""
+    return bool(_error_sinks)
+
+
+def mark_boundary() -> None:
+    """Plugin-only: a test starts, so a report of work started before it is dropped."""
+    global _boundary
+    with _boundary_lock:
+        _boundary += 1
+
+
+def report_contained(exc: BaseException, *, owner: str, site: str, since: Optional[int] = None) -> None:
     """Tell any listening harness that user code raised and was contained.
 
     Called from *inside* the ``except`` blocks that already log and swallow, and
@@ -48,9 +71,12 @@ def report_contained(exc: BaseException, *, owner: str, site: str) -> None:
     ``on_click`` that raised read as an ``on_click`` that worked. Production
     pays one iteration over an empty set.
 
-    A thread the framework starts, which can outlive the test that started
-    it, reports through the clock it started under. Reported from the thread
-    itself, its failure could reach the harness of a later test.
+    Work that can outlive the test that started it, such as a thread the
+    framework starts or a callback on the fallback clock's thread, passes the
+    :func:`boundary` it started under as ``since``. A report whose test has
+    ended is dropped, so it cannot fail a later test. A thread the framework
+    starts also reports through the clock it started under, which the next
+    test does not pump.
 
     A sink must not raise. One that does is logged once, and its report is
     dropped.
@@ -58,16 +84,19 @@ def report_contained(exc: BaseException, *, owner: str, site: str) -> None:
     if not _error_sinks:
         return
     contained = ContainedError(exc, owner, site)
-    for sink in tuple(_error_sinks):
-        try:
-            sink(contained)
-        except Exception:
-            exception_once_per_exc(
-                logger,
-                f"contained_error_sink_exc:{site}",
-                "A contained-error sink raised; the report was dropped (site=%s)",
-                site,
-            )
+    with _boundary_lock:
+        if since is not None and since != _boundary:
+            return
+        for sink in tuple(_error_sinks):
+            try:
+                sink(contained)
+            except Exception:
+                exception_once_per_exc(
+                    logger,
+                    f"contained_error_sink_exc:{site}",
+                    "A contained-error sink raised; the report was dropped (site=%s)",
+                    site,
+                )
 
 
 def callback_owner(callback: Callable[..., object]) -> str:
@@ -78,4 +107,4 @@ def callback_owner(callback: Callable[..., object]) -> str:
     return getattr(callback, "__qualname__", None) or type(callback).__name__
 
 
-__all__ = ["ContainedError", "callback_owner", "report_contained"]
+__all__ = ["ContainedError", "boundary", "callback_owner", "listening", "mark_boundary", "report_contained"]

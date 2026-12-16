@@ -89,6 +89,7 @@ flowchart LR
     support -- "adds and removes its error sink" --> report
     support -- "adds and removes its task observer" --> callbacks
     plugin -- "drops what a test left observing or pending" --> callbacks & report
+    plugin -- "marks each test's start" --> report
     sites -- "report the failure" --> report
     callbacks -- "reports a handler's failure" --> report
     report -- "hands each report to the sinks" --> support
@@ -182,6 +183,9 @@ flowchart LR
   `report_contained()`.
 - A containment site logs each exception it catches out of the app's code
   through `exception_once_per_exc()`.
+- Work that can outlive the test that started it, such as a thread the
+  framework starts, hands `report_contained()` the `boundary()` it started
+  under, so its failure cannot fail a later test.
 - Any code that catches an exception out of the app's code, the containment
   sites and the handler callers among it, lets `UnschedulableAsyncWork`
   through.

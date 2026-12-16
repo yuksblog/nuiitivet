@@ -33,6 +33,7 @@ import pytest
 
 import tomllib
 
+from nuiitivet.common.contained import mark_boundary
 from nuiitivet.testing import _support
 from nuiitivet.testing._contained import CALLBACK_ERROR_LEVELS
 from nuiitivet.testing._leaks import LEAK_CHECK_LEVELS, track_subscriptions
@@ -274,6 +275,8 @@ def _nuiitivet_test_env(request: pytest.FixtureRequest) -> Iterator[Optional[Har
     clock_mode = cfg.get("clock", "harness")
     isolate = cfg.get("isolate", True)
 
+    # First, before this test's harnesses listen: work of an earlier test reports to none of them.
+    mark_boundary()
     _support._set_clock_opted_out(clock_mode == "real")
     _support._set_wait_timeout(cfg.get("wait_timeout"))
     _support._set_leak_check(cfg.get("leak_check"))

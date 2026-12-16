@@ -329,6 +329,45 @@ def test_a_raising_thread_draw_function_reaches_the_test() -> None:
         _raises_at_settle(host, finish_the_run)
 
 
+def _join_threads(prefix: str) -> None:
+    for thread in threading.enumerate():
+        if thread.name.startswith(prefix):
+            thread.join(5.0)
+
+
+def test_a_failing_switch_map_thread_run_arms_nothing_when_no_harness_listens() -> None:
+    """A report nobody hears is not armed: it would be left due and unfired at teardown."""
+    from nuiitivet.observable import runtime
+    from nuiitivet.testing.clock import HarnessClock
+
+    clock = runtime.get_clock()
+    assert isinstance(clock, HarnessClock)
+    source = State(0)
+    results = source.switch_map(lambda value, _cancel: _fail_on_one(value), initial=0)
+    subscription = results.subscribe(lambda _value: None)
+    try:
+        source.value = 1
+        _join_threads("switch_map:")
+        assert clock.pending() == []
+    finally:
+        subscription.dispose()
+
+
+def test_a_failing_draw_in_thread_run_arms_only_its_hand_back_when_no_harness_listens() -> None:
+    release = threading.Event()
+
+    def draw(*_args: Any) -> Any:
+        release.wait(5.0)
+        _fail()
+
+    surface = RasterSurface.draw_in_thread(State(0), draw, width=80, height=40)
+    with mount(surface, callback_errors="off") as host:
+        host.layout(80, 40)
+        release.set()
+        _join_threads("RasterSurface.draw_in_thread")
+        assert [pending.fn for pending in host.clock.pending()] == [surface._hand_back]
+
+
 @pytest.mark.parametrize(
     "for_each",
     [
@@ -380,8 +419,8 @@ def test_a_raising_fallback_clock_callback_reaches_the_test() -> None:
         clock.cancel_all()
 
 
-def test_a_fallback_clock_callback_running_across_cancel_all_reaches_no_harness() -> None:
-    """``cancel_all()`` ends a test: a callback still running then reports to no later one."""
+def test_a_fallback_clock_callback_running_across_a_test_boundary_reaches_no_harness() -> None:
+    """A callback still running when the next test starts reports to no harness."""
     clock = _ThreadClock()
     started = threading.Event()
     release = threading.Event()
@@ -396,7 +435,7 @@ def test_a_fallback_clock_callback_running_across_cancel_all_reaches_no_harness(
             host.layout(100, 100)
             clock.schedule_once(slow_failure, 0)
             assert started.wait(5.0)
-            clock.cancel_all()
+            _report.mark_boundary()
             release.set()
             _run_on_thread_clock(clock, lambda _dt: None)
             host.settle()
@@ -445,6 +484,43 @@ def test_a_thread_run_that_outlives_its_test_reaches_no_later_harness() -> None:
     # The report waits on the clock the run started under, with no harness left to hear it.
     assert first_clock.pending()
     first_clock.pump_immediate()
+
+
+@pytest.mark.nuiitivet(clock="real")
+def test_a_thread_run_that_outlives_a_real_clock_test_reaches_no_later_harness() -> None:
+    """The fallback clock the run reports through keeps firing into the next test."""
+    from nuiitivet.observable import runtime
+    from nuiitivet.testing import _support
+    from nuiitivet.testing.clock import HarnessClock
+
+    fallback = runtime.get_clock()
+    assert isinstance(fallback, _ThreadClock)
+    release = threading.Event()
+
+    def fetch(value: int, _cancel: Any) -> int:
+        release.wait(5.0)
+        return _fail_on_one(value)
+
+    source = State(0)
+    results = source.switch_map(fetch, initial=0)
+    subscription = results.subscribe(lambda _value: None)
+    try:
+        source.value = 1
+        # What the plugin does as the next test, on the harness clock, starts.
+        _report.mark_boundary()
+        _support._set_clock_opted_out(False)
+        runtime.set_clock(HarnessClock())
+        with mount(Widget()) as later:
+            later.layout(100, 100)
+            release.set()
+            for thread in threading.enumerate():
+                if thread.name.startswith("switch_map:"):
+                    thread.join(5.0)
+            _run_on_thread_clock(fallback, lambda _dt: None)
+            later.settle()
+    finally:
+        runtime.set_clock(fallback)
+        subscription.dispose()
 
 
 async def test_an_off_harness_does_not_take_a_task_failure_from_another() -> None:
