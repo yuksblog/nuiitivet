@@ -908,6 +908,8 @@ class _HarnessBase:
         # has run on_unmount and the dispose callbacks, which are the last user
         # code this harness is answerable for.
         _callbacks._task_observers.discard(self._tasks.record)
+        # A task that fails after this is left to an open harness that recorded it.
+        self._tasks.claims_failures = False
         try:
             self._teardown()
             # Before the hooks: the leak check judges what the stops release.

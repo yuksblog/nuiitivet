@@ -121,6 +121,8 @@ class ForEach(ComposableWidget):
         self._window: Optional[Tuple[int, int]] = None
         # Set for the rebuild one set_window() call runs: the items it builds.
         self._build_range: Optional[Tuple[int, int]] = None
+        # The last read of the items raised, and was reported.
+        self._items_unreadable = False
 
     def build(self) -> Widget:
         self._rebuild_children()
@@ -232,18 +234,20 @@ class ForEach(ComposableWidget):
     # ---- Data helpers -------------------------------------------------
     def _materialize_items(self) -> List[Any]:
         items_obj = self._resolve_items_object()
-        if hasattr(items_obj, "value"):
-            try:
-                value = getattr(items_obj, "value")
-                return list(value) if value is not None else []
-            except Exception:
-                logger.exception("error accessing .value on items")
-                return []
         try:
-            return list(items_obj) if items_obj is not None else []
-        except Exception:
-            logger.exception("error converting items to list")
+            # Inside the try: hasattr() lets a raising ``value`` property through.
+            if hasattr(items_obj, "value"):
+                items_obj = items_obj.value
+            items = list(items_obj) if items_obj is not None else []
+        except Exception as exc:
+            exception_once_per_exc(logger, "for_each_items_exc", "ForEach items could not be read")
+            # Every layout pass reads the items again while none were read: one report until a read succeeds.
+            if not self._items_unreadable:
+                self._items_unreadable = True
+                report_contained(exc, owner=type(self).__name__, site="ForEach items")
             return []
+        self._items_unreadable = False
+        return items
 
     def _consume_pending_tokens(self) -> Optional[List[_TokenInfo]]:
         if self._pending_tokens is None:

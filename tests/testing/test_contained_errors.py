@@ -17,6 +17,7 @@ from typing import Any, Callable
 
 import pytest
 
+from nuiitivet.backends.web.clock import BrowserClock
 from nuiitivet.common import contained as _report
 from nuiitivet.layout.column import Column
 from nuiitivet.layout.for_each import ForEach
@@ -24,6 +25,7 @@ from nuiitivet.material.buttons import Button
 from nuiitivet.material.text import Text
 from nuiitivet.modifiers.will_pop import WillPopScope
 from nuiitivet.observable import State
+from nuiitivet.observable.runtime import _ThreadClock
 from nuiitivet.overlay.overlay_entry import OverlayEntry
 from nuiitivet.testing import AppHarness, ContainedCallbackWarning, mount
 from nuiitivet.testing.mount import WidgetHost
@@ -347,6 +349,69 @@ def test_a_for_each_builder_that_returns_no_widget_reaches_the_test() -> None:
             host.layout(100, 100)
 
 
+class _RaisingIterable:
+    def __iter__(self) -> Any:
+        raise ValueError("app code blew up")
+
+
+# Each layout pass reads the items again: a second report would be warned.
+@pytest.mark.filterwarnings("error::nuiitivet.testing.ContainedCallbackWarning")
+def test_raising_for_each_items_reach_the_test_once() -> None:
+    with pytest.raises(ValueError, match="app code blew up"):
+        with mount(Column(children=[ForEach(_RaisingIterable(), lambda _value, _index: Widget())])) as host:
+            host.layout(100, 100)
+
+
+def _run_on_thread_clock(clock: _ThreadClock, fn: Callable[[float], None]) -> None:
+    """Arm ``fn`` and return once the servicing thread is past it."""
+    done = threading.Event()
+    clock.schedule_once(fn, 0)
+    clock.schedule_once(lambda _dt: done.set(), 0.01)
+    assert done.wait(5.0)
+
+
+def test_a_raising_fallback_clock_callback_reaches_the_test() -> None:
+    clock = _ThreadClock()
+    try:
+        with mount(Widget()) as host:
+            host.layout(100, 100)
+            _raises_at_settle(host, lambda: _run_on_thread_clock(clock, _fail))
+    finally:
+        clock.cancel_all()
+
+
+def test_a_fallback_clock_callback_running_across_cancel_all_reaches_no_harness() -> None:
+    """``cancel_all()`` ends a test: a callback still running then reports to no later one."""
+    clock = _ThreadClock()
+    started = threading.Event()
+    release = threading.Event()
+
+    def slow_failure(_dt: float) -> None:
+        started.set()
+        release.wait(5.0)
+        _fail()
+
+    try:
+        with mount(Widget()) as host:
+            host.layout(100, 100)
+            clock.schedule_once(slow_failure, 0)
+            assert started.wait(5.0)
+            clock.cancel_all()
+            release.set()
+            _run_on_thread_clock(clock, lambda _dt: None)
+            host.settle()
+    finally:
+        clock.cancel_all()
+
+
+def test_a_raising_browser_clock_callback_reaches_the_test() -> None:
+    clock = BrowserClock(lambda: None, lambda _ms: None, lambda _handle: None, now=lambda: 0.0)
+    with mount(Widget()) as host:
+        host.layout(100, 100)
+        clock.schedule_once(_fail, 0)
+        _raises_at_settle(host, clock.tick)
+
+
 def test_a_thread_run_that_outlives_its_test_reaches_no_later_harness() -> None:
     """The run reports through the clock it started under, which the next test does not pump."""
     from nuiitivet.observable import runtime
@@ -399,6 +464,28 @@ async def test_an_off_harness_does_not_take_a_task_failure_from_another() -> Non
     quiet.close()
     with pytest.raises(ValueError, match="async handler blew up"):
         loud.close()
+
+
+async def test_a_closed_harness_does_not_take_a_task_failure_from_an_open_one() -> None:
+    closed = AppHarness(_Screen(lambda: None), size=SIZE)
+    still_open = AppHarness(_Screen(lambda: None), size=SIZE)
+    release = asyncio.Event()
+
+    async def handler() -> None:
+        await release.wait()
+        raise ValueError("async handler blew up")
+
+    # Recorded by hand, the closed harness first, so it hears of the task's end first.
+    task = asyncio.get_running_loop().create_task(handler())
+    closed._tasks.record(task)
+    still_open._tasks.record(task)
+    closed.close()
+    release.set()
+    for _ in range(5):
+        await asyncio.sleep(0)
+
+    with pytest.raises(ValueError, match="async handler blew up"):
+        still_open.close()
 
 
 def test_a_raising_overlay_entry_on_dispose_reaches_the_test() -> None:

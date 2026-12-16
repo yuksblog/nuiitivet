@@ -39,7 +39,7 @@ class TaskRegistry:
         self._observed: Set["asyncio.Task[Any]"] = set()
         self._errors: List[ContainedError] = []
         self._moves = 0
-        #: Whether a failed task is claimed and queued; ``False`` for a harness at ``callback_errors="off"``.
+        #: Whether a failed task is claimed and queued; ``False`` for a harness at ``callback_errors="off"`` or closed.
         self.claims_failures = True
 
     # -- recording ---------------------------------------------------------

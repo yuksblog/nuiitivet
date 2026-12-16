@@ -70,4 +70,12 @@ def report_contained(exc: BaseException, *, owner: str, site: str) -> None:
             )
 
 
-__all__ = ["ContainedError", "report_contained"]
+def callback_owner(callback: Callable[..., object]) -> str:
+    """The ``owner`` to report for ``callback``: a bound method's object type, else the callback's own name."""
+    owner = getattr(callback, "__self__", None)
+    if owner is not None:
+        return type(owner).__name__
+    return getattr(callback, "__qualname__", None) or type(callback).__name__
+
+
+__all__ = ["ContainedError", "callback_owner", "report_contained"]
