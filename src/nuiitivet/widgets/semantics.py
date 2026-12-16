@@ -23,6 +23,7 @@ class SemanticsRole(str, Enum):
     RADIO_GROUP = "radio_group"
     SLIDER = "slider"
     TEXT_FIELD = "text_field"
+    COMBO_BOX = "combo_box"
     MENU = "menu"
     MENU_ITEM = "menu_item"
     TEXT = "text"

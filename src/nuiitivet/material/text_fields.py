@@ -126,6 +126,9 @@ class TextField(InteractiveWidget):
 
     _drawn_reach: Optional[KeptReach] = None
 
+    # The class of the inner text; a field that takes no typing builds a subclass.
+    _EDITABLE_TYPE: Type[EditableText] = EditableText
+
     @classmethod
     def editable_parameters(cls) -> dict[str, type]:
         """``style`` is picked from :class:`TextFieldStyle`'s presets."""
@@ -338,7 +341,7 @@ class TextField(InteractiveWidget):
 
         # EditableText
         style = self._dense
-        self._editable = EditableText(
+        self._editable = self._EDITABLE_TYPE(
             value=value,
             on_change=self._handle_editable_change,
             # Passed straight through: nothing in the field reacts to it.
@@ -623,7 +626,7 @@ class TextField(InteractiveWidget):
         def _snap_resolve(c):
             return resolve_color_to_rgba(c, theme=theme)
 
-        focused = self._editable.state.focused
+        focused = self._shows_focused()
         if hasattr(self, "_anim_label_color"):
             correct = _snap_resolve(self._label_color_spec(style, focused))
             self._anim_label_color._value.value = correct
@@ -976,9 +979,13 @@ class TextField(InteractiveWidget):
         )
         return make_font(tf, 14)
 
+    def _shows_focused(self) -> bool:
+        """Whether the field wears its focused label and indicator."""
+        return self._editable.state.focused
+
     def _update_label_state(self):
         has_text = bool(self._editable.value)
-        is_focused = self._editable.state.focused
+        is_focused = self._shows_focused()
         should_float = (has_text or is_focused) and not self._label_is_inline(self._dense)
 
         target = 1.0 if should_float else 0.0
@@ -1230,14 +1237,22 @@ class TextField(InteractiveWidget):
                 if reach is not None:
                     reach.add_blob(blob, text_x, current_label_y)
 
-    def _draw_icons(self, canvas, x, y):
-        tint = None
+    def _icon_tint(self, icon: Widget) -> Optional[ColorSpec]:
+        """The colour ``icon`` is painted in over its own, or ``None`` to keep its own."""
         if self.disabled:
-            spec = self._dense.disabled_icon_color
-            tint = make_tint_paint(resolve_color_to_rgba(spec, theme=self._resolvable_theme()))
+            return self._dense.disabled_icon_color
+        if self.is_error and icon is self.trailing_icon:
+            return self._dense.error_trailing_icon_color
+        return None
+
+    def _draw_icons(self, canvas, x, y):
         for icon in (self.leading_icon, self.trailing_icon):
             if icon is None or icon.layout_rect is None:
                 continue
+            spec = self._icon_tint(icon)
+            tint = None
+            if spec is not None:
+                tint = make_tint_paint(resolve_color_to_rgba(spec, theme=self._resolvable_theme()))
             ix, iy, iw, ih = icon.layout_rect
             if tint is not None:
                 canvas.saveLayer(make_rect(x + ix, y + iy, iw, ih), tint)

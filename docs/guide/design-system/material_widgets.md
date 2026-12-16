@@ -141,6 +141,17 @@ A field the user types text into, such as a name or an email address.
 
 ---
 
+## DropdownField
+
+A field that picks one value from a menu of options, such as a setting among
+a few fixed choices.
+
+![DropdownField](../../assets/material_widgets_dropdown_field.png)
+
+[API Reference](../../api/material.md#nuiitivet.material.DropdownField)
+
+---
+
 ## SearchBar
 
 A search field, which `DockedSearchBar` extends with a panel below it for

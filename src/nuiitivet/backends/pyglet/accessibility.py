@@ -34,6 +34,7 @@ _ROLES = {
     SemanticsRole.RADIO_GROUP: accesskit.Role.RADIO_GROUP,
     SemanticsRole.SLIDER: accesskit.Role.SLIDER,
     SemanticsRole.TEXT_FIELD: accesskit.Role.TEXT_INPUT,
+    SemanticsRole.COMBO_BOX: accesskit.Role.COMBO_BOX,
     SemanticsRole.MENU: accesskit.Role.MENU,
     SemanticsRole.MENU_ITEM: accesskit.Role.MENU_ITEM,
     SemanticsRole.TEXT: accesskit.Role.LABEL,

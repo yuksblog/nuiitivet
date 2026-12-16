@@ -5,6 +5,7 @@ from .badge_style import SmallBadgeStyle, LargeBadgeStyle
 from .button_style import ButtonStyle, IconButtonStyle, IconToggleButtonStyle
 from .chip_style import ChipStyle
 from .dialog_style import DialogStyle
+from .dropdown_field_style import DropdownFieldStyle
 from .icon_style import IconStyle
 from .loading_indicator_style import LoadingIndicatorStyle
 from .progress_indicator_style import (
@@ -33,6 +34,7 @@ __all__ = [
     "LargeBadgeStyle",
     "ChipStyle",
     "DialogStyle",
+    "DropdownFieldStyle",
     "IconStyle",
     "LoadingIndicatorStyle",
     "ProgressIndicatorStyle",

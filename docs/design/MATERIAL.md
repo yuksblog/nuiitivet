@@ -298,6 +298,7 @@ flowchart LR
     menu -- "reads how the user opened it" --> window
     menu -- "roves its items through a scope" --> interaction
     menu -- "clears the focus it holds" --> window
+    window -- "offers it Escape as a back action" --> menu
 
     classDef endpoint fill:none
     class interaction,window,overlay endpoint
@@ -695,6 +696,7 @@ flowchart LR
     lists["material/<br>lists.py"]
     fabmenu["material/<br>fab_menu.py"]
     textfields["material/<br>text_fields.py"]
+    dropdown["material/<br>dropdown_field.py"]
     selection["material/<br>selection_controls.py"]
     search["material/<br>search.py"]
     toolbar["material/<br>toolbar.py"]
@@ -706,18 +708,44 @@ flowchart LR
     text["material/<br>text.py"]
     icon["material/<br>icon.py"]
     coretext[the core text]
+    editable[the editable text]
 
     dialogs -- "shows its icon" --> icon
     dialogs & sheet & tooltip & badge -- "show their texts" --> text
     dialogs & sheet & tooltip & badge -- "set the type scale of a text" --> coretext
     sheet & tooltip & datepicker & lists & fabmenu & textfields & toolbar -- "show buttons among their parts" --> buttons
     search -- "builds its icons with the text field's icon builder" --> textfields
+    dropdown -- "shows its choice in a text field that takes no typing" --> textfields
+    dropdown -- "lists its options in a menu" --> menu
+    menu -- "asks the width to take" --> dropdown
+    textfields -- "asks which text to build and whether it looks focused" --> dropdown
+    editable -- "asks for the nodes of a text that takes no typing" --> dropdown
     lists -- "shows a selection control in an item" --> selection
     rail -- "marks a destination with a badge" --> badge
     menu & datepicker & sheet -- "separate their parts with a divider" --> divider
 
     classDef endpoint fill:none
-    class coretext endpoint
+    class coretext,editable endpoint
+```
+
+#### A dropdown returns the focus to its field
+
+A dropdown's menu, from the pick or the dismissal that closes it to the field
+that takes the focus back.
+
+```mermaid
+flowchart LR
+    menu["material/<br>menu.py"]
+    dropdown["material/<br>dropdown_field.py"]
+    window[the window]
+    interaction[the core interaction]
+
+    menu -- "reports a pick or a dismissal" --> dropdown
+    dropdown -- "reads how the user last acted" --> window
+    dropdown -- "focuses its field" --> interaction
+
+    classDef endpoint fill:none
+    class window,interaction endpoint
 ```
 
 #### A widget arranges its parts with core pieces
@@ -1049,6 +1077,7 @@ flowchart LR
 | `material/lists.py` | the MD3 list items, plain, selectable and expandable |
 | `material/fab_menu.py` | `FabMenu`, the FAB that opens a list of actions |
 | `material/text_fields.py` | `TextField`, the filled or outlined MD3 text field |
+| `material/dropdown_field.py` | `DropdownField`, the MD3 exposed dropdown menu: a text field that picks one value from a menu |
 | `material/selection_controls.py` | `Checkbox`, `RadioButton` and `Switch` |
 | `material/dialogs.py` | `BasicDialog`, the MD3 basic dialog, with its icon, its title, its text and its actions |
 | `material/sheet.py` | `SideSheet` and `BottomSheet`, the sheets shown on the overlay; `StandardSideSheet`, a side sheet that collapses in place |
@@ -1113,6 +1142,9 @@ flowchart LR
 - No module of `material/styles/` reads the form factor.
 - `Icon._style` is written by `Icon.__init__` and by the recolouring
   controls.
+- `Menu._width_source`, `Menu._open_item` and `MenuItem._set_selected` are
+  called or written from outside `material/menu.py` by
+  `material/dropdown_field.py` only.
 
 ## The Material Theme
 

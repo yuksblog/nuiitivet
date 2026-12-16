@@ -124,6 +124,7 @@ See [state.md](state.md) for the full API and the ViewModel pattern.
 | `onChangeEnd` (Flutter), `onValueChangeFinished` (Compose), `sliderReleased` (Qt), a `throttle` whose last delivery stands for the end of a drag | `on_change_end=fn` on any slider: once on release, once per arrow key. For a value something else owns, `nv.HorizontalSlider.deferred(source.map(float), on_commit=apply)`: shows `source`, never writes it, calls `on_commit` once on release |
 | `onSubmitted` expected to fire when the field loses focus | it does not. `on_submit` is **Enter only**, every press including a repeat on an unchanged value. Blur-time work goes to `on_focus_change` |
 | `TextField(maxLines: null)` (Flutter), `singleLine = false` (Compose), `TextArea` | `nv.TextField(value=obs, label="Notes", multiline=True)`; `min_lines` / `max_lines` size it. `Enter` submits through `on_submit`; `Shift+Enter` breaks the line |
+| `DropdownButton` / `DropdownMenu` (Flutter), `ExposedDropdownMenuBox` (Compose), `QComboBox` (Qt), `ttk.Combobox` / `OptionMenu` (Tk) | `nv.DropdownField([nv.DropdownOption("Linear", Rule.LINEAR)], value=obs, label="Rule")`: the field shows the chosen option's label and takes no typing; a pick writes `obs` |
 
 See [inputs.md](inputs.md) for input filters, typed values, search bars and
 date pickers.

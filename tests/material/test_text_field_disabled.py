@@ -1,4 +1,4 @@
-"""A disabled TextField paints the MD3 disabled state, in both styles."""
+"""A disabled TextField, or one in error, paints the MD3 state colours, in both styles."""
 
 from __future__ import annotations
 
@@ -210,6 +210,18 @@ def test_a_custom_style_overrides_the_disabled_colors(nuiitivet_app) -> None:
     assert _holds(px, _rect(tf.leading_icon), (0, 255, 0, 255))
     assert _holds(px, _rect(tf.trailing_icon), (0, 255, 0, 255))
     assert _near(_densest(px, _supporting_rect(tf))[0], (255, 255, 0))
+
+
+@pytest.mark.parametrize("mode", list(STYLES))
+def test_a_field_in_error_paints_its_trailing_icon_in_the_error_colour(nuiitivet_app, mode: str) -> None:
+    style = STYLES[mode]().copy_with(error_trailing_icon_color="#00ff00")
+    tf = _field(style, is_error=True)
+    _mount(nuiitivet_app, tf)
+    px = _render(tf)
+
+    assert _holds(px, _rect(tf.trailing_icon), (0, 255, 0, 255))
+    assert not _holds(px, _rect(tf.leading_icon), (0, 255, 0, 255))
+    assert STYLES[mode]().error_trailing_icon_color == ColorRole.ERROR
 
 
 def _holds(px: Any, rect: Tuple[int, int, int, int], rgba: Tuple[int, int, int, int]) -> bool:
