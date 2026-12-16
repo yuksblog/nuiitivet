@@ -205,19 +205,11 @@ class Row(Widget):
         elif self.height_sizing.kind == "fixed":
             inner_max_h = max(0, int(self.height_sizing.value) - int(t) - int(b))
 
-        widths: List[int] = []
-        max_h = 0
-        for c in children:
-            w, h = measure_preferred_size(c, max_height=inner_max_h)
-            widths.append(int(w))
-            if int(h) > max_h:
-                max_h = int(h)
-
-        total_w = sum(widths) + max(0, len(widths) - 1) * self.gap
-
-        # Add padding to content size
-        content_width = total_w
-        content_height = max_h
+        sizes: List[Optional[Tuple[int, int]]] = [
+            measure_preferred_size(c, max_height=inner_max_h) for c in children
+        ]
+        spacing_total = max(0, len(sizes) - 1) * self.gap
+        total_w = sum(int(s[0]) for s in sizes if s is not None) + spacing_total
 
         # Apply explicit sizing if provided
         w_dim = self.width_sizing
@@ -226,9 +218,15 @@ class Row(Widget):
         if w_dim.kind == "fixed":
             width = int(w_dim.value)
         else:
-            width = content_width + l + r
+            width = total_w + l + r
             if max_width is not None:
                 width = min(width, int(max_width))
+
+        # The weight children's share of the width this measure reports, as layout gives it.
+        usable = max(0, width - l - r - spacing_total)
+        alloc = self._allocate_main_sizes(*self._main_bases(children, sizes), usable)
+        sizes = self._fit_weighted(children, sizes, alloc, inner_max_h)
+        content_height = max((int(s[1]) for s in sizes if s is not None), default=0)
 
         if h_dim.kind == "fixed":
             height = int(h_dim.value)
@@ -255,32 +253,17 @@ class Row(Widget):
         ch = max(0, height - t - b)
 
         # A child sized by the parent on both axes is placed without a measurement.
-        sizes = [None if sized_by_parent(c) else measure_preferred_size(c, max_height=ch) for c in children]
+        sizes: List[Optional[Tuple[int, int]]] = [
+            None if sized_by_parent(c) else measure_preferred_size(c, max_height=ch) for c in children
+        ]
         n = len(children)
 
         spacing = max(0, int(self.gap))
         spacing_total = max(0, n - 1) * spacing
         usable = max(0, cw - spacing_total)
 
-        base_sizes: List[int] = []
-        weights: List[float] = []
-        for idx, child in enumerate(children):
-            size = sizes[idx]
-            pref_w = 0 if size is None else max(0, size[0])
-            dim = getattr(child, "width_sizing", None)
-            if dim is None or dim.kind == "auto":
-                base: int = pref_w
-                weight: float = 0.0
-            elif dim.kind == "fixed":
-                base = max(0, int(dim.value))
-                weight = 0.0
-            else:  # weight
-                base = 0
-                weight = dim.value if dim.value > 0 else 1.0
-            base_sizes.append(base)
-            weights.append(max(0.0, float(weight)))
-
-        alloc = self._allocate_main_sizes(base_sizes, weights, usable)
+        alloc = self._allocate_main_sizes(*self._main_bases(children, sizes), usable)
+        sizes = self._fit_weighted(children, sizes, alloc, ch)
         col_offsets = compute_aligned_offsets(alloc, cw, spacing, self.main_alignment)
 
         # Content start offset (relative to self)
@@ -364,6 +347,49 @@ class Row(Widget):
             if lazy.placed(child, l + (start + i) * pitch, ch):
                 continue
             place(child, start + i)
+
+    @staticmethod
+    def _main_bases(
+        children: List[Widget], sizes: List[Optional[Tuple[int, int]]]
+    ) -> Tuple[List[int], List[float]]:
+        """Return each child's base width and weight for ``_allocate_main_sizes``."""
+        base_sizes: List[int] = []
+        weights: List[float] = []
+        for child, size in zip(children, sizes):
+            pref_w = 0 if size is None else max(0, size[0])
+            dim = getattr(child, "width_sizing", None)
+            if dim is None or dim.kind == "auto":
+                base: int = pref_w
+                weight: float = 0.0
+            elif dim.kind == "fixed":
+                base = max(0, int(dim.value))
+                weight = 0.0
+            else:  # weight
+                base = 0
+                weight = dim.value if dim.value > 0 else 1.0
+            base_sizes.append(base)
+            weights.append(max(0.0, float(weight)))
+        return base_sizes, weights
+
+    @staticmethod
+    def _fit_weighted(
+        children: List[Widget],
+        sizes: List[Optional[Tuple[int, int]]],
+        alloc: List[int],
+        max_height: Optional[int],
+    ) -> List[Optional[Tuple[int, int]]]:
+        """Re-measure each weight child narrower than its preferred width at its allocated width.
+
+        A child that wraps at that width, such as a ``Text``, is then as tall as
+        its lines. A child given its preferred width or more keeps its measure.
+        """
+        fitted = list(sizes)
+        for idx, (child, size) in enumerate(zip(children, sizes)):
+            dim = getattr(child, "width_sizing", None)
+            if size is None or dim is None or dim.kind != "weight" or alloc[idx] >= size[0]:
+                continue
+            fitted[idx] = measure_preferred_size(child, max_width=alloc[idx], max_height=max_height)
+        return fitted
 
     @staticmethod
     def _allocate_main_sizes(base_sizes: List[int], weights: List[float], usable: int) -> List[int]:

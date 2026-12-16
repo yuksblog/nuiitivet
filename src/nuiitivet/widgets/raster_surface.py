@@ -74,6 +74,10 @@ class RasterSurface(Widget):
         # Set by a thread whose result never reached the UI thread; the UI thread ends that run.
         self._landing_lost = threading.Event()
         self._task: "asyncio.Task[Any] | PendingTask | None" = None
+        # Orders a thread run's hand-over against the unmount: no hand-back is armed after it.
+        self._hand_lock = threading.Lock()
+        self._live: bool = True
+        self._handed: Optional[tuple[Any, tuple[int, int]]] = None
         self._pixel_ratio: float = 1.0
         # The device size the next render is for, and the one last requested:
         # a layout that measures the same size again queues nothing.
@@ -209,6 +213,8 @@ class RasterSurface(Widget):
     def on_mount(self) -> None:
         """Follow the data and the UI scale while mounted; a surface mounted again draws the data's current value."""
         super().on_mount()
+        with self._hand_lock:
+            self._live = True
         window = find_window(self)
         if window is not None:
             window._relayout_on_scale_change(self)
@@ -216,11 +222,22 @@ class RasterSurface(Widget):
             self._observe(self._source[0], lambda _value: self.request_render())
 
     def on_unmount(self) -> None:
-        """Stop following the data; a call still awaited is cancelled, and one on a thread is not shown."""
+        """Stop following the data, and show no call still in flight.
+
+        An awaited call is cancelled. A call on a thread runs to its end and
+        hands nothing back.
+        """
         task, self._task = self._task, None
         if task is not None:
             task.cancel()
             self._running = False
+        with self._hand_lock:
+            self._live = False
+            armed, self._handed = self._handed is not None, None
+            if armed:
+                self._running = False
+        if armed:
+            runtime.clock.unschedule(self._hand_back)
         self._again = False
         super().on_unmount()
 
@@ -264,7 +281,7 @@ class RasterSurface(Widget):
             finally:
                 # Whatever happened above, the surface must hear that the run is over.
                 try:
-                    runtime.clock.schedule_once(lambda _dt: self._land(raster, size), 0)
+                    self._hand_over(raster, size)
                 except Exception:
                     self._landing_lost.set()
                     exception_once(logger, "raster_surface_land_exc", "RasterSurface could not hand its raster over")
@@ -279,6 +296,22 @@ class RasterSurface(Widget):
                 "raster_surface_no_thread_exc",
                 "RasterSurface.draw_in_thread could not start a thread; pass a worker function to draw",
             )
+
+    def _hand_over(self, raster: Any, size: tuple[int, int]) -> None:
+        """On the thread: arm the hand-back of a run's result; an unmounted surface takes nothing and ends the run."""
+        with self._hand_lock:
+            if not self._live:
+                self._running = False
+                return
+            runtime.clock.schedule_once(self._hand_back, 0)
+            self._handed = (raster, size)
+
+    def _hand_back(self, _dt: float) -> None:
+        """On the UI thread: land what the thread run handed over."""
+        with self._hand_lock:
+            handed, self._handed = self._handed, None
+        if handed is not None:
+            self._land(*handed)
 
     def _start_task(self, job: Callable[[], Any], pixels: Awaitable[Any], size: tuple[int, int]) -> None:
         self._running = True
