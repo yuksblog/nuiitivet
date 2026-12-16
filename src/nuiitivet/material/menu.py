@@ -616,7 +616,10 @@ class Menu(InteractiveWidget):
 
         Args:
             items: Flat menu entries list.
-            on_dismiss: Called when menu is dismissed by keyboard.
+            on_dismiss: Called when the user dismisses a popup menu from the
+                keyboard: Escape, or Tab past its last item. The menu stays
+                open until the app closes it here. Without it, Escape closes
+                the popup through the overlay.
             style: Optional menu style override.
             autofocus: Whether opening the menu focuses its first enabled item.
             parent_item: The SubMenuItem this menu expands from, if it is a submenu.
@@ -639,6 +642,11 @@ class Menu(InteractiveWidget):
         self._parent_item = parent_item
         self._focus_index = -1
         self._focusable_items: list[MenuItem] = []
+        # Set by a widget that owns the menu: the width to take in place of the
+        # style's bounds (a dropdown matches its field), and the item a
+        # keyboard-opened menu focuses in place of the first.
+        self._width_source: Callable[[], int | None] | None = None
+        self._open_item: MenuItem | None = None
 
         _shadows = elevation_shadows(effective_style.elevation)
 
@@ -677,6 +685,22 @@ class Menu(InteractiveWidget):
 
     def _semantics(self) -> Semantics | None:
         return Semantics(role=SemanticsRole.MENU)
+
+    def _create_focus_node(self) -> FocusNode:
+        # The window takes Escape as a back action, before any key handler sees
+        # it, and hands it to the overlay. A popup menu with an on_dismiss claims
+        # it instead, so Escape reaches on_dismiss as Tab past the end does. A
+        # submenu leaves it to the overlay, which closes the submenu alone.
+        return FocusNode(
+            traversable=self._traversable,
+            on_focus_change=self._handle_focus_change,
+            on_key=self.on_key_event,
+            claims_back=self._claims_back,
+            on_back=self._dismiss,
+        )
+
+    def _claims_back(self) -> bool:
+        return self.on_dismiss is not None and self._parent_item is None and self._is_popup()
 
     def on_mount(self) -> None:
         super().on_mount()
@@ -824,7 +848,7 @@ class Menu(InteractiveWidget):
         return self.state.focused or self._holds_item_focus()
 
     def _item_mounted(self, item: MenuItem) -> None:
-        """Make the first item current when the menu was opened from the keyboard.
+        """Make the open item current when the menu was opened from the keyboard.
 
         Opening with the pointer leaves the focus on the surface (see ``on_mount``):
         nothing is highlighted, exactly as in a desktop menu, and the arrow keys pick
@@ -832,20 +856,28 @@ class Menu(InteractiveWidget):
         is already open, hence the check that no item has the focus yet — a remount
         must not yank focus back from a submenu the user walked into.
         """
-        if item is not self._first_enabled_item():
-            return
         if self._holds_item_focus():
             return
 
         if self._autofocus_pending:
             # An explicit request (walking into a submenu with Right) that arrived
-            # before the items existed.
-            self._autofocus_pending = False
-            self._focus_item(item)
+            # before the items existed: it names the first item, not the open one.
+            if item is self._first_enabled_item():
+                self._autofocus_pending = False
+                self._focus_item(item)
             return
 
+        if item is not self._keyboard_open_item():
+            return
         if self._autofocus and self._is_popup() and self._open_focus_source() is FocusSource.KEYBOARD:
             self._focus_item(item)
+
+    def _keyboard_open_item(self) -> MenuItem | None:
+        """The item a menu opened from the keyboard focuses: ``_open_item`` if enabled, else the first."""
+        item = self._open_item
+        if item is not None and item in self._focusable_items and not item.disabled:
+            return item
+        return self._first_enabled_item()
 
     def _rematerialize(self) -> None:
         self.clear_children()
@@ -918,7 +950,13 @@ class Menu(InteractiveWidget):
             content_width = max(content_width, int(w))
             content_height += int(h)
 
-        resolved_width = max(int(self._dense.min_width), min(int(self._dense.max_width), int(content_width))) + pl + pr
+        matched = self._width_source() if self._width_source is not None else None
+        if matched is not None:
+            resolved_width = int(matched) + pl + pr
+        else:
+            resolved_width = (
+                max(int(self._dense.min_width), min(int(self._dense.max_width), int(content_width))) + pl + pr
+            )
         resolved_height = int(content_height) + vertical + pt + pb
 
         if max_width is not None:

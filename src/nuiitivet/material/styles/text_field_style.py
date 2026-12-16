@@ -52,8 +52,10 @@ class TextFieldStyle:
     error_supporting_text_color: ColorSpec = ColorRole.ERROR
     disabled_supporting_text_color: ColorSpec = (ColorRole.ON_SURFACE, 0.38)
 
-    # Icons. A disabled field tints both icons; enabled, they keep their own colour.
+    # Icons. A disabled field tints both icons, a field in error its trailing
+    # icon; otherwise they keep their own colour.
     disabled_icon_color: ColorSpec = (ColorRole.ON_SURFACE, 0.38)
+    error_trailing_icon_color: ColorSpec = ColorRole.ERROR
 
     # Cursor & Selection
     cursor_color: ColorSpec = ColorRole.PRIMARY

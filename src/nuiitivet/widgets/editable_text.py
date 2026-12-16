@@ -82,6 +82,10 @@ class EditableText(InteractionHostMixin, Widget):
 
     _state_internal = State(TextEditingValue())
 
+    # Whether the focused field draws its caret. A subclass that takes no text
+    # input, as a dropdown's field does, has no insertion point to show.
+    _DRAWS_CARET = True
+
     def __init__(
         self,
         value: Union[str, ReadOnlyStateProtocol[str]] = "",
@@ -248,18 +252,7 @@ class EditableText(InteractionHostMixin, Widget):
             self._set_on_commit(on_commit)
 
         # Focus handling
-        self.add_node(
-            FocusNode(
-                on_focus_change=self._handle_focus_change,
-                on_key=self._handle_key,
-                on_text=self._handle_text,
-                on_text_motion=self._handle_text_motion,
-                on_ime_composition=self._handle_ime_composition,
-                on_ime_commit=self._commit_composition,
-                claims_back=self._claims_back,
-                on_back=self._drop_draft,
-            )
-        )
+        self.add_node(self._create_focus_node())
 
         # Drag handling for pointer-based range selection.
         self.add_node(
@@ -274,10 +267,25 @@ class EditableText(InteractionHostMixin, Widget):
 
         #: The name assistive technology reads for the field; a wrapping field sets it.
         self.semantics_label: Optional[str] = None
-        attach_semantics(self, SemanticsNode(self._semantics))
+        attach_semantics(self, self._create_semantics_node())
 
         if disabled:
             self.state.disabled = True
+
+    def _create_focus_node(self) -> FocusNode:
+        return FocusNode(
+            on_focus_change=self._handle_focus_change,
+            on_key=self._handle_key,
+            on_text=self._handle_text,
+            on_text_motion=self._handle_text_motion,
+            on_ime_composition=self._handle_ime_composition,
+            on_ime_commit=self._commit_composition,
+            claims_back=self._claims_back,
+            on_back=self._drop_draft,
+        )
+
+    def _create_semantics_node(self) -> SemanticsNode:
+        return SemanticsNode(self._semantics)
 
     def _default_mouse_cursor(self) -> Optional[MouseCursor]:
         """The I-beam while enabled; the arrow while disabled."""
@@ -1119,7 +1127,7 @@ class EditableText(InteractionHostMixin, Widget):
                         canvas.drawTextBlob(blob, x - scroll_x, ty, paint_text)
 
             # Draw Cursor
-            if is_focused and selection.is_collapsed:
+            if is_focused and selection.is_collapsed and self._DRAWS_CARET:
                 cursor_x = caret_x_in_line - scroll_x
                 ty = first_baseline + caret_line * line_h
                 cursor_top = ty + font_metrics.fAscent

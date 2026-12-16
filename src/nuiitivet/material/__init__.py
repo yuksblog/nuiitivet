@@ -71,6 +71,8 @@ if TYPE_CHECKING:
     from .symbols import Symbol, Symbols
     from .text_fields import TextField
     from .styles.text_field_style import TextFieldStyle
+    from .dropdown_field import DropdownField, DropdownOption
+    from .styles.dropdown_field_style import DropdownFieldStyle
     from .search import DockedSearchBar, SearchBar
     from .styles.search_bar_style import DockedSearchBarStyle, SearchBarStyle
     from .styles.text_style import TextStyle
@@ -201,6 +203,9 @@ __all__ = [
     "FabSize",
     "TextField",
     "TextFieldStyle",
+    "DropdownField",
+    "DropdownOption",
+    "DropdownFieldStyle",
     "SearchBar",
     "DockedSearchBar",
     "SearchBarStyle",
@@ -355,6 +360,9 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "FabSize": ("styles.button_size", "FabSize"),
     "TextField": ("text_fields", "TextField"),
     "TextFieldStyle": ("styles.text_field_style", "TextFieldStyle"),
+    "DropdownField": ("dropdown_field", "DropdownField"),
+    "DropdownOption": ("dropdown_field", "DropdownOption"),
+    "DropdownFieldStyle": ("styles.dropdown_field_style", "DropdownFieldStyle"),
     "SearchBar": ("search", "SearchBar"),
     "DockedSearchBar": ("search", "DockedSearchBar"),
     "SearchBarStyle": ("styles.search_bar_style", "SearchBarStyle"),

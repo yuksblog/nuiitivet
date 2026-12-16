@@ -172,6 +172,52 @@ def test_menu_escape_calls_on_dismiss() -> None:
     assert dismissed is True
 
 
+async def test_escape_in_a_popup_menu_reaches_on_dismiss(nuiitivet_app) -> None:
+    # The window takes Escape as a back action before any key handler: the
+    # menu has to claim it, or the overlay closes the popup behind on_dismiss's back.
+    is_open: State[bool] = State(False)
+    dismissed: list[str] = []
+    menu = Menu(items=[MenuItem("A"), MenuItem("B")], on_dismiss=lambda: dismissed.append("menu"))
+    anchor = Container(width=120, height=40, child=Text("Open")).modifier(popup(menu, is_open=is_open))
+    app = nuiitivet_app(Container(padding=16, child=anchor), size=(600, 400))
+
+    is_open.value = True
+    await app.idle()
+    app.key("down")
+    app.key("escape")
+    await app.idle()
+
+    assert dismissed == ["menu"]
+
+
+def test_a_latched_focus_first_item_focuses_the_first_item_not_the_open_one(nuiitivet_app) -> None:
+    # A dropdown names the item its keyboard-opened menu starts on; an explicit
+    # request for the first item, latched before the items mount, still means the first.
+    items = [MenuItem("A"), MenuItem("B"), MenuItem("C")]
+    menu = Menu(items=list(items), autofocus=False)
+    menu._open_item = items[2]
+    assert menu.focus_first_item() is False
+
+    nuiitivet_app(Container(padding=16, child=menu), size=(400, 300))
+
+    assert items[0].state.focused
+    assert not items[2].state.focused
+
+
+async def test_escape_in_a_popup_menu_without_on_dismiss_closes_it(nuiitivet_app) -> None:
+    is_open: State[bool] = State(False)
+    menu = Menu(items=[MenuItem("A")])
+    anchor = Container(width=120, height=40, child=Text("Open")).modifier(popup(menu, is_open=is_open))
+    app = nuiitivet_app(Container(padding=16, child=anchor), size=(600, 400))
+
+    is_open.value = True
+    await app.idle()
+    app.key("escape")
+    await app.idle()
+
+    assert app.query(label="A") is None
+
+
 def test_popup_menu_keeps_keyboard_focus_when_a_submenu_opens(nuiitivet_app) -> None:
     is_open: State[bool] = State(False)
     export = SubMenuItem("Export", items=[MenuItem("PNG"), MenuItem("SVG")])

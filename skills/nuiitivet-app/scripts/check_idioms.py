@@ -170,6 +170,12 @@ RULES: list[tuple[re.Pattern[str], str, str]] = [
      "once per arrow key. For a value something else owns, "
      "nv.HorizontalSlider.deferred(source.map(float), on_commit=fn) never writes source "
      "and calls on_commit once on release."),
+    (re.compile(r"\bDropdownButton(?:FormField)?\b|\bDropdownMenu\s*\(|\bExposedDropdownMenuBox\b|"
+                r"\bQComboBox\b|\bttk\.Combobox\b|\bOptionMenu\s*\("),
+     "Flutter/Compose/Qt/Tk",
+     "A field that picks one value from a menu is "
+     "nv.DropdownField([nv.DropdownOption(label, value), ...], value=obs, label=...): "
+     "it takes no typing, and a pick writes obs."),
     (re.compile(r"\bTextArea\s*\(|\bmaxLines\s*[:=]|\bsingleLine\s*="),
      "Flutter/Compose/HTML",
      "The text area is nv.TextField(value=obs, label=..., multiline=True), sized by "
