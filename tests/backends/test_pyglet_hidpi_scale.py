@@ -17,9 +17,13 @@ import pytest
 import pyglet
 
 from nuiitivet.backends.pyglet import runner
+from nuiitivet.layout.column import Column
 from nuiitivet.observable import State
+from nuiitivet.runtime.app import App
 from nuiitivet.runtime.window import Window
+from nuiitivet.testing import AppHarness
 from nuiitivet.widgeting.widget import Widget
+from nuiitivet.widgets.raster_surface import RasterSurface
 
 
 class _Leaf(Widget):
@@ -142,6 +146,7 @@ def realize(monkeypatch: pytest.MonkeyPatch) -> Realize:
         platform: str = "win32",
         window_class: type[_FakePygletWindow] = _FakePygletWindow,
         accessibility: bool = False,
+        window: Optional[Window] = None,
     ) -> tuple[Window, _FakePygletWindow, _FakeGL]:
         monkeypatch.setattr(pyglet.window, "Window", window_class)
         monkeypatch.setattr(sys, "platform", platform)
@@ -152,7 +157,7 @@ def realize(monkeypatch: pytest.MonkeyPatch) -> Realize:
         monkeypatch.setattr(ctypes, "windll", SimpleNamespace(user32=user32), raising=False)
 
         app = SimpleNamespace(_ui_scale=State(ui_scale))
-        win = Window(content=_Leaf(), width=800, height=600)
+        win = window if window is not None else Window(content=_Leaf(), width=800, height=600)
         runner._realize_window(app, win, event_loop=None, renderer="gpu")
         os_window = win._window
         assert isinstance(os_window, window_class)
@@ -394,6 +399,33 @@ def test_accessibility_rects_follow_the_ui_scale(realize: Realize, monkeypatch: 
     realize(ui_scale=1.25, accessibility=True)
 
     assert [ratio() for ratio in ratios] == [1.25]
+
+
+@pytest.mark.parametrize("trigger", ["os", "app"])
+def test_a_scale_change_relays_out_a_fixed_size_raster_surface(realize: Realize, trigger: str) -> None:
+    asked: list[tuple[int, int]] = []
+
+    def draw(_value: int, w: int, h: int) -> bytes:
+        asked.append((w, h))
+        return bytes(w * h * 4)
+
+    # Inside a Column: a layout skips a child that is clean at the same logical size.
+    surface = RasterSurface.draw(State(0), draw, width=200, height=100)
+    with AppHarness(Column([surface]), size=(800, 600), app=App) as harness:
+        win, os_window, gl = realize(ui_scale=None if trigger == "os" else 1.5, window=harness.window)
+        harness.settle()
+        assert asked[-1] == (300, 150)
+
+        if trigger == "os":
+            os_window.pixel_ratio = 3.0
+            os_window.handlers["on_draw"]()
+        else:
+            win._app_for_test._ui_scale.value = 3.0  # type: ignore[attr-defined]
+            win._apply_ui_scale()
+        harness.settle()
+
+        assert asked[-1] == (600, 300)
+        assert surface.pixel_ratio == 3.0
 
 
 # --- Retina: sizes pyglet reports in device pixels go back in points ----

@@ -49,7 +49,8 @@ def theme(monkeypatch: pytest.MonkeyPatch) -> list[Theme]:
     monkeypatch.setattr(figure_mod, "Theme", SimpleNamespace(of=of))
     monkeypatch.setattr(figure_mod, "theme_generation", lambda _context: generation[0])
     monkeypatch.setattr(raster_mod, "make_raster_image", lambda pixels, w, h: (w, h))
-    monkeypatch.setattr(raster_mod, "find_window", lambda _widget: SimpleNamespace(pixel_ratio=2.0))
+    window = SimpleNamespace(pixel_ratio=2.0, _relayout_on_scale_change=lambda _widget: None)
+    monkeypatch.setattr(raster_mod, "find_window", lambda _widget: window)
 
     class _Swap(list):
         def switch(self, theme: Theme) -> None:

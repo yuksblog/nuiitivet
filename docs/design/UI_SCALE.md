@@ -176,6 +176,7 @@ flowchart LR
     code[the app's code]
 
     surfaces -- "read the window's scale at each layout" --> window
+    window -- "marks the mounted ones for layout at a scale change" --> surfaces
     surfaces -- "ask for the pixels at their device size" --> code
 
     classDef endpoint fill:none
@@ -263,6 +264,7 @@ sequenceDiagram
     participant U as runtime/<br>ui_scale.py
     participant G as the GPU frame
     participant T as the widget tree
+    participant S as the raster surfaces
 
     C->>A: asks for a scale
     loop each open window
@@ -271,7 +273,7 @@ sequenceDiagram
         R->>P: reads the OS window's size and pixel ratio
         R->>U: resolves the window's scale
         R->>W: writes the scale and the logical size
-        R->>W: drops the size the tree was laid out at
+        W->>S: marks each one mounted in the window for layout
         R->>W: requests a frame
     end
     alt on the GPU path
@@ -281,6 +283,7 @@ sequenceDiagram
         R->>W: has a raster frame painted at the new scale
         W->>T: lays the root out at the new logical size
     end
+    T->>S: lays out each marked one at the new scale
 ```
 
 ### Rules
@@ -298,5 +301,5 @@ sequenceDiagram
 - On the desktop, every size and position handed to the OS window or to the
   OS input method is in window units.
 - A change of `App.ui_scale` keeps each window's device-pixel size.
-- After a change of a window's `_scale`, the next frame lays the root out
-  again.
+- After a change of a window's `_scale`, the next frame lays out the root
+  and every raster surface mounted in that window.
