@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Callable, Iterator, Union
 
 import nuiitivet
+from nuiitivet.remote.function import alias_module
 from nuiitivet.web.calls import handle_call
 from nuiitivet.web.packages import imported_names, resolve
 from nuiitivet.web.stubs import SKIPPED_DIRS, ServerOnly, server_modules, worker_modules
@@ -109,11 +110,14 @@ def build_bundle(app_path: Path) -> bytes:
     return buffer.getvalue()
 
 
-def load_server_functions(app_dir: Path) -> list[str]:
+def load_server_functions(app_dir: Path, entry: str) -> list[str]:
     """Import the app's modules that hold a ``@server`` function, so those functions answer calls.
 
     Args:
         app_dir: The directory of the app's sources.
+        entry: The entry script's file name. The page runs it as
+            ``__main__`` and names its functions so; here it is imported by
+            its own name.
 
     Returns:
         The modules imported, dotted.
@@ -124,6 +128,7 @@ def load_server_functions(app_dir: Path) -> list[str]:
     modules = server_modules(app_dir)
     for name in modules:
         importlib.import_module(name)
+    alias_module(Path(entry).stem, "__main__")
     return modules
 
 
@@ -147,11 +152,28 @@ def packages(app_dir: Path) -> list[dict]:
     return resolve(_pyodide_lock(), names)
 
 
+def _config(app_path: Path, *, bundle_runtime: bool) -> dict:
+    """The page's ``config.json``: where the runtimes are, and the packages and worker modules the sources name."""
+    return {
+        "entry": app_path.name,
+        "pyodide": "pyodide/" if bundle_runtime else PYODIDE_CDN,
+        "canvaskit": "canvaskit/" if bundle_runtime else CANVASKIT_CDN + "bin/",
+        "packages": [entry["name"] for entry in packages(app_path.parent)],
+        "packages_url": "pyodide/" if bundle_runtime else PYODIDE_PACKAGES_CDN,
+        "fonts": [{"url": asset.path, "weight": weight} for weight, asset in TEXT_FONTS],
+        "files": [{"url": _ICON_FONT_URL, "path": f"{_PAGE_ROOT}/lib/nuiitivet/material/symbols/{_ICON_FONT}"}],
+        "workers": worker_modules(app_path.parent),
+    }
+
+
 def site(app_path: Path, *, bundle_runtime: bool) -> dict[str, Source]:
     """Every file of the app's page, by its path relative to the page.
 
     The text fonts are downloaded on their first use, and so are the runtimes
-    and the Pyodide packages the app imports when they are bundled.
+    and the Pyodide packages the app imports when they are bundled. The
+    configuration and the bundle are made again at every read: a browser
+    reload sees a new worker module, and a new import too when the packages
+    come from the CDN.
 
     Args:
         app_path: The app's entry script.
@@ -161,24 +183,13 @@ def site(app_path: Path, *, bundle_runtime: bool) -> dict[str, Source]:
             load all of them from a CDN.
     """
     app_path = app_path.resolve()
-    needed = packages(app_path.parent)
-    config = {
-        "entry": app_path.name,
-        "pyodide": "pyodide/" if bundle_runtime else PYODIDE_CDN,
-        "canvaskit": "canvaskit/" if bundle_runtime else CANVASKIT_CDN + "bin/",
-        "packages": [entry["name"] for entry in needed],
-        "packages_url": "pyodide/" if bundle_runtime else PYODIDE_PACKAGES_CDN,
-        "fonts": [{"url": asset.path, "weight": weight} for weight, asset in TEXT_FONTS],
-        "files": [{"url": _ICON_FONT_URL, "path": f"{_PAGE_ROOT}/lib/nuiitivet/material/symbols/{_ICON_FONT}"}],
-        "workers": worker_modules(app_path.parent),
-    }
     files: dict[str, Source] = {
         "index.html": STATIC / "index.html",
         "boot.mjs": STATIC / "boot.mjs",
         "host.mjs": STATIC / "host.mjs",
         "workers.mjs": STATIC / "workers.mjs",
         "worker.mjs": STATIC / "worker.mjs",
-        "config.json": lambda: json.dumps(config).encode(),
+        "config.json": lambda: json.dumps(_config(app_path, bundle_runtime=bundle_runtime)).encode(),
         "bundle.zip": lambda: build_bundle(app_path),
         _ICON_FONT_URL: _SYMBOLS / _ICON_FONT,
     }
@@ -187,7 +198,7 @@ def site(app_path: Path, *, bundle_runtime: bool) -> dict[str, Source]:
     if bundle_runtime:
         for asset in RUNTIME + LICENSES:
             files[asset.path] = fetch(asset)
-        for entry in needed:
+        for entry in packages(app_path.parent):
             wheel = Asset(f"pyodide/{entry['file_name']}", PYODIDE_PACKAGES_CDN + entry["file_name"], entry["sha256"])
             files[wheel.path] = fetch(wheel)
         files["licenses/material-symbols-LICENSE.txt"] = _SYMBOLS / "LICENSE.txt"
@@ -278,12 +289,26 @@ def make_server(files: dict[str, Source], port: int, *, host: str = "127.0.0.1")
             if source is None:
                 self.send_error(HTTPStatus.NOT_FOUND)
                 return
-            body = read(source)
+            try:
+                body = read(source)
+            except Exception as error:
+                # A file made from the sources fails while one of them is half edited; the page shows why.
+                self._send_text(HTTPStatus.INTERNAL_SERVER_ERROR, f"{route}: {type(error).__name__}: {error}")
+                return
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", _CONTENT_TYPES.get(Path(route).suffix, "application/octet-stream"))
             self.send_header("Content-Length", str(len(body)))
             # A font never changes under its name; the sources change between reloads.
             self.send_header("Cache-Control", "max-age=86400" if route.startswith("fonts/") else "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _send_text(self, status: HTTPStatus, text: str) -> None:
+            body = text.encode()
+            self.send_response(status)
+            self.send_header("Content-Type", _CONTENT_TYPES[".txt"])
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
 

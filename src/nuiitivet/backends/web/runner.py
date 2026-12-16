@@ -81,6 +81,13 @@ class _Loop:
         self._window = window
         self.request_draw()
 
+    def _open_window(self) -> Any:
+        """The attached window while it is open; a closed one is let go, so nothing draws or dispatches to it."""
+        win = self._window
+        if win is not None and not win.is_open.value:
+            self._window = win = None
+        return win
+
     def _request_frame(self) -> None:
         if not self._frame_pending:
             self._frame_pending = True
@@ -92,13 +99,14 @@ class _Loop:
     def _frame(self, _timestamp: float) -> None:
         self._frame_pending = False
         self.clock.tick()
-        if not self._draw_wanted or self._window is None:
+        win = self._open_window()
+        if not self._draw_wanted or win is None:
             return
         self._draw_wanted = False
         begin_frame(time.perf_counter())
         self._gc_pacer.before_frame()
         try:
-            self._draw(self._window)
+            self._draw(win)
         except Exception:
             exception_once(logger, "web_frame_exc", "Drawing a frame raised")
         finally:
@@ -123,7 +131,7 @@ class _Loop:
             self._schedule_gc_idle(wake)
 
     def _pointer(self, kind: str, x: float, y: float, button: int, buttons: int, modifier_keys: int) -> None:
-        win = self._window
+        win = self._open_window()
         if win is None:
             return
         try:
@@ -138,7 +146,7 @@ class _Loop:
 
     def _wheel(self, x: float, y: float, delta_x: float, delta_y: float, delta_mode: int, modifier_keys: int) -> bool:
         """Dispatch a wheel event. ``True`` when a widget took it."""
-        win = self._window
+        win = self._open_window()
         if win is None:
             return False
         try:
@@ -154,7 +162,7 @@ class _Loop:
 
         A held key repeats only as a text motion, as on the desktop.
         """
-        win = self._window
+        win = self._open_window()
         if win is None:
             return False
         try:
@@ -196,7 +204,7 @@ class _Loop:
         self._edit("web_paste_exc", lambda win: win._dispatch_key_press("v", MOD_CTRL))
 
     def _edit(self, key: str, dispatch: Any) -> None:
-        win = self._window
+        win = self._open_window()
         if win is None:
             return
         try:
@@ -218,7 +226,8 @@ class _Loop:
         if size != self._size or self._surface is None:
             self._size = size
             self._surface = skia.Surface(int(self._host.pixelWidth), int(self._host.pixelHeight), handle)
-            win.width, win.height, win._scale = size
+            win.width, win.height = size[0], size[1]
+            win._set_scale(size[2])
         if not win._visible_obs.value:
             return
         win._flush_frame_queues()
@@ -277,6 +286,10 @@ def _apply_app_icon(app: Any, host: Any) -> None:
     host.setIcon(to_js(data), media_type)
 
 
+def _set_page_title(title: str) -> None:
+    js.document.title = title
+
+
 def run_app(app: Any, draw_fps: Optional[float] = None) -> None:
     """Start drawing ``app`` onto the page's canvas, and return.
 
@@ -300,9 +313,9 @@ def run_app(app: Any, draw_fps: Optional[float] = None) -> None:
             built = win.root.evaluate_build()
             if built is not None:
                 win.root = built
-        title = getattr(win._title_value, "value", win._title_value)
-        if title is not None:
-            js.document.title = str(title)
+        win._title_sink = _set_page_title
+        if win.title is not None:
+            _set_page_title(win.title)
         _apply_app_icon(app, loop._host)
         win._event_loop = loop
         win._mouse_cursor_sink = lambda cursor: loop._host.setCursor(cursor_css(cursor))

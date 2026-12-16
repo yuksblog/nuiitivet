@@ -652,6 +652,9 @@ class Window:
 
         self._title_value: str | None | StateBase[str | None] = title
         self._title_disposable: Optional[Disposable] = None
+        # Installed by a backend that shows the title somewhere other than an
+        # OS window's caption, such as a browser tab; it is handed each new title.
+        self._title_sink: Optional[Callable[[str], None]] = None
 
         self._scale = 1.0
         # Widgets whose layout reads the scale; see :meth:`_relayout_on_scale_change`.
@@ -1431,10 +1434,17 @@ class Window:
         return str(value) if value is not None else None
 
     def _apply_window_title(self, title: "str | None") -> None:
+        text = str(title) if title is not None else ""
+        sink = self._title_sink
+        if sink is not None:
+            try:
+                sink(text)
+            except Exception:
+                exception_once(logger, "window_title_sink_exc", "Title sink raised")
         window = getattr(self, "_window", None)
         if window is not None:
             try:
-                window.set_caption(str(title) if title is not None else "")
+                window.set_caption(text)
             except Exception:
                 exception_once(logger, "app_title_set_caption_exc", "window.set_caption raised")
 
