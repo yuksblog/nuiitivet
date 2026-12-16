@@ -106,6 +106,33 @@ flowchart LR
     class callers,dsoverlay,pointer,alignment,measure endpoint
 ```
 
+#### The content stays off the obstacles
+
+The widgets an entry's content placed to avoid them moves off, from their
+marks to the rects the content reads.
+
+```mermaid
+flowchart LR
+    markers[the obstacle markers]
+    tree[the widget tree]
+    obstacles["overlay/<br>obstacles.py"]
+    overlay["overlay/<br>overlay.py"]
+    position["overlay/<br>overlay_position.py"]
+    onscreen[the on-screen test]
+    utils["layout/<br>layout_utils.py"]
+
+    markers -- "mark a widget as an obstacle, or clear the mark" --> obstacles
+    tree -- "keeps an obstacle registered while it is mounted" --> obstacles
+    obstacles -- "resolves the overlay an obstacle registers with" --> overlay
+    position -- "reads the rects of the obstacles that count, at each layout" --> obstacles
+    obstacles -- "reads each obstacle's rect" --> tree
+    obstacles -- "asks whether an obstacle is on screen" --> onscreen
+    position -- "has its content placed again when those rects move" --> utils
+
+    classDef endpoint fill:none
+    class markers,tree,onscreen,utils endpoint
+```
+
 #### A layer is composed
 
 One entry's layer, from its content to the backdrop, the blocking layer and
@@ -271,6 +298,7 @@ flowchart LR
 | `overlay/overlay_aware.py` | `OverlayAware`, the mixin of a content widget that holds its own handle |
 | `overlay/layer_composer.py` | `OverlayLayerComposer`, the contract a design system paints a layer to, with the facts it gets and the paint it returns |
 | `overlay/overlay_position.py` | `OverlayPosition`, where an entry's content sits: aligned in the window, anchored to a rect, or at a point |
+| `overlay/obstacles.py` | the obstacles an entry's content placed to avoid them moves off, each registered with its overlay while mounted |
 | `overlay/proxy.py` | `OverlayProxy`, the stand-in `Overlay.proxy` makes from a widget, which a design system's stand-in extends |
 | `overlay/protocols.py` | `OverlayProtocol`, the core surface a ViewModel is typed against, which a design system's surface extends |
 | `overlay/intent_resolver.py` | `IntentResolver` and `MappingIntentResolver`, which turn an intent into the widget that shows it |
@@ -295,6 +323,9 @@ flowchart LR
 | `runtime/shortcut_dispatch.py` | the test that decides whether a shortcut's widget is in the foreground ([KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
 | the test harness | the app a test drives, which names what is open: `testing/harness.py` ([TESTING.md](TESTING.md)) |
 | the dev bridge | the picking that drops what draws nothing: `_interaction/perception.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| the on-screen test | the test of whether a widget is on screen, not on a hidden page or under a covered route: `_interaction/perception.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| the obstacle markers | the code that marks a widget as an obstacle: `modifiers/overlay_obstacle.py` and a design system's widgets, such as its FABs and toolbars ([MATERIAL.md](MATERIAL.md)) |
+| `layout/layout_utils.py` | the frame's layout, which places again a widget whose inputs moved ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
 | the dev runner | the runner of an app under hot reload, which carries the recorded entries across a reload or a restart: `dev/controller.py`, `dev/overlay_snapshot.py` and `dev/restart.py` ([HOT_RELOAD.md](HOT_RELOAD.md)) |
 
 ### Sequence
@@ -354,6 +385,9 @@ sequenceDiagram
   the entry's outcome in the same call, unless the entry is in
   `_carried_entries`.
 - `Overlay._carried_entries` holds its entries weakly.
+- `overlay/obstacles.py` holds every widget weakly: the keys of `_MARKS`,
+  the overlays and the obstacles of `_REGISTRY`, and the widget and the
+  overlay of each mark.
 - A shortcut an `Overlay` subclass adds, which shows a modal entry from an
   intent, records the entry with `_record_for_restore`.
 - The framework holds the handle of an entry recorded with

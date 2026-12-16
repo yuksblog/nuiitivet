@@ -29,7 +29,9 @@ from nuiitivet.layout.alignment import (
     alignment_to_point as _alignment_to_point,
     normalize_alignment,
 )
+from nuiitivet.layout.layout_utils import unwatch_placement_inputs, watch_placement_inputs
 from nuiitivet.layout.measure import preferred_size as _measure_preferred_size
+from nuiitivet.overlay.obstacles import obstacle_rects
 from nuiitivet.widgeting.widget import Widget
 
 
@@ -119,6 +121,7 @@ class OverlayPosition:
         alignment: str = "center",
         *,
         offset: Tuple[float, float] = (0.0, 0.0),
+        avoid_obstacles: bool = False,
     ) -> "OverlayPosition":
         """Place content relative to the overlay root.
 
@@ -126,11 +129,18 @@ class OverlayPosition:
             alignment: One of the nine-point placements (``"center"``,
                 ``"bottom-center"``, ...) within the overlay root.
             offset: Additional ``(dx, dy)`` pixel offset.
+            avoid_obstacles: Move the content off the overlay obstacles it
+                would overlap, such as a floating toolbar or a FAB. A
+                ``bottom-*`` placement moves up and a ``top-*`` one moves down,
+                until it is ``abs(dy)`` clear of the obstacles. Where that
+                leaves the overlay root, the content stays where it was placed.
+                The rect is placed again on each layout pass.
 
         Raises:
-            ValueError: If *alignment* is not a nine-point placement.
+            ValueError: If *alignment* is not a nine-point placement, or if
+                *avoid_obstacles* is set with a ``center-*`` placement.
         """
-        return _AlignedOverlayPosition(alignment, offset=offset)
+        return _AlignedOverlayPosition(alignment, offset=offset, avoid_obstacles=avoid_obstacles)
 
     @staticmethod
     def anchored(
@@ -251,13 +261,36 @@ class OverlayPosition:
 class _AlignedPositionedContent(Widget):
     """Full-screen widget that aligns its child within the overlay root."""
 
-    def __init__(self, child: Widget, *, alignment: str, offset: Tuple[float, float]) -> None:
+    def __init__(
+        self,
+        child: Widget,
+        *,
+        alignment: str,
+        offset: Tuple[float, float],
+        avoid_obstacles: bool = False,
+    ) -> None:
         super().__init__(width="wt", height="wt")
         self._child = child
         self._alignment = str(alignment)
         dx, dy = offset
         self._offset = (float(dx), float(dy))
+        self._avoid_obstacles = avoid_obstacles
+        # The obstacle rects the last layout placed the child against.
+        self._obstacles_read: Tuple[Tuple[int, int, int, int], ...] = ()
         self.add_child(child)
+
+    def on_mount(self) -> None:
+        super().on_mount()
+        if self._avoid_obstacles:
+            watch_placement_inputs(self)
+
+    def on_unmount(self) -> None:
+        unwatch_placement_inputs(self)
+        super().on_unmount()
+
+    def placement_inputs_changed(self) -> bool:
+        """Whether the obstacles have moved, come or gone since the last layout."""
+        return tuple(obstacle_rects(self)) != self._obstacles_read
 
     def preferred_size(
         self,
@@ -295,9 +328,36 @@ class _AlignedPositionedContent(Widget):
         dx, dy = self._offset
         x = int(get_pos(ax, width, target_w) + dx)
         y = int(get_pos(ay, height, target_h) + dy)
+        if self._avoid_obstacles:
+            y = self._clear_of_obstacles(x, y, target_w, target_h, height, move_up=(ay == "end"))
 
         child.layout(target_w, target_h)
         child.set_layout_rect(x, y, target_w, target_h)
+
+    def _clear_of_obstacles(self, x: int, y: int, w: int, h: int, extent: int, *, move_up: bool) -> int:
+        """Return the ``y`` that keeps a ``w`` by ``h`` rect at ``(x, y)`` off every obstacle it overlaps."""
+        obstacles = obstacle_rects(self)
+        self._obstacles_read = tuple(obstacles)
+        if not obstacles:
+            return y
+        # The obstacles are global; the wrapper sits below an app menu bar or a CustomChrome header.
+        origin = self.global_layout_rect
+        ox, oy = (origin[0], origin[1]) if origin is not None else (0, 0)
+        local = [(rx - ox, ry - oy, rw, rh) for rx, ry, rw, rh in obstacles]
+        gap = int(abs(self._offset[1]))
+        placed = y
+        # Each step moves past at least one obstacle, so it ends within len(local) + 1 steps.
+        for _ in range(len(local) + 1):
+            hits = [r for r in local if _overlaps((x, placed, w, h), r)]
+            if not hits:
+                break
+            if move_up:
+                placed = min(r[1] for r in hits) - gap - h
+            else:
+                placed = max(r[1] + r[3] for r in hits) + gap
+        if placed < 0 or placed + h > extent:
+            return y
+        return placed
 
     def paint(self, canvas, x: int, y: int, width: int, height: int) -> None:
         child = self._child
@@ -311,17 +371,36 @@ class _AlignedPositionedContent(Widget):
             setter(int(x) + cx, int(y) + cy, cw, ch)
 
 
+def _overlaps(a: Tuple[int, int, int, int], b: Tuple[int, int, int, int]) -> bool:
+    """Whether two ``(x, y, w, h)`` rects share an area; touching edges do not."""
+    ax, ay, aw, ah = a
+    bx, by, bw, bh = b
+    return ax < bx + bw and bx < ax + aw and ay < by + bh and by < ay + ah
+
+
 class _AlignedOverlayPosition(OverlayPosition):
     """Positions content relative to the overlay root."""
 
-    def __init__(self, alignment: str, *, offset: Tuple[float, float] = (0.0, 0.0)) -> None:
+    def __init__(
+        self,
+        alignment: str,
+        *,
+        offset: Tuple[float, float] = (0.0, 0.0),
+        avoid_obstacles: bool = False,
+    ) -> None:
         key = str(alignment).strip().lower().replace("_", "-")
         if key not in NINE_POINT_ALIGNMENTS:
             allowed = ", ".join(sorted(NINE_POINT_ALIGNMENTS))
             raise ValueError(f"Invalid alignment: {alignment!r}. Allowed: {allowed}")
+        if avoid_obstacles and normalize_alignment(key, default=("center", "center"))[1] == "center":
+            raise ValueError(
+                f"avoid_obstacles needs a top-* or bottom-* alignment, not {alignment!r}: "
+                "a center row has no edge to move away from."
+            )
         dx, dy = offset
         self.alignment_key = key
         self.offset = (float(dx), float(dy))
+        self.avoid_obstacles = bool(avoid_obstacles)
 
     def make_position_content(self, content: Widget) -> Widget:
         """Wrap *content* so it is aligned within the overlay root."""
@@ -329,6 +408,7 @@ class _AlignedOverlayPosition(OverlayPosition):
             content,
             alignment=self.alignment_key,
             offset=self.offset,
+            avoid_obstacles=self.avoid_obstacles,
         )
 
 

@@ -485,6 +485,25 @@ flowchart LR
     class backend,window,frameclock,containers,lazy,foreach,bridge,tree endpoint
 ```
 
+#### A widget placed from other widgets' rects follows them
+
+A widget whose layout reads rects outside its subtree, from the frame's
+layout to its second pass.
+
+```mermaid
+flowchart LR
+    utils["layout/<br>layout_utils.py"]
+    placed[the placed widgets]
+    tree[the widget tree]
+
+    placed -- "are watched while mounted" --> utils
+    utils -- "asks whether the rects they read moved" --> placed
+    utils -- "lays the root out again, once, when one did" --> tree
+
+    classDef endpoint fill:none
+    class placed,tree endpoint
+```
+
 #### A child is painted at its rect
 
 A container's children, from the container's paint to each child at its
@@ -555,6 +574,7 @@ flowchart LR
 | `dev/profiling.py` | the dev session's count of paints, which wraps each painted class's `paint` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 | the pointer dispatch | the path a pointer event or a dropped file takes to its widget: `runtime/app_events.py` ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
 | `layout/for_each.py` | `ForEach`, a provider of a container's children, never laid out itself ([LAYOUT.md](LAYOUT.md)) |
+| the placed widgets | the widgets whose layout reads the rects of widgets outside their subtree: `overlay/overlay_position.py`, for content that avoids the overlay's obstacles ([OVERLAY.md](OVERLAY.md)) |
 | the Skia canvas | the canvas a container paints on, its clip and the recordings of its children, through `rendering/skia/` |
 
 ### Sequence
@@ -607,6 +627,7 @@ sequenceDiagram
 - `widgeting/paint_replay.py` imports no design system's package.
 - The pending queue holds each child by a weak reference. A child the tree
   drops is freed while it waits.
+- `_placed_from_others` holds the placed widgets weakly.
 
 ## The Measure
 

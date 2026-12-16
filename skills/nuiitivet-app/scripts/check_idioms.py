@@ -114,6 +114,10 @@ RULES: list[tuple[re.Pattern[str], str, str]] = [
      "handle = nv.Overlay.of(self).dialog(nv.BasicDialog(...)); close with handle.close(v); result = await handle."),
     (re.compile(r"\bScaffoldMessenger\b"), "Flutter",
      "nv.Overlay.of(self).snackbar(\"...\")."),
+    (re.compile(r"\bsetAnchorView\s*\(|\.snackbar\([^)]*\b(?:position|anchor\w*|margin|offset|alignment)\s*="),
+     "Android/Flutter",
+     "snackbar() takes no placement: it already sits above FABs and Material toolbars. Mark a bar "
+     "of your own with .modifier(nv.overlay_obstacle()); the screen decides, not the caller."),
     (re.compile(r"\b(?:from|import)\s+(?:plyer|win10toast|win11toast|notify2|desktop_notifier|pync)\b"),
      "external notification libs",
      "OS notifications are built in: nv.Desktop.notify(title, body) — fire-and-forget, "

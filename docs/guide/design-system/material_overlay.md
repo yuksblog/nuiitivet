@@ -110,6 +110,42 @@ overlay.snackbar(nv.Snackbar("Upload complete"))
 
 ![Snackbar](../../assets/material_overlay_snackbar.png)
 
+### Placement
+
+The snackbar sits at the bottom center, 24 px above the window's edge. A FAB,
+a `FabMenu`, or a floating or docked toolbar it would cover pushes it up: it
+sits 24 px above them, and their buttons stay clickable. When they leave the
+screen, the snackbar moves back down.
+
+A bar of your own gets the same treatment from `overlay_obstacle()`. In
+`samples/design-system/material_overlay/snackbar_placement.py`, a status bar
+under a floating toolbar keeps the snackbar above both:
+
+```python
+nv.Box(
+    child=nv.Text("3 files"),
+    width="wt",
+    height=32,
+    padding=(16, 0, 16, 0),
+    alignment="center-left",
+    background_color=nv.ColorRole.SURFACE_CONTAINER,
+).modifier(nv.overlay_obstacle())
+```
+
+![Snackbar above a floating toolbar and a status bar](../../assets/material_overlay_snackbar_placement.png)
+
+`overlay_obstacle(False)` on a FAB or a toolbar lets the snackbar cover it.
+
+Keep in mind:
+
+- **A bar hidden with `visible(False)` or moved with `translate()` still
+  pushes the snackbar up from where the layout put it.** Both act at paint
+  time.
+- **With no room above the bars, the snackbar stays at the bottom** and
+  covers them.
+- **A FAB inside a dialog or a sheet does not move the snackbar.** A bar
+  under an open dialog still does.
+
 ## Side Sheet
 
 Displays a modal sheet that slides in from a side edge. The slide-in edge is a placement concern owned by `side_sheet()`: the `side` argument drives three things at once — the slide direction of the transition, the screen-edge alignment, and which (inner, away-from-edge) corners are rounded. The corner rounding is applied by `side_sheet()` via the `corner_radius` modifier, so the `SideSheet` widget itself renders a square container.

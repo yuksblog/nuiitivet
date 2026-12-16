@@ -6,7 +6,7 @@ import weakref
 from bisect import bisect_left, bisect_right
 from collections import deque
 from time import perf_counter
-from typing import Any, Callable, Deque, List, Optional, Sequence, Tuple, TYPE_CHECKING
+from typing import Any, Callable, Deque, List, Optional, Protocol, Sequence, Tuple, TYPE_CHECKING
 
 from nuiitivet.common.logging_once import exception_once
 from nuiitivet.rendering.skia import clip_rect, get_skia, local_clip_bounds
@@ -58,6 +58,57 @@ _deadline: Optional[float] = None
 _pending: Deque["weakref.ref[Widget]"] = deque()
 
 
+class PlacedFromOtherWidgets(Protocol):
+    """A widget whose layout reads the rects of widgets that are not its descendants."""
+
+    def placement_inputs_changed(self) -> bool:
+        """Whether the rects its last layout read have changed since."""
+        ...
+
+
+# Held weakly: a widget the tree drops is freed while it is watched.
+_placed_from_others: "weakref.WeakSet[Any]" = weakref.WeakSet()
+
+
+def watch_placement_inputs(widget: "Widget") -> None:
+    """Lay ``widget`` out again in any frame whose layout changed the rects it read.
+
+    After each frame's layout, ``widget.placement_inputs_changed()`` is asked.
+    A widget that answers ``True`` is laid out again in the same frame, before
+    the paint. A layout run outside :func:`layout_frame` does not ask.
+
+    Args:
+        widget: A mounted widget implementing :class:`PlacedFromOtherWidgets`.
+    """
+    _placed_from_others.add(widget)
+
+
+def unwatch_placement_inputs(widget: "Widget") -> None:
+    """Stop the checks :func:`watch_placement_inputs` started for ``widget``."""
+    _placed_from_others.discard(widget)
+
+
+def _relayout_moved_placements(root: "Widget", width: int, height: int) -> None:
+    """Lay the root out once more if a watched widget's inputs moved in this frame's layout."""
+    window = getattr(root, "_app", None)
+    moved = False
+    for widget in list(_placed_from_others):
+        if getattr(widget, "_app", None) is not window or widget.layout_rect is None:
+            continue
+        try:
+            changed = widget.placement_inputs_changed()
+        except Exception:
+            exception_once(_logger, "layout_utils_placement_inputs_exc", "placement_inputs_changed raised")
+            continue
+        if changed:
+            widget.mark_needs_layout()
+            moved = True
+    if moved:
+        # Once: the second pass reads the rects the first one settled.
+        root.layout(width, height)
+        root.clear_needs_layout()
+
+
 def layout_deadline() -> Optional[float]:
     """The moment the layout under way stops descending into children sized by their parent.
 
@@ -72,7 +123,8 @@ def layout_frame(root: "Widget", width: int, height: int, *, root_pass: bool) ->
 
     Inside a frame the two together stop after :data:`LAYOUT_SHARE` of a
     frame, counted from this call. Where no frame is under way, a test or a
-    headless render, they run to the end.
+    headless render, they run to the end. A widget watched with
+    :func:`watch_placement_inputs` whose inputs moved is laid out last.
 
     Args:
         root: The root of the tree.
@@ -92,6 +144,7 @@ def layout_frame(root: "Widget", width: int, height: int, *, root_pass: bool) ->
         finally:
             # A root whose layout raises on every frame must not keep them waiting.
             _layout_pending_subtrees()
+        _relayout_moved_placements(root, width, height)
     finally:
         _deadline = outer
 
