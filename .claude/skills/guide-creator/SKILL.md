@@ -347,9 +347,9 @@ nothing. Counting the URL breaks a short sentence in two around its link.
 
 `docs/guide/design-system/material_widgets.md` is a showcase, not a
 reference: a name page held to its minimum.
-Per widget: one sentence of what it is, the one thing a reader must know not
-to misuse it, a screenshot, the API Reference link. About 15 lines;
-`StandardSideSheet` is the upper bound.
+Per widget: one sentence of what it is, a screenshot, the API Reference link.
+Nothing else, not even how to avoid misusing it: the reader opens the
+reference for that, and an agent reads the `nuiitivet-app` skill.
 
 Everything else goes in the class docstring. Verify it reaches the rendered
 reference:

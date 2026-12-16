@@ -523,6 +523,90 @@ def test_a_disabled_item_disables_its_actions_and_gives_them_back(nuiitivet_app:
     assert clicks == ["edit"]
 
 
+# --- Selection with no control -----------------------------------------------
+
+
+def test_a_selection_with_no_control_shows_the_selected_item_by_its_colours(nuiitivet_app: Any) -> None:
+    picked: State[Optional[str]] = State("a")
+    items = [ListItem(name, value=name) for name in ("a", "b")]
+    app = nuiitivet_app(ListGroup(items, selection=SingleSelection(picked, control=None)), size=SIZE)
+    assert [item._control for item in items] == [None, None]
+    assert items[0].bgcolor == ColorRole.SECONDARY_CONTAINER
+    assert _texts(items[0])["a"].style.color == ColorRole.ON_SECONDARY_CONTAINER
+
+    _click(app, items[1])
+
+    assert picked.value == "b"
+    assert [item.state.selected for item in items] == [False, True]
+    assert [item.bgcolor for item in items] == [ColorRole.SURFACE, ColorRole.SECONDARY_CONTAINER]
+
+
+def test_a_selection_with_no_control_leaves_the_label_the_width_of_a_plain_list(nuiitivet_app: Any) -> None:
+    label = "Alpha " * 20
+    chosen = ListItem(label, value="a")
+    plain = ListItem(label, on_click=lambda: None)
+    radio = ListItem(label, value="a")
+    nuiitivet_app(
+        Column(
+            [
+                ListGroup([chosen], selection=SingleSelection[str](control=None), width=160),
+                ListGroup([plain], width=160),
+                ListGroup([radio], selection=SingleSelection[str](side="leading"), width=160),
+            ]
+        ),
+        size=SIZE,
+    )
+
+    width = _rect(_texts(plain)[label])[2]
+    assert _rect(_texts(chosen)[label])[2] == width
+    assert _rect(_texts(radio)[label])[2] < width
+
+
+def test_a_selection_with_no_control_leaves_both_sides_to_the_item(nuiitivet_app: Any) -> None:
+    item = ListItem("Crop", value="crop", leading_icon="crop", trailing_text="(12)")
+    nuiitivet_app(ListGroup([item], selection=SingleSelection("crop", control=None)), size=SIZE)
+
+    assert "(12)" in _texts(item)
+    assert len(item._icon_widgets) == 1
+
+
+def test_a_selection_with_no_control_keeps_the_keys_of_a_radio_group(nuiitivet_app: Any) -> None:
+    items = [ListItem(name, value=name) for name in ("a", "b", "c")]
+    group = ListGroup(items, selection=SingleSelection("c", control=None))
+    app = nuiitivet_app(group, size=SIZE)
+
+    app.key("tab")
+    assert _focused(items) == [2]
+
+    app.key("down")
+    assert _focused(items) == [0]
+    assert group.value == "c"
+
+    app.key("space")
+    assert group.value == "a"
+
+
+def test_a_selection_with_no_control_is_a_radio_group_to_a_screen_reader(nuiitivet_app: Any) -> None:
+    items = [ListItem(name, value=name) for name in ("a", "b")]
+    app = nuiitivet_app(ListGroup(items, selection=SingleSelection("a", control=None)), size=SIZE)
+
+    assert _said(app) == [
+        (SemanticsRole.RADIO_BUTTON, "a", ToggleState.ON),
+        (SemanticsRole.RADIO_BUTTON, "b", ToggleState.OFF),
+        (SemanticsRole.RADIO_GROUP, None, None),
+    ]
+
+
+def test_a_single_selection_refuses_a_control_it_cannot_draw_and_a_side_with_none() -> None:
+    with pytest.raises(ValueError, match="control must be one of"):
+        SingleSelection[str](control="checkbox")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="side is not allowed with control=None"):
+        SingleSelection[str](control=None, side="leading")
+
+    assert SingleSelection[str]().side == "trailing"
+    assert SingleSelection[str](control=None).side is None
+
+
 # --- Keyboard ----------------------------------------------------------------
 
 

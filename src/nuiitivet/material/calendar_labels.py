@@ -31,6 +31,10 @@ from typing import Tuple
 class CalendarLabels:
     """Names and week convention a calendar renders dates with.
 
+    ``DockedDatePicker`` and ``DatePicker`` take it as ``labels``. Their
+    header shows the month name before the year, even for a language that
+    writes the year first.
+
     Attributes:
         month_names: Twelve month names, January first, indexed by
             ``month - 1``.

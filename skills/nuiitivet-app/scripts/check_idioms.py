@@ -99,7 +99,12 @@ RULES: list[tuple[re.Pattern[str], str, str]] = [
      "widget's own measured size, and nv.Geometry publishes one to a subtree."),
     (re.compile(r"\bListTile\s*\("), "Flutter",
      "nv.ListItem(label, supporting_text=..., leading_icon=..., on_click=fn) inside "
-     "nv.ListGroup([...]); no ListTile."),
+     "nv.ListGroup([...]); no ListTile. A selected row: the list holds it, "
+     "selection=nv.SingleSelection(obs, control=None) on the nv.ListGroup."),
+    (re.compile(r"\bListItem\s*\([^)]*\bselected\s*="), "Compose",
+     "nv.ListItem takes no selected: the list holds the selection. "
+     "nv.ListGroup([nv.ListItem(label, value=v)], selection=nv.SingleSelection(obs, control=None)) "
+     "highlights the chosen row with no radio button."),
     (re.compile(r"\bExpansionTile\s*\("), "Flutter",
      "nv.ExpandableListItem(label, [nv.ListItem(...)], expanded=obs) inside "
      "nv.ListGroup([...]); no ExpansionTile."),
