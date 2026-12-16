@@ -82,7 +82,7 @@ flowchart LR
     containers[the hiding containers]
 
     window -- "whether a binding's widget is in the foreground" --> dispatch
-    dispatch -- "whether a blocking entry hides the widget" --> overlay
+    dispatch -- "whether an entry that traps the keyboard hides the widget" --> overlay
     dispatch -- "climbs the parent links and lists each ancestor's children" --> base
     dispatch -- "whether an ancestor hides its subtree from Tab" --> blockers
     dispatch -- "whether an ancestor lets every point through" --> hitpart

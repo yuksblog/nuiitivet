@@ -570,6 +570,8 @@ sequenceDiagram
 - Every verb settles the tree before it returns.
 - A frame, a one-shot render and each pass of the settle run the frame-start
   queues through `run_frame_queues()`.
+- Each pass of the settle runs the window's focus upkeep, `_finish_layout()`,
+  after its layout, where a frame runs it.
 - Perception and the verbs read a widget's rect from its layout, never from
   `last_rect`.
 - The bridge listens on the loopback address only.

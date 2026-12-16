@@ -213,6 +213,32 @@ def test_a_shortcut_inside_the_modal_still_fires() -> None:
     assert fired == ["dialog"]
 
 
+def test_an_entry_that_lets_its_anchor_through_blocks_none_of_the_shortcuts_behind() -> None:
+    # The focus may stay on the anchor, so its shortcuts agree with the Tab sequence.
+    saved: list[str] = []
+    home = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: saved.append("home")))
+    app = App(Window(content=home)).main_window
+    app.root.mount(app)
+
+    app.overlay.show(_box(), passthrough_rect=lambda: (0.0, 0.0, 100.0, 50.0))
+    assert _press_accel_s(app) is True
+    assert saved == ["home"]
+
+
+def test_a_nested_entry_that_lets_its_anchor_through_blocks_none_of_a_dialog_shortcuts() -> None:
+    fired: list[str] = []
+    nested = Overlay()
+    app = App(Window(content=nested)).main_window
+    app.root.mount(app)
+
+    lower = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: fired.append("lower")))
+    nested.show(lower, backdrop=True)
+    nested.show(_box(), passthrough_rect=lambda: (0.0, 0.0, 100.0, 50.0))
+
+    assert _press_accel_s(app) is True
+    assert fired == ["lower"]
+
+
 def test_a_passthrough_entry_above_a_dialog_blocks_none_of_its_shortcuts() -> None:
     fired: list[str] = []
     app = App(Window(content=_box())).main_window

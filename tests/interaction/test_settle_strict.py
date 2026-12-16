@@ -160,3 +160,86 @@ def test_a_raising_before_pass_reaches_the_caller() -> None:
 
     with pytest.raises(RuntimeError, match="hook failed"):
         settle(app, strict=True, before_pass=boom)
+
+
+# -- the focus upkeep --------------------------------------------------------
+#
+# A frame runs the window's focus upkeep after its layout and before its paint,
+# so a settle that stands in for a frame runs it at the same place.
+
+
+class _Window(_App):
+    def __init__(
+        self,
+        root: _Root,
+        order: list[str],
+        *,
+        upkeep_error: Optional[Exception] = None,
+        focus_moves: int = 0,
+    ) -> None:
+        super().__init__(root)
+        self.order = order
+        self.upkeep_error = upkeep_error
+        self.focus_moves = focus_moves
+        self.strict_flags: list[bool] = []
+        self._focused_node: Optional[object] = None
+
+    def _finish_layout(self, *, strict: bool = False) -> None:
+        self.order.append("upkeep")
+        self.strict_flags.append(strict)
+        if self.upkeep_error is not None:
+            raise self.upkeep_error
+        if self.focus_moves:
+            self.focus_moves -= 1
+            self._focused_node = object()
+
+
+def _recorded(order: list[str], *, upkeep_error: Optional[Exception] = None, focus_moves: int = 0) -> _Window:
+    root = _Root()
+    original_layout = root.layout
+
+    def recording_layout(width: int, height: int) -> None:
+        order.append("layout")
+        original_layout(width, height)
+
+    root.layout = recording_layout  # type: ignore[method-assign]
+    return _Window(root, order, upkeep_error=upkeep_error, focus_moves=focus_moves)
+
+
+@pytest.mark.parametrize("strict", [True, False], ids=["strict", "default"])
+def test_settle_runs_the_focus_upkeep_after_each_layout(strict: bool) -> None:
+    order: list[str] = []
+    app = _recorded(order)
+
+    settle(app, strict=strict, before_pass=lambda: order.append("frame start"))
+
+    passes = 1 if strict else 2
+    assert order == ["frame start", "layout", "upkeep"] * passes
+    assert app.strict_flags == [strict] * passes
+
+
+@pytest.mark.parametrize("strict", [True, False], ids=["strict", "default"])
+def test_settle_runs_one_more_pass_when_the_upkeep_moves_the_focus(strict: bool) -> None:
+    # What shows the focus changes after the layout that came before the move.
+    order: list[str] = []
+    passes = 1 if strict else 2
+    app = _recorded(order, focus_moves=passes)
+
+    settle(app, strict=strict, before_pass=lambda: order.append("frame start"))
+
+    assert order == ["frame start", "layout", "upkeep"] * (passes + 1)
+
+
+def test_strict_settle_propagates_a_focus_upkeep_error() -> None:
+    app = _recorded([], upkeep_error=RuntimeError("upkeep failed"))
+
+    with pytest.raises(RuntimeError, match="upkeep failed"):
+        settle(app, strict=True)
+
+
+def test_default_settle_swallows_a_focus_upkeep_error() -> None:
+    app = _recorded([], upkeep_error=RuntimeError("upkeep failed"))
+
+    settle(app)
+
+    assert app.invalidated == 1

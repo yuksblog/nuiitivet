@@ -1776,8 +1776,16 @@ class Window:
         else:
             self._focused_target = None
 
-    def _finish_layout(self) -> None:
-        """Settle focus against the layout just made; every frame path runs it between layout and paint."""
+    def _finish_layout(self, *, strict: bool = False) -> None:
+        """Settle focus against the layout just made; every frame path runs it between layout and paint.
+
+        A settle that stands in for a frame runs it at the same place. ``strict``
+        lets an exception reach the caller; off, each step logs it once.
+        """
+        if strict:
+            self._release_focus_if_blocked()
+            self._reveal_focus()
+            return
         try:
             self._release_focus_if_blocked()
         except Exception:
@@ -1823,16 +1831,18 @@ class Window:
             return False
         return perform_semantics_action(self, entry_id, action)
 
-    def _occluding_overlay_content(self) -> Optional[Widget]:
-        """Return the content of the topmost input-blocking overlay entry, if any."""
+    def _focus_trapping_overlay_content(self) -> Optional[Widget]:
+        """Return the content of the topmost overlay entry that traps the keyboard, if any."""
         overlay = self._overlay
         if overlay is None:
             # No App-installed overlay (e.g. a bare widget tree in a test).
             return None
         try:
-            return overlay.occluding_content_widget()
+            return overlay.focus_trapping_content_widget()
         except Exception:
-            exception_once(logger, "app_occluding_overlay_content_exc", "occluding_content_widget raised")
+            exception_once(
+                logger, "app_focus_trapping_overlay_content_exc", "focus_trapping_content_widget raised"
+            )
             return None
 
     def _focus_traversal_root(self) -> Optional[Widget]:
@@ -1842,10 +1852,11 @@ class Window:
         overlay entry) is open, the sequence is trapped inside that entry:
         everything behind it is already unreachable to the pointer, and the
         keyboard has to agree — Tab must not walk out of a dialog into controls
-        the user cannot see or click.
+        the user cannot see or click. An entry that lets its anchor through
+        traps nothing: the anchor stays reachable to the pointer.
         """
-        occluding = self._occluding_overlay_content()
-        return occluding if occluding is not None else getattr(self, "root", None)
+        trapping = self._focus_trapping_overlay_content()
+        return trapping if trapping is not None else getattr(self, "root", None)
 
     def _focus_traversal_descendants(self, widget: Widget) -> list[Widget]:
         """Return the widgets one traversal step below ``widget``."""
@@ -1964,19 +1975,22 @@ class Window:
         goes away focus returns to whatever invoked it. Neither half can be
         expressed as a traversal rule — on close the dialog is already detached,
         so there is no tree left to reason about — which is why the invoker is
-        remembered here, one frame at a time.
+        remembered here, one frame at a time. Content that focused itself as it
+        mounted, such as a popup menu, keeps that focus.
         """
-        occluding = self._occluding_overlay_content()
+        trapping = self._focus_trapping_overlay_content()
         trap = self._overlay_focus_trap
 
-        if occluding is not None:
-            if any(widget is occluding for widget, _ in trap):
+        if trapping is not None:
+            if any(widget is trapping for widget, _ in trap):
                 # Already trapped here; unwind only the entries closed above it.
-                while trap and trap[-1][0] is not occluding:
+                while trap and trap[-1][0] is not trapping:
                     self._restore_focus_to(trap.pop()[1])
                 return
-            trap.append((occluding, self._focused_node))
-            self._focus_first_stop()
+            focused = self._focused_node
+            trap.append((trapping, focused))
+            if not self._is_focus_reachable(focused):
+                self._focus_first_stop()
             return
 
         while trap:
