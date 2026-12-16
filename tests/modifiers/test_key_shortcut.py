@@ -19,6 +19,7 @@ from nuiitivet.layout.deck import Deck
 from nuiitivet.material.buttons import IconButton
 from nuiitivet.material.overlay import MaterialOverlay
 from nuiitivet.material.tooltip_widgets import Tooltip
+from nuiitivet.material.transition_spec import MaterialTransitions
 from nuiitivet.modifiers.key_shortcut import key_shortcut
 from nuiitivet.modifiers.tooltip import TooltipBox, tooltip
 from nuiitivet.observable import State
@@ -185,6 +186,21 @@ def test_foreground_does_not_fire_on_a_covered_route() -> None:
     app.navigator.push(_box())
     assert _press_accel_s(app) is False
     assert saved == ["home"]
+
+
+def test_a_route_pushing_in_covers_the_one_below_from_the_start() -> None:
+    # The push transition paints both screens, but the keys belong to the
+    # incoming one from the first frame of it.
+    saved: list[str] = []
+    home = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: saved.append("home")))
+    detail = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: saved.append("detail")))
+    app = App(Window(content=home)).main_window
+    app.root.mount(app)
+
+    app.navigator.push(detail, transition=MaterialTransitions.page())
+    assert app.navigator._transition is not None
+    assert _press_accel_s(app) is True
+    assert saved == ["detail"]
 
 
 def test_foreground_does_not_fire_behind_a_blocking_overlay() -> None:
