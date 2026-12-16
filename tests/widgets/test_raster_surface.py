@@ -258,6 +258,11 @@ class _ManualClock:
         with self._lock:
             self._scheduled = [each for each in self._scheduled if each != fn]
 
+    @property
+    def scheduled(self) -> list[Callable[[float], None]]:
+        with self._lock:
+            return list(self._scheduled)
+
     def tick(self) -> None:
         with self._lock:
             due, self._scheduled = self._scheduled, []
@@ -706,6 +711,71 @@ def test_a_thread_result_that_lands_after_unmount_is_not_shown_and_starts_nothin
     assert runs.calls == [(1, 80, 40)]
 
 
+def test_a_thread_call_that_ends_after_unmount_arms_nothing(
+    fake_skia: list[tuple[int, int]], clock: _ManualClock
+) -> None:
+    runs = _GatedThreads()
+    surface = RasterSurface.draw_in_thread(State(1), runs, width=80, height=40)
+    surface.mount(None)
+    surface.layout(80, 40)
+    flush_size_change_callbacks()
+    _started(runs, 1)
+
+    surface.unmount()
+    runs.finish(1)
+
+    assert clock.scheduled == []
+
+
+def test_unmounting_takes_an_armed_hand_back_off_the_clock(
+    fake_skia: list[tuple[int, int]], clock: _ManualClock
+) -> None:
+    runs = _GatedThreads()
+    surface = RasterSurface.draw_in_thread(State(1), runs, width=80, height=40)
+    surface.mount(None)
+    surface.layout(80, 40)
+    flush_size_change_callbacks()
+    _started(runs, 1)
+    runs.finish(1)
+    assert len(clock.scheduled) == 1
+
+    surface.unmount()
+
+    assert clock.scheduled == []
+    assert _painted(surface, 80, 40) is None
+
+
+def _join_draw_threads() -> None:
+    for thread in threading.enumerate():
+        if thread.name == "RasterSurface.draw_in_thread":
+            thread.join(_TIMEOUT)
+
+
+@pytest.mark.parametrize("ends", ["before the harness closes", "after the harness closes"])
+async def test_a_thread_call_outliving_the_last_wait_leaves_nothing_on_the_harness_clock(ends: str) -> None:
+    """The issue's reproduction, with the draw held by a gate instead of a sleep."""
+    gate = threading.Event()
+    started = threading.Event()
+
+    def draw(value: int, w: int, h: int) -> bytes:
+        started.set()
+        assert gate.wait(_TIMEOUT)
+        return _pixels(w, h)
+
+    with AppHarness(RasterSurface.draw_in_thread(State(0), draw, width=200, height=100), size=(200, 100)) as app:
+        harness_clock = app.clock
+        await app.idle()
+        assert started.wait(_TIMEOUT)
+        if ends == "before the harness closes":
+            gate.set()
+            _join_draw_threads()
+    gate.set()
+    _join_draw_threads()
+
+    # What the pytest plugin would report as due and unpumped at teardown.
+    assert [cb for cb in harness_clock.pending() if cb.due] == []
+
+
 # --- Mounted again -------------------------------------------------------------------
 
 
@@ -767,6 +837,64 @@ def test_a_thread_surface_mounted_again_draws_the_current_value_and_follows_chan
 
     assert [value for value, _w, _h in runs.calls] == [1, 2, 3]
     assert fake_skia == [(80, 40), (80, 40), (80, 40)]
+
+
+@pytest.mark.parametrize("call_ends", ["armed before the unmount", "while unmounted"])
+def test_a_thread_surface_whose_call_was_dropped_draws_the_current_value_when_mounted_again(
+    call_ends: str, fake_skia: list[tuple[int, int]], clock: _ManualClock
+) -> None:
+    data: State[int] = State(1)
+    runs = _GatedThreads()
+    surface = RasterSurface.draw_in_thread(data, runs, width=80, height=40)
+    surface.mount(None)
+    surface.layout(80, 40)
+    flush_size_change_callbacks()
+    _started(runs, 1)
+    if call_ends == "armed before the unmount":
+        runs.finish(1)
+    surface.unmount()
+    runs.finish(1)
+    data.value = 2
+
+    surface.mount(None)
+    surface.layout(80, 40)
+    flush_size_change_callbacks()
+    _started(runs, 2)
+    runs.finish(2)
+    clock.tick()
+
+    assert [value for value, _w, _h in runs.calls] == [1, 2]
+    assert _painted(surface, 80, 40).size == (80, 40)
+
+
+def test_a_thread_surface_mounted_again_during_its_call_waits_for_it_then_draws_the_current_value(
+    fake_skia: list[tuple[int, int]], clock: _ManualClock
+) -> None:
+    data: State[int] = State(1)
+    runs = _GatedThreads()
+    surface = RasterSurface.draw_in_thread(data, runs, width=80, height=40)
+    surface.mount(None)
+    surface.layout(80, 40)
+    flush_size_change_callbacks()
+    _started(runs, 1)
+    surface.unmount()
+    data.value = 2
+
+    surface.mount(None)
+    surface.layout(80, 40)
+    flush_size_change_callbacks()
+    # One call at a time, across the unmount.
+    assert [t.name for t in threading.enumerate()].count("RasterSurface.draw_in_thread") == 1
+
+    runs.finish(1)
+    clock.tick()
+    flush_size_change_callbacks()
+    _started(runs, 2)
+    runs.finish(2)
+    clock.tick()
+
+    assert [value for value, _w, _h in runs.calls] == [1, 2]
+    assert fake_skia == [(80, 40), (80, 40)]
 
 
 @pytest.mark.parametrize("make", [RasterSurface.draw, RasterSurface.draw_in_thread])
