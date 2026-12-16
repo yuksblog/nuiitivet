@@ -29,6 +29,6 @@ Modifiers are categorized into the following types:
 - **[Interaction](interaction.md)**: Add interaction capabilities like clickable, hoverable, focusable, file drops, and keyboard shortcuts.
 - **[Pointer Participation](pointer_participation.md)**: Control which overlapping widget catches a click — `defer_pointer`, `block_pointer`, `absorb_pointer`, and `passthrough_pointer`.
 - **[Transform](transform.md)**: Apply paint-only transformations like opacity, rotate, scale, and translate.
-- **[Popup](popup.md)**: Attach anchored transient overlays like menus, dropdowns, and tooltips.
+- **[Popup](popup.md)**: Show menus, tooltips, and right-click menus on top of the window, at the widget.
 - **[Lifecycle](lifecycle.md)**: Run callbacks when a widget is mounted or unmounted, including async tasks.
 - **[Others](others.md)**: Other functionalities like on_size_changed, will_pop, and stick.
