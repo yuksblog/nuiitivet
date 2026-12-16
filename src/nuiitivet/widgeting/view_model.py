@@ -7,8 +7,9 @@ import logging
 import sys
 import weakref
 from abc import ABCMeta
+from contextlib import contextmanager
 from types import FrameType
-from typing import TYPE_CHECKING, Any, Awaitable, Callable, List, Optional, Self, Tuple, TypeVar, Union
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, Iterator, List, Optional, Self, Tuple, TypeVar, Union
 
 from nuiitivet.common.call_probe import call_probe
 from nuiitivet.common.logging_once import exception_once_per_exc
@@ -42,14 +43,33 @@ _OWNED = "__nuiitivet_view_models__"
 # ends. An owner that a rebuild unmounts and mounts again takes its stop back.
 _pending_stops: List[Callable[[], None]] = []
 
+# How many frame starts are running: a stop queued inside one asks for no frame.
+_frame_starts = 0
+
+
+@contextmanager
+def stops_at_exit() -> Iterator[None]:
+    """Run the block as a frame start's rebuilds, then stop what they took out.
+
+    A stop queued inside the block asks for no frame. The stops run at its
+    exit, also when the block raises.
+    """
+    global _frame_starts
+    _frame_starts += 1
+    try:
+        yield
+    finally:
+        _frame_starts -= 1
+        flush_view_model_stops()
+
 
 def flush_view_model_stops() -> None:
     """Stop each ViewModel whose owner unmounted and has not mounted again.
 
-    Run it after the last rebuild of each pass that rebuilds the tree: an
-    owner that a rebuild unmounts and mounts again keeps its ViewModel active.
-    Code that unmounts the root a window or a harness mounted runs it before
-    returning.
+    A frame start runs it after its last rebuild, through
+    :func:`stops_at_exit`: an owner that a rebuild unmounts and mounts again
+    keeps its ViewModel active. Code that unmounts the root a window or a
+    harness mounted runs it before returning.
     """
     if not _pending_stops:
         return
@@ -194,6 +214,9 @@ class ViewModel(SubscriptionOwner, metaclass=_ViewModelMeta):
             self.__stop()
         else:
             _pending_stops.append(self.__stop)
+            if not _frame_starts:
+                # The frame whose start runs the stop: an idle app has none coming.
+                owner._app.invalidate(content=False)
 
     def __start(self) -> None:
         if self.__active:
@@ -254,4 +277,4 @@ class ViewModel(SubscriptionOwner, metaclass=_ViewModelMeta):
         report_contained(exc, owner=name, site=key)
 
 
-__all__ = ["StartFunction", "Undo", "ViewModel", "flush_view_model_stops", "view_models_of"]
+__all__ = ["StartFunction", "Undo", "ViewModel", "flush_view_model_stops", "stops_at_exit", "view_models_of"]

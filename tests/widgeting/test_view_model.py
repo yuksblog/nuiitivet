@@ -301,6 +301,110 @@ def test_a_one_shot_render_stops_what_it_started() -> None:
     assert log == ["start", "build", "stop"]
 
 
+def test_a_screenshot_of_a_live_window_stops_what_its_build_took_out() -> None:
+    log: List[str] = []
+    items = State([1])
+    window = App(
+        Window(content=lambda: Column.builder(items, lambda _item, _index: _Screen(log)), width=200, height=100)
+    ).main_window
+    window.root.mount(window)
+    try:
+        window._render_to_png_bytes()
+        assert log == ["start", "build"]
+
+        items.value = []
+        window._render_to_png_bytes()
+
+        assert log == ["start", "build", "stop"]
+    finally:
+        window.root.unmount()
+        flush_view_model_stops()
+
+
+class _Loop:
+    """Stands in for the event loop: counts the frames asked of it."""
+
+    def __init__(self) -> None:
+        self.requests = 0
+
+    def request_draw(self, immediate: bool = False) -> None:
+        self.requests += 1
+
+
+def test_an_owner_unmounted_on_an_idle_app_stops_at_the_frame_it_asks_for() -> None:
+    log: List[str] = []
+    screen = _Screen(log)
+    _ = App(Window(content=Container()))
+    window = Window(content=lambda: Column(children=[screen])).open()
+    loop = _Loop()
+    window._event_loop = loop
+    try:
+        settle(window)
+        loop.requests = 0
+
+        screen.unmount()
+        # The loop runs one frame for the requests made since the last one.
+        while loop.requests:
+            loop.requests = 0
+            window._flush_frame_queues()
+
+        assert log == ["start", "build", "stop"]
+    finally:
+        window.close()
+
+
+class _Dropping(ComposableWidget):
+    """Shows a screen in a scope that :meth:`drop` rebuilds without it at the next frame start."""
+
+    def __init__(self, log: List[str]) -> None:
+        super().__init__()
+        self.log = log
+        self.shown = True
+        self.scope_id: Optional[str] = None
+
+    def build(self) -> Widget:
+        with self.scope("body") as handle:
+            self.scope_id = handle.id
+            return self.render_scope_with_handle(handle, lambda: _Screen(self.log) if self.shown else Text("none"))
+
+    def drop(self) -> None:
+        self.shown = False
+        assert self.scope_id is not None
+        self.invalidate_scope_id(self.scope_id)
+
+
+def test_a_stop_queued_by_a_settle_asks_for_no_frame() -> None:
+    log: List[str] = []
+    dropping = _Dropping(log)
+
+    with mount(dropping) as host:
+        host.layout(200, 100)
+        dropping.drop()
+        host.settle()
+
+        assert log == ["start", "build", "stop"]
+        assert [i for i in host.invalidations if not i.content] == []
+
+
+def test_a_pass_that_raises_still_runs_the_pending_stops() -> None:
+    log: List[str] = []
+    parent = Column(children=[])
+    screen = _Screen(log)
+
+    def boom() -> None:
+        raise RuntimeError("hook failed")
+
+    with mount(parent) as host:
+        host.layout(100, 100)
+        parent.add_child(screen)
+        parent.remove_child(screen)
+
+        with pytest.raises(RuntimeError, match="hook failed"):
+            settle(host, strict=True, before_pass=boom)
+
+        assert log == ["start", "build", "stop"]
+
+
 def test_a_reload_stops_the_old_tree_before_the_new_one_starts() -> None:
     log: List[str] = []
     window = App(Window(content=lambda: _Screen(log))).main_window

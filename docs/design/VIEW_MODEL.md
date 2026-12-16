@@ -97,6 +97,7 @@ flowchart LR
     base[the widget base]
     window[the window]
     settle[the settle]
+    framestart["widgeting/<br>frame_start.py"]
     harnesses[the harnesses]
     viewmodel["widgeting/<br>view_model.py"]
     held["widgeting/<br>held_subscription.py"]
@@ -105,15 +106,19 @@ flowchart LR
 
     base -- "tells it of each mount and unmount of the owner" --> viewmodel
     viewmodel -- "asks whether the owner is mounted to a window or a harness" --> base
-    window -- "runs the pending stops" --> viewmodel
-    settle -- "runs the pending stops in each pass" --> viewmodel
+    viewmodel -- "asks the owner's window for a frame, outside a frame start" --> window
+    window -- "runs a frame start at each frame and in a one-shot render" --> framestart
+    harnesses -- "settle the tree they host" --> settle
+    settle -- "runs a frame start in each pass" --> framestart
+    framestart -- "runs the pending stops after the last rebuild" --> viewmodel
+    window -- "runs the pending stops after each unmount of its root" --> viewmodel
     harnesses -- "run the pending stops at their close" --> viewmodel
     viewmodel -- "detaches the subscriptions it holds" --> held
     viewmodel -- "calls the undo of each start function" --> code
     viewmodel -- "cancels the task of an async start function" --> callbacks
 
     classDef endpoint fill:none
-    class base,window,settle,harnesses,held,code,callbacks endpoint
+    class base,window,settle,framestart,harnesses,held,code,callbacks endpoint
 ```
 
 #### A start function or an undo fails
@@ -179,8 +184,9 @@ flowchart LR
 | `widgeting/held_subscription.py` | `HeldSubscription`, a subscription its owner attaches while it listens ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | `widgeting/callbacks.py` | where the framework's tasks are born and its contained failures reported ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
 | `common/logging_once.py` | logs a record once per key its call site names ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
-| the window | the window, which runs the pending stops at each frame start and after each unmount of its root: `runtime/window.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
+| the window | the window, which draws each frame and a one-shot render, and unmounts its root: `runtime/window.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
 | the settle | the pass a dev bridge action or a test runs to bring the tree up to date outside a frame: `_interaction/action.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| `widgeting/frame_start.py` | the frame start, which runs the frame-start queues in one order for a frame, a one-shot render and a settle |
 | the harnesses | what a test queries, settles and waits on, around the tree each one hosts: `testing/mount.py`, `testing/harness.py` and `testing/_support.py` ([TESTING.md](TESTING.md)) |
 | `common/call_probe.py` | the slot a dev session's slow-call reporter sits in, `None` in production ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 | `dev/snapshot.py` | the snapshot that carries the `State` values of a widget and its ViewModels across a reload ([HOT_RELOAD.md](HOT_RELOAD.md)) |
@@ -193,19 +199,19 @@ pending stops.
 
 ```mermaid
 sequenceDiagram
-    participant W as the window
+    participant F as widgeting/<br>frame_start.py
     participant B as the widget base
     participant V as widgeting/<br>view_model.py
     participant H as widgeting/<br>held_subscription.py
     participant A as the app's code
 
-    W->>B: runs the rebuilds of a frame start
+    F->>B: runs the rebuilds of a frame start
     B->>V: tells it of the owner's unmount
     alt a rebuild of the same frame start mounts the owner again
         B->>V: tells it of the owner's mount
-        W->>V: runs the pending stops, after the last rebuild
+        F->>V: runs the pending stops, after the last rebuild
     else the owner stays out of the tree
-        W->>V: runs the pending stops, after the last rebuild
+        F->>V: runs the pending stops, after the last rebuild
         V->>H: detaches the subscriptions it holds
         V->>A: calls the undo of each start function
     end
@@ -213,8 +219,9 @@ sequenceDiagram
 
 ### Rules
 
-- `flush_view_model_stops()` runs after the last rebuild of each pass that
-  rebuilds the tree.
+- Each pass that rebuilds the tree runs the frame start,
+  `run_frame_queues()`, which runs `flush_view_model_stops()` after its last
+  rebuild.
 - Code that unmounts the root a window or a harness mounted runs
   `flush_view_model_stops()` before it returns.
 - `_ViewModelMeta` adds nothing to a class beyond what `ABCMeta` adds.

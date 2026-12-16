@@ -232,7 +232,7 @@ flowchart LR
     harnesses -- "settle the tree" --> action
     a11y -- "lays out a window never laid out" --> action
     action -- "runs the frame-start queues in each pass" --> queues
-    action -- "runs each pass as one frame start" --> probe
+    queues -- "run each frame start through the probe" --> probe
     action -- "lays the tree out" --> pass
     action -- "scrolls the keyboard focus on screen after each layout" --> window
     action -- "asks for a frame" --> window
@@ -360,8 +360,7 @@ flowchart LR
     probe["common/<br>call_probe.py"]
     observable[observable/]
     callers[the calls of app code]
-    window[the window]
-    action["_interaction/<br>action.py"]
+    queues[the frame-start queues]
     controller["dev/<br>controller.py"]
     frameclock["widgeting/<br>frame_clock.py"]
     threading["runtime/<br>threading.py"]
@@ -373,8 +372,7 @@ flowchart LR
     slow -- "wraps the installed clock" --> observable
     callers -- "run the app's code through the probe" --> probe
     observable -- "runs each scheduled callback through the probe" --> probe
-    window -- "runs the frame-start queues as one frame start" --> probe
-    action -- "runs each pass of the settle as one frame start" --> probe
+    queues -- "run each frame start through the probe" --> probe
     probe -- "hands each call and each frame start to the reporter" --> slow
     controller -- "holds the reporter around a reload" --> slow
     slow -- "reads a frame's length" --> frameclock
@@ -383,7 +381,7 @@ flowchart LR
     slow -- "logs a WARNING for a slow call or a slow frame start" --> stdlib
 
     classDef endpoint fill:none
-    class runner,observable,callers,window,controller,frameclock,threading,once,stdlib endpoint
+    class runner,observable,callers,queues,controller,frameclock,threading,once,stdlib endpoint
 ```
 
 #### A profiling session records the work of the frames
@@ -498,7 +496,7 @@ flowchart LR
 | the scroll regions | the widgets a wheel scrolls, which report their offset and scroll a rect into view: `layout/scrollable.py` and `layout/scroll_viewport.py` ([LAYOUT.md](LAYOUT.md)) |
 | `input/` | the codes of the modifier keys and the text motions, and the key names: `input/codes.py` and `input/shortcut.py` ([KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
 | the accessibility bridge | the bridge of an OS window to assistive technology: `backends/pyglet/accessibility.py` ([ACCESSIBILITY.md](ACCESSIBILITY.md)) |
-| the frame-start queues | the size callbacks, the rebuilds and the ViewModel stops a frame runs first: `widgeting/widget_size_change.py`, `widgeting/widget_binding.py`, `widgeting/widget_builder.py` and `widgeting/view_model.py` ([GEOMETRY.md](GEOMETRY.md), [WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [VIEW_MODEL.md](VIEW_MODEL.md)) |
+| the frame-start queues | the size callbacks, the rebuilds and the ViewModel stops a frame runs first, and the function that runs them: `widgeting/frame_start.py`, `widgeting/widget_size_change.py`, `widgeting/widget_binding.py`, `widgeting/widget_builder.py` and `widgeting/view_model.py` ([GEOMETRY.md](GEOMETRY.md), [WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [VIEW_MODEL.md](VIEW_MODEL.md)) |
 | the layout pass | the frame's layout: `layout/layout_utils.py` ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
 | `dev/controller.py` | the hot reload controller, which runs each reload ([HOT_RELOAD.md](HOT_RELOAD.md)) |
 | the standard library | Python's `logging` with its log record factory, and the exception hooks of `threading` and `sys` |
@@ -570,9 +568,8 @@ sequenceDiagram
 - A verb aimed at a widget checks that its point reaches the widget before it
   dispatches.
 - Every verb settles the tree before it returns.
-- `settle()` runs every queue `Window._run_frame_queues()` runs.
-- A frame and each pass of the settle run the frame-start queues inside
-  `run_frame_start()`.
+- A frame, a one-shot render and each pass of the settle run the frame-start
+  queues through `run_frame_queues()`.
 - Perception and the verbs read a widget's rect from its layout, never from
   `last_rect`.
 - The bridge listens on the loopback address only.

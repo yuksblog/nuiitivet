@@ -39,7 +39,6 @@ import logging
 from typing import Any, Callable, Optional, Protocol, Sequence
 
 from .perception import ancestors, find_obstruction, find_target, find_targets, global_visual_rect
-from nuiitivet.common.call_probe import run_frame_start
 from nuiitivet.input.codes import (
     MOD_ACCEL,
     MOD_ALT,
@@ -412,10 +411,9 @@ def settle(
 
     An action mutates States; the visible effect (and any layout change)
     lands on the *next* frame. To make the immediately-following ``describe_tree``
-    / ``screenshot`` observe the settled state, flush binding invalidations and
-    scope recompositions, then run a layout pass so ``global_layout_rect`` is
-    current. Runs on the UI thread; never paints (perception needs geometry, not
-    pixels).
+    / ``screenshot`` observe the settled state, run the frame-start queues, then
+    a layout pass so ``global_layout_rect`` is current. Runs on the UI thread;
+    never paints (perception needs geometry, not pixels).
 
     Args:
         app: The running app.
@@ -427,7 +425,7 @@ def settle(
         max_passes: Cap on the strict pass count, so a size callback that resizes
             what it measures raises instead of looping forever. Ignored when
             ``strict`` is off.
-        before_pass: Called at the top of every pass, before the flushes. The
+        before_pass: Called in every pass, before the builds. The
             hook a driver needs to advance whatever *it* owns between passes --
             the test harness pumps its clock's zero-delay queue here, so a
             cross-thread marshal produced by one pass is applied in the
@@ -444,23 +442,7 @@ def settle(
         return
 
     from nuiitivet.layout.layout_utils import layout_frame
-    from nuiitivet.widgeting.view_model import flush_view_model_stops
-    from nuiitivet.widgeting.widget_binding import flush_binding_invalidations
-    from nuiitivet.widgeting.widget_builder import flush_scope_recompositions
-    from nuiitivet.widgeting.widget_size_change import flush_size_change_callbacks
-
-    def _flush_reactive() -> None:
-        if before_pass is not None:
-            before_pass()
-        try:
-            flush_binding_invalidations()
-        except Exception:
-            logger.debug("settle: flush_binding_invalidations failed", exc_info=True)
-        try:
-            flush_scope_recompositions()
-        except Exception:
-            logger.debug("settle: flush_scope_recompositions failed", exc_info=True)
-        flush_view_model_stops()
+    from nuiitivet.widgeting.frame_start import run_frame_queues
 
     def _layout(root: Any) -> None:
         try:
@@ -472,15 +454,8 @@ def settle(
         except Exception:
             logger.debug("settle: focus reveal failed", exc_info=True)
 
-    def _flush_measured() -> None:
-        try:
-            flush_size_change_callbacks()
-        except Exception:
-            logger.debug("settle: flush_size_change_callbacks failed", exc_info=True)
-        _flush_reactive()
-
-    # Each pass stands in for the start of a frame, and a dev session's probe is told so.
-    run_frame_start(_flush_reactive)
+    # Each pass stands in for the start of a frame.
+    run_frame_queues(before=before_pass)
 
     root = getattr(app, "root", None)
     if root is None:
@@ -490,7 +465,7 @@ def settle(
     # A size callback fires only after layout has measured its widget, so the
     # state it drives is one pass behind. Run that pass here too, otherwise the
     # following describe_tree observes the pre-callback tree.
-    run_frame_start(_flush_measured)
+    run_frame_queues(before=before_pass)
     root = getattr(app, "root", None)
     if root is not None:
         _layout(root)
@@ -521,32 +496,27 @@ def _settle_strict(
     settle's own.
     """
     from nuiitivet.layout.layout_utils import layout_frame
-    from nuiitivet.widgeting.view_model import flush_view_model_stops
-    from nuiitivet.widgeting.widget_binding import flush_binding_invalidations
-    from nuiitivet.widgeting.widget_builder import flush_scope_recompositions
-    from nuiitivet.widgeting.widget_size_change import flush_size_change_callbacks
+    from nuiitivet.widgeting.frame_start import run_frame_queues
 
-    def run_pass(root: Any) -> None:
-        # Before the flushes, not after: a hook that mutates States (the
-        # harness pumping a cross-thread marshal) needs the same pass to
-        # turn that into an updated tree, or the value lands one pass late and
-        # the final pass never lands it at all.
-        if before_pass is not None:
-            before_pass()
-        flush_binding_invalidations()
-        flush_scope_recompositions()
-        flush_view_model_stops()
+    def run_pass(root: Any, *, only_if_resized: bool) -> bool:
+        # ``before_pass`` runs before the builds, not after: a hook that mutates
+        # States (the harness pumping a cross-thread marshal) needs the same
+        # pass to turn that into an updated tree, or the value lands one pass
+        # late and the final pass never lands it at all.
+        resized = run_frame_queues(before=before_pass, strict=True, only_if_resized=only_if_resized)
+        if only_if_resized and not resized:
+            return False
         layout_frame(root, int(app.width), int(app.height), root_pass=True)
         _reveal_focus(app)
+        return True
 
     root = getattr(app, "root", None)
     if root is None:
         return
-    run_pass(root)
+    run_pass(root, only_if_resized=False)
     for _ in range(max_passes):
-        if not flush_size_change_callbacks():
+        if not run_pass(root, only_if_resized=True):
             return
-        run_pass(root)
     raise LayoutNotConvergedError(
         f"tree still changing after {max_passes} settle passes: a size callback keeps "
         "resizing what it measures"

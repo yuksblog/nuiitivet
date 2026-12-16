@@ -43,11 +43,11 @@ class _App:
 def _flushes(monkeypatch: pytest.MonkeyPatch, *results: bool) -> None:
     """Make ``flush_size_change_callbacks`` report ``results``, then ``False``.
 
-    Patched at its defining module because ``settle`` imports it per call.
+    Patched where the frame start runs it, one result per pass.
     """
     remaining = list(results)
     monkeypatch.setattr(
-        "nuiitivet.widgeting.widget_size_change.flush_size_change_callbacks",
+        "nuiitivet.widgeting.frame_start.flush_size_change_callbacks",
         lambda: remaining.pop(0) if remaining else False,
     )
 
@@ -79,7 +79,7 @@ def test_strict_settle_leaves_invalidate_uncalled() -> None:
 def test_strict_settle_relays_out_until_size_callbacks_stop(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _flushes(monkeypatch, True, True)
+    _flushes(monkeypatch, False, True, True)
     app = _App(_Root())
 
     settle(app, strict=True, max_passes=3)
@@ -91,7 +91,7 @@ def test_strict_settle_relays_out_until_size_callbacks_stop(
 def test_strict_settle_raises_when_the_tree_never_converges(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _flushes(monkeypatch, True, True, True, True, True)
+    _flushes(monkeypatch, False, True, True, True, True, True)
     app = _App(_Root())
 
     with pytest.raises(LayoutNotConvergedError, match="after 2 settle passes"):
@@ -107,16 +107,16 @@ def test_strict_settle_without_a_root_is_a_no_op() -> None:
 
 # -- the ``before_pass`` hook ---------------------------------------------
 #
-# The core owns no policy here: it only promises to call the hook at the top of
-# every pass, before the flushes, so a caller that advances something of its own
+# The core owns no policy here: it only promises to call the hook in every
+# pass, before the builds, so a caller that advances something of its own
 # between passes (the test harness pumps its clock) has the flush in the *same*
 # pass turn that into an updated tree.
 
 
-def test_before_pass_runs_at_the_top_of_every_strict_pass(
+def test_before_pass_runs_in_every_strict_pass(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _flushes(monkeypatch, True, True)
+    _flushes(monkeypatch, False, True, True)
     app = _App(_Root())
     order: list[str] = []
 
