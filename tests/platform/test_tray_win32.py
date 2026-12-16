@@ -155,6 +155,7 @@ _TIMEOUT = 5.0
 _NIM_ADD = 0x0
 _NIM_DELETE = 0x2
 _WM_DESTROY = 0x0002
+_WM_TIMER = 0x0113
 _TASKBAR_CREATED = 0xC123
 
 
@@ -194,13 +195,16 @@ class _FakeDesktop:
         self.icon_shown = False
         self.icon_ops: List[int] = []
         self.windows: Set[int] = set()
-        self._messages: "queue.Queue[Optional[Tuple[int, int]]]" = queue.Queue()
+        self.timers: Dict[Tuple[int, int], int] = {}
+        self._messages: "queue.Queue[Optional[Tuple[int, int, int] | threading.Event]]" = queue.Queue()
         impls: Dict[str, Callable[..., Any]] = {
             "RegisterClassW": self._register_class,
             "RegisterWindowMessageW": lambda name: _TASKBAR_CREATED,
             "CreateWindowExW": self._create_window,
             "DestroyWindow": self._destroy_window,
             "PostMessageW": self._post_message,
+            "SetTimer": self._set_timer,
+            "KillTimer": self._kill_timer,
             "PostQuitMessage": lambda code: self._messages.put(None),
             "DefWindowProcW": lambda *args: 0,
             "Shell_NotifyIconW": self._notify_icon,
@@ -213,7 +217,19 @@ class _FakeDesktop:
 
     def broadcast(self, message: int) -> None:
         for hwnd in list(self.windows):
-            self._messages.put((hwnd, message))
+            self._messages.put((hwnd, message, 0))
+
+    def tick_timers(self) -> None:
+        """Let every running timer elapse once, then wait until the tray thread handled it."""
+        for hwnd, timer_id in list(self.timers):
+            self._messages.put((hwnd, _WM_TIMER, timer_id))
+        self.settle()
+
+    def settle(self) -> None:
+        """Wait until the tray thread handled every message posted so far."""
+        handled = threading.Event()
+        self._messages.put(handled)
+        assert handled.wait(timeout=_TIMEOUT)
 
     def run_message_loop(self) -> None:
         while True:
@@ -223,9 +239,12 @@ class _FakeDesktop:
                 return
             if item is None:
                 return
-            hwnd, message = item
+            if isinstance(item, threading.Event):
+                item.set()
+                continue
+            hwnd, message, wparam = item
             if hwnd in self.windows:
-                self.bridge._on_message(hwnd, message, 0, 0)
+                self.bridge._on_message(hwnd, message, wparam, 0)
 
     def _register_class(self, wndclass: Any) -> int:
         self.thread = threading.current_thread()
@@ -240,14 +259,26 @@ class _FakeDesktop:
         if hwnd not in self.windows:
             return 0
         self.windows.discard(hwnd)
+        # Destroying a window kills its timers.
+        self.timers = {key: elapse for key, elapse in self.timers.items() if key[0] != hwnd}
         self.bridge._on_message(hwnd, _WM_DESTROY, 0, 0)
         return 1
 
     def _post_message(self, hwnd: int, message: int, wparam: int, lparam: int) -> int:
         if hwnd not in self.windows:
             return 0
-        self._messages.put((hwnd, message))
+        self._messages.put((hwnd, message, wparam))
         return 1
+
+    def _set_timer(self, hwnd: int, timer_id: int, elapse: int, timer_proc: Any) -> int:
+        if hwnd not in self.windows:
+            return 0
+        # A timer with the same window and id replaces the running one.
+        self.timers[(hwnd, timer_id)] = elapse
+        return timer_id
+
+    def _kill_timer(self, hwnd: int, timer_id: int) -> int:
+        return int(self.timers.pop((hwnd, timer_id), None) is not None)
 
     def _notify_icon(self, op: int, data: Any) -> int:
         self.icon_ops.append(op)
@@ -360,6 +391,103 @@ def test_explorer_restart_reports_whether_the_icon_came_back(
     desktop.thread.join(timeout=_TIMEOUT)
     assert not desktop.thread.is_alive()
     assert desktop.icon_ops[-1] == _NIM_DELETE
+
+
+def _install_and_refuse_readd(
+    monkeypatch: pytest.MonkeyPatch, desktop: _FakeDesktop, module: Any
+) -> Tuple[TrayIcon, _ThreadSafeClock]:
+    """Install a tray, then restart Explorer with a taskbar that refuses the icon."""
+    clock = _ThreadSafeClock()
+    monkeypatch.setattr(runtime, "clock", clock)
+    tray = TrayIcon()
+    _bridge_for(monkeypatch, desktop, module, tray)
+    tray._install(_App())  # type: ignore[arg-type]
+    assert tray.installed.value is True
+    desktop.icon_shown = False
+    desktop.add_succeeds = False
+    desktop.broadcast(_TASKBAR_CREATED)
+    clock.run_next()
+    assert tray.installed.value is False
+    assert len(desktop.timers) == 1  # a retry is pending
+    assert list(desktop.timers.values()) == [module._READD_RETRY_INTERVAL_MS]
+    return tray, clock
+
+
+def _tick_until_timers_stop(desktop: _FakeDesktop) -> int:
+    """Let the re-add timer elapse until it is killed; return how many times it elapsed."""
+    ticks = 0
+    while desktop.timers and ticks < 10:
+        desktop.tick_timers()
+        ticks += 1
+    return ticks
+
+
+def test_refused_readd_is_retried_until_the_icon_shows(
+    monkeypatch: pytest.MonkeyPatch, win32: Tuple[_FakeDesktop, Any]
+) -> None:
+    desktop, module = win32
+    tray, clock = _install_and_refuse_readd(monkeypatch, desktop, module)
+    try:
+        desktop.tick_timers()
+        assert desktop.timers
+        assert clock.scheduled.empty()  # a refused retry reports nothing new
+        assert tray.installed.value is False
+
+        desktop.add_succeeds = True
+        desktop.tick_timers()
+        clock.run_next()
+        assert tray.installed.value is True
+        assert desktop.icon_shown is True
+        assert desktop.timers == {}
+    finally:
+        tray._uninstall()
+
+
+def test_readd_gives_up_after_the_retry_limit(
+    monkeypatch: pytest.MonkeyPatch, win32: Tuple[_FakeDesktop, Any]
+) -> None:
+    desktop, module = win32
+    tray, clock = _install_and_refuse_readd(monkeypatch, desktop, module)
+    try:
+        adds_before = desktop.icon_ops.count(_NIM_ADD)
+        assert _tick_until_timers_stop(desktop) == module._READD_RETRIES
+        assert desktop.icon_ops.count(_NIM_ADD) - adds_before == module._READD_RETRIES
+        assert clock.scheduled.empty()
+        assert tray.installed.value is False
+    finally:
+        tray._uninstall()
+
+
+def test_uninstall_stops_a_readd_retry(
+    monkeypatch: pytest.MonkeyPatch, win32: Tuple[_FakeDesktop, Any]
+) -> None:
+    desktop, module = win32
+    tray, _clock = _install_and_refuse_readd(monkeypatch, desktop, module)
+    tray._uninstall()
+    assert desktop.thread is not None
+    desktop.thread.join(timeout=_TIMEOUT)
+    assert not desktop.thread.is_alive()
+    assert desktop.timers == {}
+    assert desktop.icon_ops[-1] == _NIM_DELETE
+
+
+def test_taskbar_created_during_a_retry_restarts_it(
+    monkeypatch: pytest.MonkeyPatch, win32: Tuple[_FakeDesktop, Any]
+) -> None:
+    desktop, module = win32
+    tray, clock = _install_and_refuse_readd(monkeypatch, desktop, module)
+    try:
+        desktop.tick_timers()
+        desktop.broadcast(_TASKBAR_CREATED)
+        clock.run_next()
+        assert len(desktop.timers) == 1
+
+        adds_before = desktop.icon_ops.count(_NIM_ADD)
+        assert _tick_until_timers_stop(desktop) == module._READD_RETRIES
+        assert desktop.icon_ops.count(_NIM_ADD) - adds_before == module._READD_RETRIES
+        assert tray.installed.value is False
+    finally:
+        tray._uninstall()
 
 
 # ---- Windows smoke tests ----------------------------------------------------
