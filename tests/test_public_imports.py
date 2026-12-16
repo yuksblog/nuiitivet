@@ -366,7 +366,10 @@ def test_samples_import_cleanly() -> None:
     import importlib.util
     import sys
 
+    from nuiitivet.remote import function as remote
+
     failures: list[str] = []
+    unloaded: set[str] = set()
     for i, f in enumerate(_sample_files()):
         root = f.parent
         while (root / "__init__.py").exists():
@@ -394,4 +397,10 @@ def test_samples_import_cleanly() -> None:
                 module_file = getattr(sys.modules[loaded], "__file__", None) or ""
                 if module_file.startswith(str(root)):
                     del sys.modules[loaded]
+                    unloaded.add(loaded)
+            # A process pool started later would have its children import the modules gone from here.
+            for name, registered in list(remote._functions.items()):
+                if registered.fn.__module__ in unloaded:
+                    del remote._functions[name]
     assert failures == [], "Samples failed to import:\n" + "\n".join(failures)
+    assert not [f.name for f in remote.registered() if f.fn.__module__ in unloaded]
