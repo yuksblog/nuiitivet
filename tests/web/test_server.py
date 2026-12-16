@@ -2,6 +2,7 @@
 
 import io
 import json
+import socket
 import threading
 import urllib.error
 import urllib.request
@@ -142,6 +143,36 @@ def port_in_use(base_url: str) -> int:
 def test_a_second_server_cannot_take_a_port_in_use(app_path: Path, port_in_use: int) -> None:
     with pytest.raises(OSError):
         make_server(site(app_path, bundle_runtime=False), port_in_use)
+
+
+def test_connections_opened_before_the_server_accepts_are_all_answered(app_path: Path) -> None:
+    # A page opens its runtimes' connections at once; a busy machine accepts them late.
+    httpd = make_server(site(app_path, bundle_runtime=False), 0)
+    address = ("127.0.0.1", httpd.server_address[1])
+    clients: list[socket.socket] = []
+    answers: list[object] = []
+
+    def ask(client: socket.socket) -> object:
+        try:
+            client.sendall(b"GET /config.json HTTP/1.0\r\n\r\n")
+            return client.makefile("rb").readline()
+        except OSError as error:
+            return error
+
+    try:
+        for _ in range(32):
+            try:
+                clients.append(socket.create_connection(address, timeout=2.0))
+            except OSError as error:
+                answers.append(error)
+        threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
+        answers += [ask(client) for client in clients]
+        httpd.shutdown()
+    finally:
+        for client in clients:
+            client.close()
+        httpd.server_close()
+    assert answers == [b"HTTP/1.0 200 OK\r\n"] * 32
 
 
 def test_run_names_a_port_in_use(app_path: Path, port_in_use: int, capsys: pytest.CaptureFixture[str]) -> None:

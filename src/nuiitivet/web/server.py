@@ -10,6 +10,7 @@ import importlib.util
 import io
 import json
 import shutil
+import socket
 import sys
 import zipfile
 from http import HTTPStatus
@@ -253,6 +254,9 @@ class _Server(ThreadingHTTPServer):
     # On Windows SO_REUSEADDR lets a second server bind a port one is already serving on,
     # and the browser then shows the other app; on Unix it only frees a port left in TIME_WAIT.
     allow_reuse_address = sys.platform != "win32"
+    # The page opens its runtimes' connections at once. On a busy machine the accept loop falls behind,
+    # and past socketserver's queue of 5 the system resets a connection, so the page fails to start.
+    request_queue_size = socket.SOMAXCONN
 
 
 def make_server(files: dict[str, Source], port: int, *, host: str = "127.0.0.1") -> ThreadingHTTPServer:

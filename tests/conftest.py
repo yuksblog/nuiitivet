@@ -69,3 +69,9 @@ def mobile_form_factor(monkeypatch: pytest.MonkeyPatch) -> None:
     from nuiitivet.material.theme import form_factor
 
     monkeypatch.setattr(form_factor, "DEFAULT_FORM_FACTOR", "mobile")
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    # worksteal hands each worker a run of this list and steals from the runs' ends, so the head
+    # starts at once. The browser test is the longest; started last, it would hold the run open.
+    items.sort(key=lambda item: not item.nodeid.startswith("tests/web/test_browser.py::"))
