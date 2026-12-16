@@ -395,10 +395,10 @@ sequenceDiagram
 - Every widget of a window's tree, the overlay's entries included, sits
   under the window's `AppScope`, then its `WindowScope`, then the root
   `Geometry`.
-- While an open modal child blocks a window, `_dispatch_mouse_*`,
-  `_dispatch_key_*`, `_dispatch_text*`, `_dispatch_ime_composition`,
-  `_dispatch_file_drop`, `perform_semantics_action` and `_set_modifier_keys`
-  deliver nothing.
+- While an open modal child blocks a window, no input reaches its tree: no
+  pointer, key, text, IME or file-drop event, no semantics action and no
+  modifier change. The reset of the modifier keys when the window deactivates
+  still reaches it.
 - Nothing in `runtime/` imports `backends/`, `dev/` or pyglet at module top
   level.
 - `runtime/` imports no design system's package.
