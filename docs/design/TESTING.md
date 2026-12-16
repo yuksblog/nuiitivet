@@ -191,22 +191,24 @@ flowchart LR
     plugin["testing/<br>plugin.py"]
     harnesses[the harnesses]
     contained["testing/<br>_contained.py"]
+    report["common/<br>contained.py"]
     callbacks["widgeting/<br>callbacks.py"]
     aio[the asyncio loop]
     tasks["testing/<br>_tasks.py"]
 
     harnesses -- "install their error sink" --> contained
-    contained -- "adds and removes the sink" --> callbacks
-    callbacks -- "hands each contained error to the sinks" --> harnesses
+    contained -- "adds and removes the sink" --> report
+    report -- "hands each contained error to the sinks" --> harnesses
     harnesses -- "claim each error, and note its owner and site on it" --> contained
     callbacks -- "lets a handler's error end its task" --> aio
     aio -- "reports each task's end" --> tasks
+    tasks -- "claims each failed task" --> contained
     harnesses -- "hold each failure until the test settles, waits or closes" --> tasks
     plugin -- "tells whether the test already failed" --> harnesses
     harnesses -- "raise the first failure at a settle, a wait or the close" --> tests
 
     classDef endpoint fill:none
-    class tests,callbacks,aio endpoint
+    class tests,report,callbacks,aio endpoint
 ```
 
 #### A subscription left open is reported
@@ -261,7 +263,8 @@ flowchart LR
 | the interaction core | the verbs, the settle and the queries a harness shares with the dev bridge: `_interaction/action.py` and `_interaction/perception.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 | the widget tree | the widget under test and the tree it is mounted in: `widgeting/widget.py`, `widgeting/widget_lifecycle.py`, `widgeting/widget_binding.py` and `layout/geometry.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [GEOMETRY.md](GEOMETRY.md)) |
 | the theme | the theme a host serves: `theme/manager.py`, `theme/plain_theme.py` and `theme/dependency.py` ([THEME.md](THEME.md)) |
-| `widgeting/callbacks.py` | where the framework's tasks are born and its contained errors reported, with the observers and the sinks a harness registers ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
+| `widgeting/callbacks.py` | where the framework's tasks are born, with the observers a harness registers ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
+| `common/contained.py` | where the framework's contained errors are reported, with the sinks a harness registers ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
 | `widgeting/view_model.py` | the ViewModel stops a harness flushes before the leak check ([VIEW_MODEL.md](VIEW_MODEL.md)) |
 
 ### Sequence
@@ -320,6 +323,7 @@ One error of the app's callback, from its raise to the test's failure.
 sequenceDiagram
     participant T as the app's tests
     participant H as the harnesses
+    participant R as common/<br>contained.py
     participant Cb as widgeting/<br>callbacks.py
     participant A as the asyncio loop
     participant Tk as testing/<br>_tasks.py
@@ -327,12 +331,13 @@ sequenceDiagram
 
     T->>H: acts, settles or waits
     alt a sync callback's error, contained by the framework
-        Cb->>H: hands the error to the sink
+        R->>H: hands the error to the sink
         H->>Ct: claims the error
         H->>Tk: queues the error
     else an async handler's error, in its task
         Cb->>A: lets the error end the task
         A->>Tk: reports the task's end, with its error
+        Tk->>Ct: claims the task
     end
     H->>Tk: takes the first failure
     H->>Ct: notes the owner and the site on it
@@ -341,8 +346,8 @@ sequenceDiagram
 
 ### Rules
 
-- Only `testing/` adds to `_task_observers` and `_error_sinks` in
-  `widgeting/callbacks.py`.
+- Only `testing/` adds to `_task_observers` in `widgeting/callbacks.py`.
+- Only `testing/` adds to `_error_sinks` in `common/contained.py`.
 - Each queue a framework module keeps at module level is cleared by
   `testing/plugin.py` at both ends of a test.
 - No module of `nuiitivet` outside `testing/` imports from `testing/`.

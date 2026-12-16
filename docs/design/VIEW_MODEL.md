@@ -131,14 +131,14 @@ flowchart LR
     viewmodel["widgeting/<br>view_model.py"]
     code[the app's code]
     once["common/<br>logging_once.py"]
-    callbacks["widgeting/<br>callbacks.py"]
+    report["common/<br>contained.py"]
 
     viewmodel -- "runs a start function or an undo" --> code
     viewmodel -- "logs the failure once" --> once
-    viewmodel -- "reports the failure" --> callbacks
+    viewmodel -- "reports the failure" --> report
 
     classDef endpoint fill:none
-    class code,once,callbacks endpoint
+    class code,once,report endpoint
 ```
 
 #### A reload's snapshot lists a widget's ViewModels
@@ -182,7 +182,8 @@ flowchart LR
 | the widget base | the base every widget shares, which rebuilds a subtree and runs a widget's pre-mount and unmount hooks: `widgeting/widget_builder.py` and `widgeting/widget_lifecycle.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | `observable/` | the States and the `Topic` the app subscribes to, with the mark of the ViewModel being constructed: `observable/protocols.py`, `observable/contexts.py`, `observable/topic.py` and `observable/_notify.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
 | `widgeting/held_subscription.py` | `HeldSubscription`, a subscription its owner attaches while it listens ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
-| `widgeting/callbacks.py` | where the framework's tasks are born and its contained failures reported ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
+| `widgeting/callbacks.py` | where the framework's tasks are born ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
+| `common/contained.py` | where the framework's contained failures are reported ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
 | `common/logging_once.py` | logs a record once per key its call site names ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
 | the window | the window, which draws each frame and a one-shot render, and unmounts its root: `runtime/window.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
 | the settle | the pass a dev bridge action or a test runs to bring the tree up to date outside a frame: `_interaction/action.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |

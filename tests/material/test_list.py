@@ -930,7 +930,7 @@ def test_an_item_keeps_the_side_the_control_does_not_take() -> None:
 def test_a_builder_is_held_to_the_same_checks(nuiitivet_app: Any, caplog: pytest.LogCaptureFixture) -> None:
     group = ListGroup.builder(["a"], lambda name, _i: ListItem(name), selection=SingleSelection[str]())
 
-    nuiitivet_app(group, size=SIZE)
+    nuiitivet_app(group, size=SIZE, callback_errors="off")
 
     # A builder that raises is logged and its row left out, as in every builder.
     assert "ListItem.value is required" in caplog.text
@@ -1309,7 +1309,7 @@ def test_an_expandable_item_outside_a_list_group_is_refused() -> None:
 def test_a_lazy_list_refuses_an_expandable_item(nuiitivet_app: Any, caplog: pytest.LogCaptureFixture) -> None:
     group = ListGroup.lazy(["a"], lambda name, _index: _expandable()[0])
 
-    nuiitivet_app(VerticalScrollable(group, width=VIEW, height=VIEW), size=(VIEW, VIEW))
+    nuiitivet_app(VerticalScrollable(group, width=VIEW, height=VIEW), size=(VIEW, VIEW), callback_errors="off")
 
     # A builder that raises is logged and its row left out, as in every builder.
     assert "ListGroup.lazy does not take ExpandableListItem" in caplog.text

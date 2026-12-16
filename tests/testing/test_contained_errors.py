@@ -3,23 +3,33 @@
 The framework catches exceptions out of user callbacks and carries on, which is
 correct in production and is the failure this package exists to remove in a test.
 The async half of that already surfaces (``idle()`` re-raises what the handler
-raised); these cover the synchronous half, the seven containment sites it reaches
+raised); these cover the synchronous half, the containment sites it reaches
 through, and the guarantee that production behaviour is unchanged.
 """
 
 from __future__ import annotations
 
+import asyncio
+import logging
+import threading
 import warnings
+from typing import Any, Callable
 
 import pytest
 
+from nuiitivet.common import contained as _report
 from nuiitivet.layout.column import Column
+from nuiitivet.layout.for_each import ForEach
 from nuiitivet.material.buttons import Button
 from nuiitivet.material.text import Text
+from nuiitivet.modifiers.will_pop import WillPopScope
 from nuiitivet.observable import State
+from nuiitivet.overlay.overlay_entry import OverlayEntry
 from nuiitivet.testing import AppHarness, ContainedCallbackWarning, mount
+from nuiitivet.testing.mount import WidgetHost
 from nuiitivet.widgeting import callbacks as _callbacks
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
+from nuiitivet.widgets.raster_surface import RasterSurface
 
 
 SIZE = (400, 300)
@@ -155,6 +165,305 @@ def test_a_raising_dispose_callback_reaches_the_test() -> None:
             host.layout(100, 100)
 
 
+def _fail(*_args: Any) -> Any:
+    raise ValueError("app code blew up")
+
+
+def _fail_on_one(value: int, *_args: Any) -> Any:
+    if value == 1:
+        raise ValueError("app code blew up")
+    return value
+
+
+class _RaisingBuild(ComposableWidget):
+    def build(self) -> Widget:
+        raise ValueError("app code blew up")
+
+
+class _RaisingScope(ComposableWidget):
+    def build(self) -> Widget:
+        return self.render_scope("body", _fail)
+
+
+def _raises_at_settle(host: WidgetHost, action: Callable[[], object]) -> None:
+    """Run ``action`` and settle: the settle hands over what the app code raised."""
+    action()
+    with pytest.raises(ValueError, match="app code blew up"):
+        host.settle()
+
+
+def test_a_raising_build_reaches_the_test_as_itself() -> None:
+    with pytest.raises(ValueError, match="app code blew up") as excinfo:
+        with mount(_RaisingBuild()) as host:
+            host.layout(100, 100)
+
+    assert excinfo.traceback[-1].name == "build"
+
+
+# The fragment builds as its scope renders, and again as it mounts: two failures.
+@pytest.mark.filterwarnings("ignore::nuiitivet.testing.ContainedCallbackWarning")
+def test_a_raising_scope_factory_reaches_the_test() -> None:
+    with pytest.raises(ValueError, match="app code blew up"):
+        with mount(_RaisingScope()) as host:
+            host.layout(100, 100)
+
+
+def test_a_raising_build_measured_unmounted_reaches_the_test() -> None:
+    with mount(Widget()) as host:
+        host.layout(100, 100)
+        _raises_at_settle(host, lambda: _RaisingBuild().preferred_size(100, 100))
+
+
+@pytest.mark.parametrize(
+    "derive",
+    [
+        lambda source: source.map(_fail_on_one),
+        lambda source: source.filter(lambda value: _fail_on_one(value) >= 0, initial=0),
+        lambda source: source.scan(lambda total, value: total + _fail_on_one(value), initial=0),
+    ],
+    ids=["map", "filter", "scan"],
+)
+def test_a_raising_derivation_reaches_the_test(derive: Callable[[State[int]], Any]) -> None:
+    source = State(0)
+    derived = derive(source)
+    subscription = derived.subscribe(lambda _value: None)
+    try:
+        with mount(Widget()) as host:
+            host.layout(100, 100)
+            _raises_at_settle(host, lambda: setattr(source, "value", 1))
+    finally:
+        subscription.dispose()
+
+
+def test_a_raising_subscriber_reaches_the_test() -> None:
+    source = State(0)
+    subscription = source.subscribe(_fail)
+    try:
+        with mount(Widget()) as host:
+            host.layout(100, 100)
+            _raises_at_settle(host, lambda: setattr(source, "value", 1))
+    finally:
+        subscription.dispose()
+
+
+def test_a_raising_switch_map_thread_function_reaches_the_test() -> None:
+    source = State(0)
+    results = source.switch_map(lambda value, _cancel: _fail_on_one(value), initial=0)
+    subscription = results.subscribe(lambda _value: None)
+    try:
+        with mount(Widget()) as host:
+            host.layout(100, 100)
+
+            def change_and_wait() -> None:
+                source.value = 1
+                for thread in threading.enumerate():
+                    if thread.name.startswith("switch_map:"):
+                        thread.join(5.0)
+
+            _raises_at_settle(host, change_and_wait)
+    finally:
+        subscription.dispose()
+
+
+async def test_a_raising_switch_map_coroutine_reaches_the_test() -> None:
+    async def fetch(value: int) -> int:
+        return _fail_on_one(value)
+
+    source = State(0)
+    results = source.switch_map(fetch, initial=0)
+    subscription = results.subscribe(lambda _value: None)
+    try:
+        with mount(Widget()) as host:
+            host.layout(100, 100)
+            source.value = 1
+            with pytest.raises(ValueError, match="app code blew up"):
+                await host.idle()
+    finally:
+        subscription.dispose()
+
+
+async def test_a_raising_on_will_pop_reaches_the_test() -> None:
+    scope = WillPopScope(Widget(), on_will_pop=_fail)
+    with mount(scope) as host:
+        host.layout(100, 100)
+        assert await scope.handle_back_event() is True
+        with pytest.raises(ValueError, match="app code blew up"):
+            host.settle()
+
+
+def test_a_raising_draw_function_reaches_the_test() -> None:
+    surface = RasterSurface.draw(State(0), _fail, width=80, height=40)
+    with pytest.raises(ValueError, match="app code blew up"):
+        with mount(surface) as host:
+            host.layout(80, 40)
+
+
+async def test_a_raising_coroutine_draw_function_reaches_the_test() -> None:
+    async def draw(*_args: Any) -> Any:
+        _fail()
+
+    with mount(RasterSurface.draw(State(0), draw, width=80, height=40)) as host:
+        host.layout(80, 40)
+        with pytest.raises(ValueError, match="app code blew up"):
+            await host.idle()
+
+
+def test_a_raising_thread_draw_function_reaches_the_test() -> None:
+    release = threading.Event()
+
+    def draw(*_args: Any) -> Any:
+        release.wait(5.0)
+        _fail()
+
+    with mount(RasterSurface.draw_in_thread(State(0), draw, width=80, height=40)) as host:
+
+        def finish_the_run() -> None:
+            release.set()
+            for thread in threading.enumerate():
+                if thread.name == "RasterSurface.draw_in_thread":
+                    thread.join(5.0)
+
+        host.layout(80, 40)
+        _raises_at_settle(host, finish_the_run)
+
+
+@pytest.mark.parametrize(
+    "for_each",
+    [
+        lambda: ForEach([0, 1], lambda value, _index: Widget(), key_fn=_fail_on_one),
+        lambda: ForEach([0, 1], lambda value, _index: Widget() if _fail_on_one(value) == 0 else Widget()),
+    ],
+    ids=["key function", "builder"],
+)
+def test_a_raising_for_each_function_reaches_the_test(for_each: Callable[[], ForEach]) -> None:
+    with pytest.raises(ValueError, match="app code blew up"):
+        with mount(Column(children=[for_each()])) as host:
+            host.layout(100, 100)
+
+
+def test_a_for_each_builder_that_returns_no_widget_reaches_the_test() -> None:
+    with pytest.raises(TypeError, match="must return a Widget, got NoneType"):
+        with mount(Column(children=[ForEach([0], lambda _value, _index: None)])) as host:
+            host.layout(100, 100)
+
+
+def test_a_thread_run_that_outlives_its_test_reaches_no_later_harness() -> None:
+    """The run reports through the clock it started under, which the next test does not pump."""
+    from nuiitivet.observable import runtime
+    from nuiitivet.testing.clock import HarnessClock
+
+    release = threading.Event()
+
+    def fetch(value: int, _cancel: Any) -> int:
+        release.wait(5.0)
+        return _fail_on_one(value)
+
+    source = State(0)
+    results = source.switch_map(fetch, initial=0)
+    subscription = results.subscribe(lambda _value: None)
+    first_clock = runtime.clock
+    assert isinstance(first_clock, HarnessClock)
+    try:
+        source.value = 1
+        runtime.set_clock(HarnessClock())
+        with mount(Widget()) as later:
+            later.layout(100, 100)
+            release.set()
+            for thread in threading.enumerate():
+                if thread.name.startswith("switch_map:"):
+                    thread.join(5.0)
+            later.settle()
+    finally:
+        runtime.set_clock(first_clock)
+        subscription.dispose()
+
+    # The report waits on the clock the run started under, with no harness left to hear it.
+    assert first_clock.pending()
+    first_clock.pump_immediate()
+
+
+async def test_an_off_harness_does_not_take_a_task_failure_from_another() -> None:
+    quiet = AppHarness(_Screen(lambda: None), size=SIZE, callback_errors="off")
+    loud = AppHarness(_Screen(lambda: None), size=SIZE)
+
+    async def handler() -> None:
+        raise ValueError("async handler blew up")
+
+    # Recorded by hand, the "off" harness first, so it hears of the task's end first.
+    task = asyncio.get_running_loop().create_task(handler())
+    quiet._tasks.record(task)
+    loud._tasks.record(task)
+    for _ in range(5):
+        await asyncio.sleep(0)
+
+    quiet.close()
+    with pytest.raises(ValueError, match="async handler blew up"):
+        loud.close()
+
+
+def test_a_raising_overlay_entry_on_dispose_reaches_the_test() -> None:
+    entry = OverlayEntry(Widget, on_dispose=_fail)
+    with mount(Widget()) as host:
+        host.layout(100, 100)
+        _raises_at_settle(host, entry.dispose)
+
+
+async def test_two_harnesses_do_not_both_raise_one_async_handler_failure() -> None:
+    """Both registries record the task; the first to hear of its end claims the failure."""
+
+    async def handler() -> None:
+        raise ValueError("async handler blew up")
+
+    harnesses = [AppHarness(_Screen(lambda: None), size=SIZE) for _ in range(2)]
+    _callbacks.invoke_event_handler(handler, error_key="test_click", error_msg="Exception in click handler")
+    for _ in range(5):
+        await asyncio.sleep(0)
+
+    raised = 0
+    for harness in harnesses:
+        try:
+            harness.close()
+        except ValueError:
+            raised += 1
+
+    assert raised == 1
+
+
+# -- the log ----------------------------------------------------------------
+
+
+class _RaisingOnMountWith(Widget):
+    def __init__(self, exc: Exception) -> None:
+        super().__init__()
+        self._exc = exc
+
+    def on_mount(self) -> None:
+        super().on_mount()
+        raise self._exc
+
+
+class _RaisingBuildWith(ComposableWidget):
+    def __init__(self, exc: Exception) -> None:
+        super().__init__()
+        self._exc = exc
+
+    def build(self) -> Widget:
+        raise self._exc
+
+
+@pytest.mark.parametrize("widget_type", [_RaisingOnMountWith, _RaisingBuildWith], ids=["on_mount", "build"])
+def test_two_different_errors_at_one_site_are_both_logged(
+    widget_type: Callable[[Exception], Widget], caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.ERROR, logger="nuiitivet"):
+        for exc in (ValueError("first failure"), TypeError("second failure")):
+            with mount(widget_type(exc), callback_errors="off") as host:
+                host.layout(100, 100)
+    logged = {str(record.exc_info[1]) for record in caplog.records if record.exc_info}
+
+    assert {"first failure", "second failure"} <= logged
+
+
 # -- levels -----------------------------------------------------------------
 
 
@@ -171,10 +480,10 @@ def test_warn_reports_everything_once_at_teardown(nuiitivet_app) -> None:
 
 def test_off_installs_no_sink_at_all(nuiitivet_app) -> None:
     """Not merely quiet: the framework must see production's empty set."""
-    before = set(_callbacks._error_sinks)
+    before = set(_report._error_sinks)
     app = nuiitivet_app(_Screen(_boom), size=SIZE, callback_errors="off")
 
-    assert set(_callbacks._error_sinks) == before
+    assert set(_report._error_sinks) == before
 
     app.click(key="go")
     app.close()
@@ -191,7 +500,7 @@ def test_an_invalid_level_is_refused() -> None:
 def test_an_error_after_the_last_action_still_surfaces_at_close() -> None:
     """The last chance to notice: nothing settles after the failure."""
     app = AppHarness(_Screen(_boom), size=SIZE)
-    _callbacks.report_contained(ValueError("late failure"), owner="X", site="late")
+    _report.report_contained(ValueError("late failure"), owner="X", site="late")
 
     with pytest.raises(ValueError, match="late failure"):
         app.close()
@@ -200,8 +509,8 @@ def test_an_error_after_the_last_action_still_surfaces_at_close() -> None:
 def test_a_second_queued_error_is_warned_rather_than_dropped() -> None:
     """Only one exception can be raised; the rest must not vanish."""
     app = AppHarness(_Screen(_boom), size=SIZE)
-    _callbacks.report_contained(ValueError("first"), owner="X", site="a")
-    _callbacks.report_contained(ValueError("second"), owner="Y", site="b")
+    _report.report_contained(ValueError("first"), owner="X", site="a")
+    _report.report_contained(ValueError("second"), owner="Y", site="b")
 
     with pytest.warns(ContainedCallbackWarning, match="second"):
         with pytest.raises(ValueError, match="first"):
@@ -217,7 +526,7 @@ def test_a_failing_test_gets_a_warning_rather_than_a_second_failure() -> None:
     from nuiitivet.testing import _support
 
     app = AppHarness(_Screen(_boom), size=SIZE)
-    _callbacks.report_contained(ValueError("the cause"), owner="X", site="a")
+    _report.report_contained(ValueError("the cause"), owner="X", site="a")
     _support._set_test_failed(True)
     try:
         with pytest.warns(ContainedCallbackWarning, match="the cause"):
@@ -233,7 +542,7 @@ def test_two_harnesses_do_not_both_claim_one_failure() -> None:
     specified; that exactly one does is the guarantee.
     """
     harnesses = [AppHarness(_Screen(_boom), size=SIZE) for _ in range(2)]
-    _callbacks.report_contained(ValueError("once"), owner="X", site="a")
+    _report.report_contained(ValueError("once"), owner="X", site="a")
 
     raised = 0
     with warnings.catch_warnings():
@@ -257,7 +566,7 @@ def test_the_framework_still_contains_when_nothing_is_listening() -> None:
     the framework relies on in production has been turned into a crash by a
     test-only feature.
     """
-    assert not _callbacks._error_sinks
+    assert not _report._error_sinks
 
     calls: list = []
     _callbacks.invoke_event_handler(
@@ -277,7 +586,7 @@ def test_a_sink_that_raises_cannot_break_the_containment() -> None:
     def _bad_sink(_error) -> None:
         raise RuntimeError("sink blew up")
 
-    _callbacks._error_sinks.add(_bad_sink)
+    _report._error_sinks.add(_bad_sink)
     try:
         _callbacks.invoke_event_handler(
             _boom,
@@ -286,4 +595,4 @@ def test_a_sink_that_raises_cannot_break_the_containment() -> None:
             owner_name="Button",
         )
     finally:
-        _callbacks._error_sinks.discard(_bad_sink)
+        _report._error_sinks.discard(_bad_sink)

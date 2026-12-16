@@ -25,11 +25,20 @@ from __future__ import annotations
 import logging
 from typing import Callable, List, TypeVar
 
+from nuiitivet.common.contained import report_contained
 from nuiitivet.common.logging_once import exception_once_per_exc
 
 from .protocols import Listener, is_internal_subscription
 
 T = TypeVar("T")
+
+
+def _owner_name(callback: Callable[..., object]) -> str:
+    """The type of a bound method's object, else the callback's own name."""
+    owner = getattr(callback, "__self__", None)
+    if owner is not None:
+        return type(owner).__name__
+    return getattr(callback, "__qualname__", None) or type(callback).__name__
 
 
 def _owner_is_listening(callback: Callable[[T], None]) -> bool:
@@ -74,7 +83,7 @@ def notify_all(
             continue
         try:
             callback(current())
-        except Exception:
+        except Exception as exc:
             if is_internal_subscription(callback):
                 raise
             exception_once_per_exc(
@@ -82,3 +91,4 @@ def notify_all(
                 f"observable_subscriber_raised:{key}",
                 "Subscriber raised; the remaining subscribers were still notified",
             )
+            report_contained(exc, owner=_owner_name(callback), site=f"{key} subscriber")

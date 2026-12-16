@@ -14,7 +14,7 @@ a weakref, resetting an internal deque -- where carrying on is the entire point.
 A handler cannot tell those from a user callback, so it would need a permanent
 hand-maintained ignore list covering the framework's own error handling. The
 containment sites *can* tell, because they know what they were calling. So they
-report, through :func:`nuiitivet.widgeting.callbacks.report_contained`, and this
+report, through :func:`nuiitivet.common.contained.report_contained`, and this
 module is what listens.
 
 **The failure keeps its own type.** A contained ``ValueError`` reaches the test
@@ -26,12 +26,13 @@ owner and the containment site are attached as a note.
 
 from __future__ import annotations
 
+import asyncio
 import warnings
 import weakref
-from typing import Callable, List, Optional
+from typing import Any, Callable, List, Optional
 
-from nuiitivet.widgeting import callbacks as _callbacks
-from nuiitivet.widgeting.callbacks import ContainedError
+from nuiitivet.common import contained as _report
+from nuiitivet.common.contained import ContainedError
 
 CALLBACK_ERROR_LEVELS = ("error", "warn", "off")
 
@@ -43,15 +44,19 @@ _MAX_REPORTED_ERRORS = 20
 # observers do, because the framework knows an owner *name* and not which App
 # owns it. Over-waiting on a sibling's task is merely slow; reporting a sibling's
 # failure twice would put a duplicate warning under the failure it caused, so the
-# first harness to take it claims it.
-_claimed: "weakref.WeakSet[ContainedError]" = weakref.WeakSet()
+# first harness to take it claims it. A failed task is claimed as the task: every
+# registry that recorded it hears of its end.
+_claimed: "weakref.WeakSet[ContainedError | asyncio.Task[Any]]" = weakref.WeakSet()
 
 
-def claim(error: ContainedError) -> bool:
-    """Take ownership of a failure. ``False`` if another harness got there first."""
-    if error in _claimed:
+def claim(failure: "ContainedError | asyncio.Task[Any]") -> bool:
+    """Take ownership of a failure: a sink's record, or the task an async handler failed in.
+
+    ``False`` if another harness got there first.
+    """
+    if failure in _claimed:
         return False
-    _claimed.add(error)
+    _claimed.add(failure)
     return True
 
 
@@ -86,12 +91,12 @@ def resolve_level(level: Optional[str], *, source: str) -> str:
 
 def install_sink(sink: Callable[[ContainedError], None]) -> None:
     """Start listening for contained user-code failures."""
-    _callbacks._error_sinks.add(sink)
+    _report._error_sinks.add(sink)
 
 
 def remove_sink(sink: Callable[[ContainedError], None]) -> None:
     """Stop listening. Safe to call twice."""
-    _callbacks._error_sinks.discard(sink)
+    _report._error_sinks.discard(sink)
 
 
 def describe(error: ContainedError) -> str:

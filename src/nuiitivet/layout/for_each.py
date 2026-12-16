@@ -17,7 +17,8 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Union, 
 
 from ..widgeting.widget import ComposableWidget, Widget
 from nuiitivet.observable import StateProtocol
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
 from .spacer import Spacer
 from nuiitivet.widgeting.paint_replay import replay_safe
 
@@ -272,8 +273,9 @@ class ForEach(ComposableWidget):
         else:
             try:
                 resolved = self.key_fn(value, idx)
-            except Exception:
-                logger.exception("key function failed for ForEach item")
+            except Exception as exc:
+                exception_once_per_exc(logger, "for_each_key_fn_exc", "ForEach key function failed at index %s", idx)
+                report_contained(exc, owner=type(self).__name__, site="ForEach key function")
                 resolved = None
             if resolved is None:
                 base = "none"
@@ -377,15 +379,11 @@ class ForEach(ComposableWidget):
     def _build_entry_widget(self, entry: _ForEachEntry) -> Widget:
         try:
             built = self.builder(entry.value, entry.index)
-        except Exception:
-            logger.exception("ForEach builder failed for item index %s", entry.index)
-            return Spacer(width=0, height=0)
-        if not isinstance(built, Widget):
-            logger.error(
-                "ForEach builder must return a Widget; received %s at index %s",
-                type(built).__name__,
-                entry.index,
-            )
+            if not isinstance(built, Widget):
+                raise TypeError(f"ForEach builder must return a Widget, got {type(built).__name__}")
+        except Exception as exc:
+            exception_once_per_exc(logger, "for_each_builder_exc", "ForEach builder failed at index %s", entry.index)
+            report_contained(exc, owner=type(self).__name__, site="ForEach builder")
             return Spacer(width=0, height=0)
         return built
 

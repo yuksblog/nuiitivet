@@ -1,0 +1,73 @@
+"""The report of an exception the framework caught from app code and carried on past."""
+
+from __future__ import annotations
+
+import dataclasses
+import logging
+from typing import Callable, Set
+
+from nuiitivet.common.logging_once import exception_once_per_exc
+
+logger = logging.getLogger(__name__)
+
+
+@dataclasses.dataclass(frozen=True, eq=False)
+class ContainedError:
+    """An exception the framework caught from user code and carried on past.
+
+    Compared by identity, not by value: one containment produces one record,
+    handed to every listening sink, and two harnesses in one test have to agree
+    on whether *this* failure has been reported yet. Two separate failures that
+    happen to look alike are two failures.
+
+    Attributes:
+        exc: The original exception, traceback intact.
+        owner: Who raised it -- the widget's type name, or the handler's
+            ``owner_name``.
+        site: Which containment reported it, so a test's message can say what
+            the framework was doing rather than only what failed.
+    """
+
+    exc: BaseException
+    owner: str
+    site: str
+
+
+#: Sinks notified of every exception the framework contains on behalf of user
+#: code. A *set*: one test may drive more than one harness, and each keeps its own.
+_error_sinks: Set[Callable[[ContainedError], None]] = set()
+
+
+def report_contained(exc: BaseException, *, owner: str, site: str) -> None:
+    """Tell any listening harness that user code raised and was contained.
+
+    Called from *inside* the ``except`` blocks that already log and swallow, and
+    it changes none of them: the exception stays caught, stays logged, and the
+    frame still survives. Containment is correct in production -- one broken
+    callback must not kill the frame -- and wrong in a test, where it lets an
+    ``on_click`` that raised read as an ``on_click`` that worked. Production
+    pays one iteration over an empty set.
+
+    A thread the framework starts, which can outlive the test that started
+    it, reports through the clock it started under. Reported from the thread
+    itself, its failure could reach the harness of a later test.
+
+    A sink must not raise. One that does is logged once, and its report is
+    dropped.
+    """
+    if not _error_sinks:
+        return
+    contained = ContainedError(exc, owner, site)
+    for sink in tuple(_error_sinks):
+        try:
+            sink(contained)
+        except Exception:
+            exception_once_per_exc(
+                logger,
+                f"contained_error_sink_exc:{site}",
+                "A contained-error sink raised; the report was dropped (site=%s)",
+                site,
+            )
+
+
+__all__ = ["ContainedError", "report_contained"]

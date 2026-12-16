@@ -10,7 +10,8 @@ from functools import partial
 from typing import Any, Awaitable, Callable, Optional, Tuple, TypeVar
 
 from nuiitivet.common.call_probe import call_probe, probed_steps
-from nuiitivet.common.logging_once import exception_once, warning_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once, exception_once_per_exc, warning_once
 from nuiitivet.observable import runtime
 from nuiitivet.observable.protocols import StateBase
 from nuiitivet.rendering.padding import PaddingLike
@@ -260,7 +261,7 @@ class RasterSurface(Widget):
             self._start_thread(job, size)
             return
         probe = call_probe()
-        pixels = _call(job if probe is None else partial(probe.call, "draw function", job))
+        pixels = _call(job if probe is None else partial(probe.call, "draw function", job), self._report_draw)
         if inspect.isawaitable(pixels):
             self._start_task(job, pixels, size)
             return
@@ -274,10 +275,12 @@ class RasterSurface(Widget):
         return partial(draw, data.value, width_px, height_px)
 
     def _start_thread(self, job: Callable[[], Any], size: tuple[int, int]) -> None:
+        report = partial(self._report_draw_later, runtime.clock)
+
         def run() -> None:
             raster: Any = _KEEP
             try:
-                raster = _raster(_not_awaitable(_call(job)), size)
+                raster = _raster(_not_awaitable(_call(job, report)), size)
             finally:
                 # Whatever happened above, the surface must hear that the run is over.
                 try:
@@ -331,11 +334,19 @@ class RasterSurface(Widget):
         except asyncio.CancelledError:
             self._running = False
             raise
-        except Exception:
-            exception_once(logger, "raster_surface_draw_exc", "RasterSurface draw function raised")
+        except Exception as exc:
+            exception_once_per_exc(logger, "raster_surface_draw_exc", "RasterSurface draw function raised")
+            self._report_draw(exc)
             result = _KEEP
         self._task = None
         self._land(_raster(result, size), size)
+
+    def _report_draw(self, exc: BaseException) -> None:
+        report_contained(exc, owner=type(self).__name__, site="draw function")
+
+    def _report_draw_later(self, started_under: runtime.Clock, exc: BaseException) -> None:
+        # On the clock the run started under: a run that outlives its test reports to no later test.
+        started_under.schedule_once(lambda _dt: self._report_draw(exc), 0)
 
     def _land(self, raster: Any, size: tuple[int, int]) -> None:
         """Show what a background run made, and start the next when a request waited for it."""
@@ -374,12 +385,13 @@ class RasterSurface(Widget):
             exception_once(logger, "raster_surface_draw_rect_exc", "drawImageRect failed")
 
 
-def _call(job: Callable[[], Any]) -> Any:
-    """What ``job`` returns; ``_KEEP`` when it raises."""
+def _call(job: Callable[[], Any], report: Callable[[BaseException], None]) -> Any:
+    """What ``job`` returns; ``_KEEP`` when it raises, after logging and handing the exception to ``report``."""
     try:
         return job()
-    except Exception:
-        exception_once(logger, "raster_surface_draw_exc", "RasterSurface draw function raised")
+    except Exception as exc:
+        exception_once_per_exc(logger, "raster_surface_draw_exc", "RasterSurface draw function raised")
+        report(exc)
         return _KEEP
 
 

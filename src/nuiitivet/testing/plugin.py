@@ -179,6 +179,7 @@ def _refuse_thread_parallel() -> None:
 
 
 def _clear_mutable_globals() -> None:
+    from nuiitivet.common import contained
     from nuiitivet.common.logging_once import _clear_log_once_keys_for_tests
     from nuiitivet.observable.contexts import _batch_context
     from nuiitivet.theme import dependency
@@ -190,7 +191,7 @@ def _clear_mutable_globals() -> None:
     # callback errors into a queue that is never drained, where they would either
     # vanish or be blamed on the wrong test.
     callbacks._task_observers.clear()
-    callbacks._error_sinks.clear()
+    contained._error_sinks.clear()
     # Work a loop-less test spawned would otherwise start on the next test's loop.
     callbacks.drop_pending_tasks()
     widget_binding._pending_invalidation.clear()
