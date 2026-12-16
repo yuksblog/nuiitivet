@@ -384,7 +384,7 @@ class LazyItems:
             return
         state = viewport.controller.axis_state(viewport.direction)
         try:
-            self._last_offset = float(state.offset.value)
+            self._last_offset = state.clamped_offset
         except Exception:
             self._last_offset = None
 

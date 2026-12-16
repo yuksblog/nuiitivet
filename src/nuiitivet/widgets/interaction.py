@@ -795,6 +795,34 @@ class DraggableNode(InteractionNode):
                 error_msg="on_drag_start raised during activate",
             )
 
+    def cancel(self) -> None:
+        """End the active drag session, if any, without an event.
+
+        The owner releases the pointer, so its later moves drag nothing.
+        ``on_drag_end`` is not called: the caller settles its own state.
+        """
+        pointer_id = self._active_pointer_id
+        if pointer_id is None:
+            return
+        self._active_pointer_id = None
+        self._active_button = None
+        self._last_pos = None
+        self.state.dragging = False
+        self.state.pressed = False
+        owner = self.owner
+        if owner is None:
+            return
+        try:
+            owner.release_pointer(pointer_id)
+        except Exception:
+            exception_once(
+                logger,
+                f"draggable_cancel_release_exc:{type(owner).__name__}",
+                "release_pointer raised during cancel (owner=%s)",
+                type(owner).__name__,
+            )
+        owner.invalidate()
+
     def handle_pointer_event(self, event: PointerEvent, bounds: Optional[Sequence[float]] = None) -> bool:
         if self.state.disabled:
             return False

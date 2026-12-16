@@ -186,3 +186,20 @@ def test_uniform_flow_prefetches_whole_rows():
 
     run_idle_work(1.0)
     assert log.built == list(range(28)), "two rows ahead"
+
+
+def test_a_remount_measures_the_next_scroll_from_the_offset_shown():
+    """The offset the view shows is the start of the next scroll, not one past the end."""
+    from nuiitivet.scrolling import ScrollController, ScrollDirection
+
+    log = _Log()
+    column = Column.lazy(list(range(100)), log.builder, item_height=20)
+    controller = ScrollController(initial_offsets={ScrollDirection.VERTICAL: 5000.0})
+    scroller = VerticalScrollable(column, controller=controller, width=200, height=100)
+    scroller.mount(_App())
+    scroller.layout(200, 100)
+    scroller.unmount()
+
+    scroller.mount(_App())
+
+    assert column._lazy._last_offset == 1900.0

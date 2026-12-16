@@ -300,7 +300,7 @@ flowchart LR
     viewport -- "measures its content" --> measure
     viewport -- "lays its content out, a weight across the axis filling it" --> tree
     viewport -- "records the content's length and its own" --> controller
-    controller -- "publishes the lengths at the next frame start" --> queues
+    controller -- "publishes the lengths, and the offset clamped to them, at the next frame start" --> queues
 
     classDef endpoint fill:none
     class measure,tree,queues,observable endpoint
@@ -318,23 +318,22 @@ flowchart LR
     viewport["layout/<br>scroll_viewport.py"]
     scrollbar["widgets/<br>scrollbar.py"]
     controller["scrolling/<br>controller.py"]
-    window[the window]
     tree[the widget tree]
     theme[the scrollbar theme]
 
     code -- "follows the offset and the lengths" --> controller
     bridge -- "reads where a wheel left the offset" --> scrollable
     scrollable -- "follows the offset" --> controller
-    scrollable -- "asks for a frame on a scroll" --> window
+    scrollable -- "asks for a frame on a scroll" --> tree
     scrollable -- "paints the viewport, and the bar over it" --> viewport & scrollbar
     viewport -- "reads the offset" --> controller
     viewport -- "paints its content displaced and clipped" --> tree
     scrollbar -- "follows the offset" --> controller
-    scrollbar -- "reads the offset and the lengths as it paints" --> controller
+    scrollbar -- "reads the offset and the lengths as it paints and hit-tests" --> controller
     scrollbar -- "takes its colours" --> theme
 
     classDef endpoint fill:none
-    class code,bridge,window,tree,theme endpoint
+    class code,bridge,tree,theme endpoint
 ```
 
 #### The bar fades in and out

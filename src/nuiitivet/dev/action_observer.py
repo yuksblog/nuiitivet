@@ -86,7 +86,7 @@ def _focus_anchor(app: Any) -> tuple[Optional[float], Optional[float]]:
     target = getattr(app, "_focused_target", None)
     if target is None:
         return (None, None)
-    rect = getattr(target, "last_rect", None) or getattr(target, "global_layout_rect", None)
+    rect = getattr(target, "global_visual_rect", None)
     if rect is None or len(rect) < 4:
         return (None, None)
     x, y, w, h = rect

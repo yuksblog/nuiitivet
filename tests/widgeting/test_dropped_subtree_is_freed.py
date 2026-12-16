@@ -75,6 +75,16 @@ def test_a_dropped_interactive_widget_is_freed_at_once(collector_off):
     assert ref() is None, "the nodes' callbacks bound to the widget left no cycle behind"
 
 
+def test_a_scrollbar_does_not_keep_its_scrollable_alive(collector_off):
+    scroller = VerticalScrollable(Column([Text("a")]))
+    scrollbar = scroller._scrollbar
+    ref = weakref.ref(scroller)
+
+    del scroller
+    assert ref() is None, "the scrollbar's link to its container left no cycle behind"
+    assert scrollbar._container_ref() is None
+
+
 def test_a_widget_following_a_state_is_freed_though_it_was_never_mounted(collector_off):
     color = State((255, 0, 0, 255))
     box = Box(background_color=color)

@@ -52,8 +52,7 @@ class _App:
 
 class _Focus:
     def __init__(self, rect: tuple) -> None:
-        self.last_rect = rect
-        self.global_layout_rect = rect
+        self.global_visual_rect = rect
 
 
 @pytest.fixture(autouse=True)

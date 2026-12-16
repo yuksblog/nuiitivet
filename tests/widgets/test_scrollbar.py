@@ -162,8 +162,7 @@ def test_scrollbar_drag_responds_to_mouse_move() -> None:
     controller = ScrollController()
     controller._update_metrics(max_extent=400.0, viewport_size=200, content_size=600)
     scrollbar = VerticalScrollbar(controller, behavior=ScrollbarBehavior(auto_hide=False))
-    scrollbar.bar_rect = (0, 0, scrollbar.thickness, 200)
-    scrollbar.thumb_rect = (0, 0, scrollbar.thickness, 40)
+    scrollbar.set_layout_rect(0, 0, scrollbar.thickness, 200)
     assert send_pointer_event_for_test(scrollbar, PointerEventType.PRESS, 2, 10) is True
     assert scrollbar._dragging is True
     assert send_pointer_event_for_test(scrollbar, PointerEventType.MOVE, 2, 50) is True
@@ -176,8 +175,7 @@ def test_scrollbar_horizontal_drag_responds_to_mouse_move() -> None:
     controller = ScrollController(axes=(ScrollDirection.HORIZONTAL,), primary_axis=ScrollDirection.HORIZONTAL)
     controller._update_metrics(max_extent=400.0, viewport_size=300, content_size=700)
     scrollbar = HorizontalScrollbar(controller, behavior=ScrollbarBehavior(auto_hide=False))
-    scrollbar.bar_rect = (0, 0, 200, scrollbar.thickness)
-    scrollbar.thumb_rect = (0, 0, 60, scrollbar.thickness)
+    scrollbar.set_layout_rect(0, 0, 200, scrollbar.thickness)
     assert send_pointer_event_for_test(scrollbar, PointerEventType.PRESS, 30, 2) is True
     assert scrollbar._dragging is True
     assert send_pointer_event_for_test(scrollbar, PointerEventType.MOVE, 80, 2) is True
@@ -191,8 +189,7 @@ def test_hit_slop_expands_hover_and_press() -> None:
     controller._update_metrics(max_extent=400.0, viewport_size=200, content_size=600)
     behavior = ScrollbarBehavior(auto_hide=False)
     scrollbar = VerticalScrollbar(controller, behavior=behavior)
-    scrollbar.bar_rect = (0, 0, scrollbar.thickness, 200)
-    scrollbar.thumb_rect = (0, 0, scrollbar.thickness, 40)
+    scrollbar.set_layout_rect(0, 0, scrollbar.thickness, 200)
     hs = max(8, scrollbar.thickness)
     outside_x = scrollbar.thickness + hs - 1
     outside_y = 10
@@ -209,8 +206,7 @@ def test_hit_slop_expands_hover_and_press_horizontal() -> None:
     controller._update_metrics(max_extent=400.0, viewport_size=300, content_size=700)
     behavior = ScrollbarBehavior(auto_hide=False)
     scrollbar = HorizontalScrollbar(controller, behavior=behavior)
-    scrollbar.bar_rect = (0, 0, 200, scrollbar.thickness)
-    scrollbar.thumb_rect = (0, 0, 60, scrollbar.thickness)
+    scrollbar.set_layout_rect(0, 0, 200, scrollbar.thickness)
     hs = max(8, scrollbar.thickness)
     outside_x = 10
     outside_y = scrollbar.thickness + hs - 1
@@ -228,8 +224,7 @@ def test_track_click_behavior_page_vertical() -> None:
     controller.scroll_to(200.0)
     behavior = ScrollbarBehavior(auto_hide=False, track_click_behavior="page")
     scrollbar = VerticalScrollbar(controller, behavior=behavior)
-    scrollbar.bar_rect = (0, 0, scrollbar.thickness, 200)
-    scrollbar.thumb_rect = (0, 80, scrollbar.thickness, 40)
+    scrollbar.set_layout_rect(0, 0, scrollbar.thickness, 200)
     assert send_pointer_event_for_test(scrollbar, PointerEventType.PRESS, 2, 50) is True
     assert controller.get_offset() == 100.0
     assert send_pointer_event_for_test(scrollbar, PointerEventType.PRESS, 2, 180) is True
@@ -241,8 +236,7 @@ def test_track_click_behavior_jump_vertical() -> None:
     controller._update_metrics(max_extent=400.0, viewport_size=100, content_size=500)
     behavior = ScrollbarBehavior(auto_hide=False, track_click_behavior="jump")
     scrollbar = VerticalScrollbar(controller, behavior=behavior)
-    scrollbar.bar_rect = (0, 0, scrollbar.thickness, 200)
-    scrollbar.thumb_rect = (0, 0, scrollbar.thickness, 40)
+    scrollbar.set_layout_rect(0, 0, scrollbar.thickness, 200)
     click_y = 150
     assert send_pointer_event_for_test(scrollbar, PointerEventType.PRESS, 2, click_y) is True
     expected = 0.75 * controller.axis_max_extent(ScrollDirection.VERTICAL)
@@ -256,8 +250,7 @@ def test_track_click_jump_centers_thumb_on_click_vertical() -> None:
     scrollbar = VerticalScrollbar(controller, behavior=behavior)
     track_len = 200
     thumb_len = 40
-    scrollbar.bar_rect = (0, 0, scrollbar.thickness, track_len)
-    scrollbar.thumb_rect = (0, 0, scrollbar.thickness, thumb_len)
+    scrollbar.set_layout_rect(0, 0, scrollbar.thickness, track_len)
     click_y = 100
     assert send_pointer_event_for_test(scrollbar, PointerEventType.PRESS, 2, click_y) is True
     max_offset = controller.axis_max_extent(ScrollDirection.VERTICAL)
@@ -273,8 +266,7 @@ def test_track_click_jump_centers_thumb_on_click_horizontal() -> None:
     scrollbar = HorizontalScrollbar(controller, behavior=behavior)
     track_len = 200
     thumb_len = 40
-    scrollbar.bar_rect = (0, 0, track_len, scrollbar.thickness)
-    scrollbar.thumb_rect = (0, 0, thumb_len, scrollbar.thickness)
+    scrollbar.set_layout_rect(0, 0, track_len, scrollbar.thickness)
     click_x = 120
     assert send_pointer_event_for_test(scrollbar, PointerEventType.PRESS, click_x, 2) is True
     max_offset = controller.axis_max_extent(ScrollDirection.HORIZONTAL)
@@ -288,8 +280,7 @@ def test_track_click_jump_starts_drag() -> None:
     controller._update_metrics(max_extent=400.0, viewport_size=100, content_size=500)
     behavior = ScrollbarBehavior(auto_hide=False, track_click_behavior="jump")
     scrollbar = VerticalScrollbar(controller, behavior=behavior)
-    scrollbar.bar_rect = (0, 0, scrollbar.thickness, 200)
-    scrollbar.thumb_rect = (0, 0, scrollbar.thickness, 40)
+    scrollbar.set_layout_rect(0, 0, scrollbar.thickness, 200)
     # Press on empty track (not on the thumb) should jump AND begin a drag.
     assert send_pointer_event_for_test(scrollbar, PointerEventType.PRESS, 2, 100) is True
     assert scrollbar._dragging is True
@@ -301,12 +292,26 @@ def test_track_click_jump_starts_drag() -> None:
     assert scrollbar._dragging is False
 
 
+def test_a_press_on_the_thumb_off_its_centre_does_not_jump() -> None:
+    controller = ScrollController()
+    controller._update_metrics(max_extent=400.0, viewport_size=100, content_size=500)
+    controller.scroll_to(200.0)
+    behavior = ScrollbarBehavior(auto_hide=False, track_click_behavior="jump")
+    scrollbar = VerticalScrollbar(controller, behavior=behavior)
+    scrollbar.set_layout_rect(0, 0, scrollbar.thickness, 200)
+
+    # The thumb spans y 80..120; a press near its top edge grabs it where it is.
+    assert send_pointer_event_for_test(scrollbar, PointerEventType.PRESS, 2, 84) is True
+
+    assert scrollbar._dragging is True
+    assert controller.get_offset() == 200.0
+
+
 def test_scrollbar_release_clears_hover_after_drag() -> None:
     controller = ScrollController()
     controller._update_metrics(max_extent=300.0, viewport_size=150, content_size=450)
     scrollbar = VerticalScrollbar(controller, behavior=ScrollbarBehavior(auto_hide=False))
-    scrollbar.bar_rect = (0, 0, scrollbar.thickness, 200)
-    scrollbar.thumb_rect = (0, 0, scrollbar.thickness, 40)
+    scrollbar.set_layout_rect(0, 0, scrollbar.thickness, 200)
     assert send_pointer_event_for_test(scrollbar, PointerEventType.PRESS, 2, 10, pointer_id=1) is True
     assert scrollbar._dragging is True
     assert send_pointer_event_for_test(scrollbar, PointerEventType.MOVE, 200, 200, pointer_id=1) is True
