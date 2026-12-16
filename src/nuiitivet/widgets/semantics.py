@@ -7,7 +7,8 @@ from dataclasses import dataclass, replace
 from enum import Enum
 from typing import Callable, Optional, Sequence, Union, cast
 
-from nuiitivet.observable import ReadOnlyStateProtocol
+from nuiitivet.observable import ReadOnlyStateProtocol, StateBase
+from nuiitivet.observable.protocols import OwnedSubscription
 from nuiitivet.widgeting.widget import Widget
 
 from .interaction import InteractionHostMixin, InteractionNode
@@ -122,13 +123,58 @@ class SemanticsNode(InteractionNode):
         """
         super().__init__()
         self.id = next(_ids)
-        self.label: Optional[SemanticsLabel] = None
+        self._label: Optional[SemanticsLabel] = None
+        self._label_subscription: Optional[OwnedSubscription] = None
         self.role: Optional[SemanticsRole] = None
         self._describe = describe
         self._parts = parts
         self._on_activate = on_activate
         self._on_adjust = on_adjust
         self._part_ids: list[int] = []
+
+    @property
+    def label(self) -> Optional[SemanticsLabel]:
+        """The label written for the widget or its parts; ``None`` for none.
+
+        A State is followed while the node's widget is mounted. Each change
+        asks the window for a frame, and assistive technology reads the new
+        label after that frame.
+        """
+        return self._label
+
+    @label.setter
+    def label(self, label: Optional[SemanticsLabel]) -> None:
+        self._label = label
+        self._follow_label()
+
+    def attach(self, owner: Widget) -> None:
+        """Attach the node to ``owner``, which then follows a State label."""
+        super().attach(owner)
+        self._follow_label()
+
+    def detach(self) -> None:
+        """Detach the node from its widget, which stops following a State label."""
+        self._drop_label_subscription()
+        super().detach()
+
+    def _follow_label(self) -> None:
+        self._drop_label_subscription()
+        owner = self.owner
+        label = self._label
+        if owner is not None and isinstance(label, StateBase):
+            self._label_subscription = owner._hold_subscription(label, self._on_label_changed)
+
+    def _drop_label_subscription(self) -> None:
+        subscription, self._label_subscription = self._label_subscription, None
+        if subscription is not None:
+            subscription.dispose()
+
+    def _on_label_changed(self, _label: str) -> None:
+        owner = self.owner
+        app = owner._app if owner is not None else None
+        if app is not None:
+            # No pixel changes: the frame only carries the tree to assistive technology.
+            app.invalidate(content=False)
 
     def _own_label(self) -> Optional[str]:
         """The label written for the widget itself; ``None`` for none, or for the parts'."""

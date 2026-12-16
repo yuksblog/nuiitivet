@@ -111,9 +111,16 @@ flowchart LR
     backend[the backend]
     devbridge[the dev bridge]
     window[the window]
+    semantics["widgets/<br>semantics.py"]
+    base[the widget base]
+    threading["runtime/<br>threading.py"]
 
+    semantics -- "follows a State label while its widget is mounted" --> base
+    semantics -- "asks for a frame when a State label changes" --> window
+    window -- "asks for a frame" --> backend
     at -- "asks for the tree" --> adapter
     adapter -- "asks for the whole tree, on any thread" --> bridge
+    bridge -- "whether it runs on the UI thread" --> threading
     bridge -- "has a build run on the next loop turn" --> backend
     backend -- "runs the build on the UI thread" --> bridge
     bridge -- "lays out a window never laid out" --> devbridge
@@ -124,7 +131,7 @@ flowchart LR
     adapter -- "serves the tree through the OS" --> at
 
     classDef endpoint fill:none
-    class at,adapter,backend,devbridge,window endpoint
+    class at,adapter,backend,devbridge,window,base,threading endpoint
 ```
 
 #### The OS window's focus reaches the bridge
@@ -186,12 +193,13 @@ flowchart LR
 | The Platform Module | the module that creates the AccessKit adapter of one OS window with the bridge's callbacks and hands the bridge an adapter that keeps the bridge's calls, one per platform: `backends/pyglet/accessibility_windows.py`, `backends/pyglet/accessibility_linux.py` and `backends/pyglet/accessibility_macos.py` (Platforms) |
 | the app's code | the app's own code: its widgets and its handlers |
 | the described widgets | the widgets that make the node they answer with and say through it what they are, such as `widgets/clickable.py`, `widgets/text.py`, `widgets/editable_text.py` and a design system's widgets ([TYPOGRAPHY.md](TYPOGRAPHY.md), [TEXT_EDITING.md](TEXT_EDITING.md), [MATERIAL.md](MATERIAL.md)) |
-| the widget base | the base every widget shares, which holds the node a widget answers with, its rect and its parent link: `widgeting/widget_kernel.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| the widget base | the base every widget shares, which holds the node a widget answers with, its rect, its parent link and the subscriptions it follows while mounted: `widgeting/widget_kernel.py` and `widgeting/widget_lifecycle.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | the interaction nodes | the nodes a widget takes input through, the `FocusNode`s and the `FocusScope`s among them: `widgets/interaction.py` ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
 | `observable/` | the `State` a label may be, read through `ReadOnlyStateProtocol` in `observable/protocols.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
 | the window | the holder of the focused `FocusNode` and of the Tab walk, which builds its tree and performs an action on request: `runtime/window.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
 | the blockers | the `FocusTraversalBlocker`s, which hide their subtree from Tab at times, such as `Clickable` in `widgets/clickable.py`, `Collapsible` in `layout/collapsible.py` and `modifiers/block_focus_traversal.py` ([LAYOUT.md](LAYOUT.md), [MODIFIER.md](MODIFIER.md)) |
-| the backend | the loop that delivers the OS events and runs the frames: `backends/pyglet/runner.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
+| the backend | the loop that delivers the OS events and runs the frames: `backends/pyglet/runner.py` ([APP_WINDOW.md](APP_WINDOW.md)) and `backends/pyglet/event_loop.py` ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
+| `runtime/threading.py` | the one answer to whether code runs on the UI thread ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
 | the dev bridge | the actions an agent or a test drives the app with, and the settle that lays a window out after them: `_interaction/action.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 | the AccessKit adapter | AccessKit's adapter for one OS window, which serves the tree through the OS's accessibility API and calls the bridge back: `accesskit` |
 | assistive technology | the clients of the OS's accessibility API, such as Narrator, Orca and VoiceOver |
