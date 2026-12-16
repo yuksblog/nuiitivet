@@ -1,0 +1,4810 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A declarative, reactive Python UI framework.">
+      
+      
+        <meta name="author" content="yuksblog">
+      
+      
+        <link rel="canonical" href="https://yuksblog.github.io/nuiitivet/0.37.0/design/WEB_TARGET/">
+      
+      
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.1">
+    
+    
+      
+        <title>Web Target - Nuiitivet Documentation</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.484c7ddc.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/_mkdocstrings.css">
+    
+      <link rel="stylesheet" href="../../assets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="teal" data-md-color-accent="purple">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#web-target" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="Nuiitivet Documentation" class="md-header__button md-logo" aria-label="Nuiitivet Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Nuiitivet Documentation
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Web Target
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="teal" data-md-color-accent="purple"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="teal" data-md-color-accent="lime"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+          <a href="javascript:void(0)" class="md-search__icon md-icon" title="Share" aria-label="Share" data-clipboard data-clipboard-text="" data-md-component="search-share" tabindex="-1">
+            
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9a3 3 0 0 0-3 3 3 3 0 0 0 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.15c-.05.21-.08.43-.08.66 0 1.61 1.31 2.91 2.92 2.91s2.92-1.3 2.92-2.91A2.92 2.92 0 0 0 18 16.08"/></svg>
+          </a>
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/yuksblog/nuiitivet" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    yuksblog/nuiitivet
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../guide/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Guide
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../api/nuiitivet/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  API Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="https://github.com/yuksblog/nuiitivet/releases" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="Nuiitivet Documentation" class="md-nav__button md-logo" aria-label="Nuiitivet Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    Nuiitivet Documentation
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/yuksblog/nuiitivet" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    yuksblog/nuiitivet
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../guide/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guide
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2" id="__nav_2_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Guide
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_2" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../guide/intuitive_grammar/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The intuitive grammar
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    The intuitive grammar
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../guide/layout/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Layout
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_3" id="__nav_2_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Layout
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/layout/basics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Basics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/layout/alignment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Alignment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/layout/sizing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sizing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/layout/spacing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Spacing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/layout/grid/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Grid
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/layout/overflow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overflow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/layout/dynamic/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Dynamic
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/layout/adaptive/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Adaptive
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/layout/extras/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Extras
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../guide/overlay/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overlay
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_4" id="__nav_2_4_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Overlay
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/overlay/primitives/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Primitives
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/overlay/dialogs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Dialogs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../guide/navigation/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Navigation
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_5" id="__nav_2_5_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Navigation
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/navigation/intent/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Intent-Based Navigation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/navigation/nested/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Nested Navigation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_6" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../guide/window/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Window
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_6" id="__nav_2_6_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Window
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/window/chrome/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Window Chrome
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/window/size_position/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Size and Position
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/window/app_icon/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    App Icon
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/window/app_badge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    App Badge
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/window/ui_scale/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    UI Scale
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/window/operations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/window/renderer_selection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Renderer Selection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/window/file_dialogs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    File Dialogs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/window/menu_bar/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Menu Bar
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/window/multi_window/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Multiple Windows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/window/notifications/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Desktop Notifications
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/window/open_path/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Opening Files and Folders
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/window/tray_icon/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tray Icon
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/window/screen_reader/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Screen Reader
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../guide/modifiers/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Modifiers
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_7" id="__nav_2_7_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Modifiers
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/modifiers/decoration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Decoration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/modifiers/interaction/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Interaction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/modifiers/pointer_participation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pointer Participation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/modifiers/transform/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Transform
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/modifiers/popup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Popup
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/modifiers/lifecycle/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Lifecycle
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/modifiers/others/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Others
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_8" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../guide/state-management/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    State Management
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_8" id="__nav_2_8_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    State Management
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/state-management/getting_started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/state-management/basic_api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Basic API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/state-management/operators/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operators
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/state-management/practical_controls/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Practical Controls
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/concurrency/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concurrency
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/state-management/thread_safety/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Thread Safety
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/state-management/async_state/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Async State
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/state-management/background_work/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Background Work
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/state-management/topic/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Events with Topic
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/state-management/view_model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ViewModel
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/state-management/patterns_and_recipes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Patterns and Recipes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../guide/design-system/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    UI Design System
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_9" id="__nav_2_9_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    UI Design System
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/design-system/material_app/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Material App
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/design-system/material_overlay/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Material Overlay
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/design-system/material_theme/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Material Theme
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/design-system/material_navigator/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Material Navigator
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/design-system/material_widgets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Material Widgets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/design-system/common_widgets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Common Widgets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/design-system/theme_extensions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Theme Extensions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/design-system/font_configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Font Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_10" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../guide/coding_agent/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    With a coding agent
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_10" id="__nav_2_10_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_10">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    With a coding agent
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/coding_agent/setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Set up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/coding_agent/hot_reload/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Hot Reload
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/coding_agent/comment_mode/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comment mode
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/coding_agent/layout_edit_mode/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Layout edit mode
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/coding_agent/source_jump/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Source jump
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/coding_agent/skills/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The skills
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/coding_agent/dev_bridge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The dev bridge
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_11" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../guide/testing/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_11" id="__nav_2_11_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_11">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Testing
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/testing/view_models/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing a ViewModel
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/testing/widgets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing a widget
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/testing/screens/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing a screen
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/testing/async/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing async flows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/testing/clock/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing outside the harness
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_12" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_12" id="__nav_2_12_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Advanced
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_12">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Advanced
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/advanced/interaction_region/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Interaction Region
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_13" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../guide/charts/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Charts
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_13" id="__nav_2_13_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_13_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_13">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Charts
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/charts/matplotlib/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A matplotlib figure
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/charts/others/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A chart from another library
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_14" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../guide/packaging/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Packaging
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_14_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_14">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Packaging
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_15" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../guide/web/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_15" id="__nav_2_15_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_15_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_15">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Web
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/web/running/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running During Development
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/web/desktop_differences/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    What Differs from the Desktop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/web/worker_and_server_functions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Worker and Server Functions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/web/building_and_deploying/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Building and Deploying
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    API Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/nuiitivet/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Core
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/material/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Material Components
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/modifiers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Modifiers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/widgets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Common Widgets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/yuksblog/nuiitivet/releases" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#overview" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Overview
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Overview">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#structure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Structure
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rules
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-web-tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Web Tools
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The Web Tools">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#structure_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Structure
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#rules_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rules
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-pages-web-workers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Page's Web Workers
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The Page&#39;s Web Workers">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#structure_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Structure
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+                
+
+
+
+  
+
+
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/yuksblog/nuiitivet/edit/main/docs/design/WEB_TARGET.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="web-target">Web Target<a class="headerlink" href="#web-target" title="Permanent link">&para;</a></h1>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Permanent link">&para;</a></h2>
+<p>The web target runs the app's unchanged source in a browser. The web tools
+serve its page, build the page as a site, and answer its server calls.</p>
+<h3 id="structure">Structure<a class="headerlink" href="#structure" title="Permanent link">&para;</a></h3>
+<h4 id="the-page-is-made-and-served">The page is made and served<a class="headerlink" href="#the-page-is-made-and-served" title="Permanent link">&para;</a></h4>
+<p>The page's files and the server functions, from the app's sources to the
+browser or a site.</p>
+<pre class="mermaid"><code>flowchart LR
+    tools[The Web Tools]
+    code[the app's code]
+    cdn[the CDN]
+    stand[the page's stand-ins]
+    iconfont[the design system's icon font]
+    boot[The Boot]
+    browser[the browser]
+    fileserver[a file server]
+
+    tools -- "reads the app's sources" --&gt; code
+    tools -- "imports the modules that hold a server function, before it serves" --&gt; code
+    tools -- "downloads the fonts, and for a build the runtimes and the packages" --&gt; cdn
+    tools -- "writes a stand-in for each server-only module that holds a server function" --&gt; stand
+    tools -- "puts the icon font in the page, and its licence in a build" --&gt; iconfont
+    tools -- "configures the page's start" --&gt; boot
+    tools -- "serves the page's files" --&gt; browser
+    tools -- "writes the page's files as a site" --&gt; fileserver
+    fileserver -- "serves the site" --&gt; browser
+
+    classDef endpoint fill:none
+    class code,cdn,stand,iconfont,browser,fileserver endpoint</code></pre>
+<h4 id="the-page-starts">The page starts<a class="headerlink" href="#the-page-starts" title="Permanent link">&para;</a></h4>
+<p>The page, from the browser's load to the app's entry script.</p>
+<pre class="mermaid"><code>flowchart LR
+    browser[the browser]
+    boot[The Boot]
+    workers[The Page's Web Workers]
+    pyodide[Pyodide]
+    canvaskit[CanvasKit]
+    cdn[the CDN]
+    host["backends/web/static/&lt;br&gt;host.mjs"]
+    runner["backends/web/&lt;br&gt;runner.py"]
+    adapter["backends/web/&lt;br&gt;skia.py"]
+    clock["backends/web/&lt;br&gt;clock.py"]
+    thread[the UI thread]
+    observable[observable/]
+    code[the app's code]
+
+    browser -- "loads the page" --&gt; boot
+    boot -- "starts the first worker while the page loads" --&gt; workers
+    boot -- "loads it with the app's packages and sources" --&gt; pyodide
+    boot -- "loads it" --&gt; canvaskit
+    boot -- "loads the runtimes and the packages from it under run" --&gt; cdn
+    boot -- "installs the host on the canvas, the input element and the text fonts" --&gt; host
+    boot -- "prepares the backend" --&gt; runner
+    runner -- "installs it as the skia module" --&gt; adapter
+    runner -- "installs the UI thread" --&gt; thread
+    runner -- "installs the browser clock" --&gt; observable
+    observable -- "hands over the timers the fallback clock armed" --&gt; clock
+    boot -- "runs the entry script" --&gt; code
+
+    classDef endpoint fill:none
+    class browser,pyodide,canvaskit,cdn,thread,observable,code endpoint</code></pre>
+<h4 id="the-apps-loop-starts">The app's loop starts<a class="headerlink" href="#the-apps-loop-starts" title="Permanent link">&para;</a></h4>
+<p>The app's loop, from the entry script's run to the main window on the
+canvas.</p>
+<pre class="mermaid"><code>flowchart LR
+    code[the app's code]
+    app["runtime/&lt;br&gt;app.py"]
+    runner["backends/web/&lt;br&gt;runner.py"]
+    window["runtime/&lt;br&gt;window.py"]
+    host["backends/web/static/&lt;br&gt;host.mjs"]
+    browser[the browser]
+
+    code -- "runs it" --&gt; app
+    app -- "starts the loop" --&gt; runner
+    runner -- "takes the windows to realize" --&gt; app
+    app -- "hands over each window that opens while the loop runs" --&gt; runner
+    runner -- "installs a badge that shows nothing" --&gt; app
+    runner -- "realizes the main window" --&gt; window
+    runner -- "sets the tab's title" --&gt; browser
+    runner -- "sets the favicon to the app's icon" --&gt; host
+
+    classDef endpoint fill:none
+    class code,app,window,browser endpoint</code></pre>
+<h4 id="the-loop-wakes">The loop wakes<a class="headerlink" href="#the-loop-wakes" title="Permanent link">&para;</a></h4>
+<p>A wake of the loop, from what asks for one to the callbacks that are due.</p>
+<pre class="mermaid"><code>flowchart LR
+    window["runtime/&lt;br&gt;window.py"]
+    host["backends/web/static/&lt;br&gt;host.mjs"]
+    schedulers[the schedulers]
+    clock["backends/web/&lt;br&gt;clock.py"]
+    runner["backends/web/&lt;br&gt;runner.py"]
+    browser[the browser]
+
+    window -- "requests a frame" --&gt; runner
+    host -- "reports a resize or a new device pixel ratio" --&gt; runner
+    schedulers -- "schedule and cancel their timers" --&gt; clock
+    clock -- "asks for a frame or a timer" --&gt; runner
+    runner -- "asks for an animation frame or a timer" --&gt; browser
+    browser -- "runs the animation frame or the timer" --&gt; runner
+    runner -- "fires what is due" --&gt; clock
+    clock -- "runs each due callback" --&gt; schedulers
+
+    classDef endpoint fill:none
+    class window,schedulers,browser endpoint</code></pre>
+<h4 id="a-frame-is-drawn">A frame is drawn<a class="headerlink" href="#a-frame-is-drawn" title="Permanent link">&para;</a></h4>
+<p>A frame, from the browser's animation frame to the canvas.</p>
+<pre class="mermaid"><code>flowchart LR
+    browser[the browser]
+    runner["backends/web/&lt;br&gt;runner.py"]
+    frameclock["widgeting/&lt;br&gt;frame_clock.py"]
+    host["backends/web/static/&lt;br&gt;host.mjs"]
+    window["runtime/&lt;br&gt;window.py"]
+    pass[the layout pass]
+    tree[the widget tree]
+    adapter["backends/web/&lt;br&gt;skia.py"]
+    canvaskit[CanvasKit]
+
+    browser -- "runs the animation frame" --&gt; runner
+    runner -- "marks the frame's start and end" --&gt; frameclock
+    runner -- "takes the frame's surface, the canvas's size and the device pixel ratio" --&gt; host
+    runner -- "keeps the window's scale and size in step" --&gt; window
+    runner -- "runs the window's part of each frame" --&gt; window
+    runner -- "makes a canvas over the frame's surface" --&gt; adapter
+    runner -- "runs the frame's layout" --&gt; pass
+    runner -- "paints the root" --&gt; tree
+    tree -- "draws through it, as through skia-python" --&gt; adapter
+    adapter -- "draws through its helpers, one call a draw" --&gt; host
+    adapter -- "reads the page's text fonts" --&gt; host
+    adapter -- "makes the fonts, the paths and the pictures" --&gt; canvaskit
+    host -- "draws on the frame's surface" --&gt; canvaskit
+
+    classDef endpoint fill:none
+    class browser,frameclock,window,pass,tree,canvaskit endpoint</code></pre>
+<h4 id="the-collector-and-the-idle-work-run-around-the-frames">The collector and the idle work run around the frames<a class="headerlink" href="#the-collector-and-the-idle-work-run-around-the-frames" title="Permanent link">&para;</a></h4>
+<p>The work beside the frames, from the frame that arms a timer to the
+collector and the idle work.</p>
+<pre class="mermaid"><code>flowchart LR
+    runner["backends/web/&lt;br&gt;runner.py"]
+    browser[the browser]
+    idle["widgeting/&lt;br&gt;idle_work.py"]
+    pacer["runtime/&lt;br&gt;gc_pacing.py"]
+
+    runner -- "collects around the frames" --&gt; pacer
+    runner -- "arms a timer as each frame ends" --&gt; browser
+    browser -- "runs the timer" --&gt; runner
+    runner -- "runs the idle work" --&gt; idle
+
+    classDef endpoint fill:none
+    class browser,idle,pacer endpoint</code></pre>
+<h4 id="input-reaches-the-window">Input reaches the window<a class="headerlink" href="#input-reaches-the-window" title="Permanent link">&para;</a></h4>
+<p>The page's input, from the canvas and the input element to the window.</p>
+<pre class="mermaid"><code>flowchart LR
+    browser[the browser]
+    host["backends/web/static/&lt;br&gt;host.mjs"]
+    runner["backends/web/&lt;br&gt;runner.py"]
+    webinput["backends/web/&lt;br&gt;input.py"]
+    window["runtime/&lt;br&gt;window.py"]
+
+    browser -- "the page's input events" --&gt; host
+    host -- "input events, in logical pixels" --&gt; runner
+    runner -- "translates the buttons, the wheel and the keys" --&gt; webinput
+    runner -- "input events, in logical pixels" --&gt; window
+    runner -- "asks whether Escape goes back" --&gt; window
+    host -- "keeps from the browser an event a widget took" --&gt; browser
+
+    classDef endpoint fill:none
+    class browser,window endpoint</code></pre>
+<h4 id="the-input-method-composes-in-the-input-element">The input method composes in the input element<a class="headerlink" href="#the-input-method-composes-in-the-input-element" title="Permanent link">&para;</a></h4>
+<p>A composition, from the input method in the input element to the window.</p>
+<pre class="mermaid"><code>flowchart LR
+    browser[the browser]
+    host["backends/web/static/&lt;br&gt;host.mjs"]
+    runner["backends/web/&lt;br&gt;runner.py"]
+    window["runtime/&lt;br&gt;window.py"]
+    ime["platform/&lt;br&gt;ime.py"]
+
+    browser -- "the input method's composition" --&gt; host
+    host -- "the composition, and the text it commits" --&gt; runner
+    runner -- "the composition, and the committed text" --&gt; window
+    runner -- "reads the caret and whether a caret source exists" --&gt; ime
+    runner -- "places the input element at the caret" --&gt; host
+    host -- "moves the input element the input method opens at" --&gt; browser
+
+    classDef endpoint fill:none
+    class browser,window,ime endpoint</code></pre>
+<h4 id="a-paste-or-a-copy-crosses-the-clipboard">A paste or a copy crosses the clipboard<a class="headerlink" href="#a-paste-or-a-copy-crosses-the-clipboard" title="Permanent link">&para;</a></h4>
+<p>A paste or a copy, between the browser's clipboard and the app's.</p>
+<pre class="mermaid"><code>flowchart LR
+    browser[the browser]
+    host["backends/web/static/&lt;br&gt;host.mjs"]
+    runner["backends/web/&lt;br&gt;runner.py"]
+    clipboard[the clipboard]
+    window["runtime/&lt;br&gt;window.py"]
+
+    browser -- "a paste" --&gt; host
+    host -- "the pasted text" --&gt; runner
+    runner -- "hands over the browser's paste" --&gt; clipboard
+    runner -- "presses the paste key" --&gt; window
+    clipboard -- "hands a copy to the browser" --&gt; host
+    host -- "writes the copy to the browser's clipboard" --&gt; browser
+
+    classDef endpoint fill:none
+    class browser,clipboard,window endpoint</code></pre>
+<h4 id="the-cursor-follows-the-window">The cursor follows the window<a class="headerlink" href="#the-cursor-follows-the-window" title="Permanent link">&para;</a></h4>
+<p>The cursor, from the window to the canvas.</p>
+<pre class="mermaid"><code>flowchart LR
+    window["runtime/&lt;br&gt;window.py"]
+    runner["backends/web/&lt;br&gt;runner.py"]
+    webinput["backends/web/&lt;br&gt;input.py"]
+    host["backends/web/static/&lt;br&gt;host.mjs"]
+
+    window -- "shows a cursor" --&gt; runner
+    runner -- "names the cursor in CSS" --&gt; webinput
+    runner -- "sets the canvas's cursor" --&gt; host
+
+    classDef endpoint fill:none
+    class window endpoint</code></pre>
+<h4 id="a-file-is-picked-or-saved">A file is picked or saved<a class="headerlink" href="#a-file-is-picked-or-saved" title="Permanent link">&para;</a></h4>
+<p>A file dialog in a browser, from the app's call to the picker or the
+download.</p>
+<pre class="mermaid"><code>flowchart LR
+    filedialog["platform/&lt;br&gt;file_dialog.py"]
+    picker["platform/&lt;br&gt;file_dialog_browser.py"]
+    host["backends/web/static/&lt;br&gt;host.mjs"]
+    browser[the browser]
+    pyodide[Pyodide]
+    tasks[the framework's tasks]
+
+    filedialog -- "opens or saves a file in a browser" --&gt; picker
+    picker -- "opens the browser's picker" --&gt; host
+    host -- "shows the file picker" --&gt; browser
+    picker -- "keeps the picked and the saved files in the page's memory" --&gt; pyodide
+    picker -- "waits for the calling task to end" --&gt; tasks
+    picker -- "downloads the saved file" --&gt; host
+    host -- "downloads a file" --&gt; browser
+
+    classDef endpoint fill:none
+    class filedialog,browser,pyodide,tasks endpoint</code></pre>
+<h4 id="a-web-worker-starts">A Web Worker starts<a class="headerlink" href="#a-web-worker-starts" title="Permanent link">&para;</a></h4>
+<p>A Web Worker, from the page's request to the worker modules imported.</p>
+<pre class="mermaid"><code>flowchart LR
+    remote[the worker and server functions]
+    workers[The Page's Web Workers]
+    code[the app's code]
+
+    remote -- "asks how many workers the machine runs" --&gt; workers
+    remote -- "takes a worker the pool needs" --&gt; workers
+    workers -- "import the modules that hold a worker function" --&gt; code
+    workers -- "report a worker ready or ended" --&gt; remote
+
+    classDef endpoint fill:none
+    class remote,code endpoint</code></pre>
+<h4 id="a-worker-call-runs-in-a-web-worker">A worker call runs in a Web Worker<a class="headerlink" href="#a-worker-call-runs-in-a-web-worker" title="Permanent link">&para;</a></h4>
+<p>A worker function's call, from the page to a Web Worker and back.</p>
+<pre class="mermaid"><code>flowchart LR
+    remote[the worker and server functions]
+    workers[The Page's Web Workers]
+
+    remote -- "posts a call to a worker" --&gt; workers
+    workers -- "run the call" --&gt; remote
+    workers -- "report each write and the result" --&gt; remote
+    remote -- "ends the worker of a cancelled call" --&gt; workers
+
+    classDef endpoint fill:none
+    class remote endpoint</code></pre>
+<h4 id="a-server-call-reaches-the-server">A server call reaches the server<a class="headerlink" href="#a-server-call-reaches-the-server" title="Permanent link">&para;</a></h4>
+<p>A server function's call, from the page to the server and back.</p>
+<pre class="mermaid"><code>flowchart LR
+    remote[the worker and server functions]
+    tools[The Web Tools]
+    observable[observable/]
+
+    remote -- "posts a server call" --&gt; tools
+    tools -- "runs the call" --&gt; remote
+    tools -- "streams each write and the result back" --&gt; remote
+    tools -- "sets the call's token as the request closes" --&gt; observable
+
+    classDef endpoint fill:none
+    class remote,observable endpoint</code></pre>
+<h4 id="the-participants">The participants<a class="headerlink" href="#the-participants" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>Module</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The Web Tools</td>
+<td>the tools behind <code>python -m nuiitivet.web</code>, which make the page from the app's sources, serve it or write it as a site, and answer its server calls: <code>web/__main__.py</code>, <code>web/server.py</code>, <code>web/stubs.py</code>, <code>web/packages.py</code>, <code>web/assets.py</code> and <code>web/calls.py</code> (The Web Tools)</td>
+</tr>
+<tr>
+<td>The Boot</td>
+<td>the page's start, which loads the runtimes, installs the host and runs the app's entry script: <code>backends/web/static/index.html</code> and <code>backends/web/static/boot.mjs</code></td>
+</tr>
+<tr>
+<td><code>backends/web/static/host.mjs</code></td>
+<td><code>NV_HOST</code>, the page's side of the canvas, its surface and the input element, through which the Python side reaches the browser</td>
+</tr>
+<tr>
+<td><code>backends/web/runner.py</code></td>
+<td>the browser backend: the frame loop on the browser's event loop, which realizes the main window on the canvas and hands it the page's input</td>
+</tr>
+<tr>
+<td><code>backends/web/clock.py</code></td>
+<td><code>BrowserClock</code>, the installed clock in a browser, which wakes the loop for a due callback</td>
+</tr>
+<tr>
+<td><code>backends/web/input.py</code></td>
+<td>the translation of the browser's buttons, wheel deltas, keys and cursors into the framework's codes</td>
+</tr>
+<tr>
+<td><code>backends/web/skia.py</code></td>
+<td>the <code>skia</code> module in a browser, with skia-python's shape over CanvasKit</td>
+</tr>
+<tr>
+<td><code>platform/file_dialog_browser.py</code></td>
+<td><code>BrowserFileDialogBackend</code>, the file dialogs in a browser: the page's file picker, and a download in place of a save dialog</td>
+</tr>
+<tr>
+<td>The Page's Web Workers</td>
+<td>the Web Workers the page runs the worker functions' calls in, each with a Pyodide of its own: <code>backends/web/static/workers.mjs</code>, <code>backends/web/static/worker.mjs</code> and <code>backends/web/worker.py</code> (The Page's Web Workers)</td>
+</tr>
+<tr>
+<td>the app's code</td>
+<td>the app's own code: its entry script and the other sources in its directory</td>
+</tr>
+<tr>
+<td>the browser</td>
+<td>the browser the page runs in, and the APIs it gives the page</td>
+</tr>
+<tr>
+<td>the CDN</td>
+<td>the hosts Pyodide, CanvasKit, the Pyodide packages and the fonts are downloaded from</td>
+</tr>
+<tr>
+<td>the page's stand-ins</td>
+<td>the modules the web build writes in place of the server-only ones that hold a server function, which mark each server function by its signature (<a href="../WORKER_AND_SERVER_FUNCTIONS/">WORKER_AND_SERVER_FUNCTIONS.md</a>)</td>
+</tr>
+<tr>
+<td>the design system's icon font</td>
+<td>the icon font of a design system's default style, and its licence (<a href="../MATERIAL/">MATERIAL.md</a>)</td>
+</tr>
+<tr>
+<td>a file server</td>
+<td>any static host a built site is copied to</td>
+</tr>
+<tr>
+<td>Pyodide</td>
+<td>Python in the browser, with the page's memory a picked or saved file lives in</td>
+</tr>
+<tr>
+<td>CanvasKit</td>
+<td>Skia in the browser</td>
+</tr>
+<tr>
+<td>the UI thread</td>
+<td>the one answer to whether code runs on the UI thread: <code>runtime/threading.py</code> (<a href="../CONCURRENCY_MODEL/">CONCURRENCY_MODEL.md</a>)</td>
+</tr>
+<tr>
+<td><code>observable/</code></td>
+<td>the installed clock, and the <code>CancelToken</code> a server call reads: <code>observable/runtime.py</code> and <code>observable/switched.py</code> (<a href="../OBSERVABLE/">OBSERVABLE.md</a>)</td>
+</tr>
+<tr>
+<td>the schedulers</td>
+<td>the code that schedules a timer on the installed clock, such as <code>animation/animatable.py</code>, <code>overlay/overlay.py</code> and <code>remote/writer.py</code> (<a href="../ANIMATION_SYSTEM/">ANIMATION_SYSTEM.md</a>, <a href="../OVERLAY/">OVERLAY.md</a>, <a href="../WORKER_AND_SERVER_FUNCTIONS/">WORKER_AND_SERVER_FUNCTIONS.md</a>)</td>
+</tr>
+<tr>
+<td><code>runtime/app.py</code></td>
+<td><code>App</code>, which starts the loop and hands over the windows to realize (<a href="../APP_WINDOW/">APP_WINDOW.md</a>)</td>
+</tr>
+<tr>
+<td><code>runtime/window.py</code></td>
+<td><code>Window</code>, which takes the input and its part of each frame (<a href="../APP_WINDOW/">APP_WINDOW.md</a>)</td>
+</tr>
+<tr>
+<td>the layout pass</td>
+<td>the frame's layout: <code>layout/layout_utils.py</code> (<a href="../RENDERING_PIPELINE/">RENDERING_PIPELINE.md</a>)</td>
+</tr>
+<tr>
+<td>the widget tree</td>
+<td>the root and the widgets below it, which paint through <code>skia</code>: <code>widgeting/widget.py</code> (<a href="../WIDGET_ARCHITECTURE/">WIDGET_ARCHITECTURE.md</a>)</td>
+</tr>
+<tr>
+<td><code>widgeting/frame_clock.py</code></td>
+<td>whether a frame is under way, and when it began (<a href="../RENDERING_PIPELINE/">RENDERING_PIPELINE.md</a>)</td>
+</tr>
+<tr>
+<td><code>widgeting/idle_work.py</code></td>
+<td>the tasks the backend runs between frames, within a budget (<a href="../RENDERING_PIPELINE/">RENDERING_PIPELINE.md</a>)</td>
+</tr>
+<tr>
+<td><code>runtime/gc_pacing.py</code></td>
+<td><code>GcPacer</code>, which keeps the collector out of the frames (<a href="../RENDERING_PIPELINE/">RENDERING_PIPELINE.md</a>)</td>
+</tr>
+<tr>
+<td><code>platform/ime.py</code></td>
+<td><code>IMEManager</code>, the caret of the window's focused field (<a href="../TEXT_EDITING/">TEXT_EDITING.md</a>)</td>
+</tr>
+<tr>
+<td>the clipboard</td>
+<td>the system clipboard, the browser's among them: <code>platform/clipboard.py</code></td>
+</tr>
+<tr>
+<td><code>platform/file_dialog.py</code></td>
+<td><code>FileDialog</code>, the file dialogs the app opens (<a href="../PUBLIC_ROOT/">PUBLIC_ROOT.md</a>)</td>
+</tr>
+<tr>
+<td>the framework's tasks</td>
+<td>the task an async handler runs in: <code>widgeting/callbacks.py</code> (<a href="../ERROR_HANDLING/">ERROR_HANDLING.md</a>)</td>
+</tr>
+<tr>
+<td>the worker and server functions</td>
+<td>the functions the app awaits that run away from the UI thread: <code>remote/function.py</code>, <code>remote/worker.py</code> and <code>remote/pool.py</code> (<a href="../WORKER_AND_SERVER_FUNCTIONS/">WORKER_AND_SERVER_FUNCTIONS.md</a>)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="rules">Rules<a class="headerlink" href="#rules" title="Permanent link">&para;</a></h3>
+<ul>
+<li>The page names each file of its site by a URL relative to the page.</li>
+<li>The page asks its server for the site's files and the call route only.</li>
+<li>The modifier bits <code>host.mjs</code> sends are the values of <code>MOD_SHIFT</code>,
+  <code>MOD_CTRL</code>, <code>MOD_ALT</code> and <code>MOD_META</code> in <code>input/codes.py</code>.</li>
+<li><code>backends/web/skia.py</code> has every <code>skia</code> name that code drawing in a
+  browser uses.</li>
+<li><code>host.mjs</code> is installed before <code>backends/web/runner.py</code> or
+  <code>backends/web/skia.py</code> is imported.</li>
+</ul>
+<h2 id="the-web-tools">The Web Tools<a class="headerlink" href="#the-web-tools" title="Permanent link">&para;</a></h2>
+<p>The web tools put an app's page in a browser, and answer its server calls.</p>
+<h3 id="structure_1">Structure<a class="headerlink" href="#structure_1" title="Permanent link">&para;</a></h3>
+<h4 id="the-pages-files-are-made">The page's files are made<a class="headerlink" href="#the-pages-files-are-made" title="Permanent link">&para;</a></h4>
+<p>The page's files, from the app's sources to the page's configuration and
+its bundle.</p>
+<pre class="mermaid"><code>flowchart LR
+    server["web/&lt;br&gt;server.py"]
+    stubs["web/&lt;br&gt;stubs.py"]
+    packages["web/&lt;br&gt;packages.py"]
+    assets["web/&lt;br&gt;assets.py"]
+    code[the app's code]
+    cdn[the CDN]
+    stand[the page's stand-ins]
+    iconfont[the design system's icon font]
+    boot[The Boot]
+
+    server -- "asks for the server-only files, their stand-ins and the worker modules" --&gt; stubs
+    server -- "asks for the Pyodide packages the app imports" --&gt; packages
+    packages -- "leaves out the server-only files" --&gt; stubs
+    stubs -- "reads the marks in the app's sources" --&gt; code
+    packages -- "reads the imports in the app's sources" --&gt; code
+    server -- "zips the app's sources, the server-only files aside" --&gt; code
+    stubs -- "writes a stand-in for each server-only module that holds a server function" --&gt; stand
+    server -- "puts the icon font in the page, and its licence in a build" --&gt; iconfont
+    server -- "fetches the fonts, and for a build the runtimes, the packages and the licences" --&gt; assets
+    assets -- "downloads each file once, checked against its digest" --&gt; cdn
+    server -- "configures the page's start" --&gt; boot
+
+    classDef endpoint fill:none
+    class code,cdn,stand,iconfont,boot endpoint</code></pre>
+<h4 id="the-page-is-served-or-built">The page is served or built<a class="headerlink" href="#the-page-is-served-or-built" title="Permanent link">&para;</a></h4>
+<p>The page's files and the server functions, from a command to the browser
+or a site.</p>
+<pre class="mermaid"><code>flowchart LR
+    main["web/&lt;br&gt;__main__.py"]
+    server["web/&lt;br&gt;server.py"]
+    stubs["web/&lt;br&gt;stubs.py"]
+    browser[the browser]
+    fileserver[a file server]
+    code[the app's code]
+
+    main -- "serves or builds the app's page" --&gt; server
+    main -- "loads the server functions before it serves" --&gt; server
+    server -- "lists the modules that hold a server function" --&gt; stubs
+    server -- "imports those modules" --&gt; code
+    main -- "opens the page under run" --&gt; browser
+    server -- "serves the page's files" --&gt; browser
+    server -- "writes the page's files as a site" --&gt; fileserver
+    fileserver -- "serves the site" --&gt; browser
+    server -- "copies the app's sources for serve" --&gt; code
+
+    classDef endpoint fill:none
+    class browser,fileserver,code endpoint</code></pre>
+<h4 id="a-server-call-is-answered">A server call is answered<a class="headerlink" href="#a-server-call-is-answered" title="Permanent link">&para;</a></h4>
+<p>A server call, from the page's post to the function's thread and back.</p>
+<pre class="mermaid"><code>flowchart LR
+    server["web/&lt;br&gt;server.py"]
+    webcalls["web/&lt;br&gt;calls.py"]
+    remote[the worker and server functions]
+    observable[observable/]
+
+    remote -- "posts a server call" --&gt; server
+    server -- "hands over a post to the call route" --&gt; webcalls
+    webcalls -- "runs the call on a thread of its own" --&gt; remote
+    webcalls -- "streams each write and the result back" --&gt; remote
+    webcalls -- "sets the call's token as the request closes" --&gt; observable
+
+    classDef endpoint fill:none
+    class remote,observable endpoint</code></pre>
+<h4 id="the-participants_1">The participants<a class="headerlink" href="#the-participants_1" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>Module</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>web/__main__.py</code></td>
+<td><code>python -m nuiitivet.web</code>, whose <code>run</code>, <code>build</code> and <code>serve</code> serve the source tree, write a site and its server, and serve what was built</td>
+</tr>
+<tr>
+<td><code>web/server.py</code></td>
+<td>the page's files by their paths, and the HTTP server that serves them and hands a call to <code>web/calls.py</code></td>
+</tr>
+<tr>
+<td><code>web/stubs.py</code></td>
+<td>the server-only modules and the modules that hold a mark, read from the app's sources, and the stand-in for each server-only module that holds a server function</td>
+</tr>
+<tr>
+<td><code>web/packages.py</code></td>
+<td>the Pyodide packages the app's imports need, read from its sources</td>
+</tr>
+<tr>
+<td><code>web/assets.py</code></td>
+<td>the files the web tools download, each pinned by its digest and kept once per machine</td>
+</tr>
+<tr>
+<td><code>web/calls.py</code></td>
+<td>the server's side of a server call: one post in, the writes and the result streamed back</td>
+</tr>
+<tr>
+<td>the app's code</td>
+<td>the app's own code (Overview)</td>
+</tr>
+<tr>
+<td>the CDN</td>
+<td>the hosts the downloads come from (Overview)</td>
+</tr>
+<tr>
+<td>the page's stand-ins</td>
+<td>the modules written in place of the server-only ones that hold a server function (<a href="../WORKER_AND_SERVER_FUNCTIONS/">WORKER_AND_SERVER_FUNCTIONS.md</a>)</td>
+</tr>
+<tr>
+<td>the design system's icon font</td>
+<td>the icon font of a design system's default style, and its licence (<a href="../MATERIAL/">MATERIAL.md</a>)</td>
+</tr>
+<tr>
+<td>The Boot</td>
+<td>the page's start (Overview)</td>
+</tr>
+<tr>
+<td>the browser</td>
+<td>the browser the page runs in (Overview)</td>
+</tr>
+<tr>
+<td>a file server</td>
+<td>any static host a built site is copied to</td>
+</tr>
+<tr>
+<td>the worker and server functions</td>
+<td>the functions the app awaits that run away from the UI thread, the page's side and the server's: <code>remote/function.py</code> (<a href="../WORKER_AND_SERVER_FUNCTIONS/">WORKER_AND_SERVER_FUNCTIONS.md</a>)</td>
+</tr>
+<tr>
+<td><code>observable/</code></td>
+<td>the <code>CancelToken</code> a server call reads: <code>observable/switched.py</code> (<a href="../OBSERVABLE/">OBSERVABLE.md</a>)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="rules_1">Rules<a class="headerlink" href="#rules_1" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>web/stubs.py</code> names <code>server_only</code>, <code>server</code>, <code>worker</code> and the <code>stub</code> of
+  <code>remote/function.py</code> in text, by the names <code>remote/</code> gives them.</li>
+<li>The web tools make the page's files without importing the app's modules.</li>
+<li><code>web/server.py</code> and <code>web/calls.py</code> keep nothing for a page between two
+  requests.</li>
+<li>A built site carries the licence of each file it redistributes.</li>
+</ul>
+<h2 id="the-pages-web-workers">The Page's Web Workers<a class="headerlink" href="#the-pages-web-workers" title="Permanent link">&para;</a></h2>
+<p>The page's Web Workers run the worker functions' calls in Pythons of their
+own, while the page keeps answering.</p>
+<h3 id="structure_2">Structure<a class="headerlink" href="#structure_2" title="Permanent link">&para;</a></h3>
+<h4 id="a-worker-starts">A worker starts<a class="headerlink" href="#a-worker-starts" title="Permanent link">&para;</a></h4>
+<p>A Web Worker, from the page's request to the worker modules imported.</p>
+<pre class="mermaid"><code>flowchart LR
+    boot[The Boot]
+    remote[the worker and server functions]
+    workersjs["backends/web/static/&lt;br&gt;workers.mjs"]
+    workerjs["backends/web/static/&lt;br&gt;worker.mjs"]
+    side["backends/web/&lt;br&gt;worker.py"]
+    pyodide[Pyodide]
+    cdn[the CDN]
+    code[the app's code]
+
+    boot -- "starts the first worker while the page loads" --&gt; workersjs
+    remote -- "asks how many workers the machine runs" --&gt; workersjs
+    remote -- "takes a worker the pool needs" --&gt; workersjs
+    workersjs -- "boots a worker with the worker modules" --&gt; workerjs
+    workerjs -- "loads it with the app's packages and sources" --&gt; pyodide
+    workerjs -- "loads the runtime and the packages from it under run" --&gt; cdn
+    workerjs -- "hands over the worker modules" --&gt; side
+    side -- "imports the modules that hold a worker function" --&gt; code
+    workerjs -- "reports that it is ready, or why it failed" --&gt; workersjs
+    workersjs -- "reports a worker ready or ended" --&gt; remote
+
+    classDef endpoint fill:none
+    class boot,remote,pyodide,cdn,code endpoint</code></pre>
+<h4 id="a-call-runs-in-a-worker">A call runs in a worker<a class="headerlink" href="#a-call-runs-in-a-worker" title="Permanent link">&para;</a></h4>
+<p>One call, from the page's post to the messages the worker sends back.</p>
+<pre class="mermaid"><code>flowchart LR
+    remote[the worker and server functions]
+    workersjs["backends/web/static/&lt;br&gt;workers.mjs"]
+    workerjs["backends/web/static/&lt;br&gt;worker.mjs"]
+    side["backends/web/&lt;br&gt;worker.py"]
+
+    remote -- "posts a call to a worker" --&gt; workersjs
+    workersjs -- "posts the call" --&gt; workerjs
+    workerjs -- "hands over the call" --&gt; side
+    side -- "runs the call" --&gt; remote
+    side -- "posts each write and the result" --&gt; workersjs
+    workersjs -- "hands each message on" --&gt; remote
+    remote -- "ends the worker of a cancelled call" --&gt; workersjs
+    workersjs -- "ends the worker" --&gt; workerjs
+
+    classDef endpoint fill:none
+    class remote endpoint</code></pre>
+<h4 id="the-participants_2">The participants<a class="headerlink" href="#the-participants_2" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>Module</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>backends/web/static/workers.mjs</code></td>
+<td><code>NV_WORKERS</code>, the page's side of its Web Workers, which starts them on request and relays their messages</td>
+</tr>
+<tr>
+<td><code>backends/web/static/worker.mjs</code></td>
+<td>a Web Worker's start, which loads a Pyodide of its own with the app's sources and hands each call to <code>backends/web/worker.py</code></td>
+</tr>
+<tr>
+<td><code>backends/web/worker.py</code></td>
+<td>the worker's side of a call: the page's message in, the writes and the result out</td>
+</tr>
+<tr>
+<td>The Boot</td>
+<td>the page's start (Overview)</td>
+</tr>
+<tr>
+<td>the worker and server functions</td>
+<td>the page's pool of Web Workers and the side of a call that runs the function: <code>remote/pool.py</code>, <code>remote/worker.py</code> and <code>remote/function.py</code> (<a href="../WORKER_AND_SERVER_FUNCTIONS/">WORKER_AND_SERVER_FUNCTIONS.md</a>)</td>
+</tr>
+<tr>
+<td>Pyodide</td>
+<td>Python in the browser (Overview)</td>
+</tr>
+<tr>
+<td>the CDN</td>
+<td>the hosts the downloads come from (Overview)</td>
+</tr>
+<tr>
+<td>the app's code</td>
+<td>the app's own code (Overview)</td>
+</tr>
+</tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; 2026 yuksblog
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://github.com/yuksblog/nuiitivet" target="_blank" rel="noopener" title="github.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+      <div class="md-progress" data-md-component="progress" role="progressbar"></div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.tabs.sticky", "navigation.sections", "navigation.indexes", "navigation.top", "navigation.tracking", "navigation.path", "navigation.instant", "navigation.instant.progress", "navigation.footer", "toc.follow", "search.suggest", "search.highlight", "search.share", "content.code.copy", "content.code.annotate", "content.tabs.link", "content.tooltips", "content.action.edit"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.79ae519e.min.js"></script>
+      
+    
+  </body>
+</html>
