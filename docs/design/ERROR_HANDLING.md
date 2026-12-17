@@ -2,9 +2,9 @@
 
 ## Containment
 
-An exception out of the app's handler, hook or callback never stops the app:
-the framework logs it once and carries on. Under a test, what the framework
-reports fails the test instead.
+An exception out of the app's handler, hook or callback never stops the app.
+The framework logs each distinct failure once and carries on. Under a test
+harness, the failure also fails the test.
 
 ### Structure
 
@@ -64,7 +64,7 @@ flowchart LR
     callbacks["widgeting/<br>callbacks.py"]
 
     sites -- "call the app's hooks and callbacks directly" --> code
-    sites -- "log the failure once" --> once
+    sites -- "log each distinct failure once" --> once
     sites -- "report the failure" --> callbacks
 
     classDef endpoint fill:none
@@ -158,7 +158,7 @@ flowchart LR
 
 | Module | Role |
 | --- | --- |
-| `widgeting/callbacks.py` | containment's own code: the call of an app's handler, an async one as a task, and the report of a contained failure to a test |
+| `widgeting/callbacks.py` | containment's own code: the call of an app's handler, an async one as a task, and the birth of every task the framework runs |
 | `common/logging_once.py` | the log of a failure or a fallback once per key its site names, unless a dev session turns the de-duplication off |
 | the handler callers | the code that hands an app's handler over to run, such as `widgets/interaction.py`, `menubar/controller.py` and a design system's widgets ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md), [MENU_BAR.md](MENU_BAR.md), [MATERIAL.md](MATERIAL.md)) |
 | the app's code | the app's own code: its handlers, its hooks and its callbacks |
@@ -176,7 +176,6 @@ flowchart LR
 
 - A containment site hands each exception it catches out of the app's code to
   `report_contained()`.
-- Any code that catches an exception out of the app's code, the containment
-  sites and the handler callers among it, lets `UnschedulableAsyncWork`
-  through.
+- No `except` between a call of `spawn_task()` and the test's action catches
+  `UnschedulableAsyncWork`.
 - No module of the framework adds a handler to a logger.

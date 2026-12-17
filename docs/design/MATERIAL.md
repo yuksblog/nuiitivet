@@ -21,7 +21,7 @@ flowchart LR
 
     interaction -- "hands a control its input" --> widgets
     widgets -- "takes its input through the core's nodes and scopes" --> interaction
-    widgets -- "routes a text input's input into its editable text" --> editable
+    widgets -- "routes a field's typing into its editable text" --> editable
     editable -- "asks for the nodes of a text that takes no typing" --> widgets
     widgets -- "reads how the user last acted" --> window
     widgets -- "clears the focus it holds" --> window
@@ -63,18 +63,21 @@ flowchart LR
     widgets[the Material widgets]
     box[the box]
     reach[the paint reach]
+    canvas[the canvas]
 
     widgets -- "draws its surface through a box" --> box
     widgets -- "reports what it draws past its rect" --> reach
+    widgets -- "bounds a faded part by its reach" --> reach
+    widgets -- "fades a disabled control on a layer" --> canvas
 
     classDef endpoint fill:none
-    class box,reach endpoint
+    class box,reach,canvas endpoint
 ```
 
 #### A control runs entries on the overlay
 
-A menu, a submenu, a popup or a sheet's content, from the control to the
-overlay entry that holds it.
+A menu, a submenu, a popup, a sheet or a modal picker, from the control to
+the overlay entry that holds it.
 
 ```mermaid
 flowchart LR
@@ -192,7 +195,7 @@ flowchart LR
     coreapp[the core app]
 
     code -- "runs an app with its main window" --> mapp
-    harness -- "builds a Material app and window by default" --> mapp
+    harness -- "builds a Material app by default" --> mapp
     mapp -- "makes the MD3 theme by default" --> mtheme
     mapp -- "hands the core app its theme" --> coreapp
 
@@ -216,8 +219,8 @@ flowchart LR
     mnav["material/<br>navigator.py"]
     mtrans[the MD3 transitions]
 
-    code -- "opens a window" --> mwindow
-    harness -- "builds a Material app and window by default" --> mwindow
+    code -- "builds a window" --> mwindow
+    harness -- "builds a Material window by default" --> mwindow
     window -- "asks for its defaults" --> mwindow
     mwindow -- "makes the window's overlay" --> moverlay
     moverlay -- "makes its layer composer" --> mtrans
@@ -331,9 +334,14 @@ flowchart LR
     widgets[the Material widgets]
     styles[the Material styles]
     mtheme[the Material theme]
+    theme[the core theme]
 
     widgets -- "reads the form factor where it measures" --> mtheme
     styles -- "check a density step" --> mtheme
+    mtheme -- "reads the theme above the control" --> theme
+
+    classDef endpoint fill:none
+    class theme endpoint
 ```
 
 #### A surface stands at an elevation
@@ -366,14 +374,21 @@ flowchart LR
     code[the app's code]
     moverlay[the Material overlay]
     widgets[the Material widgets]
+    styles[the Material styles]
+    cornermod[the corner modifier]
     overlay[the core overlay]
 
     code -- "shows a Material part through a shortcut" --> moverlay
     moverlay -- "builds a shortcut's content" --> widgets
+    moverlay -- "checks a sheet's kind" --> widgets
+    moverlay -- "gives the default dialog's button its style" --> styles
+    moverlay -- "rounds a side sheet's inner corners" --> cornermod
+    moverlay -- "turns an intent into its widget" --> overlay
     moverlay -- "shows each shortcut's content as an entry" --> overlay
+    moverlay -- "closes the loading indicator as its block ends" --> overlay
 
     classDef endpoint fill:none
-    class code,overlay endpoint
+    class code,cornermod,overlay endpoint
 ```
 
 #### A reload carries a Material part
@@ -391,6 +406,7 @@ flowchart LR
     overlay -- "replays a record on the rebuilt overlay" --> moverlay
     dev -- "carries the records across a reload or a restart" --> overlay
     dev -- "replays a recorded entry in a new process" --> moverlay
+    moverlay -- "resolves an intent made before the reload" --> overlay
 
     classDef endpoint fill:none
     class dev,overlay endpoint
@@ -453,16 +469,17 @@ flowchart LR
 | the MD3 transitions | the specs a surface moves with, and the composers that paint a frame of one: `material/transition_spec.py`, `material/transitions.py`, `material/transition_visual_spec.py`, `material/navigation_visual_state.py` and `material/overlay_visual_state.py` (The MD3 Transitions) |
 | the app's code | the app's own code: its widgets, its handlers and its ViewModels |
 | the core interaction | the host every control inherits, with the nodes and the scopes it takes its input through: `widgets/clickable.py` and `widgets/interaction.py` ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
-| the editable text | the text a field edits, with the semantics node of the field: `widgets/editable_text.py` ([TEXT_EDITING.md](TEXT_EDITING.md)) |
+| the editable text | the text a field edits, with the semantics node of the field, the filter of its typing and the keys it edits by: `widgets/editable_text.py`, `widgets/input_filter.py` and `widgets/text_editing.py` ([TEXT_EDITING.md](TEXT_EDITING.md)) |
 | the core toggle | the clickable that flips a value and says it is checked: `widgets/toggleable.py` |
 | the window | the core window, the holder of its root, its overlay and its focus: `runtime/window.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
 | the semantics tree | what assistive technology is told about each widget, and the node a widget answers through: `runtime/semantics_tree.py` and `widgets/semantics.py` ([ACCESSIBILITY.md](ACCESSIBILITY.md)) |
 | the box | the box that draws a widget's container, border and shadows, and the modifier that gives a widget's box its layers: `widgets/box.py` and `modifiers/shadow.py` ([BOX.md](BOX.md), [MODIFIER.md](MODIFIER.md)) |
 | the paint reach | what a widget draws past its rect, told to the containers above: `widgeting/paint_reach.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| the canvas | the opacity layer a faded control or page is painted on: `rendering/skia/color.py` |
 | the popup modifier | the transient entry anchored to a widget: `modifiers/popup.py` ([MODIFIER.md](MODIFIER.md)) |
 | the core overlay | the entries a window shows above its content, each anchored, timed and composed, with the intent table and the stand-in base: `overlay/overlay.py`, `overlay/overlay_position.py`, `overlay/layer_composer.py`, `overlay/overlay_handle.py`, `overlay/overlay_aware.py`, `overlay/intent_resolver.py` and `overlay/proxy.py` ([OVERLAY.md](OVERLAY.md)) |
 | the clock | the installed clock every timer runs on: `observable/runtime.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
-| the animated value | a value that moves to its target on a motion: `animation/animatable.py` ([ANIMATION_SYSTEM.md](ANIMATION_SYSTEM.md)) |
+| the animated value | a value that moves to its target on a motion, and the converters it moves a value of another kind by: `animation/animatable.py` and `animation/converter.py` ([ANIMATION_SYSTEM.md](ANIMATION_SYSTEM.md)) |
 | the MD3 shapes | the MD3 shape outlines a loading indicator morphs between: `material/shapes.py` |
 | the animation kernel | the definitions, the patterns and the motions a transition is built from: `animation/transition_definition.py`, `animation/transition_pattern.py` and `animation/motion.py` ([ANIMATION_SYSTEM.md](ANIMATION_SYSTEM.md)) |
 | the core containers | the containers a widget lays its parts out in, such as `layout/row.py`, `layout/column.py` and `layout/stack.py` ([LAYOUT.md](LAYOUT.md)) |
@@ -470,8 +487,9 @@ flowchart LR
 | the stick modifier | the placement of a widget at a point of another: `modifiers/stick.py` ([MODIFIER.md](MODIFIER.md)) |
 | the collapsible | the container that opens and closes its child along one axis: `layout/collapsible.py` ([LAYOUT.md](LAYOUT.md)) |
 | the scrolling | the viewport, the scrollable and the controller a part scrolls in: `layout/scroll_viewport.py`, `layout/scrollable.py` and `scrolling/controller.py` ([LAYOUT.md](LAYOUT.md)) |
-| the core modifiers | the move, the fade, the hiding and the pass-through a part is wrapped in: `modifiers/transform.py`, `modifiers/visible.py`, `modifiers/block_focus_traversal.py` and `modifiers/passthrough_pointer.py` ([MODIFIER.md](MODIFIER.md), [HIT_TESTING.md](HIT_TESTING.md)) |
+| the core modifiers | the rotation, the move, the fade, the hiding, the focus block and the pass-through a part is wrapped in: `modifiers/transform.py`, `modifiers/visible.py`, `modifiers/block_focus_traversal.py` and `modifiers/passthrough_pointer.py` ([MODIFIER.md](MODIFIER.md), [HIT_TESTING.md](HIT_TESTING.md)) |
 | the tooltip modifier | the box a tooltip wraps its widget in: `modifiers/tooltip.py` ([MODIFIER.md](MODIFIER.md)) |
+| the corner modifier | the rounded corners a side sheet is clipped to: `modifiers/corner_radius.py` ([MODIFIER.md](MODIFIER.md)) |
 | the date format | the pattern a typed date is formatted and parsed by: `material/date_format.py` |
 | the calendar labels | the month and weekday names a date picker shows: `material/calendar_labels.py` |
 | the core text | the text widget a Material text is built on, the style it reads and the type scale a label's role comes from: `widgets/text.py`, `widgets/text_style.py` and `theme/type_scale.py` ([TYPOGRAPHY.md](TYPOGRAPHY.md)) |
@@ -493,8 +511,9 @@ flowchart LR
 - No module of `material/styles/` reads the form factor of a theme.
 - `check_density` is all a module of `material/styles/` imports from
   `material/theme/form_factor.py`.
-- Outside `TextBase.__init__` and `Icon.__init__`, a label's `_style` is
-  written only by the Material widget that built the label.
+- Outside `TextBase.__init__` and `Icon.__init__` in `material/icon.py`, the
+  `_style` of a `TextBase` or of a Material `Icon` is written only by the
+  Material widget that built it.
 - `Menu._width_source`, `Menu._open_item` and `MenuItem._set_selected` are
   called or written from outside `material/menu.py` by
   `material/dropdown_field.py` only.
@@ -634,7 +653,7 @@ flowchart LR
 | `material/theme/material_theme.py` | `MaterialThemeFactory`, which builds a Material theme from a seed colour, a scheme variant, a contrast level and a form factor |
 | `material/theme/palette.py` | `from_seed`, the colour of every MD3 role in one scheme of a seed colour |
 | `material/theme/form_factor.py` | `FormFactor`, the component sizes of one kind of device, with the reads of it a control makes where it measures |
-| `material/theme/theme_data.py` | `MaterialThemeData`, the Material extension of a theme: the colour roles, the form factor and a style slot per widget variant |
+| `material/theme/theme_data.py` | `MaterialThemeData`, the Material extension of a theme: the colour roles, the form factor and a style slot for each widget variant a theme restyles, such as the button and card variants |
 | `material/theme/color_role.py` | `ColorRole`, the MD3 colour roles, each a colour token a theme resolves |
 | `material/theme/elevation.py` | `elevation_shadows`, the MD3 shadow layers of each elevation level |
 | the app's code | the app's own code: its widgets, its handlers and its ViewModels (Overview) |
@@ -642,9 +661,9 @@ flowchart LR
 | the scheme variants | the algorithms a scheme is derived from a seed by, and the default contrast: `material/theme/scheme_variant.py` |
 | the colour library | the MD3 dynamic colour algorithm: `materialyoucolor` (Overview) |
 | the generic palettes | the palette extension of each widget that belongs to no design system, such as `scrolling/scrollbar_theme_data.py` and `menubar/theme_data.py` (Overview) |
-| the core theme | the container of the extensions, the colour token and its resolution, and the theme above a widget: `theme/theme.py`, `theme/types.py` and `theme/resolver.py` (Overview) |
-| the role users | the code that names a colour by its role, such as the Material widgets, the Material styles and `material/window.py` (Overview) |
-| the Material widgets | the MD3 widgets an app builds its screens from, such as `material/buttons.py`, `material/menu.py` and `material/text.py` (Overview) |
+| the core theme | the theme above a widget, the colour token, the resolution of a colour and the generation a kept colour is checked against: `theme/theme.py`, `theme/types.py`, `theme/resolver.py` and `theme/dependency.py` (Overview) |
+| the role users | the code that names a colour by its role, such as the Material widgets, the Material styles and `material/window.py` |
+| the Material widgets | the MD3 widgets an app builds its screens from, and the control base they share: such as `material/interactive_widget.py`, `material/buttons.py` and `material/text.py` (Overview) |
 | the Material styles | the style class of each Material widget, and the size tokens the button styles read: `material/styles/`, such as `material/styles/button_style.py` and `material/styles/menu_style.py` (Overview) |
 | `rendering/shadow.py` | `Shadow`, one shadow layer in CSS `box-shadow` terms (Overview) |
 | the box | the box that draws a widget's container, border and shadows, and the modifier that gives a widget's box its layers: `widgets/box.py` and `modifiers/shadow.py` (Overview) |
@@ -781,12 +800,12 @@ flowchart LR
 | `material/intents.py` | `BasicDialogIntent` and `LoadingIntent`, the intents every `MaterialOverlay` resolves by default |
 | `material/protocols.py` | `MaterialOverlayProtocol`, the `OverlayProtocol` extended with the shortcuts, which a ViewModel is typed against |
 | the app's code | the app's own code: its widgets, its handlers and its ViewModels (Overview) |
-| the core overlay | the entries, their handles, their positions, the intent table and the stand-in base: `overlay/overlay.py`, `overlay/overlay_handle.py`, `overlay/overlay_position.py`, `overlay/intent_resolver.py` and `overlay/proxy.py` (Overview) |
-| the Material widgets | the widgets a shortcut builds or checks for, such as `material/dialogs.py`, `material/sheet.py` and `material/snackbar.py` (Overview) |
+| the core overlay | the entries a window shows above its content, each anchored, timed and composed, with the intent table and the stand-in base: `overlay/overlay.py`, `overlay/overlay_position.py`, `overlay/layer_composer.py`, `overlay/overlay_handle.py`, `overlay/overlay_aware.py`, `overlay/intent_resolver.py` and `overlay/proxy.py` (Overview) |
+| the Material widgets | the MD3 widgets an app builds its screens from, and the control base they share: such as `material/interactive_widget.py`, `material/buttons.py` and `material/text.py` (Overview) |
 | the transition presets | the transition a dialog, a sheet and a snackbar run: `material/transition_spec.py` (The MD3 Transitions) |
 | the Material composer | the content moving with the transition, and the scrim: `material/overlay_visual_state.py` (The MD3 Transitions) |
-| the button style | the style of the default dialog's button: `material/styles/button_style.py` (Overview) |
-| the corner modifier | the rounded corners a side sheet is clipped to: `modifiers/corner_radius.py` ([MODIFIER.md](MODIFIER.md)) |
+| the button style | the style of the default dialog's button, one of the Material styles: `material/styles/button_style.py` (Overview) |
+| the corner modifier | the rounded corners a side sheet is clipped to: `modifiers/corner_radius.py` (Overview) |
 | the Material window | the window that makes a Material overlay by default: `material/window.py` (Overview) |
 | the dev runner | the reload and the restart of an app under hot reload: `dev/overlay_snapshot.py` and `dev/restart.py` (Overview) |
 
@@ -861,7 +880,8 @@ flowchart LR
     visual["material/<br>transition_visual_spec.py"]
     spec["material/<br>transition_spec.py"]
     tstate[the transition state]
-    modifiers[the modifiers]
+    modifiers[the layer modifiers]
+    containers[the core containers]
     canvas[the canvas]
     reach[the paint reach]
     roles[the colour roles]
@@ -878,12 +898,13 @@ flowchart LR
     navstate -- "paints each page's frame" --> canvas
     navstate -- "bounds a fading page by its reach" --> reach
     overlaystate -- "wraps a layer in its frame's modifiers" --> modifiers
+    overlaystate -- "builds the scrim on a container" --> containers
     overlaystate -- "names the scrim's colour by its role" --> roles
     overlaystate -- "derives each frame's values from the layer's phase" --> observable
     overlaystate -- "has the content positioned" --> overlay
 
     classDef endpoint fill:none
-    class navigator,overlay,tstate,modifiers,canvas,reach,roles,observable,kernel endpoint
+    class navigator,overlay,tstate,modifiers,containers,canvas,reach,roles,observable,kernel endpoint
 ```
 
 #### The participants
@@ -901,11 +922,12 @@ flowchart LR
 | the MD3 motion | the curves a preset is timed on: `material/motion.py` (Overview) |
 | the Material defaults | the window, the overlay and the navigator, which make the Material composers: `material/window.py`, `material/overlay.py` and `material/navigator.py` (Overview, The Material Overlay) |
 | the animation kernel | the definitions, the patterns and the motions a transition is built from: `animation/transition_definition.py`, `animation/transition_pattern.py` and `animation/motion.py` (Overview) |
-| the core navigator | the routes of a window and the push and pop between them: `navigation/navigator.py` and `navigation/layer_composer.py` (Overview) |
-| the core overlay | the entries a window shows above its content, each with its layer: `overlay/overlay.py` and `overlay/layer_composer.py` (Overview) |
+| the core navigator | the routes of a window and the motion between them: `navigation/navigator.py` and `navigation/layer_composer.py` (Overview) |
+| the core overlay | the entries a window shows above its content, each anchored, timed and composed, with the intent table and the stand-in base: `overlay/overlay.py`, `overlay/overlay_position.py`, `overlay/layer_composer.py`, `overlay/overlay_handle.py`, `overlay/overlay_aware.py`, `overlay/intent_resolver.py` and `overlay/proxy.py` (Overview) |
 | the transition state | the phase and the progress of a layer's transition: `transition/state.py` and `transition/spec.py` ([ANIMATION_SYSTEM.md](ANIMATION_SYSTEM.md)) |
-| the modifiers | the opacity, scale, translation and background a layer is wrapped in: `modifiers/transform.py` and `modifiers/background.py` ([MODIFIER.md](MODIFIER.md)) |
-| the canvas | the opacity layer a fading page is painted on: `rendering/skia/color.py` |
+| the layer modifiers | the opacity, scale, translation and background a layer is wrapped in: `modifiers/transform.py` and `modifiers/background.py` ([MODIFIER.md](MODIFIER.md)) |
+| the core containers | the containers a widget lays its parts out in, such as `layout/row.py`, `layout/column.py` and `layout/stack.py` (Overview) |
+| the canvas | the opacity layer a faded control or page is painted on: `rendering/skia/color.py` (Overview) |
 | the paint reach | what a widget draws past its rect, told to the containers above: `widgeting/paint_reach.py` (Overview) |
 | the colour roles | the colour roles a scrim is named by: `material/theme/color_role.py` (The Material Theme) |
 | the derived States | the States a composer derives from the phase of a layer: `observable/combine.py` and `observable/computed.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
@@ -913,4 +935,5 @@ flowchart LR
 ### Rules
 
 - A frame's opacity, scale and translation, and the scrim's opacity, are
-  computed only in `resolve_material_transition_visual_spec`.
+  resolved from a spec only in `resolve_material_transition_visual_spec`. A
+  composer only turns a fraction of the content's size into pixels.

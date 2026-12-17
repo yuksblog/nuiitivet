@@ -10,11 +10,13 @@ reaches.
 
 #### A mount spreads through the tree
 
-A mount or an unmount, from the window or a parent to each widget below it.
+A mount or an unmount, from the window, a harness or a parent to each widget
+below it.
 
 ```mermaid
 flowchart LR
     window[the window]
+    harnesses[the harnesses]
     entries[the overlay's entries]
     store["widgeting/<br>children_store.py"]
     builder["widgeting/<br>widget_builder.py"]
@@ -22,13 +24,14 @@ flowchart LR
     children["widgeting/<br>widget_children.py"]
 
     window -- "mounts and unmounts the root" --> lifecycle
+    harnesses -- "mount and unmount the root they host" --> lifecycle
     lifecycle -- "the children to mount and unmount" --> children
     store -- "mounts an added child, unmounts a removed one" --> lifecycle
     builder -- "mounts and unmounts the built subtree" --> lifecycle
     entries -- "unmount the widget of a disposed entry" --> lifecycle
 
     classDef endpoint fill:none
-    class window,entries endpoint
+    class window,harnesses,entries endpoint
 ```
 
 #### A mount runs on one widget
@@ -114,6 +117,7 @@ flowchart LR
     subclass[a Widget subclass]
     observable[observable/]
     window[the window]
+    harnesses[the harnesses]
     settle[the settle]
     profiler[the dev profiler]
     engine["layout/<br>layout_engine.py"]
@@ -131,6 +135,7 @@ flowchart LR
     widget -- "drops the paint cache a change names" --> subclass
     widget -- "drops the cache of the widget's layout" --> engine
     widget -- "requests a frame" --> window
+    widget -- "requests a frame" --> harnesses
     widget -- "a dependency or a scope to recompose" --> builder
     builder -- "requests a frame" --> widget
     window -- "flushes the invalidations at the frame's start" --> binding
@@ -142,7 +147,7 @@ flowchart LR
     binding & builder -- "contain a failing invalidation or rebuild" --> callbacks
 
     classDef endpoint fill:none
-    class subclass,observable,window,settle,profiler,engine,callbacks endpoint
+    class subclass,observable,window,harnesses,settle,profiler,engine,callbacks endpoint
 ```
 
 #### A child joins its parent
@@ -267,7 +272,7 @@ flowchart LR
 
 | Module | Role |
 | --- | --- |
-| `widgeting/widget.py` | `Widget`, built on `BindingHostMixin`, `LifecycleHostMixin`, `InputHubMixin`, `ChildContainerMixin` and `WidgetKernel`, and `ComposableWidget`, a `Widget` with a `build()`: the bases every widget derives from |
+| `widgeting/widget.py` | `Widget` and `ComposableWidget`, a `Widget` with a `build()`: the bases every widget derives from |
 | `widgeting/widget_builder.py` | `BuilderHostMixin`, the host of the subtree `build()` returns and of the scopes in it (The Builder) |
 | `widgeting/widget_binding.py` | `BindingHostMixin`: the `State`s a widget follows, and the queue of what their changes invalidate |
 | `widgeting/widget_lifecycle.py` | `LifecycleHostMixin`, a `SubscriptionOwner`: the one path a widget and its children are mounted and unmounted through |
@@ -279,11 +284,12 @@ flowchart LR
 | `rendering/visual_bounds.py` | `transformed_outsets`, the reach of a rect under a transform, from the reach it has before it |
 | a Widget subclass | the widget's own code: its overrides, the callbacks registered on it, the methods it subscribes with and the children it adds |
 | the window | the window, which owns the root and runs each frame: `runtime/window.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
+| the harnesses | what a test mounts a tree on and settles: `testing/mount.py` and `testing/harness.py` ([TESTING.md](TESTING.md)) |
 | the overlay's entries | the entries an overlay shows, each of which unmounts its widget as it is disposed: `overlay/overlay_entry.py` ([OVERLAY.md](OVERLAY.md)) |
 | `observable/` | the `State`s a widget follows, whose subscriptions land on `StateBase` in `observable/protocols.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
 | `modifiers/lifecycle.py` | `on_mount` and `on_unmount`, a callback registered on the widget itself ([MODIFIER.md](MODIFIER.md)) |
 | `widgeting/context_lookup.py` | the `.of()` lookups, with the remembered `AppScope` and `ContextProxy` ([APP_WINDOW.md](APP_WINDOW.md)) |
-| the objects the mount starts | the objects a widget holds whose start runs at the widget's mount and whose stop follows its unmount: `GeometryProxy` in `layout/geometry.py` and `ViewModel` in `widgeting/view_model.py` ([GEOMETRY.md](GEOMETRY.md), [VIEW_MODEL.md](VIEW_MODEL.md)) |
+| the objects the mount starts | the objects a widget holds whose start runs at the widget's mount and whose stop follows its unmount: `GeometryProxy` in `layout/geometry.py`, `ViewModel` in `widgeting/view_model.py` and an obstacle's mark in `overlay/obstacles.py` ([GEOMETRY.md](GEOMETRY.md), [VIEW_MODEL.md](VIEW_MODEL.md), [OVERLAY.md](OVERLAY.md)) |
 | `widgeting/view_model.py` | `ViewModel`, a `SubscriptionOwner` that listens while it is active ([VIEW_MODEL.md](VIEW_MODEL.md)) |
 | `dev/snapshot.py` | the hot reload's mount listener ([HOT_RELOAD.md](HOT_RELOAD.md)) |
 | `runtime/pointer.py` | the pointer captures ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
@@ -328,7 +334,7 @@ sequenceDiagram
     loop each pre-mount hook, in the order it was added
         alt a ContextProxy's
             L->>K: runs the hook
-        else a GeometryProxy's or a ViewModel's
+        else a GeometryProxy's, a ViewModel's or an obstacle's mark
             L->>F: runs the hook
         end
     end
@@ -382,7 +388,7 @@ sequenceDiagram
     L->>W: cancels the mount callbacks still running
     L->>C: unmounts each child
     L->>P: releases the pointer captures
-    L->>F: runs a ViewModel's unmount hook
+    L->>F: runs the unmount hooks
     L->>K: forgets the remembered app scope
 ```
 
@@ -467,8 +473,7 @@ sequenceDiagram
 
 - In the bases of `Widget` and `ComposableWidget`, `LifecycleHostMixin`
   follows every mixin that overrides `on_mount` or `on_unmount`.
-- `widget_binding.py`, `widget_builder.py`, `widget_children.py`,
-  `widget_input.py`, `widget_kernel.py` and `widget_lifecycle.py` import
+- A module that `widget.py` imports, directly or through another, imports
   from `widget.py` only inside a function or under `TYPE_CHECKING`.
 - `widgeting/` and `rendering/visual_bounds.py` import no design system's
   package.
@@ -520,6 +525,7 @@ flowchart LR
     host -- "opens the scope tree for one build" --> context
     code -- "renders a scope" --> host
     context -- "enters a named scope" --> scope
+    context -- "registers each scope it enters" --> host
     context -- "yields the scope's handle" --> handle
     host -- "rebuilds a scope's fragment when it is new or invalidated" --> fragment
     host -- "unmounts the fragment of a scope the build left out" --> fragment

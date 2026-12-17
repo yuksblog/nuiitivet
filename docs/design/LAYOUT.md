@@ -58,7 +58,7 @@ flowchart LR
 
     ninepoint -- "read their alignment" --> alignment
     anchors -- "read an alignment or an anchor" --> alignment
-    windows -- "read a window's position" --> alignment
+    windows -- "read a window's place" --> alignment
     devtools -- "snap a dragged widget to an alignment" --> alignment
 
     classDef endpoint fill:none
@@ -73,14 +73,18 @@ honours it.
 ```mermaid
 flowchart LR
     code[the app's code]
+    devtools[the dev modes]
     cross["layout/<br>cross_aligned.py"]
     lines[the line containers]
+    tree[the widget tree]
 
     code -- "wraps a child in a cross-axis override" --> cross
-    lines -- "read a child's cross-axis override" --> cross
+    devtools -- "rewrite a child's cross-axis override" --> cross
+    cross -- "sets the override it carries" --> tree
+    lines -- "read each child's cross-axis override" --> tree
 
     classDef endpoint fill:none
-    class code endpoint
+    class code,devtools,tree endpoint
 ```
 
 #### A container follows a State its layout reads
@@ -140,20 +144,17 @@ flowchart LR
 
 #### A container hides the children it does not show
 
-A point or a walk, from the hit test or a walker to the children a container
-shows.
+A walk, from a walker to the children a container shows.
 
 ```mermaid
 flowchart LR
-    tree[the widget tree]
     walks[the walks]
     hiding[the hiding containers]
 
-    tree -- "asks for the widget under a point" --> hiding
     walks -- "ask which children are shown and where they are clipped" --> hiding
 
     classDef endpoint fill:none
-    class tree,walks endpoint
+    class walks endpoint
 ```
 
 #### A container animates its size
@@ -177,7 +178,7 @@ flowchart LR
 #### The dev modes read a container's placing
 
 Where and how a container placed its children, from the container to the dev
-tools.
+modes.
 
 ```mermaid
 flowchart LR
@@ -200,7 +201,7 @@ A lazy container, from its items to the viewport that shows them.
 flowchart LR
     lazies[the lazy containers]
     foreach["layout/<br>for_each.py"]
-    scrolling[The Scrolling]
+    scrolling[the scrolling]
 
     lazies -- "lay their items out through it" --> scrolling
     scrolling -- "lays them out and places their items as the view moves" --> lazies
@@ -213,29 +214,29 @@ flowchart LR
 | --- | --- |
 | `rendering/sizing.py` | `Sizing`, how a widget asks for room on one axis: `fixed`, `auto` or `weight` |
 | `layout/alignment.py` | the nine-point vocabulary a two-axis alignment is written in, and its point in a rect |
-| the containers | the widgets of `layout/` outside The Scrolling that size and place children of their own, such as `layout/row.py`, `layout/flow.py` and `layout/deck.py` |
+| the containers | the widgets of `layout/` outside the scrolling that size and place children of their own: such as `layout/row.py`, `layout/flow.py` and `layout/deck.py` |
 | the containers with tracks | the containers whose rows and columns the app sizes: `layout/grid.py` |
-| the nine-point containers | the containers that align a child by a nine-point alignment, such as `layout/container.py`, `layout/stack.py` and `layout/collapsible.py` |
+| the nine-point containers | the containers that align a child by a nine-point alignment: such as `layout/container.py`, `layout/stack.py` and `layout/collapsible.py` |
 | the line containers | the containers that share one axis out and let a child override its cross-axis alignment: `layout/row.py` and `layout/column.py` |
 | `layout/cross_aligned.py` | `CrossAligned`, the wrapper that carries one child's cross-axis alignment for a line container to read |
-| the State-taking containers | the containers with a parameter of their own, beyond the size and the padding every widget takes, that takes a `State` their layout reads, such as `layout/column.py` and `layout/deck.py` |
-| the item containers | the containers with a `builder()` or a `lazy()` that builds their children from items, such as `layout/row.py`, `layout/stack.py` and `layout/uniform_flow.py` |
-| the hiding containers | the containers that show only some of their children and keep the rest from the hit test and the walks, such as `layout/deck.py` and `layout/collapsible.py` |
+| the State-taking containers | the containers with a parameter of their own, beyond the size and the padding every widget takes, that takes a `State` their layout reads: such as `layout/column.py` and `layout/deck.py` |
+| the item containers | the containers with a `builder()` or a `lazy()` that builds their children from items: such as `layout/row.py`, `layout/stack.py` and `layout/uniform_flow.py` |
+| the hiding containers | the containers that show only some of their children and keep the rest from the hit test and the walks: such as `layout/deck.py` and `layout/collapsible.py` |
 | the animated containers | the containers that animate their own size: `layout/collapsible.py` |
-| the editable containers | the containers whose order, cells, alignment or gap the layout edit mode rewrites, such as `layout/column.py`, `layout/grid.py` and `layout/stack.py` |
-| the lazy containers | the containers a `lazy()` builds, which hold only the items in view, such as `layout/row.py` and `layout/uniform_flow.py` |
+| the editable containers | the containers whose order, cells, alignment or gap the layout edit mode rewrites: such as `layout/column.py`, `layout/grid.py` and `layout/stack.py` |
+| the lazy containers | the containers a `lazy()` builds, which hold only the items near the view: such as `layout/row.py` and `layout/uniform_flow.py` |
 | `layout/for_each.py` | `ForEach`, a provider of a container's children, one widget per item, kept by its key |
-| The Scrolling | the view onto part of a larger widget, and a long container's items built as they come into view: `layout/scrollable.py`, `widgets/scrollbar.py`, `layout/scroll_viewport.py`, `scrolling/controller.py` and `layout/lazy.py` (The Scrolling) |
+| the scrolling | the view onto part of a larger widget, and a long container's items built as they come into view: `layout/scrollable.py`, `widgets/scrollbar.py`, `layout/scroll_viewport.py`, `scrolling/controller.py` and `layout/lazy.py` (The Scrolling) |
 | the app's code | the app's own code: its entry point and its widgets |
 | the widget tree | the widgets a container holds and the base every widget shares: `widgeting/widget_kernel.py` and `widgeting/widget.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
-| the other anchors | the code that places a child, a picture or an overlay by the nine points, such as `widgets/box.py`, `modifiers/stick.py` and `overlay/overlay_position.py` ([BOX.md](BOX.md), [MODIFIER.md](MODIFIER.md), [OVERLAY.md](OVERLAY.md)) |
+| the other anchors | the code that places a child, a picture or an overlay by the nine points: such as `widgets/box.py`, `modifiers/stick.py` and `overlay/overlay_position.py` ([BOX.md](BOX.md), [MODIFIER.md](MODIFIER.md), [OVERLAY.md](OVERLAY.md)) |
 | the window size and place | a window's size and its place on a screen: `runtime/window_sizing.py` and `backends/pyglet/window_placement.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
-| the dev modes | the layout edit mode, which moves, resizes and spaces a dragged widget, such as `dev/align.py`, `dev/reorder.py` and `dev/landing.py` ([DEV_MODES.md](DEV_MODES.md)) |
+| the dev modes | the layout edit mode, which moves, resizes and spaces a dragged widget: such as `dev/align.py`, `dev/reorder.py` and `dev/landing.py` ([DEV_MODES.md](DEV_MODES.md)) |
 | the builder | the recompose scopes: `widgeting/widget_builder.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | the children store | a widget's children: `widgeting/children_store.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
-| `observable/` | the `State` a provider's items or a container's layout follows, subscribed through `observable/protocols.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
+| `observable/` | the `State` a provider's items, a container's layout or a scrollable's bar follows, subscribed through `observable/protocols.py`, and the installed clock a bar's fade-out timer runs on, in `observable/runtime.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
 | the walks | the code that walks the widgets a user or an agent can reach, for Tab, a shortcut, the screen reader and an agent's pick: `runtime/window.py`, `runtime/shortcut_dispatch.py`, `runtime/semantics_tree.py` and `_interaction/perception.py` ([APP_WINDOW.md](APP_WINDOW.md), [KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md), [ACCESSIBILITY.md](ACCESSIBILITY.md), [DEV_BRIDGE.md](DEV_BRIDGE.md)) |
-| the animation | the value a container's size moves by: `animation/animatable.py` ([ANIMATION_SYSTEM.md](ANIMATION_SYSTEM.md)) |
+| the animation | the value a container's size or a bar's fade moves by: `animation/animatable.py` ([ANIMATION_SYSTEM.md](ANIMATION_SYSTEM.md)) |
 
 ### Rules
 
@@ -265,7 +266,6 @@ flowchart LR
     input -- "hands it its pointer events" --> scrollable
     scrollable -- "captures the pointer for a drag" --> input
     nodes -- "hand it a thumb drag or a track press" --> scrollbar
-    scrollable -- "passes on the events of a thumb drag" --> scrollbar
     scrollable -- "cancels a thumb drag when the content is pressed" --> scrollbar
     scrollbar -- "cancels a content drag when the bar is pressed" --> scrollable
     code -- "scrolls" --> scrollable & controller
@@ -293,10 +293,10 @@ flowchart LR
 
     scrollable -- "takes its size from the viewport's" --> viewport
     scrollable -- "lays the viewport out beside its bar" --> viewport
-    scrollable -- "lays the bar out, at no size while it is hidden" --> scrollbar
+    scrollable -- "lays the bar out, at no size while it is not shown" --> scrollbar
     scrollable -- "reads whether the content overflows" --> controller
     scrollable -- "follows whether the bar is shown" --> observable
-    scrollable -- "asks for a layout when the bar is shown or hidden" --> tree
+    scrollable -- "asks for a layout when the bar is shown or not" --> tree
     viewport -- "measures its content" --> measure
     viewport -- "lays its content out, a weight across the axis filling it" --> tree
     viewport -- "records the content's length and its own" --> controller
@@ -345,24 +345,24 @@ flowchart LR
     nodes[the interaction nodes]
     scrollbar["widgets/<br>scrollbar.py"]
     controller["scrolling/<br>controller.py"]
-    fade[the fade]
+    animation[the animation]
     observable[observable/]
     tree[the widget tree]
 
     nodes -- "hand it a hover" --> scrollbar
     scrollbar -- "follows the offset" --> controller
-    scrollbar -- "fades in, and out again" --> fade
-    scrollbar -- "hides after a delay on the clock" --> observable
+    scrollbar -- "fades in, and out again" --> animation
+    scrollbar -- "starts its fade-out after a delay on the clock" --> observable
     scrollbar -- "asks for a frame on a scroll, a hover or a fade" --> tree
 
     classDef endpoint fill:none
-    class nodes,fade,observable,tree endpoint
+    class nodes,animation,observable,tree endpoint
 ```
 
 #### A viewport displaces its content
 
-A scrolled widget's place, from the viewport's offset to the rect and the point
-a reader works in.
+A scrolled widget's place, from the viewport's offset to the rect a reader
+works in.
 
 ```mermaid
 flowchart LR
@@ -372,7 +372,6 @@ flowchart LR
     controller["scrolling/<br>controller.py"]
 
     tree -- "adds a viewport's displacement to a visual rect" --> viewport
-    tree -- "asks for the widget under a point" --> viewport
     bridge -- "reads a viewport's displacement and its clip rect" --> viewport
     viewport -- "reads the offset" --> controller
 
@@ -389,7 +388,7 @@ around it.
 flowchart LR
     window[the window]
     bridge[the dev bridge]
-    lists[the design system's lazy list]
+    lists[the lazy list]
     viewport["layout/<br>scroll_viewport.py"]
     controller["scrolling/<br>controller.py"]
     tree[the widget tree]
@@ -411,7 +410,7 @@ The items of a long lazy container, from a scroll to the widgets in view.
 ```mermaid
 flowchart LR
     lazies[the lazy containers]
-    lists[the design system's lazy list]
+    lists[the lazy list]
     lazy["layout/<br>lazy.py"]
     foreach["layout/<br>for_each.py"]
     viewport["layout/<br>scroll_viewport.py"]
@@ -442,23 +441,23 @@ flowchart LR
 | --- | --- |
 | `layout/scrollable.py` | `VerticalScrollable` and `HorizontalScrollable`, a viewport with its bar, scrolled by the wheel and a drag |
 | `widgets/scrollbar.py` | `VerticalScrollbar` and `HorizontalScrollbar`, the bar that shows the offset and scrolls by its thumb and its track |
-| `layout/scroll_viewport.py` | `ScrollViewport`, its content clipped to its rect and displaced by the offset, and `reveal_widget` and `reveal_rect`, which scroll each viewport around a widget or a rect until it is on screen |
+| `layout/scroll_viewport.py` | `ScrollViewport`, its content displaced by the offset and clipped to its rect, for paint as for the hit test, and `reveal_widget` and `reveal_rect`, which scroll each viewport around a widget or a rect until it is on screen |
 | `scrolling/controller.py` | `ScrollController`, the offset and the lengths of each axis, held as the `State`s of one `ScrollAxisState` per axis |
 | `layout/lazy.py` | `LazyItems`, the items a lazy container holds: the view, the built ones within a view's length of it, and the ones built ahead |
-| the app's code | the app's own code: its widgets and the `ScrollController` it hands a scrollable |
+| the app's code | the app's own code: its entry point and its widgets (Overview) |
 | the pointer input | every widget's entry for a pointer event and its pointer capture: `widgeting/widget_input.py` ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
 | the interaction nodes | the nodes a host widget takes its input through: `widgets/interaction.py` ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
 | the dev bridge | an agent's scroll, its reveal of a target and its reading of where a widget is on screen: `_interaction/action.py`, `_interaction/perception.py` and `dev/interaction.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 | the measure | a widget's kept measurements: `layout/measure.py` ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
-| the widget tree | the content, and the base that asks for a frame and adds each viewport's displacement to a visual rect: `widgeting/widget_kernel.py` and `widgeting/widget.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
-| `observable/` | the `State` that says whether a scrollable shows its bar, followed through `observable/protocols.py`, and the installed clock a bar's hide timer runs on, in `observable/runtime.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
+| the widget tree | the widgets a container holds and the base every widget shares: `widgeting/widget_kernel.py` and `widgeting/widget.py` (Overview) |
+| `observable/` | the `State` a provider's items, a container's layout or a scrollable's bar follows, subscribed through `observable/protocols.py`, and the installed clock a bar's fade-out timer runs on, in `observable/runtime.py` (Overview) |
 | the frame-start queues | the queued publishes the next frame start runs: `widgeting/widget_size_change.py` ([GEOMETRY.md](GEOMETRY.md)) |
 | the window | the window that draws a frame and scrolls the keyboard focus on screen after a layout: `runtime/window.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
-| the fade | the value a bar fades in and out by: `animation/animatable.py` ([ANIMATION_SYSTEM.md](ANIMATION_SYSTEM.md)) |
+| the animation | the value a container's size or a bar's fade moves by: `animation/animatable.py` (Overview) |
 | the scrollbar theme | the bar's colours, from the theme under the bar's own overrides: `scrolling/scrollbar_theme_data.py`, `scrolling/scrollbar_style.py` and `theme/theme.py` ([THEME.md](THEME.md)) |
-| the lazy containers | the containers a `lazy()` builds, which hold only the items in view, such as `layout/row.py` and `layout/uniform_flow.py` (Overview) |
+| the lazy containers | the containers a `lazy()` builds, which hold only the items near the view: such as `layout/row.py` and `layout/uniform_flow.py` (Overview) |
 | `layout/for_each.py` | `ForEach`, the provider whose held items a lazy container sets (Overview) |
-| the design system's lazy list | a design system's lazy list, which moves the focus onto items not built yet ([MATERIAL.md](MATERIAL.md)) |
+| the lazy list | a lazy list that moves the focus onto items not built yet: `material/lists.py` ([MATERIAL.md](MATERIAL.md)) |
 | the layout pass | the layout deadline and the pending state: `layout/layout_utils.py` ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
 | the idle work | the tasks the backend runs between frames: `widgeting/idle_work.py` ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
 

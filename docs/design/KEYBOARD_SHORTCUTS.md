@@ -3,7 +3,8 @@
 ## The Shortcuts
 
 The shortcuts run the app's commands from key gestures, whether or not a
-widget holds the focus.
+widget holds the focus. The input codes name the modifier keys, the pointer
+buttons and the text motions for every backend.
 
 ### Structure
 
@@ -120,7 +121,7 @@ flowchart LR
 
 | Module | Role |
 | --- | --- |
-| `input/shortcut.py` | `Shortcut`, a key gesture; `ShortcutBinding`, a gesture with its command and its `ShortcutScope`; `produces_text`, whether a key press may become text |
+| `input/shortcut.py` | `Shortcut`, a key gesture, `ShortcutBinding`, a gesture with its command and its scope, and `produces_text`, whether a key press may become text |
 | `input/codes.py` | the backend-agnostic codes of the modifier keys, the pointer buttons and the text motions, with `resolve_modifiers`, which turns `MOD_ACCEL` into the platform's primary modifier |
 | `modifiers/key_shortcut.py` | `key_shortcut`, the modifier that puts a binding on a widget |
 | `runtime/shortcut_dispatch.py` | `is_foreground`, the test that says whether a binding's widget is on the topmost interactable layer |
@@ -135,7 +136,7 @@ flowchart LR
 | the blockers | the `FocusTraversalBlocker`s, which hide their subtree from Tab at times, such as `Clickable` in `widgets/clickable.py`, `Collapsible` in `layout/collapsible.py` and `modifiers/block_focus_traversal.py` ([LAYOUT.md](LAYOUT.md), [MODIFIER.md](MODIFIER.md)) |
 | `widgeting/hit_participation.py` | `HitParticipationBox`, which may let every point through the subtree it wraps ([HIT_TESTING.md](HIT_TESTING.md)) |
 | the hiding containers | the containers that show only some of their children and name the ones they show, such as `layout/deck.py` and `navigation/navigator.py` ([LAYOUT.md](LAYOUT.md), [NAVIGATION.md](NAVIGATION.md)) |
-| the code readers | the code that reads an event's codes, such as `widgets/interaction.py`, `runtime/app_events.py`, `widgets/text_editing.py`, `layout/scrollable.py`, a design system's slider and the dev modes ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md), [TEXT_EDITING.md](TEXT_EDITING.md), [LAYOUT.md](LAYOUT.md), [MATERIAL.md](MATERIAL.md), [DEV_MODES.md](DEV_MODES.md)) |
+| the code readers | the code that reads an event's codes, such as `widgets/interaction.py`, `widgets/text_editing.py` and `layout/scrollable.py` ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md), [TEXT_EDITING.md](TEXT_EDITING.md), [LAYOUT.md](LAYOUT.md)) |
 
 ### Rules
 
