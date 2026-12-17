@@ -143,7 +143,7 @@ flowchart LR
 | `rendering/fonts.py` | `Fonts`, the app's font configuration: the default family and the registered font files |
 | `rendering/skia/font.py` | the font path: the typeface of a family and a weight, cached for the process, and the measures and the shaped blob of a string |
 | the app's code | the app's own code: its widgets, its handlers and its ViewModels |
-| the framework's widgets | the framework's widgets that build a text of their own: `overlay/dialogs.py`, `overlay/toast.py`, `menubar/bar.py` and `dev/error_overlay.py` ([MENU_BAR.md](MENU_BAR.md), [HOT_RELOAD.md](HOT_RELOAD.md)) |
+| the framework's widgets | the framework's widgets that build a text of their own: `overlay/toast.py`, `menubar/bar.py` and `dev/error_overlay.py` ([MENU_BAR.md](MENU_BAR.md), [HOT_RELOAD.md](HOT_RELOAD.md)) |
 | the design system's text components | the design system's text, a `TextBase` subclass whose default style is its theme's, and the widgets that build texts in its roles and recolour them: [MATERIAL.md](MATERIAL.md) |
 | the design system's text style | the design system's style of a text, which satisfies `TextStyleProtocol`: [MATERIAL.md](MATERIAL.md) |
 | the dev modes | layout edit mode's choices for a widget, which offer the roles a text can take: `dev/presets.py` ([DEV_MODES.md](DEV_MODES.md)) |

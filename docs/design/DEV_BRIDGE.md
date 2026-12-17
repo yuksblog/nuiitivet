@@ -522,7 +522,7 @@ sequenceDiagram
     participant A as dev/<br>action.py
 
     C->>B: sends a click over HTTP
-    alt the backend drains the queue within the timeout
+    alt the backend starts the job within the timeout
         L->>B: runs the queued jobs on the UI thread
         B->>A: runs the click
         A->>B: returns the result, or raises

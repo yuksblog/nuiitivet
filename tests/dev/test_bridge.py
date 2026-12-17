@@ -243,6 +243,30 @@ def test_bridge_describe_tree_and_screenshot(tmp_path: Path, dev_run: None) -> N
         bridge.shutdown()
 
 
+class _LayoutCountingNode(_FakeNode):
+    def __init__(self, **identity: Any) -> None:
+        super().__init__(**identity)
+        self.layouts = 0
+
+    def layout(self, width: int, height: int) -> None:
+        self.layouts += 1
+
+
+@pytest.mark.parametrize("read", ["describe_tree", "describe_state", "see_comments"])
+def test_bridge_reads_settle_the_window_first(tmp_path: Path, dev_run: None, read: str) -> None:
+    app: Any = _FakeApp()
+    app.root = _LayoutCountingNode(key="submit")
+    bridge = DevBridge(app, tmp_path)
+    bridge.start()
+    try:
+        with _Pump(bridge):
+            getattr(BridgeClient("127.0.0.1", _port_of(bridge)), read)()
+    finally:
+        bridge.shutdown()
+
+    assert app.root.layouts > 0
+
+
 def test_bridge_screenshot_scoped_to_a_target(tmp_path: Path, dev_run: None) -> None:
     app: Any = _FakeApp()
     bridge = DevBridge(app, tmp_path)
@@ -932,6 +956,39 @@ def test_bridge_request_timeout_without_pump(
         assert getattr(excinfo.value.__cause__, "code", None) == 504
     finally:
         bridge.shutdown()
+
+
+def test_a_ui_job_that_timed_out_never_runs(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(bridge_mod, "_UI_CALL_TIMEOUT", 0.05)
+    marshaller = bridge_mod._UIThreadMarshaller(_fake_app())
+    ran: list[str] = []
+
+    with pytest.raises(TimeoutError):
+        marshaller.call_on_ui_thread(lambda app: ran.append("click"))
+    marshaller._drain(0.0)
+
+    assert ran == []
+
+
+def test_a_ui_job_started_before_the_timeout_is_waited_for(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(bridge_mod, "_UI_CALL_TIMEOUT", 0.05)
+    marshaller = bridge_mod._UIThreadMarshaller(_fake_app())
+
+    def _slow(app: Any) -> str:
+        time.sleep(0.2)
+        return "done"
+
+    def _pump_once() -> None:
+        while marshaller._queue.empty():
+            time.sleep(0.001)
+        marshaller._drain(0.0)
+
+    pump = threading.Thread(target=_pump_once, daemon=True)
+    pump.start()
+    try:
+        assert marshaller.call_on_ui_thread(_slow) == "done"
+    finally:
+        pump.join(timeout=1.0)
 
 
 def test_shutdown_does_not_wait_out_a_long_poll(tmp_path: Path, dev_run: None) -> None:

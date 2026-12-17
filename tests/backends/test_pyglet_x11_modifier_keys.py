@@ -7,96 +7,29 @@ its key handlers are called with each platform's ``modifiers``.
 
 from __future__ import annotations
 
-import sys
-from types import SimpleNamespace
-from typing import Any, Callable
+from typing import Any
 
 import pytest
 from pyglet.window import key as pyglet_key
 
-import pyglet
-
-from nuiitivet.backends.pyglet import runner
 from nuiitivet.input.codes import MOD_ALT, MOD_CTRL, MOD_SHIFT
 from nuiitivet.layout.container import Container
 from nuiitivet.modifiers.pointer_input import pointer_input
-from nuiitivet.observable.value import State
 from nuiitivet.runtime.window import Window
-
-
-class _FakePygletWindow:
-    """A pyglet window that records its event handlers and draws nothing."""
-
-    WINDOW_STYLE_BORDERLESS = "borderless"
-    WINDOW_STYLE_DIALOG = "dialog"
-    WINDOW_STYLE_TOOL = "tool"
-    WINDOW_STYLE_TRANSPARENT = "transparent"
-
-    def __init__(self, width: int, height: int, **_: Any) -> None:
-        self.width = width
-        self.height = height
-        self.handlers: dict[str, Callable[..., Any]] = {}
-
-    def event(self, fn: Callable[..., Any]) -> Callable[..., Any]:
-        self.handlers[fn.__name__] = fn
-        return fn
-
-    def get_pixel_ratio(self) -> float:
-        return 1.0
-
-    def get_framebuffer_size(self) -> tuple[int, int]:
-        return self.width, self.height
-
-    def set_size(self, width: int, height: int) -> None:
-        self.width, self.height = width, height
-
-    def set_caption(self, caption: str) -> None:
-        pass
-
-    def set_visible(self, visible: bool) -> None:
-        pass
-
-    def activate(self) -> None:
-        pass
-
-    def get_system_mouse_cursor(self, name: str) -> str:
-        return name
-
-    def set_mouse_cursor(self, cursor: Any) -> None:
-        pass
-
-    def close(self) -> None:
-        pass
-
-
-Realize = Callable[[Window, str], _FakePygletWindow]
+from tests.helpers.fake_pyglet import FakePygletWindow, Realize, fake_realize
 
 
 @pytest.fixture
 def realize(monkeypatch: pytest.MonkeyPatch) -> Realize:
     """Realize a window on a fake pyglet window, as on the given ``sys.platform``."""
-    monkeypatch.setattr(pyglet.window, "Window", _FakePygletWindow)
-    monkeypatch.setattr(runner, "_install_ime_patch", lambda window, win: None)
-    monkeypatch.setattr(runner, "_install_text_command_patch", lambda: None)
-    monkeypatch.setattr(runner, "_install_first_mouse_patch", lambda window, win: None)
-    monkeypatch.setattr(runner, "_install_accessibility", lambda window, win: None)
-    monkeypatch.setattr(runner, "_discard_ime_conversation", lambda window: None)
-
-    def _realize(win: Window, platform: str) -> _FakePygletWindow:
-        monkeypatch.setattr(sys, "platform", platform)
-        runner._realize_window(SimpleNamespace(_ui_scale=State(None)), win, event_loop=None, renderer="cpu")
-        os_window = win._window
-        assert isinstance(os_window, _FakePygletWindow)
-        return os_window
-
-    return _realize
+    return fake_realize(monkeypatch)
 
 
 def _window() -> Window:
     return Window(content=Container(), width=200, height=200)
 
 
-def _masks_after(os_window: _FakePygletWindow, win: Window, events: list[tuple[str, int, int]]) -> list[int]:
+def _masks_after(os_window: FakePygletWindow, win: Window, events: list[tuple[str, int, int]]) -> list[int]:
     """Send ``(handler, symbol, pyglet modifiers)`` key events; the window's mask after each."""
     masks = []
     for handler, symbol, modifiers in events:

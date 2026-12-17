@@ -172,7 +172,7 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
   - Focus moves through `request_focus`, never `_set_focused` or
     `state.focused`
   - Taking the focus on its own, as a menu does when it opens: with the
-    window's `_last_input_source`
+    window's `last_input_source`
   - A subtree hidden from Tab at times: the widget inherits
     `FocusTraversalBlocker`
   - A child kept mounted while not shown: `focus_traversal_children()`

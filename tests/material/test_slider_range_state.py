@@ -91,7 +91,7 @@ def test_keyboard_steps_follow_the_new_range() -> None:
     slider = _mounted(HorizontalSlider(value, min_value=0.0, max_value=maximum, width=300))
 
     maximum.set(1000.0)
-    slider.handle_key_event("right")
+    slider.on_key_event("right")
 
     assert value.value == pytest.approx(60.0)
 
@@ -102,7 +102,7 @@ def test_a_key_step_starts_from_where_the_handle_is_drawn() -> None:
     slider = _mounted(HorizontalSlider(value, min_value=0.0, max_value=maximum, width=300))
 
     maximum.set(20.0)
-    slider.handle_key_event("left")
+    slider.on_key_event("left")
 
     assert value.value == pytest.approx(19.8)
 
@@ -118,7 +118,7 @@ def test_a_deferred_key_step_commits_from_where_the_handle_is_drawn() -> None:
     )
 
     maximum.set(20.0)
-    slider.handle_key_event("left")
+    slider.on_key_event("left")
 
     assert commits == [pytest.approx(19.8)]
     assert source.value == 50.0
@@ -146,7 +146,7 @@ def test_stops_follow_the_new_range() -> None:
     slider = _mounted(HorizontalSlider(value, min_value=0.0, max_value=maximum, stops=11, width=300))
 
     maximum.set(100.0)
-    slider.handle_key_event("right")
+    slider.on_key_event("right")
     assert value.value == pytest.approx(10.0)
 
     send_pointer_event_for_test(slider, PointerEventType.PRESS, x=150.0, y=24.0)
@@ -184,11 +184,11 @@ def test_a_range_handle_moves_inside_a_range_that_shrank_past_both_handles() -> 
     maximum.set(50.0)
 
     slider._set_active_handle_index(1)
-    slider.handle_key_event("left")
+    slider.on_key_event("left")
     assert end.value == pytest.approx(50.0)
 
     slider._set_active_handle_index(0)
-    slider.handle_key_event("left")
+    slider.on_key_event("left")
     assert start.value == pytest.approx(49.5)
 
 
@@ -198,7 +198,7 @@ def test_a_range_handle_moves_inside_a_range_that_rose_past_both_handles() -> No
     slider = _mounted(HorizontalRangeSlider(start, end, min_value=minimum, max_value=100.0, width=300))
     minimum.set(50.0)
 
-    slider.handle_key_event("right")
+    slider.on_key_event("right")
 
     assert start.value == pytest.approx(50.0)
 

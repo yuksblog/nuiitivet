@@ -22,6 +22,7 @@ from nuiitivet.theme.types import ColorSpec
 from nuiitivet.widgeting.callbacks import invoke_event_handler
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
 from nuiitivet.widgets.editable_text import EditableText
+from nuiitivet.widgeting.context_lookup import find_window
 from nuiitivet.widgets.interaction import FocusNode, FocusSource
 from nuiitivet.widgets.semantics import Semantics, SemanticsNode, SemanticsRole
 from nuiitivet.widgets.text_editing import shortcut_held
@@ -387,9 +388,8 @@ class DropdownField(ComposableWidget, Generic[T]):
         return self._own_tokens().focused_trailing_icon_color
 
     def _input_source(self) -> FocusSource:
-        app = getattr(self, "_app", None)
-        source = getattr(app, "_last_input_source", None)
-        return source if isinstance(source, FocusSource) else FocusSource.KEYBOARD
+        window = find_window(self)
+        return window.last_input_source if window is not None else FocusSource.KEYBOARD
 
     def _focus_field(self, source: FocusSource) -> None:
         node = self._field._editable.get_node(FocusNode)

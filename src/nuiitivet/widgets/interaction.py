@@ -311,7 +311,7 @@ class PointerInputNode(InteractionNode):
         self._set_pressed(True)
         try:
             if self.owner:
-                self.owner.capture_pointer(event, passive=False)
+                self.owner.capture_pointer(event)
         except Exception:
             owner_name = type(self.owner).__name__ if self.owner is not None else "<none>"
             exception_once(
@@ -558,7 +558,7 @@ class PointerListenerNode(InteractionNode):
         self._active_button = event.button
         if self._capture and self.owner:
             try:
-                self.owner.capture_pointer(event, passive=False)
+                self.owner.capture_pointer(event)
             except Exception:
                 owner_name = type(self.owner).__name__ if self.owner is not None else "<none>"
                 exception_once(

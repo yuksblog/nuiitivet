@@ -1290,7 +1290,7 @@ class _ListColumn(Column):
 
     @property
     def is_lazy(self) -> bool:
-        return self._lazy is not None
+        return self.lazy_items is not None
 
     @staticmethod
     def _slots(children: Sequence[Widget]) -> list[Tuple[Widget, ListEntry]]:
@@ -1324,8 +1324,8 @@ class _ListColumn(Column):
 
     def item_count(self) -> int:
         """The number of items, built or not."""
-        if self._lazy is not None:
-            return self._lazy.count()
+        if self.lazy_items is not None:
+            return self.lazy_items.count()
         return len(self.list_items())
 
     def item_at(self, index: int) -> Optional[ListItem]:
@@ -1337,12 +1337,12 @@ class _ListColumn(Column):
 
     def first_index_in_view(self) -> int:
         """The first item the viewport shows; the first item of a list that builds them all."""
-        if self._lazy is None:
+        if self.lazy_items is None:
             return 0
-        return self._lazy.visible_range()[0]
+        return self.lazy_items.visible_range()[0]
 
     def _pitch(self) -> int:
-        extent = self._lazy.known_extent() if self._lazy is not None else None
+        extent = self.lazy_items.known_extent() if self.lazy_items is not None else None
         return (extent or 0) + self.gap
 
     def reveal_slot(self, index: int) -> bool:
@@ -1353,7 +1353,7 @@ class _ListColumn(Column):
             item is never built.
         """
         origin = self.global_visual_rect
-        if self._lazy is None or origin is None or self.find_ancestor(ScrollViewport) is None:
+        if self.lazy_items is None or origin is None or self.find_ancestor(ScrollViewport) is None:
             return False
         pitch = self._pitch()
         x, y, width, _height = origin
@@ -1362,7 +1362,7 @@ class _ListColumn(Column):
 
     def layout(self, width: int, height: int) -> None:
         super().layout(width, height)
-        if self._lazy is None:
+        if self.lazy_items is None:
             self._place_rows()
         else:
             self._place_lazy_items()

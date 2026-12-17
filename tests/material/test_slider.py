@@ -53,7 +53,7 @@ def test_slider_state_binding_updates_source() -> None:
 def test_centered_slider_active_range_changes_around_zero() -> None:
     c = HorizontalCenteredSlider(value=-0.5, min_value=-1.0, max_value=1.0, width=200)
 
-    c.handle_key_event("right")
+    c.on_key_event("right")
 
     assert c.value > -0.5
 
@@ -82,7 +82,7 @@ def test_range_slider_drag_updates_nearest_handle() -> None:
 def test_slider_vertical_orientation_key_event() -> None:
     s = VerticalSlider(value=0.5, min_value=0.0, max_value=1.0, height=200)
 
-    s.handle_key_event("up")
+    s.on_key_event("up")
 
     assert s.value >= 0.5
 
@@ -90,8 +90,8 @@ def test_slider_vertical_orientation_key_event() -> None:
 def test_slider_space_plus_arrow_uses_larger_step() -> None:
     s = HorizontalSlider(value=0.0, min_value=0.0, max_value=1.0)
 
-    assert s.handle_key_event("space") is True
-    assert s.handle_key_event("right") is True
+    assert s.on_key_event("space") is True
+    assert s.on_key_event("right") is True
 
     assert abs(s.value - 0.1) <= 1e-9
 
@@ -129,7 +129,7 @@ def test_slider_disabled_rejects_track_press() -> None:
 def test_slider_disabled_rejects_key_event() -> None:
     s = HorizontalSlider(value=0.5, min_value=0.0, max_value=1.0, disabled=True)
 
-    result = s.handle_key_event("right")
+    result = s.on_key_event("right")
 
     assert result is False
     assert s.value == 0.5
@@ -234,7 +234,7 @@ def test_range_slider_value_assignment_writes_back_to_bound_states() -> None:
 def test_slider_discrete_stops_keyboard_moves_by_one_stop() -> None:
     s = HorizontalSlider(value=0.0, min_value=0.0, max_value=1.0, stops=5)
 
-    s.handle_key_event("right")
+    s.on_key_event("right")
 
     # With 5 stops (0, 0.25, 0.5, 0.75, 1.0), one step = 0.25
     assert abs(s.value - 0.25) <= 1e-9
@@ -243,7 +243,7 @@ def test_slider_discrete_stops_keyboard_moves_by_one_stop() -> None:
 def test_slider_discrete_stops_keyboard_clamps_at_max() -> None:
     s = HorizontalSlider(value=1.0, min_value=0.0, max_value=1.0, stops=5)
 
-    s.handle_key_event("right")
+    s.on_key_event("right")
 
     assert s.value <= 1.0
 
@@ -251,7 +251,7 @@ def test_slider_discrete_stops_keyboard_clamps_at_max() -> None:
 def test_slider_discrete_stops_keyboard_decrements() -> None:
     s = HorizontalSlider(value=0.5, min_value=0.0, max_value=1.0, stops=5)
 
-    s.handle_key_event("left")
+    s.on_key_event("left")
 
     assert abs(s.value - 0.25) <= 1e-9
 

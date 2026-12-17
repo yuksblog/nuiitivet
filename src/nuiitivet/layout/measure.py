@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import List, Optional, Tuple
 
+from ..rendering.sizing import Sizing
 from ..widgeting.widget_kernel import WidgetKernel
 
 # One remembered measurement: (max_width, max_height, width, height).
@@ -123,3 +124,28 @@ def preferred_size(
     if cacheable:
         _cache_store(widget, max_width, max_height, result)
     return result
+
+
+def intrinsic_size(
+    widget: WidgetKernel,
+    *,
+    max_width: Optional[int] = None,
+    max_height: Optional[int] = None,
+) -> Tuple[int, int]:
+    """Return the size ``widget`` measures to as ``"auto"`` on both axes.
+
+    A widget's own measurement honours a fixed sizing, so the declared sizes
+    are set aside for this one measurement and put back. No layout is marked:
+    nothing has changed. The measure cache is dropped on both sides, so
+    neither reading leaks into the other.
+    """
+    saved = (widget._width_sizing, widget._height_sizing)
+    widget._width_sizing = Sizing.auto()
+    widget._height_sizing = Sizing.auto()
+    widget._measure_cache = None
+    try:
+        width, height = preferred_size(widget, max_width=max_width, max_height=max_height)
+        return (int(width), int(height))
+    finally:
+        widget._width_sizing, widget._height_sizing = saved
+        widget._measure_cache = None

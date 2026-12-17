@@ -18,7 +18,6 @@ from nuiitivet.widgeting.callbacks import invoke_event_handler, StrCallback
 from nuiitivet.widgets.input_filter import InputFilterLike
 from nuiitivet.widgets.interaction import InteractionHostMixin, FocusSource
 from nuiitivet.widgets.editable_text import EditableText
-from nuiitivet.platform import get_system_clipboard
 from nuiitivet.widgeting.paint_replay import replay_safe
 
 _logger = logging.getLogger(__name__)
@@ -184,11 +183,3 @@ class TextFieldBase(InteractionHostMixin, ComposableWidget):
         cy = y + rel_y
         self._editable.set_last_rect(cx, cy, w, h)
         self._editable.paint(canvas, cx, cy, w, h)
-
-    def _copy_to_clipboard(self, text: str) -> None:
-        """Copy text to system clipboard."""
-        get_system_clipboard().set_text(text)
-
-    def _get_from_clipboard(self) -> str:
-        """Get text from system clipboard."""
-        return get_system_clipboard().get_text() or ""

@@ -9,6 +9,7 @@ event loop, exit policy, app-scoped intents) is
 :class:`nuiitivet.runtime.app.App`.
 """
 
+import functools
 import itertools
 import logging
 import os
@@ -18,7 +19,7 @@ import traceback
 import warnings
 import weakref
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Any, Callable, Iterator, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Iterator, Optional, Sequence, Tuple, TypeVar, cast
 
 from ..widgeting.callbacks import drop_pending_tasks, spawn_task
 from ..widgeting.view_model import flush_view_model_stops
@@ -32,7 +33,7 @@ from nuiitivet.input.pointer import PointerEvent, PointerEventType, PointerType
 from ..widgeting.frame_start import run_frame_queues
 
 from ..rendering.skia import make_raster_surface, require_skia, rgba_to_skia_color, save_png
-from nuiitivet.observable import State
+from nuiitivet.observable import State, batch
 from nuiitivet.theme.plain_theme import PlainColorRole
 from nuiitivet.theme.resolver import resolve_color_to_rgba
 from nuiitivet.theme.types import ColorSpec
@@ -95,6 +96,28 @@ _window_ids = itertools.count(1)
 # runner re-invokes it to rebuild the tree after a module reload. A bare Widget
 # subclass qualifies (``Window(content=CounterApp)``), as does a function or lambda.
 RootFactory = Callable[[], Widget]
+
+_Method = TypeVar("_Method", bound=Callable[..., Any])
+
+
+def _batched(method: _Method) -> _Method:
+    """Run ``method`` in one batch, as a widget's pointer dispatch does.
+
+    The derivations the State writes of a key, text or focus event reach
+    recompute once, after the event is handled, and also when it raises.
+    """
+
+    @functools.wraps(method)
+    def run(*args: Any, **kwargs: Any) -> Any:
+        with batch():
+            try:
+                return method(*args, **kwargs)
+            except BaseException as exc:
+                # A batch left by an exception drops its writes' recomputes.
+                failure = exc
+        raise failure
+
+    return cast(_Method, run)
 
 
 def _under_dev_session() -> bool:
@@ -1742,6 +1765,7 @@ class Window:
             exception_once(logger, "window_mouse_cursor_sink_exc", "Mouse cursor sink raised")
 
     # --- Keyboard / focus helpers ---------------------------------
+    @_batched
     def request_focus(self, node: Optional[FocusNode], source: FocusSource = FocusSource.KEYBOARD) -> None:
         """Set focus to the given FocusNode. Pass ``None`` to clear focus.
 
@@ -2039,6 +2063,7 @@ class Window:
         except Exception:
             exception_once(logger, "app_focus_scope_enter_exc", "Focus scope entry raised")
 
+    @_batched
     def _dispatch_key_press(self, key, modifier_keys=0):
         """Route a key press. Returns True if handled.
 
@@ -2294,6 +2319,7 @@ class Window:
             exception_once(logger, "app_collect_shortcut_nodes_root_exc", "Collecting ShortcutNodes from root raised")
         return res
 
+    @_batched
     def _dispatch_key_release(self, key, modifier_keys=0) -> bool:
         """Handle key releases, mirroring :meth:`_dispatch_key_press`.
 
@@ -2337,6 +2363,16 @@ class Window:
                 )
 
         return False
+
+    @property
+    def last_input_source(self) -> FocusSource:
+        """Whether the user drove this window last with the keyboard or a pointer.
+
+        A widget that takes focus on its own, such as a menu that focuses its
+        first item when it opens, passes it on, so a mouse-opened menu shows no
+        keyboard focus ring.
+        """
+        return self._last_input_source
 
     @property
     def modifier_keys(self) -> int:
@@ -2434,6 +2470,7 @@ class Window:
                     )
             current = getattr(current, "_parent", None)
 
+    @_batched
     def _dispatch_text(self, text: str) -> bool:
         """Deliver text to the focused node. Returns True if handled.
 
@@ -2450,6 +2487,7 @@ class Window:
                 exception_once(logger, "app_focused_node_handle_text_exc", "Focused node handle_text_event raised")
         return False
 
+    @_batched
     def _dispatch_text_motion(self, motion: int, select: bool = False) -> bool:
         """Handle text motion events (arrow keys, home/end, etc).
 
@@ -2470,6 +2508,7 @@ class Window:
                 )
         return False
 
+    @_batched
     def _dispatch_ime_composition(self, text: str, start: int, length: int) -> bool:
         """Handle IME composition events.
 

@@ -184,6 +184,11 @@ class Column(Widget):
         column._lazy = LazyItems(provider, "vertical", item_height)
         return column
 
+    @property
+    def lazy_items(self) -> Optional[LazyItems]:
+        """The items of a column :meth:`lazy` made; ``None`` for a column that builds every child."""
+        return self._lazy
+
     def on_mount(self) -> None:
         super().on_mount()
         if self._lazy is not None:

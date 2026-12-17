@@ -29,6 +29,7 @@ from nuiitivet.rendering.sizing import Sizing
 from nuiitivet.theme.resolver import with_opacity
 from nuiitivet.theme.theme import Theme
 from nuiitivet.theme.types import ColorSpec
+from nuiitivet.widgeting.context_lookup import find_window
 from nuiitivet.widgets.interaction import FocusNode, FocusScope, FocusSource, FocusTraversalPolicy
 from nuiitivet.widgets.semantics import Semantics, SemanticsNode, SemanticsRole
 from nuiitivet.widgeting.callbacks import VoidCallback, invoke_event_handler
@@ -1066,9 +1067,8 @@ class Menu(InteractiveWidget):
         need somewhere to start — it just does not look keyboard-driven until the
         user actually drives it with the keyboard.
         """
-        app = getattr(self, "_app", None)
-        source = getattr(app, "_last_input_source", None)
-        return source if isinstance(source, FocusSource) else FocusSource.KEYBOARD
+        window = find_window(self)
+        return window.last_input_source if window is not None else FocusSource.KEYBOARD
 
     def _set_focus_index(self, index: int) -> None:
         # Roving is focus, not selection: the focused item paints the MD3 focus

@@ -197,9 +197,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `observable/topic.py` | OBSERVABLE |
 | `observable/value.py` | OBSERVABLE |
 | `observable/wrapper.py` | OBSERVABLE |
-| `overlay/dialogs.py` | - |
 | `overlay/intent_resolver.py` | OVERLAY |
-| `overlay/intents.py` | - |
 | `overlay/layer_composer.py` | OVERLAY |
 | `overlay/obstacles.py` | OVERLAY |
 | `overlay/overlay.py` | OVERLAY |

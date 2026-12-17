@@ -20,6 +20,7 @@ from nuiitivet._interaction.perception import ancestors
 from nuiitivet.layout.column import Column
 from nuiitivet.layout.container import Container
 from nuiitivet.layout.layout_utils import expand_layout_children
+from nuiitivet.layout.measure import intrinsic_size as measure_intrinsic_size
 from nuiitivet.layout.measure import preferred_size as measure_preferred_size
 from nuiitivet.layout.row import Row
 from nuiitivet.layout.stack import Stack
@@ -75,23 +76,8 @@ def declared(node: Any, axis: str) -> Optional[Value]:
 
 
 def intrinsic_size(node: Any, *, max_width: Optional[int] = None, max_height: Optional[int] = None) -> tuple[int, int]:
-    """Measure ``node`` as ``"auto"`` on both axes would.
-
-    A widget's own measurement honours a fixed sizing, so the declared sizes
-    are swapped for ``auto`` for the duration of one measurement and put back,
-    with the measure cache dropped on both sides so neither reading leaks into
-    the other. No layout notification is raised: nothing has changed.
-    """
-    saved = (node.__dict__.get("_width_sizing"), node.__dict__.get("_height_sizing"))
-    node._width_sizing = Sizing.auto()
-    node._height_sizing = Sizing.auto()
-    node._measure_cache = None
-    try:
-        width, height = measure_preferred_size(node, max_width=max_width, max_height=max_height)
-        return (int(width), int(height))
-    finally:
-        node._width_sizing, node._height_sizing = saved
-        node._measure_cache = None
+    """Measure ``node`` as ``"auto"`` on both axes would."""
+    return measure_intrinsic_size(node, max_width=max_width, max_height=max_height)
 
 
 def layout_container(node: Any) -> tuple[Optional[Any], Any]:

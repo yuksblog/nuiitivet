@@ -30,7 +30,6 @@ class PointerCapture:
     started_at: float
     position: Tuple[float, float]
     last_event: Optional[PointerEvent] = None
-    passive: bool = False
 
     def widget(self) -> Optional["Widget"]:
         return self.widget_ref()
@@ -58,14 +57,13 @@ class PointerCaptureManager:
     ) -> None:
         self._cancel_callback = callback
 
-    def capture(self, widget: "Widget", event: PointerEvent, *, passive: bool = False) -> None:
+    def capture(self, widget: "Widget", event: PointerEvent) -> None:
         self._captures[event.id] = PointerCapture(
             pointer_id=event.id,
             widget_ref=weakref.ref(widget),
             started_at=time.time(),
             position=(event.x, event.y),
             last_event=event,
-            passive=passive,
         )
 
     def release(self, pointer_id: int, widget: Optional["Widget"] = None) -> bool:

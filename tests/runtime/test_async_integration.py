@@ -10,8 +10,7 @@ the code under test.
 import asyncio
 
 from nuiitivet.material.overlay import MaterialOverlay
-from nuiitivet.overlay import LoadingDialogIntent, Overlay
-from nuiitivet.overlay.dialogs import PlainLoadingDialog
+from nuiitivet.overlay import Overlay
 from nuiitivet.widgets.interaction import PointerInputNode
 from nuiitivet.widgets.text import TextBase as Text
 from nuiitivet.widgeting.widget import Widget
@@ -34,9 +33,7 @@ async def test_overlay_dialog_await(nuiitivet_app) -> None:
 
 
 async def test_overlay_loading_returns_handle(nuiitivet_app) -> None:
-    overlay = MaterialOverlay(
-        intents={LoadingDialogIntent: lambda i: PlainLoadingDialog(i.message)}
-    )
+    overlay = MaterialOverlay()
     app = nuiitivet_app(overlay, size=(400, 300))
 
     handle = overlay.loading()
@@ -49,9 +46,7 @@ async def test_overlay_loading_returns_handle(nuiitivet_app) -> None:
 
 async def test_overlay_while_loading_async_with(nuiitivet_app) -> None:
     """The loading dialog is up for exactly as long as the body runs."""
-    overlay = MaterialOverlay(
-        intents={LoadingDialogIntent: lambda i: PlainLoadingDialog(i.message)}
-    )
+    overlay = MaterialOverlay()
     app = nuiitivet_app(overlay, size=(400, 300))
     finished = asyncio.get_running_loop().create_future()
 

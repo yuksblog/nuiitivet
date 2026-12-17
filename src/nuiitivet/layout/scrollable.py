@@ -388,8 +388,7 @@ class _ScrollableBase(Widget):
         etype = event.type
 
         scrollbar = self._scrollbar
-        dragging_id = getattr(scrollbar, "_active_pointer_id", None)
-        if getattr(scrollbar, "_dragging", False) and dragging_id == event.id:
+        if scrollbar.is_dragged_by(event.id):
             # Fallback: when running without an App (no pointer capture manager),
             # ensure drag sequences still reach the scrollbar.
             try:

@@ -8,7 +8,6 @@ from typing import Iterable, Mapping, Optional, Tuple, Type, TypeVar, Union
 from ..rendering.padding import PaddingLike
 from ..rendering.sizing import Sizing, SizingLike
 from nuiitivet.common.logging_once import exception_once
-from nuiitivet.input.events import FocusEvent
 from nuiitivet.input.pointer import PointerEvent
 from nuiitivet.observable.protocols import ReadOnlyStateProtocol, StateBase
 from .modifier import Modifier, ModifierElement
@@ -419,7 +418,6 @@ def paint_depends_on(*names: str):
 __all__ = [
     "Widget",
     "ComposableWidget",
-    "FocusEvent",
     "PointerEvent",
     "layout_depends_on",
     "paint_depends_on",

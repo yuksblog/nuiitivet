@@ -994,12 +994,13 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
 
         # Dev-only: record semantic keys (shortcuts / navigation) for the
         # interaction journal. Recorded here -- before the escape latch and
-        # dispatch -- so escape is captured too; bare typing is dropped inside the
-        # recorder so field content never enters the journal.
+        # dispatch -- so escape is captured too; the recorder drops bare typing and
+        # any key the focused field types, so field content never enters the journal.
         recorder = getattr(win, "_interaction_recorder", None)
         if recorder is not None:
             try:
-                recorder.on_key_press(key_name, modifier_keys)
+                into_text = win._text_input_claims(key_name, modifier_keys)
+                recorder.on_key_press(key_name, modifier_keys, into_text=into_text)
             except Exception:
                 exception_once(logger, "pyglet_on_key_press_record_exc", "Interaction record raised")
 

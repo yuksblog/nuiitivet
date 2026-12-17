@@ -881,11 +881,10 @@ class Overlay(ComposableWidget):
 
     @classmethod
     def of(cls: type[OverlayT], context: Widget, root: bool = False) -> OverlayT:
-        """Return the ``Overlay`` that should host a layer shown from ``context``.
+        """Return the nearest ``Overlay`` above ``context``, else its window's overlay.
 
-        The answer is the overlay of the window ``context`` belongs to. The
-        ancestor search runs first, as the hook for a nested scope; the window is
-        the only scope today.
+        An ``Overlay`` placed in the tree above ``context`` wins. Without one,
+        the answer is the overlay of the window ``context`` belongs to.
 
         Args:
             context: A widget in the subtree from which to resolve.

@@ -166,7 +166,7 @@ flowchart LR
 | the app's code | the app's own code: its widgets, its handlers and its ViewModels |
 | a design system's theme | the theme a design system builds, with its own extension and tokens, and each generic palette filled: [MATERIAL.md](MATERIAL.md) |
 | the provider | the owner of a theme manager, with the `AppScope` of each tree it serves: `runtime/app.py`, and `testing/mount.py` in a widget test ([APP_WINDOW.md](APP_WINDOW.md), [TESTING.md](TESTING.md)) |
-| the theme readers | the widgets that read the theme or name its tokens, such as `widgets/text.py`, `widgets/icon.py`, `widgets/editable_text.py`, `rendering/background_renderer.py` for a box, `overlay/dialogs.py`, the generic widgets and a design system's widgets ([TYPOGRAPHY.md](TYPOGRAPHY.md), [TEXT_EDITING.md](TEXT_EDITING.md), [BOX.md](BOX.md), [MATERIAL.md](MATERIAL.md)) |
+| the theme readers | the widgets that read the theme or name its tokens, such as `widgets/text.py`, `widgets/icon.py`, `widgets/editable_text.py`, `rendering/background_renderer.py` for a box, the generic widgets and a design system's widgets ([TYPOGRAPHY.md](TYPOGRAPHY.md), [TEXT_EDITING.md](TEXT_EDITING.md), [BOX.md](BOX.md), [MATERIAL.md](MATERIAL.md)) |
 | `widgeting/widget_builder.py` | the builder, which runs a host's `build()` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | `widgeting/context_lookup.py` | the walk up from a widget to the nearest `AppScope`, remembered on the widget ([APP_WINDOW.md](APP_WINDOW.md)) |
 | the window | the window, whose background and frame border are resolved outside the widget tree: `runtime/window.py` and `backends/pyglet/gpu_frame.py` ([APP_WINDOW.md](APP_WINDOW.md), [RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |

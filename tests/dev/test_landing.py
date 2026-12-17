@@ -72,6 +72,30 @@ def test_the_intrinsic_size_ignores_a_fixed_sizing_and_restores_it() -> None:
         assert leaf.preferred_size()[0] == 300, "the fixed reading must not have leaked"
 
 
+class _Wrapped(ComposableWidget):
+    def __init__(self, inner: Widget) -> None:
+        super().__init__()
+        self._inner = inner
+
+    def build(self) -> Widget:
+        return self._inner
+
+
+def test_the_intrinsic_size_marks_no_layout_and_leaves_a_derived_sizing_derived() -> None:
+    inner = Text("AAA", width=300)
+    wrapper = _Wrapped(inner)
+    with mount(Column(children=[wrapper])) as host:
+        host.layout(400, 400)
+
+        landing.intrinsic_size(wrapper)
+        inner.width_sizing = Sizing.fixed(120)
+
+        assert wrapper.width_sizing == Sizing.fixed(120), "the wrapper still derives its width from its child"
+        host.layout(400, 400)
+        landing.intrinsic_size(inner)
+        assert not wrapper.needs_layout
+
+
 # --- the weight target --------------------------------------------------------
 
 
