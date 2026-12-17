@@ -675,11 +675,8 @@ class EditableText(InteractionHostMixin, Widget):
     def focus(self) -> None:
         try:
             node = self.get_node(FocusNode)
-            if node and isinstance(node, FocusNode):
+            if isinstance(node, FocusNode):
                 node.request_focus()
-            else:
-                self.state.focused = True
-                self.invalidate()
         except Exception:
             exception_once(_logger, "editable_text_focus_exc", "EditableText.focus failed")
 

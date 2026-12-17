@@ -556,12 +556,10 @@ class TextField(InteractiveWidget):
             self.state.pressed = False
             self.state.pointer_position = None
             self.state.press_position = None
-            self.state.focused = False
 
             node = self._editable.get_node(FocusNode)
             if isinstance(node, FocusNode):
                 node.release_focus()
-            self._editable.state.focused = False
 
         self._sync_editable_colors()
         self._update_label_state()

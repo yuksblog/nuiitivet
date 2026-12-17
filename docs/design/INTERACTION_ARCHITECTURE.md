@@ -261,6 +261,7 @@ sequenceDiagram
   `_apply_mouse_cursor` calls it.
 - Only `Window.request_focus` gives a `FocusNode` the focus, or takes it,
   while its owner is in a window.
+- Only `FocusNode._set_focused` writes `InteractionState.focused`.
 - `_last_input_source` is written by the window's pointer press dispatch,
   its key press dispatch and an action of assistive technology only.
 - The Tab stops, the members of a `stop_group` and whether `_focused_node`
