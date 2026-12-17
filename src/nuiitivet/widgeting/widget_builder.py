@@ -125,6 +125,14 @@ def _require_widget_instance(widget):
     return widget
 
 
+def _contain_failure(exc: Exception, widget: object, site: str) -> None:
+    """Log and report what ``widget``'s ``site`` raised, from inside the ``except`` block."""
+    owner = type(widget).__name__
+    key = f"widget_builder_contained_exc:{site}:{owner}"
+    exception_once_per_exc(_logger, key, "%s raised (widget=%s)", site, owner)
+    report_contained(exc, owner=owner, site=site)
+
+
 @dataclass
 class ScopeMetadata:
     """Metadata captured for each registered scope."""
@@ -556,12 +564,8 @@ class BuilderHostMixin:
             self._built = built
             try:
                 built.mount(getattr(self, "_app", None))
-            except Exception:
-                exception_once(
-                    _logger,
-                    "widget_builder_mount_built_mount_exc",
-                    "built.mount raised in _mount_built",
-                )
+            except Exception as exc:
+                _contain_failure(exc, built, "mount")
 
     def _unmount_built(self) -> None:
         built = getattr(self, "_built", None)
@@ -569,12 +573,8 @@ class BuilderHostMixin:
             return
         try:
             built.unmount()
-        except Exception:
-            exception_once(
-                _logger,
-                "widget_builder_unmount_built_exc",
-                "built.unmount raised in _unmount_built",
-            )
+        except Exception as exc:
+            _contain_failure(exc, built, "unmount")
         self._release_built(built)
         self._built = None
         self._build_ctx = None
@@ -661,19 +661,15 @@ class BuilderHostMixin:
         if self._built is not None:
             handler = getattr(self._built, "handle_back_event", None)
             if callable(handler):
+                built = self._built
                 try:
                     result = handler()
                     if inspect.isawaitable(result):
                         return bool(await result)
                     return bool(result)
-                except Exception:
+                except Exception as exc:
                     # Fail open to avoid trapping navigation.
-                    exception_once(
-                        _logger,
-                        "widget_builder_handle_back_event_exc",
-                        "handle_back_event raised (child=%s)",
-                        type(self._built).__name__,
-                    )
+                    _contain_failure(exc, built, "handle_back_event")
                     return True
         return True
 
@@ -924,16 +920,15 @@ class BuilderHostMixin:
         self._register_scope(scope)
         if self._schedule_scope_recomposition(scope.identifier):
             return
+        self._invalidate_contained()
+
+    def _invalidate_contained(self) -> None:
         invalidate = getattr(self, "invalidate", None)
         if callable(invalidate):
             try:
                 invalidate()
-            except Exception:
-                exception_once(
-                    _logger,
-                    "widget_builder_invalidate_scope_invalidate_exc",
-                    "invalidate() raised during scope invalidation",
-                )
+            except Exception as exc:
+                _contain_failure(exc, self, "invalidate() for a scope")
 
     def invalidate_scope_id(self, scope_id: str) -> None:
         """Rebuild the scope ``scope_id`` names at the start of the next frame.
@@ -946,16 +941,7 @@ class BuilderHostMixin:
         """
         if self._schedule_scope_recomposition(scope_id):
             return
-        invalidate = getattr(self, "invalidate", None)
-        if callable(invalidate):
-            try:
-                invalidate()
-            except Exception:
-                exception_once(
-                    _logger,
-                    "widget_builder_invalidate_scope_id_invalidate_exc",
-                    "invalidate() raised during scope_id invalidation",
-                )
+        self._invalidate_contained()
 
     def _handle_scope_invalidation(self, scope_id: str) -> bool:
         return self._schedule_scope_recomposition(scope_id)
@@ -968,16 +954,7 @@ class BuilderHostMixin:
         self._dirty_scopes.add(scope_id)
         first_insert = _queue_scope_recomposition(self, scope_id)
         if first_insert:
-            invalidate = getattr(self, "invalidate", None)
-            if callable(invalidate):
-                try:
-                    invalidate()
-                except Exception:
-                    exception_once(
-                        _logger,
-                        "widget_builder_schedule_scope_recomposition_invalidate_exc",
-                        "invalidate() raised while scheduling scope recomposition",
-                    )
+            self._invalidate_contained()
         if getattr(self, "_app", None) is None:
             flush_scope_recompositions()
         return True

@@ -6,7 +6,7 @@ import asyncio
 import logging
 from typing import Any, Callable, List, Optional, Tuple, TypeVar
 
-from ..common.contained import report_contained
+from ..common.contained import callback_owner, report_contained
 from ..common.logging_once import exception_once, exception_once_per_exc
 from ..observable.protocols import OwnedSubscription, StateBase, SubscriptionOwner
 from ..runtime.threading import assert_ui_thread
@@ -221,7 +221,7 @@ class LifecycleHostMixin(SubscriptionOwner):
                 report_contained(
                     exc,
                     owner=type(self).__name__,
-                    site=f"dispose callback {dispose_callback!r}",
+                    site=f"dispose callback {callback_owner(dispose_callback)}",
                 )
         self._dispose_callbacks.clear()
         # Cancel any still-running async mount callbacks
