@@ -570,7 +570,7 @@ def test_the_handler_task_listener_hears_an_async_event_handler() -> None:
 def test_a_restart_whose_new_process_ended_fails_at_once(tmp_path: Path) -> None:
     ended = subprocess.Popen([sys.executable, "-c", "pass"])
     ended.wait()
-    client = BridgeClient("127.0.0.1", 1, discovery_path=tmp_path / "missing.json", run="a", pid=ended.pid)
+    client = BridgeClient(1, discovery_path=tmp_path / "missing.json", run="a", pid=ended.pid)
 
     with mock.patch.object(client, "_post", return_value={"restarting": True, "restore": True}):
         with pytest.raises(BridgeNotFoundError, match="ended before it answered"):
@@ -752,7 +752,7 @@ def test_a_restart_whose_app_does_not_close_is_not_left_armed(tmp_path: Path) ->
     try:
         port = bridge.port
         assert port is not None
-        BridgeClient("127.0.0.1", port)._post("/restart", {"fresh": True})
+        BridgeClient(port)._post("/restart", {"fresh": True})
         pump.join()
     finally:
         bridge.shutdown()
