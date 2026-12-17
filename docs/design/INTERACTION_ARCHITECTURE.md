@@ -148,14 +148,15 @@ flowchart LR
     window -- "the open entries the keyboard reaches" --> overlay
     window -- "whether a subtree is hidden" --> blockers
     window -- "the children the walk descends into" --> containers
-    window -- "moves the focus among the stops" --> interaction
+    window -- "moves the focus" --> interaction
     interaction -- "requests the focus" --> window
     interaction -- "the members of a stop group" --> window
     events -- "clears the focus a press left" --> window
     roving -- "how its parts share one stop" --> interaction
     interaction -- "moves a scope's current member" --> roving
+    interaction -- "the focus entered or left a part" --> roving
     roving -- "reads how the user drives the app" --> window
-    roving -- "clears its focus" --> window
+    roving -- "moves the focus among its parts" --> window
     roving -- "scrolls an unbuilt item's slot on screen" --> viewport
     assistive -- "marks the input as the keyboard" --> window
     assistive -- "focuses a widget, or a part of it" --> interaction

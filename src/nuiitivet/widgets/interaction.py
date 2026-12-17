@@ -1010,6 +1010,10 @@ class FocusNode(InteractionNode):
     Traversable nodes given the same ``stop_group`` object share one Tab stop,
     wherever they sit in the tree: the focused member, else the first member
     whose ``stop_preferred`` answers True, else the first member.
+
+    ``on_focus_within_change`` hears the focus arrive at this node or a node
+    that bubbles to it, with True, and leave them all, with False. It runs
+    after the window's focus has moved, so it can read where the focus went.
     """
 
     def __init__(
@@ -1019,6 +1023,7 @@ class FocusNode(InteractionNode):
         stop_group: object = None,
         stop_preferred: Optional[Callable[[], bool]] = None,
         on_focus_change: Optional[FocusChangeCallback] = None,
+        on_focus_within_change: Optional[Callable[[bool], None]] = None,
         on_key: Optional[Callable[[str, int], bool]] = None,
         on_key_up: Optional[Callable[[str, int], bool]] = None,
         on_text: Optional[Callable[[str], bool]] = None,
@@ -1037,6 +1042,7 @@ class FocusNode(InteractionNode):
         self._claims_back = claims_back
         self._on_back = on_back
         self._on_focus_change = on_focus_change
+        self._on_focus_within_change = on_focus_within_change
         self._on_key = on_key
         self._on_key_up = on_key_up
         self._on_text = on_text
@@ -1186,6 +1192,30 @@ class FocusNode(InteractionNode):
             source,
             error_key="focus_source_callback",
             error_msg="Focus change callback raised",
+            owner_name=owner_name,
+        )
+
+    def focus_chain(self) -> list["FocusNode"]:
+        """Return this node and every node it bubbles to, innermost first."""
+        chain: list[FocusNode] = []
+        seen: set[int] = set()
+        node: Optional[FocusNode] = self
+        while node is not None and id(node) not in seen:
+            seen.add(id(node))
+            chain.append(node)
+            node = node.parent
+        return chain
+
+    def notify_focus_within(self, within: bool) -> None:
+        """Tell this node the focus arrived at its chain, or left it; the window calls it."""
+        if self._on_focus_within_change is None:
+            return
+        owner_name = type(self.owner).__name__ if self.owner is not None else "<none>"
+        invoke_event_handler(
+            self._on_focus_within_change,
+            within,
+            error_key="focus_within_callback",
+            error_msg="Focus within callback raised",
             owner_name=owner_name,
         )
 

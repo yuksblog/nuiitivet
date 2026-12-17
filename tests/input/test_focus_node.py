@@ -1,9 +1,12 @@
+from typing import Callable, Optional
+
+from nuiitivet.layout.column import Column
 from nuiitivet.runtime.app import App
 from nuiitivet.runtime.window import Window
 from nuiitivet.widgeting.widget import Widget
 from nuiitivet.modifiers.focus import focusable
 from nuiitivet.widgets.box import Box
-from nuiitivet.widgets.interaction import FocusNode, InteractionRegion
+from nuiitivet.widgets.interaction import FocusNode, InteractionHostMixin, InteractionRegion
 
 
 class TestWidget(Widget):
@@ -132,5 +135,79 @@ def test_key_event_bubbling():
 
     assert child_keys == ["b"]
     assert parent_keys == ["b"]
+
+    app.root.unmount()
+
+
+class _Group(InteractionHostMixin, Column):
+    """A column whose focus node, no Tab stop, records where the focus is when it hears it arrive or leave."""
+
+    def __init__(self, children, heard: list, on_leave: Optional[Callable[[], None]] = None) -> None:
+        super().__init__(children)
+        self._heard = heard
+        self._on_leave = on_leave
+        self.add_node(FocusNode(traversable=False, on_focus_within_change=self._within))
+
+    def _within(self, within: bool) -> None:
+        window = self._app
+        self._heard.append((within, window._focused_node.owner if window._focused_node else None))
+        if not within and self._on_leave is not None:
+            self._on_leave()
+
+
+def test_a_node_hears_the_focus_enter_and_leave_its_subtree_after_the_move():
+    heard: list = []
+    inside_a = TestWidget().modifier(focusable())
+    inside_b = TestWidget().modifier(focusable())
+    outside = TestWidget().modifier(focusable())
+    group = _Group([inside_a, inside_b], heard)
+    root = Column([group, outside])
+
+    app = App(Window(content=root)).main_window
+    app.root.mount(app)
+
+    inside_a.get_node(FocusNode).request_focus()
+    assert heard == [(True, inside_a)]
+
+    # A move inside the subtree is neither an arrival nor a departure.
+    inside_b.get_node(FocusNode).request_focus()
+    assert heard == [(True, inside_a)]
+
+    # The handler reads the node the focus went to.
+    outside.get_node(FocusNode).request_focus()
+    assert heard == [(True, inside_a), (False, outside)]
+
+    app.request_focus(None)
+    assert heard == [(True, inside_a), (False, outside)]
+
+    app.root.unmount()
+
+
+def test_a_handler_that_moves_the_focus_on_ends_the_announcement():
+    outer_heard: list = []
+    inner_heard: list = []
+    inside_inner = TestWidget().modifier(focusable())
+    beside_inner = TestWidget().modifier(focusable())
+    outside = TestWidget().modifier(focusable())
+
+    def refocus_beside() -> None:
+        beside_inner.get_node(FocusNode).request_focus()
+
+    inner = _Group([inside_inner], inner_heard, on_leave=refocus_beside)
+    outer = _Group([inner, beside_inner], outer_heard)
+    root = Column([outer, outside])
+
+    app = App(Window(content=root)).main_window
+    app.root.mount(app)
+
+    inside_inner.get_node(FocusNode).request_focus()
+    outer_heard.clear()
+
+    # The inner group sends the focus back into the outer group as it leaves:
+    # the outer group never hears that the focus left it.
+    outside.get_node(FocusNode).request_focus()
+    assert app._focused_node is beside_inner.get_node(FocusNode)
+    assert inner_heard[-1] == (False, outside)
+    assert all(within for within, _ in outer_heard)
 
     app.root.unmount()

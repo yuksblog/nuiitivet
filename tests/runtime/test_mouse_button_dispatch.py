@@ -50,11 +50,13 @@ class _FakeApp:
         self._focused_node = None
         self._pointer_capture_manager = PointerCaptureManager()
         self.focus_requests = []
+        self._focus_requests = 0
 
     def invalidate(self):
         self._dirty = True
 
     def request_focus(self, node):
+        self._focus_requests += 1
         self.focus_requests.append(node)
         self._focused_node = node
 
@@ -96,6 +98,33 @@ def test_right_press_on_empty_area_does_not_blur():
 def test_left_press_on_empty_area_blurs():
     w = _RecordWidget()
     app = _FakeApp(_Root(w, hit=False))
+    app._focused_node = object()
+
+    app_events.dispatch_mouse_press(app, 5, 5, button=BUTTON_LEFT)
+
+    assert app.focus_requests == [None]
+
+
+def test_a_left_press_that_asks_for_the_focused_node_keeps_it():
+    """A press off the focused widget whose handler asks for the node already focused does not blur it."""
+    focused = object()
+
+    class _RefocusWidget(_RecordWidget):
+        def on_pointer_event(self, event: PointerEvent) -> bool:
+            app.request_focus(focused)
+            return super().on_pointer_event(event)
+
+    app = _FakeApp(_Root(_RefocusWidget()))
+    app._focused_node = focused
+
+    app_events.dispatch_mouse_press(app, 5, 5, button=BUTTON_LEFT)
+
+    assert app.focus_requests == [focused]
+    assert app._focused_node is focused
+
+
+def test_a_left_press_that_asks_for_no_focus_blurs():
+    app = _FakeApp(_Root(_RecordWidget()))
     app._focused_node = object()
 
     app_events.dispatch_mouse_press(app, 5, 5, button=BUTTON_LEFT)

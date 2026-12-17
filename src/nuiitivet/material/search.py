@@ -70,8 +70,10 @@ from nuiitivet.rendering.skia import (
 from nuiitivet.theme.resolver import resolve_color_to_rgba
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
 from nuiitivet.widgeting.callbacks import StrCallback, invoke_event_handler
+from nuiitivet.common.back_reference import weak_method_call
+from nuiitivet.widgeting.context_lookup import find_window
 from nuiitivet.widgets.editable_text import EditableText
-from nuiitivet.widgets.interaction import FocusChangeCallback, FocusSource
+from nuiitivet.widgets.interaction import FocusChangeCallback, FocusNode, FocusSource, InteractionHostMixin
 from nuiitivet.widgets.input_filter import InputFilterLike
 from nuiitivet.widgets.semantics import SemanticsNode
 
@@ -262,6 +264,14 @@ class _SearchBarCore(InteractiveWidget):
     def focus(self) -> None:
         """Programmatically focus the bar (keyboard-style focus)."""
         self._editable.focus()
+
+    def _request_focus(self, source: FocusSource) -> None:
+        node = self._editable.get_node(FocusNode)
+        if isinstance(node, FocusNode):
+            node.request_focus(source)
+
+    def _is_composing(self) -> bool:
+        return self._editable._state_internal.value.is_composing
 
     def corner_radii_pixels(self, width: float, height: float) -> Tuple[float, float, float, float]:
         """Fully rounded: ``md.comp.search-bar.container.shape``."""
@@ -455,12 +465,17 @@ class _SearchBarCore(InteractiveWidget):
             icon.paint(canvas, x + ix, y + iy, iw, ih)
 
 
-class _SearchPane(Widget):
+class _SearchPane(InteractionHostMixin, Widget):
     """The box a search bar is given, with the bar inset inside it.
 
-    Owns the 24dp <-> 12dp margin animation. The child is the bar itself, or
-    the bar wrapped in a popup modifier — either way it is laid out at the
-    inset rect, so a popup anchored to it tracks the animation.
+    Owns the 24dp <-> 12dp margin animation: the bar takes the focused margin
+    while it holds the focus or while ``is_open`` holds True. The child is the
+    bar itself, or the bar wrapped in a popup modifier — either way it is laid
+    out at the inset rect, so a popup anchored to it tracks the animation.
+
+    Given ``on_key`` or ``on_focus_within_change``, the pane holds a focus
+    node that is no Tab stop: the keys the bar leaves bubble to it, and it
+    hears the focus enter and leave the bar and its icons.
     """
 
     def __init__(
@@ -468,25 +483,36 @@ class _SearchPane(Widget):
         child: Widget,
         *,
         core: _SearchBarCore,
+        is_open: Optional[ReadOnlyStateProtocol[bool]] = None,
+        on_key: Optional[Callable[[str, int], bool]] = None,
+        on_focus_within_change: Optional[Callable[[bool], None]] = None,
         width: SizingLike = None,
     ) -> None:
         super().__init__(width=width)
         self._child = child
         self._core = core
+        self._is_open = is_open
         self._margin = Animatable(core._dense.margin, motion=SEARCH_BAR_FOCUS_MARGIN)
         self.add_child(child)
+        if on_key is not None or on_focus_within_change is not None:
+            self.add_node(
+                FocusNode(traversable=False, on_key=on_key, on_focus_within_change=on_focus_within_change)
+            )
 
     def on_mount(self) -> None:
-        """Track focus for the margin target, and relayout as it animates."""
+        """Track focus and the open container for the margin target, and relayout as it animates."""
         super().on_mount()
         # Bound rather than subscribed bare: a running Animatable is held by
         # the clock, so a bare subscribe keeps every unmounted pane alive.
         self.bind(self._margin.subscribe(lambda _v: self.mark_needs_layout()))
-        self._observe(self._core.focused, self._on_focus_changed)
+        self._observe(self._core.focused, self._on_active_changed)
+        if self._is_open is not None:
+            self._observe(self._is_open, self._on_active_changed)
 
-    def _on_focus_changed(self, focused: bool) -> None:
+    def _on_active_changed(self, _value: bool) -> None:
+        active = self._core.focused.value or (self._is_open is not None and bool(self._is_open.value))
         style = self._core._dense
-        self._margin.target = style.focused_margin if focused else style.margin
+        self._margin.target = style.focused_margin if active else style.margin
 
     def _bar_rect(self, width: int, height: int) -> Tuple[int, int, int, int]:
         """Return the bar's rect inside this box: inset, capped, centred.
@@ -560,11 +586,15 @@ class _SearchPane(Widget):
         return None
 
 
-class _DockedContainer(Widget):
+class _DockedContainer(InteractionHostMixin, Widget):
     """The docked container: the surface below the bar.
 
     ``md.comp.search-view.contained.docked.results.shape`` (medium rounding) on
     ``surface-container-high``, with no elevation.
+
+    The surface holds a focus node that no press and no Tab focuses: the
+    content's Escape bubbles to it. A press on the surface outside the
+    content's own controls calls ``on_surface_press`` in place of focusing it.
     """
 
     def __init__(
@@ -574,13 +604,31 @@ class _DockedContainer(Widget):
         style: DockedSearchBarStyle,
         bar_rect: Callable[[], Optional[Tuple[float, float, float, float]]],
         viewport_height: Callable[[], Optional[int]],
+        on_back: Optional[Callable[[], None]] = None,
+        on_focus_within_change: Optional[Callable[[bool], None]] = None,
+        on_surface_press: Optional[Callable[[], None]] = None,
     ) -> None:
         super().__init__()
         self._content = content
         self._style = style
         self._bar_rect = bar_rect
         self._viewport_height = viewport_height
+        self._on_surface_press = on_surface_press
         self.add_child(content)
+        self.add_node(
+            FocusNode(
+                traversable=False,
+                claims_back=(lambda: True) if on_back is not None else None,
+                on_back=on_back,
+                on_focus_within_change=on_focus_within_change,
+            )
+        )
+        self.enable_click()
+
+    def request_focus_from_pointer(self) -> None:
+        """Hand a press on the surface to ``on_surface_press``; the surface takes no focus."""
+        if self._on_surface_press is not None:
+            self._on_surface_press()
 
     def _resolvable_theme(self) -> "Theme | None":
         from nuiitivet.widgeting.context_lookup import is_premature_lookup
@@ -802,13 +850,16 @@ class DockedSearchBar(ComposableWidget):
                                          bar already holds it, so the tap
                                          itself is a trigger
     User edits the text                  Open, even if it was just closed
+    Down in the bar                      Open; when already open, focus the
+                                         container's first Tab stop
     Enter                                Close when *close_on_enter*
     Escape                               Close, leaving the bar focused —
                                          typing reopens. With nothing to
                                          close, Escape is not claimed
-    Focus lost, or a tap outside         Close. The bar is *not* outside: a
-                                         tap there moves the caret and the
-                                         container stays up
+    The focus leaves the bar and the     Close. The bar and the container
+    container, or a tap outside          are not outside: a tap on either,
+                                         or a move between them, keeps the
+                                         container up
     ==================================== ==================================
 
     The edit trigger is what makes "Enter closes the panel, results render on
@@ -818,10 +869,17 @@ class DockedSearchBar(ComposableWidget):
     the bar in after a pick stays closed. The tap trigger covers the pointer
     half of the same gap.
 
+    Inside the container the content's own keys move the focus, as the
+    arrows do in a ``ListGroup``. Choosing an item is the content's own
+    ``on_click``; the container stays up until the application closes it.
+    A tap on the container's surface, off the content's controls, focuses
+    the bar, so typing goes on. Whenever the container closes with the focus
+    inside it, the focus returns to the bar.
+
     Escape rides the window's back-event path, which closes the topmost
-    overlay entry — this container, when it is open — without moving focus.
-    When the container is closed the path declines the key, so an enclosing
-    handler (a dialog, the navigator) still sees it.
+    overlay entry — this container, when it is open. When the container is
+    closed the path declines the key, so an enclosing handler (a dialog, the
+    navigator) still sees it.
     """
 
     def __init__(
@@ -923,7 +981,13 @@ class DockedSearchBar(ComposableWidget):
             style=self._style,
             bar_rect=lambda: self._core.global_visual_rect,
             viewport_height=self._viewport_height,
+            on_back=weak_method_call(self._close),
+            on_focus_within_change=weak_method_call(self._handle_focus_within),
+            on_surface_press=weak_method_call(self._focus_bar_from_pointer),
         )
+        # True while this widget gives the focus back to the bar: that focus must not reopen the container.
+        self._returning_focus = False
+        self._observe(self._is_open, self._apply_open)
 
     def _viewport_height(self) -> Optional[int]:
         """Return the window's height, read from the topmost laid-out ancestor.
@@ -963,15 +1027,18 @@ class DockedSearchBar(ComposableWidget):
         self._core.focus()
 
     def _handle_focus_change(self, focused: bool, source: FocusSource) -> None:
-        """Drive the container from every focus announcement, then forward.
+        """Open the container on every focus announcement, then forward.
 
         Announcements, not ``core.focused`` transitions: a pointer press on the
         already-focused bar re-announces ``focused=True`` (focus itself cannot
         change, so no transition ever fires), and that announcement is the only
         signal a tap on the bar produces once the container was closed by Enter
         or by the application. It is what reopens the container for that tap.
+        A blur closes nothing here: the focus may be on its way into the
+        container, which :meth:`_handle_focus_within` learns once it arrived.
         """
-        self._is_open.value = bool(focused)
+        if focused and not self._returning_focus:
+            self._is_open.value = True
         if self._on_focus_change is not None:
             invoke_event_handler(
                 self._on_focus_change,
@@ -981,6 +1048,62 @@ class DockedSearchBar(ComposableWidget):
                 error_msg="DockedSearchBar on_focus_change raised",
                 owner_name=type(self).__name__,
             )
+
+    def _focus_owner(self) -> Optional[Widget]:
+        """Return the widget whose node holds the window's focus, or ``None``."""
+        window = find_window(self._core)
+        node = window._focused_node if window is not None else None
+        return node.owner if node is not None else None
+
+    def _holds(self, part: Widget) -> bool:
+        """Return whether the focus is on ``part`` or inside it."""
+        widget: Optional["WidgetKernel"] = self._focus_owner()
+        while widget is not None:
+            if widget is part:
+                return True
+            widget = widget._parent
+        return False
+
+    def _handle_focus_within(self, within: bool) -> None:
+        """Close the container once the focus has left both the bar and the container."""
+        if within or self._holds(self._core) or self._holds(self._container):
+            return
+        self._is_open.value = False
+
+    def _apply_open(self, opened: bool) -> None:
+        """Give the focus back to the bar when the container closes with the focus inside it."""
+        if opened or not self._holds(self._container):
+            return
+        window = find_window(self._core)
+        source = window._last_input_source if window is not None else FocusSource.KEYBOARD
+        self._returning_focus = True
+        try:
+            self._core._request_focus(source)
+        finally:
+            self._returning_focus = False
+
+    def _close(self) -> None:
+        self._is_open.value = False
+
+    def _focus_container(self) -> bool:
+        """Focus the container's first Tab stop; False when it has none."""
+        window = find_window(self._core)
+        if window is None or getattr(self._container, "_app", None) is None:
+            return False
+        return window._focus_first_stop_in(self._container)
+
+    def _handle_bar_key(self, key: str, modifier_keys: int) -> bool:
+        """Take Down from the bar: open the container, or move the focus into the open one."""
+        if key != "down" or modifier_keys or self._core._is_composing():
+            return False
+        if not self._is_open.value:
+            self._is_open.value = True
+            return True
+        return self._focus_container()
+
+    def _focus_bar_from_pointer(self) -> None:
+        """Give the focus to the bar for a press on the container's surface, so typing goes on."""
+        self._core._request_focus(FocusSource.POINTER)
 
     def _handle_user_edit(self, text: str) -> None:
         """Reopen the container for text the user typed, then tell the application.
@@ -1041,7 +1164,14 @@ class DockedSearchBar(ComposableWidget):
                 flip=False,
             )
         )
-        return _SearchPane(anchored, core=self._core, width=self._width)
+        return _SearchPane(
+            anchored,
+            core=self._core,
+            is_open=self._is_open,
+            on_key=weak_method_call(self._handle_bar_key),
+            on_focus_within_change=weak_method_call(self._handle_focus_within),
+            width=self._width,
+        )
 
 
 __all__ = ["SearchBar", "DockedSearchBar"]
