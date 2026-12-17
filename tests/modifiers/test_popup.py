@@ -495,6 +495,42 @@ class TestPopupFactory:
 
 
 # ---------------------------------------------------------------------------
+# The content follows a moving anchor
+# ---------------------------------------------------------------------------
+
+
+class _Spacer(_FixedWidget):
+    """A widget whose height the test changes, moving everything below it."""
+
+    def grow(self, height: int) -> None:
+        self._pref_h = int(height)
+        self.mark_needs_layout()
+
+
+async def test_popup_content_follows_an_anchor_that_moves(nuiitivet_app) -> None:
+    from nuiitivet.layout.column import Column
+    from nuiitivet.observable.value import State
+
+    spacer = _Spacer(10, 10)
+    anchor = _FixedWidget(80, 40)
+    content = _FixedWidget(120, 80)
+    is_open = State(False)
+    app = nuiitivet_app(
+        Column([spacer, anchor.modifier(popup(content, is_open=is_open, passthrough=True))]), size=(400, 400)
+    )
+    is_open.value = True
+    await app.idle()
+    placed = content.global_layout_rect
+    assert placed is not None and placed[1] == 50
+
+    spacer.grow(60)
+    await app.idle()
+
+    placed = content.global_layout_rect
+    assert placed is not None and placed[1] == 100
+
+
+# ---------------------------------------------------------------------------
 # Export from nuiitivet.modifiers
 # ---------------------------------------------------------------------------
 

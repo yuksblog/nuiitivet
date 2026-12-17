@@ -51,6 +51,7 @@ from nuiitivet.common.back_reference import weak_method_call
 from nuiitivet.input.cursor import MouseCursor
 from nuiitivet.layout.column import Column
 from nuiitivet.layout.container import Container
+from nuiitivet.layout.layout_utils import unwatch_placement_inputs, watch_placement_inputs
 from nuiitivet.layout.scroll_viewport import reveal_widget
 from nuiitivet.layout.scrollable import VerticalScrollable
 from nuiitivet.rendering.padding import PaddingLike
@@ -680,7 +681,25 @@ class _DockedContainer(Widget):
         self._style = style
         self._bar_rect = bar_rect
         self._viewport_height = viewport_height
+        # The bar width and the viewport height the last measure read.
+        self._measured_against: Optional[Tuple[Optional[int], Optional[int]]] = None
         self.add_child(content)
+
+    def on_mount(self) -> None:
+        super().on_mount()
+        watch_placement_inputs(self)
+
+    def on_unmount(self) -> None:
+        unwatch_placement_inputs(self)
+        super().on_unmount()
+
+    def placement_inputs_changed(self) -> bool:
+        """Whether the bar's width or the viewport's height has changed since the last measure."""
+        return self._measured_against is not None and self._measure_inputs() != self._measured_against
+
+    def _measure_inputs(self) -> Tuple[Optional[int], Optional[int]]:
+        bar = self._bar_rect()
+        return (int(bar[2]) if bar is not None else None, self._viewport_height())
 
     def _resolvable_theme(self) -> "Theme | None":
         from nuiitivet.widgeting.context_lookup import is_premature_lookup
@@ -707,19 +726,19 @@ class _DockedContainer(Widget):
         ``_AnchoredOverlayPosition.layout`` measures its child through
         ``preferred_size(child)`` with no constraints at all, so an overlay's
         content is always measured unbounded. The viewport is resolved from the
-        tree instead.
+        tree instead, and the container is measured again when the bar's width
+        or the viewport's height changes.
         """
         style = self._style
 
-        bar = self._bar_rect()
-        if bar is not None:
-            width = int(bar[2])
+        bar_width, viewport = self._measured_against = self._measure_inputs()
+        if bar_width is not None:
+            width = bar_width
         elif max_width is not None:
             width = min(int(max_width), int(style.bar.max_width))
         else:
             width = int(style.bar.min_width)
 
-        viewport = self._viewport_height()
         if viewport is None and max_height is not None:
             viewport = int(max_height)
 
@@ -1372,8 +1391,9 @@ class DockedSearchBar(ComposableWidget):
         """Return the pane, with a popup anchored to the inset bar.
 
         The popup's ``offset`` is constant: ``OverlayPosition.anchored``
-        re-resolves the anchor rect on every layout pass, so anchoring to the
-        bar (rather than to the pane) tracks the margin animation for free.
+        places the container again in each frame that moves the anchor, so
+        anchoring to the bar (rather than to the pane) tracks the margin
+        animation.
 
         ``flip=False`` keeps the container below the bar even when the window
         is too short for it: it overflows downwards rather than opening
