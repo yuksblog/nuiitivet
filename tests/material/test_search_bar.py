@@ -787,3 +787,19 @@ async def test_a_close_by_the_app_returns_the_focus_to_the_bar(nuiitivet_app) ->
     assert case.bar_focused()
     assert not case.bar._core.should_show_focus_ring
     assert not case.is_open.value
+
+
+async def test_disabling_the_focused_suggestion_drops_the_focus_and_closes_the_container(nuiitivet_app) -> None:
+    """The item gives the focus up through the window, so it has left the bar and the container both."""
+    case = _Suggestions(nuiitivet_app)
+    await case.open_from_the_bar()
+    case.app.key("down")
+    await case.app.idle()
+    assert case.focused_owner() is case.items[0]
+
+    case.items[0].disabled = True
+    await case.app.idle()
+
+    assert case.app.window._focused_node is None
+    assert not case.is_open.value
+    assert not case.bar_focused()

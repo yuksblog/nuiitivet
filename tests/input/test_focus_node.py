@@ -183,6 +183,24 @@ def test_a_node_hears_the_focus_enter_and_leave_its_subtree_after_the_move():
     app.root.unmount()
 
 
+def test_a_released_focus_is_heard_leaving_the_subtree():
+    heard: list = []
+    inside = TestWidget().modifier(focusable())
+    group = _Group([inside], heard)
+
+    app = App(Window(content=Column([group]))).main_window
+    app.root.mount(app)
+
+    node = inside.get_node(FocusNode)
+    node.request_focus()
+    node.release_focus()
+
+    assert app._focused_node is None
+    assert heard == [(True, inside), (False, None)]
+
+    app.root.unmount()
+
+
 def test_a_handler_that_moves_the_focus_on_ends_the_announcement():
     outer_heard: list = []
     inner_heard: list = []
