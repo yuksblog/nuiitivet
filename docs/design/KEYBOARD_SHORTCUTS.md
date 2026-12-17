@@ -142,6 +142,6 @@ flowchart LR
 - A binding fires only from the `ShortcutNode` of a widget in the window's
   tree.
 - `is_foreground` is false for a `ShortcutNode`'s owner that
-  `_iter_focus_traversal` from `_focus_traversal_root()` does not reach.
+  `_iter_focus_traversal` from `_focus_traversal_roots()` does not reach.
 - `input/shortcut.py` and `input/codes.py` import nothing from `widgets/`,
   `modifiers/`, `runtime/` or `backends/`.

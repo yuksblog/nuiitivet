@@ -203,8 +203,7 @@ class MenuBarWidget(ComposableWidget):
             return
 
         popup = _MenuBarPopup(self, self._build_popup_entries(item.submenu), autofocus=autofocus)
-        if rebuilt_from is not None and rebuilt_from < len(popup._focusable_items):
-            popup._open_item = popup._focusable_items[rebuilt_from]
+        popup._open_at(rebuilt_from)
         position = OverlayPosition.anchored(
             lambda: top.global_visual_rect,
             target_anchor="bottom-left",
@@ -226,10 +225,8 @@ class MenuBarWidget(ComposableWidget):
         if focus_first:
             popup.focus_first_item()
         elif rebuilt_from is not None:
-            refocused = popup._keyboard_open_item()
             # Shown on a mounted overlay, the item is mounted already.
-            if refocused is not None and getattr(refocused, "_app", None) is not None:
-                popup._focus_item(refocused)
+            popup._focus_open_item()
         self._subscribe_open_items(item.submenu)
 
     def close_menu(self) -> None:
@@ -317,9 +314,7 @@ class MenuBarWidget(ComposableWidget):
         held_focus = False
         if isinstance(popup, Menu) and popup._holds_focus():
             held_focus = True
-            focused = popup._focused_item()
-            if focused is not None:
-                rebuilt_from = popup._focusable_items.index(focused)
+            rebuilt_from = popup._focused_position()
         self._open(
             self._open_index,
             from_keyboard=self._opened_from_keyboard,

@@ -427,9 +427,12 @@ class Overlay(ComposableWidget):
     def occluding_content_widget(self) -> Widget | None:
         """Return the content of the topmost entry shown with ``passthrough=False``.
 
-        ``None`` means nothing blocks, and the content behind the overlay is
-        still reachable from the keyboard. An entry counts until its exit
+        ``None`` means no such entry is open. An entry counts until its exit
         motion ends.
+
+        It is not what the keyboard reaches: an entry with a
+        ``passthrough_rect`` counts here but traps no key. Ask
+        :meth:`keyboard_reachable_content_widgets` for that.
         """
         for layer in reversed(self._layer_stack.layers):
             if layer._passthrough:

@@ -164,9 +164,9 @@ flowchart LR
     class backend,window,overlay,blockers,containers,roving,assistive,viewport endpoint
 ```
 
-#### The focus settles each frame
+#### The focus settles after a layout
 
-The focus, kept on a widget the user can reach.
+The focus, kept on a widget the user can reach, after each layout.
 
 ```mermaid
 flowchart LR
@@ -217,7 +217,7 @@ flowchart LR
 | the roving widgets | a design system's widgets that move the focus among their parts, such as a menu, a slider and a list ([MATERIAL.md](MATERIAL.md)) |
 | the semantics tree | the bridge that carries an action of assistive technology to a widget: `runtime/semantics_tree.py` ([ACCESSIBILITY.md](ACCESSIBILITY.md)) |
 | the scroll viewports | the viewports that scroll a widget or a rect on screen: `layout/scroll_viewport.py` ([LAYOUT.md](LAYOUT.md)) |
-| the settle | the pass a dev bridge action or a test runs to bring the tree up to date outside a frame: `_interaction/action.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| the settle | the passes a driver runs to bring the tree up to date outside a frame: `_interaction/action.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 
 ### Sequence
 
@@ -259,13 +259,13 @@ sequenceDiagram
 - No pointer capture outlives the mount of its widget.
 - The OS cursor changes only through the window's `_mouse_cursor_sink`. Only
   `_apply_mouse_cursor` calls it.
-- Only `Window.request_focus` gives a `FocusNode` the focus while its owner
-  is in a window.
+- Only `Window.request_focus` gives a `FocusNode` the focus, or takes it,
+  while its owner is in a window.
 - `_last_input_source` is written by the window's pointer press dispatch,
   its key press dispatch and an action of assistive technology only.
 - The Tab stops, the members of a `stop_group` and whether `_focused_node`
-  is reachable all come from one walk: `_iter_focus_traversal` from
-  `_focus_traversal_root()`.
+  is reachable all come from one walk: `_iter_focus_traversal` from each of
+  `_focus_traversal_roots()`.
 - A Tab press reaches the innermost `FocusScope` around `_focused_node`
   before the Tab stops are collected.
 - Every backend hands every input event to the window's dispatch methods,

@@ -290,7 +290,8 @@ class DropdownField(ComposableWidget, Generic[T]):
             on_dismiss=weak_method_call(self._dismiss),
             style=style.menu if style is not None else None,
         )
-        self._menu._width_source = weak_method_call(self._field_width)
+        self._menu._match_width(weak_method_call(self._field_width))
+        self._mark_chosen()
 
         if self._options_source is not None:
             self._observe(self._options_source, self._apply_options)
@@ -350,28 +351,20 @@ class DropdownField(ComposableWidget, Generic[T]):
             MenuItem(option.label, on_click=partial(weak_method_call(self._pick), index))
             for index, option in enumerate(self._options)
         ]
-        self._mark_chosen()
         return list(self._items)
 
     def _mark_chosen(self) -> None:
         current = self.value
-        chosen: Optional[MenuItem] = None
-        for option, item in zip(self._options, self._items):
-            selected = current is not None and option.value == current
-            item._set_selected(selected)
-            if selected and chosen is None:
-                chosen = item
-        self._menu_open_item(chosen)
-
-    def _menu_open_item(self, item: Optional[MenuItem]) -> None:
-        menu = getattr(self, "_menu", None)
-        if menu is not None:
-            menu._open_item = item
+        chosen = next(
+            (index for index, option in enumerate(self._options) if current is not None and option.value == current),
+            None,
+        )
+        self._menu._choose(chosen)
 
     def _apply_options(self, options: Sequence[DropdownOption[T]]) -> None:
         self._options = tuple(options)
-        self._menu.items = self._build_items()
-        self._menu._rematerialize()
+        self._menu._replace_items(self._build_items())
+        self._mark_chosen()
         self._text.value = self._label_of(self.value)
         if not self._options:
             # An empty menu has nothing to focus or pick; it never opens either.

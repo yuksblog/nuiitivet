@@ -648,11 +648,9 @@ class Menu(InteractiveWidget):
         self._parent_item = parent_item
         self._focus_index = -1
         self._focusable_items: list[MenuItem] = []
-        # Set by a widget that owns the menu: the width to take in place of the
-        # style's bounds (a dropdown matches its field), and the item a
-        # keyboard-opened menu focuses in place of the first.
+        # Set by the menu's owner, through the calls at the end of the class.
         self._width_source: Callable[[], int | None] | None = None
-        self._open_item: MenuItem | None = None
+        self._open_position: int | None = None
 
         _shadows = elevation_shadows(effective_style.elevation)
 
@@ -804,7 +802,7 @@ class Menu(InteractiveWidget):
             nodes = [self.get_node(FocusNode)] + [item.get_node(FocusNode) for item in self._focusable_items]
             for node in nodes:
                 if isinstance(node, FocusNode):
-                    node._set_focused(False)
+                    node.release_focus()
 
         self._focus_index = -1
 
@@ -849,10 +847,6 @@ class Menu(InteractiveWidget):
                 return True
         return False
 
-    def _holds_focus(self) -> bool:
-        """True if the focus is anywhere in this menu — the surface included."""
-        return self.state.focused or self._holds_item_focus()
-
     def _item_mounted(self, item: MenuItem) -> None:
         """Make the open item current when the menu was opened from the keyboard.
 
@@ -879,10 +873,12 @@ class Menu(InteractiveWidget):
             self._focus_item(item)
 
     def _keyboard_open_item(self) -> MenuItem | None:
-        """The item a menu opened from the keyboard focuses: ``_open_item`` if enabled, else the first."""
-        item = self._open_item
-        if item is not None and item in self._focusable_items and not item.disabled:
-            return item
+        """The item a menu opened from the keyboard focuses: the one :meth:`_open_at` named, else the first."""
+        position = self._open_position
+        if position is not None and 0 <= position < len(self._focusable_items):
+            item = self._focusable_items[position]
+            if not item.disabled:
+                return item
         return self._first_enabled_item()
 
     def _rematerialize(self) -> None:
@@ -1085,6 +1081,52 @@ class Menu(InteractiveWidget):
         focus_node = self._focusable_items[index].get_node(FocusNode)
         if isinstance(focus_node, FocusNode):
             focus_node.request_focus(FocusSource.KEYBOARD)
+
+    # --- What its owner, such as a dropdown or the menu bar, asks of the menu ---
+
+    def _match_width(self, source: Callable[[], int | None]) -> None:
+        """Take the width ``source`` returns in place of the style's bounds; ``None`` from it keeps them."""
+        self._width_source = source
+
+    def _replace_items(self, items: list[MenuItem | SubMenuItem | MenuDivider]) -> None:
+        """Show ``items`` in place of the menu's entries."""
+        self.items = list(items)
+        self._rematerialize()
+
+    def _choose(self, position: int | None) -> None:
+        """Mark the item at ``position`` selected, and every other item not; ``None`` marks none.
+
+        A position counts the items without the dividers. A menu opened from
+        the keyboard then focuses the chosen item, as :meth:`_open_at` says.
+        """
+        for index, item in enumerate(self._focusable_items):
+            item._set_selected(index == position)
+        self._open_at(position)
+
+    def _open_at(self, position: int | None) -> None:
+        """Make the item at ``position`` the one a menu opened from the keyboard focuses.
+
+        A position counts the items without the dividers, and outlives a
+        change of the items. ``None``, a position past the last item or a
+        disabled item leaves it to the first enabled item.
+        """
+        self._open_position = position
+
+    def _focus_open_item(self) -> None:
+        """Focus the item a menu opened from the keyboard focuses, if it is mounted."""
+        item = self._keyboard_open_item()
+        if item is not None and getattr(item, "_app", None) is not None:
+            self._focus_item(item)
+
+    def _focused_position(self) -> int | None:
+        """The position of the item that holds the focus, counted without the dividers; ``None`` for none."""
+        if 0 <= self._focus_index < len(self._focusable_items):
+            return self._focus_index
+        return None
+
+    def _holds_focus(self) -> bool:
+        """True if the focus is anywhere in this menu — the surface included."""
+        return self.state.focused or self._holds_item_focus()
 
 
 def return_focus_to_opener(opener: InteractionHostMixin, menu: Menu | None, *, opened_from_keyboard: bool) -> None:
