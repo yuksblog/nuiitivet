@@ -101,3 +101,20 @@ def test_disabled_button_takes_no_focus(nuiitivet_app) -> None:
     node.request_focus(FocusSource.KEYBOARD)
     assert _focused_owner(app) is not later
     assert not later.state.focused
+
+
+def test_a_button_disabled_while_focused_gives_the_window_focus_up(nuiitivet_app) -> None:
+    enabled = State(True)
+    clicks: list[str] = []
+    app = nuiitivet_app(_build(enabled, clicks), size=(400, 200))
+    later = app.get(key="later").widget
+    app.key("tab")
+    app.key("tab")
+    assert _focused_owner(app) is later
+
+    enabled.value = False
+
+    assert app.window._focused_node is None
+    assert not later.state.focused
+    app.key("space", require_handled=False)
+    assert clicks == []

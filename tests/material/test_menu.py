@@ -195,7 +195,7 @@ def test_a_latched_focus_first_item_focuses_the_first_item_not_the_open_one(nuii
     # request for the first item, latched before the items mount, still means the first.
     items = [MenuItem("A"), MenuItem("B"), MenuItem("C")]
     menu = Menu(items=list(items), autofocus=False)
-    menu._open_item = items[2]
+    menu._open_at(2)
     assert menu.focus_first_item() is False
 
     nuiitivet_app(Container(padding=16, child=menu), size=(400, 300))

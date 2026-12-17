@@ -1061,6 +1061,18 @@ class FocusNode(InteractionNode):
         else:
             self._set_focused(True, source)
 
+    def release_focus(self) -> None:
+        """Take the focus from this node, if it holds it.
+
+        In a window the window drops its focus, so no key reaches the node
+        afterwards.
+        """
+        window = getattr(self.region, "_app", None) if self.region is not None else None
+        if window is not None and getattr(window, "_focused_node", None) is self:
+            window.request_focus(None)
+        else:
+            self._set_focused(False)
+
     @property
     def stop_preferred(self) -> bool:
         """Whether this node is the stop of its group while no member is focused."""

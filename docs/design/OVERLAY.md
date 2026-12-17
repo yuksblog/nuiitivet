@@ -385,10 +385,6 @@ sequenceDiagram
   the entry's outcome in the same call, unless the entry is in
   `_carried_entries`.
 - `Overlay._carried_entries` holds its entries weakly.
-- The window's focus walk and the shortcut dispatch ask for the entries the
-  keyboard reaches, never `occluding_content_widget()`: an entry with a
-  `passthrough_rect` leaves its anchor reachable to the pointer, and the
-  keyboard agrees.
 - `overlay/obstacles.py` holds every widget weakly: the keys of `_MARKS`,
   the overlays and the obstacles of `_REGISTRY`, and the widget and the
   overlay of each mark.

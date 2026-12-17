@@ -16,7 +16,7 @@ from nuiitivet.input.shortcut import ShortcutBinding, ShortcutScope
 from nuiitivet.layout.container import Container
 from nuiitivet.layout.row import Row
 from nuiitivet.material.interactive_widget import InteractiveWidget
-from nuiitivet.material.menu import Menu, MenuDivider, MenuItem, SubMenuItem
+from nuiitivet.material.menu import Menu, MenuDivider, MenuItem, SubMenuItem, return_focus_to_opener
 from nuiitivet.material.styles.menu_style import MenuStyle
 from nuiitivet.material.styles.text_style import TextStyle
 from nuiitivet.material.symbols import Symbols
@@ -31,7 +31,6 @@ from nuiitivet.theme.theme import Theme
 from nuiitivet.theme.type_scale import TypeScaleToken
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
 from nuiitivet.widgets.box import Box
-from nuiitivet.widgets.interaction import FocusNode, FocusSource
 
 from .controller import MenuBarController
 from nuiitivet.menus import MenuEntry
@@ -204,8 +203,7 @@ class MenuBarWidget(ComposableWidget):
             return
 
         popup = _MenuBarPopup(self, self._build_popup_entries(item.submenu), autofocus=autofocus)
-        if rebuilt_from is not None and rebuilt_from < len(popup._focusable_items):
-            popup._open_item = popup._focusable_items[rebuilt_from]
+        popup._open_at(rebuilt_from)
         position = OverlayPosition.anchored(
             lambda: top.global_visual_rect,
             target_anchor="bottom-left",
@@ -227,10 +225,8 @@ class MenuBarWidget(ComposableWidget):
         if focus_first:
             popup.focus_first_item()
         elif rebuilt_from is not None:
-            refocused = popup._keyboard_open_item()
             # Shown on a mounted overlay, the item is mounted already.
-            if refocused is not None and getattr(refocused, "_app", None) is not None:
-                popup._focus_item(refocused)
+            popup._focus_open_item()
         self._subscribe_open_items(item.submenu)
 
     def close_menu(self) -> None:
@@ -252,32 +248,11 @@ class MenuBarWidget(ComposableWidget):
             if top is not None:
                 top.set_open(False)
                 if return_focus:
-                    self._return_focus(top, popup, from_keyboard=from_keyboard)
+                    menu = popup if isinstance(popup, Menu) else None
+                    return_focus_to_opener(top, menu, opened_from_keyboard=from_keyboard)
         self._dispose_open_subscriptions()
         if handle is not None:
             handle.close()
-
-    def _return_focus(self, top: "_MenuBarTopItem", popup: Optional[Widget], *, from_keyboard: bool) -> None:
-        """Focus ``top`` if the closing menu holds the focus, or nothing does.
-
-        The focus takes the source of the input that closed the menu: a click
-        leaves the title without a focus ring.
-        """
-        from nuiitivet.widgeting.context_lookup import find_window
-
-        window = find_window(self)
-        if window is None:
-            return
-        source = window._last_input_source
-        if not from_keyboard and source is not FocusSource.KEYBOARD:
-            return
-        focused = window._focused_node
-        # An outside tap arrives after the popup's unmount, which cleared the focus.
-        if focused is not None and not (isinstance(popup, Menu) and popup._holds_focus()):
-            return
-        node = top.get_node(FocusNode)
-        if isinstance(node, FocusNode):
-            node.request_focus(source)
 
     def popup_gone(self, popup: Widget) -> None:
         """The popup left the tree: sync the bar state on a real dismissal.
@@ -339,9 +314,7 @@ class MenuBarWidget(ComposableWidget):
         held_focus = False
         if isinstance(popup, Menu) and popup._holds_focus():
             held_focus = True
-            focused = popup._focused_item()
-            if focused is not None:
-                rebuilt_from = popup._focusable_items.index(focused)
+            rebuilt_from = popup._focused_position()
         self._open(
             self._open_index,
             from_keyboard=self._opened_from_keyboard,
