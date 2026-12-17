@@ -41,6 +41,55 @@ def test_mutable_global_leak_is_cleared_between_tests(pytester: pytest.Pytester)
     result.assert_outcomes(passed=2)
 
 
+def test_frame_queues_are_cleared_between_tests(pytester: pytest.Pytester):
+    pytester.makepyfile(
+        """
+        import weakref
+
+        from nuiitivet.layout import layout_utils
+        from nuiitivet.widgeting import idle_work, view_model, widget_size_change
+
+        class _Alive:
+            pass
+
+        KEPT = _Alive()
+
+        def test_leaves_work_queued():
+            view_model._pending_stops.append(lambda: None)
+            widget_size_change._pending_publishes[1] = (lambda: None, False)
+            layout_utils._pending.append(weakref.ref(KEPT))
+            idle_work._tasks.append(lambda deadline: False)
+
+        def test_next_starts_clean():
+            assert view_model._pending_stops == []
+            assert widget_size_change._pending_publishes == {}
+            assert list(layout_utils._pending) == []
+            assert idle_work._tasks == []
+        """
+    )
+    result = pytester.runpytest_inprocess("-p", "no:asyncio")
+    result.assert_outcomes(passed=2)
+
+
+def test_rebound_slots_are_restored_after_a_test(pytester: pytest.Pytester):
+    pytester.makepyfile(
+        """
+        from nuiitivet.common import call_probe
+        from nuiitivet.widgeting import callbacks
+
+        def test_rebinds():
+            callbacks._handler_task_listener = lambda task, kind, fn: None
+            call_probe._probe = object()
+
+        def test_next_sees_the_defaults():
+            assert callbacks._handler_task_listener is None
+            assert call_probe._probe is None
+        """
+    )
+    result = pytester.runpytest_inprocess("-p", "no:asyncio")
+    result.assert_outcomes(passed=2)
+
+
 def test_armed_timer_is_swept_between_tests(pytester: pytest.Pytester):
     pytester.makepyfile(
         """

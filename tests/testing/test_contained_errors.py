@@ -19,14 +19,24 @@ import pytest
 
 from nuiitivet.backends.web.clock import BrowserClock
 from nuiitivet.common import contained as _report
+from nuiitivet.animation import LinearMotion
+from nuiitivet.animation.transition_definition import TransitionDefinition
+from nuiitivet.animation.transition_pattern import FadePattern
+from nuiitivet.layout.collapsible import Collapsible
 from nuiitivet.layout.column import Column
+from nuiitivet.layout.container import Container
+from nuiitivet.layout.cross_aligned import CrossAligned
 from nuiitivet.layout.for_each import ForEach
 from nuiitivet.material.buttons import Button
+from nuiitivet.material.navigation_visual_state import _paint_widget_with_visual_params
 from nuiitivet.material.text import Text
+from nuiitivet.modifiers.transform import TransformBox
+from nuiitivet.modifiers.visible import _AnimatedVisibleBox
 from nuiitivet.modifiers.will_pop import WillPopScope
 from nuiitivet.observable import State
 from nuiitivet.observable.runtime import _ThreadClock
 from nuiitivet.overlay.overlay_entry import OverlayEntry
+from nuiitivet.rendering.skia import make_raster_surface
 from nuiitivet.testing import AppHarness, ContainedCallbackWarning, mount
 from nuiitivet.testing.mount import WidgetHost
 from nuiitivet.widgeting import callbacks as _callbacks
@@ -214,6 +224,71 @@ def test_a_raising_build_measured_unmounted_reaches_the_test() -> None:
     with mount(Widget()) as host:
         host.layout(100, 100)
         _raises_at_settle(host, lambda: _RaisingBuild().preferred_size(100, 100))
+
+
+class _RaisingPaint(Widget):
+    def paint(self, canvas: Any, x: int, y: int, width: int, height: int) -> None:
+        raise ValueError("app code blew up")
+
+
+def _faded_to(alpha: float) -> TransitionDefinition:
+    return TransitionDefinition(motion=LinearMotion(1.0), pattern=FadePattern(start_alpha=0.0, end_alpha=alpha))
+
+
+@pytest.mark.parametrize(
+    "wrap",
+    [
+        Container,
+        lambda child: CrossAligned(child, "center"),
+        lambda child: WillPopScope(child, on_will_pop=lambda: True),
+        TransformBox,
+        lambda child: TransformBox(child, rotation=45.0),
+        Collapsible,
+        lambda child: _AnimatedVisibleBox(child, True, _faded_to(1.0)),
+        lambda child: _AnimatedVisibleBox(child, True, _faded_to(0.5)),
+    ],
+    ids=[
+        "container",
+        "cross_aligned",
+        "will_pop",
+        "transform_plain",
+        "transform_rotated",
+        "collapsible",
+        "visible_plain",
+        "visible_faded",
+    ],
+)
+def test_a_raising_child_paint_reaches_the_test(wrap: Callable[[Widget], Widget]) -> None:
+    parent = wrap(_RaisingPaint())
+    canvas = make_raster_surface(100, 100).getCanvas()
+    with mount(parent) as host:
+        host.layout(100, 100)
+        with pytest.raises(ValueError, match="app code blew up") as excinfo:
+            parent.paint(canvas, 0, 0, 100, 100)
+            host.settle()
+
+    assert "_RaisingPaint" in "\n".join(getattr(excinfo.value, "__notes__", []))
+
+
+def test_a_raising_page_paint_in_a_navigation_layer_reaches_the_test() -> None:
+    canvas = make_raster_surface(100, 100).getCanvas()
+    with mount(Widget()) as host:
+        host.layout(100, 100)
+        _raises_at_settle(
+            host,
+            lambda: _paint_widget_with_visual_params(
+                canvas, _RaisingPaint(), 0, 0, 100, 100, opacity=0.5, scale=(1.0, 1.0), translation=(0.0, 0.0)
+            ),
+        )
+
+
+def test_a_raising_root_paint_in_a_snapshot_reaches_the_test(nuiitivet_app) -> None:
+    app = nuiitivet_app(_RaisingPaint(), size=SIZE)
+
+    app.window._render_snapshot(scale=1.0)
+
+    with pytest.raises(ValueError, match="app code blew up"):
+        app.settle()
 
 
 @pytest.mark.parametrize(

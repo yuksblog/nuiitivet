@@ -15,7 +15,6 @@ import os
 import sys
 import time
 import traceback
-import warnings
 import weakref
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Callable, Iterator, Optional, Sequence, Tuple
@@ -50,7 +49,8 @@ from nuiitivet.platform.ime import IMEManager
 from .semantics_tree import SemanticsTree, build_semantics_tree, perform_semantics_action
 from ..widgets.semantics import SemanticsAction
 from .shortcut_dispatch import is_foreground
-from nuiitivet.common.logging_once import debug_once, exception_once, warning_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import debug_once, exception_once, exception_once_per_exc, warning_once
 from .app_events import (
     dispatch_file_drop as _dispatch_file_drop_fn,
     dispatch_mouse_motion as _dispatch_mouse_motion_fn,
@@ -1476,8 +1476,8 @@ class Window:
     def _mount_paint_unmount(self, canvas, x: int, y: int, w: int, h: int, *, settle: bool = False) -> None:
         """Temporarily mount the root widget, paint it, then unmount.
 
-        All exceptions are converted to warnings to avoid crashing render
-        paths while preserving debugging information.
+        A failure of a step is logged and reported to a test harness, and the
+        next step still runs.
         """
         if getattr(self, "root", None) is None:
             return
@@ -1488,8 +1488,8 @@ class Window:
         if not is_mounted:
             try:
                 self.root.mount(self)
-            except Exception as e:
-                warnings.warn(f"root.mount() failed: {e}", RuntimeWarning, stacklevel=2)
+            except Exception as exc:
+                self._contain_root_failure(exc, "mount")
 
         try:
             needs_layout = getattr(self.root, "needs_layout", True)
@@ -1500,22 +1500,29 @@ class Window:
             self._last_layout_size = current_size
             if settle:
                 self._settle_pending_size_changes(w, h)
-        except Exception as e:
-            warnings.warn(f"root.layout() failed: {e}", RuntimeWarning, stacklevel=2)
+        except Exception as exc:
+            self._contain_root_failure(exc, "layout")
 
         self._finish_layout()
 
         try:
             self.root.paint(canvas, x, y, w, h)
-        except Exception as e:
-            warnings.warn(f"root.paint() failed: {e}", RuntimeWarning, stacklevel=2)
+        except Exception as exc:
+            self._contain_root_failure(exc, "paint()")
 
         if not is_mounted:
             try:
                 self.root.unmount()
-            except Exception as e:
-                warnings.warn(f"root.unmount() failed: {e}", RuntimeWarning, stacklevel=2)
+            except Exception as exc:
+                self._contain_root_failure(exc, "unmount")
             flush_view_model_stops()
+
+    def _contain_root_failure(self, exc: Exception, site: str) -> None:
+        owner = type(self.root).__name__
+        exception_once_per_exc(
+            logger, f"app_snapshot_root_exc:{site}:{owner}", "The root's %s raised (root=%s)", site, owner
+        )
+        report_contained(exc, owner=owner, site=site)
 
     # --- Window / interactive runtime ---------------------------------
     def invalidate(self, immediate: bool = False, content: bool = True):

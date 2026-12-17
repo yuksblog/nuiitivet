@@ -6,7 +6,8 @@ from dataclasses import dataclass
 import logging
 from typing import Any
 
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once_per_exc
 from nuiitivet.navigation.layer_composer import (
     NavigationLayerComposer,
     NavigationLayerCompositionContext,
@@ -80,12 +81,15 @@ def _paint_widget_with_visual_params(
 
         painted = True
         widget.paint(canvas, x, y, width, height)
-    except Exception:
-        exception_once(
+    except Exception as exc:
+        owner = type(widget).__name__
+        exception_once_per_exc(
             logger,
-            "material_navigation_layer_paint_exc",
-            "Material navigation layer paint raised",
+            f"material_navigation_layer_paint_exc:{owner}",
+            "Material navigation layer paint raised (page=%s)",
+            owner,
         )
+        report_contained(exc, owner=owner, site="paint()")
     finally:
         if saved_layer:
             try:

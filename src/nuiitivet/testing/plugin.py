@@ -182,9 +182,17 @@ def _refuse_thread_parallel() -> None:
 def _clear_mutable_globals() -> None:
     from nuiitivet.common import contained
     from nuiitivet.common.logging_once import _clear_log_once_keys_for_tests
+    from nuiitivet.layout import layout_utils
     from nuiitivet.observable.contexts import _batch_context
     from nuiitivet.theme import dependency
-    from nuiitivet.widgeting import callbacks, widget_binding, widget_builder, widget_size_change
+    from nuiitivet.widgeting import (
+        callbacks,
+        idle_work,
+        view_model,
+        widget_binding,
+        widget_builder,
+        widget_size_change,
+    )
 
     # A harness left behind by a failing test would otherwise keep receiving the
     # next test's tasks into a registry nobody reads, so idle() there would
@@ -198,24 +206,38 @@ def _clear_mutable_globals() -> None:
     widget_binding._pending_invalidation.clear()
     widget_builder._pending_scope_recompositions.clear()
     widget_size_change._pending_size_changes.clear()
+    widget_size_change._pending_publishes.clear()
+    # A stop, a layout or an idle task left here would run the previous test's widgets in this one.
+    view_model._pending_stops.clear()
+    layout_utils._pending.clear()
+    idle_work._tasks.clear()
     dependency._reader_stack.clear()
     _batch_context.set(None)
     _clear_log_once_keys_for_tests()
 
 
 def _save_rebindable_globals() -> Tuple[Any, ...]:
-    from nuiitivet.common import logging_once
+    from nuiitivet.common import call_probe, logging_once
     from nuiitivet.dev import session
+    from nuiitivet.widgeting import callbacks
 
-    return (logging_once._LOG_ONCE_ENABLED, session._current_session)
+    return (
+        logging_once._LOG_ONCE_ENABLED,
+        session._current_session,
+        callbacks._handler_task_listener,
+        call_probe._probe,
+    )
 
 
 def _restore_rebindable_globals(saved: Tuple[Any, ...]) -> None:
-    from nuiitivet.common import logging_once
+    from nuiitivet.common import call_probe, logging_once
     from nuiitivet.dev import session
+    from nuiitivet.widgeting import callbacks
 
     logging_once._LOG_ONCE_ENABLED = saved[0]
     session._current_session = saved[1]
+    callbacks._handler_task_listener = saved[2]
+    call_probe._probe = saved[3]
 
 
 # -- the per-test fixture --------------------------------------------------

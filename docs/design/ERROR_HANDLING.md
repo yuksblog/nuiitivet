@@ -11,7 +11,7 @@ reports fails the test instead.
 #### A handler raises
 
 An exception out of an app's handler, from the code that hands the handler
-over to the log.
+over to the log and the report.
 
 ```mermaid
 flowchart LR
@@ -19,10 +19,12 @@ flowchart LR
     callbacks["widgeting/<br>callbacks.py"]
     code[the app's code]
     once["common/<br>logging_once.py"]
+    report["common/<br>contained.py"]
 
     callers -- "hand over an app's handler" --> callbacks
     callbacks -- "calls the handler" --> code
     callbacks -- "logs each distinct failure once" --> once
+    callbacks -- "reports the failure" --> report
 
     classDef endpoint fill:none
     class callers,code endpoint
@@ -88,7 +90,8 @@ flowchart LR
 
     support -- "adds and removes its error sink" --> report
     support -- "adds and removes its task observer" --> callbacks
-    plugin -- "drops what a test left observing or pending" --> callbacks & report
+    plugin -- "drops the observers and the waiting work a test left" --> callbacks
+    plugin -- "drops the sinks a test left" --> report
     plugin -- "marks each test's start" --> report
     sites -- "report the failure" --> report
     callbacks -- "reports a handler's failure" --> report
@@ -179,13 +182,10 @@ flowchart LR
 
 ### Rules
 
-- A containment site hands each exception it catches out of the app's code to
-  `report_contained()`.
 - A containment site logs each exception it catches out of the app's code
   through `exception_once_per_exc()`.
-- Work that can outlive the test that started it, such as a thread the
-  framework starts, hands `report_contained()` the `boundary()` it started
-  under, so its failure cannot fail a later test.
+- A containment site hands each exception it catches out of the app's code to
+  `report_contained()`.
 - Any code that catches an exception out of the app's code, the containment
   sites and the handler callers among it, lets `UnschedulableAsyncWork`
   through.

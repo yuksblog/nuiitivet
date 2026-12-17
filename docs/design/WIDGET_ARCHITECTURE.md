@@ -49,6 +49,7 @@ flowchart LR
     snapshot["dev/<br>snapshot.py"]
     pointer["runtime/<br>pointer.py"]
     callbacks["widgeting/<br>callbacks.py"]
+    report["common/<br>contained.py"]
     observable[observable/]
 
     lifecycle -- "the mount and unmount overrides" --> subclass
@@ -63,9 +64,10 @@ flowchart LR
     snapshot -- "listens for each mount as it begins" --> lifecycle
     lifecycle -- "releases the pointer captures" --> pointer
     lifecycle -- "runs the callbacks and contains a failure" --> callbacks
+    lifecycle -- "reports a failing override, hook or dispose callback" --> report
 
     classDef endpoint fill:none
-    class subclass,lifecyclemods,lookup,started,snapshot,pointer,callbacks,observable endpoint
+    class subclass,lifecyclemods,lookup,started,snapshot,pointer,callbacks,report,observable endpoint
 ```
 
 #### An owner holds its subscriptions
