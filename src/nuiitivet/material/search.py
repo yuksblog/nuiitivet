@@ -84,6 +84,7 @@ from nuiitivet.widgets.editable_text import EditableText
 from nuiitivet.widgets.interaction import FocusChangeCallback, FocusSource
 from nuiitivet.widgets.input_filter import InputFilterLike
 from nuiitivet.widgets.semantics import Semantics, SemanticsNode, SemanticsRole, attach_semantics
+from nuiitivet.widgets.text_editing import TextEditingValue, TextRange
 
 # The "decorative Icon vs tappable IconButton" rule is identical for a search
 # bar and a text field, so the helper is shared rather than restated. Importing
@@ -134,7 +135,26 @@ class _SearchText(EditableText):
     ) -> None:
         self._on_unclaimed_key = on_key
         self._combo_box = combo_box
+        self._caret_to_end = False
         super().__init__(*args, **kwargs)
+
+    def end_caret_at_next_write(self) -> None:
+        """Collapse the caret at the end of the next text that code writes; the user's next input cancels it."""
+        self._caret_to_end = True
+
+    def _adopt_text(self, new_text: str) -> None:
+        to_end = self._caret_to_end and new_text != self.value
+        if to_end:
+            self._caret_to_end = False
+        super()._adopt_text(new_text)
+        if to_end:
+            end = len(self.value)
+            self._update_value(self._state_internal.value.copy_with(selection=TextRange(end, end)), user_edit=False)
+
+    def _update_value(self, new_value: TextEditingValue, *, user_edit: bool = True) -> None:
+        # The user's input cancels it; the value setter ends the caret itself.
+        self._caret_to_end = False
+        super()._update_value(new_value, user_edit=user_edit)
 
     def _handle_key(self, key: str, modifier_keys: int) -> bool:
         if super()._handle_key(key, modifier_keys):
@@ -999,7 +1019,8 @@ class DockedSearchBar(ComposableWidget):
     of the suggestions, and a close, leave no suggestion active. With one
     active, Enter picks it in place of a submit, and Escape clears it in
     place of a close. A pick, by Enter or by a click, calls *on_select* with
-    the suggestion.
+    the suggestion. The application's next write of the query puts the caret
+    at its end, unless the user moves the caret or types first.
 
     Escape rides the window's back-event path, which closes the topmost
     overlay entry — this container, when it is open — without moving focus.
@@ -1260,6 +1281,8 @@ class DockedSearchBar(ComposableWidget):
             return
         if self._close_on_enter:
             self._is_open.value = False
+        # The app writes the pick into the query, in on_select or later.
+        self._core._editable.end_caret_at_next_write()
         if self._on_select is not None:
             invoke_event_handler(
                 self._on_select,

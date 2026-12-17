@@ -751,6 +751,87 @@ async def test_a_click_on_a_suggestion_picks_it_and_the_bar_keeps_the_focus(nuii
     assert case.bar_focused()
 
 
+class _FillsTheQuery:
+    """A DockedSearchBar whose app writes the pick into the query, in on_select or after it."""
+
+    def __init__(self, nuiitivet_app: Any, *, in_on_select: bool) -> None:
+        self.query: State[str] = State("")
+        self.picks: list[str] = []
+        self.in_on_select = in_on_select
+        self.bar = DockedSearchBar(
+            self.query, suggestions=["apple", "apricot"], on_select=self._on_select, key="docked"
+        )
+        self.app = nuiitivet_app(Column([self.bar]), size=(480, 600))
+
+    def _on_select(self, text: str) -> None:
+        self.picks.append(text)
+        if self.in_on_select:
+            self.query.value = text
+
+    def fill(self) -> None:
+        """Write the pick the way the app does, if on_select has not written it."""
+        if not self.in_on_select:
+            self.query.value = self.picks[-1]
+
+    def caret(self) -> tuple[int, int]:
+        selection = self.bar._core._editable._state_internal.value.selection
+        return (selection.start, selection.end)
+
+    async def type_app(self) -> None:
+        self.app.click(key="docked")
+        await self.app.idle()
+        self.app.type("app")
+        await self.app.idle()
+        assert self.caret() == (3, 3)
+
+
+@pytest.mark.parametrize("in_on_select", [True, False], ids=["in_on_select", "after_on_select"])
+async def test_enter_on_a_suggestion_puts_the_caret_after_the_written_query(nuiitivet_app, in_on_select) -> None:
+    case = _FillsTheQuery(nuiitivet_app, in_on_select=in_on_select)
+    await case.type_app()
+
+    case.app.key("down")
+    case.app.key("enter")
+    case.fill()
+    await case.app.idle()
+
+    assert case.picks == ["apple"]
+    assert case.bar.value == "apple"
+    assert case.caret() == (5, 5)
+
+
+@pytest.mark.parametrize("in_on_select", [True, False], ids=["in_on_select", "after_on_select"])
+async def test_a_click_on_a_suggestion_puts_the_caret_after_the_written_query(nuiitivet_app, in_on_select) -> None:
+    case = _FillsTheQuery(nuiitivet_app, in_on_select=in_on_select)
+    await case.type_app()
+
+    assert case.bar._suggestions is not None
+    row = case.bar._suggestions.row(0)
+    assert row is not None and row.global_visual_rect is not None
+    x, y, w, h = row.global_visual_rect
+    case.app.click(x=x + w / 2, y=y + h / 2)
+    case.fill()
+    await case.app.idle()
+
+    assert case.picks == ["apple"]
+    assert case.bar.value == "apple"
+    assert case.caret() == (5, 5)
+
+
+async def test_a_caret_move_after_a_pick_keeps_the_caret_where_the_user_put_it(nuiitivet_app) -> None:
+    case = _FillsTheQuery(nuiitivet_app, in_on_select=False)
+    await case.type_app()
+    case.app.key("down")
+    case.app.key("enter")
+
+    case.app.key("left")
+    case.fill()
+    await case.app.idle()
+
+    assert case.bar.value == "apple"
+    assert case.caret() == (2, 2)
+
+
 async def test_a_press_on_the_container_surface_leaves_the_focus_in_the_bar(nuiitivet_app) -> None:
     case = _Suggestions(nuiitivet_app)
     await case.open_from_the_bar()
