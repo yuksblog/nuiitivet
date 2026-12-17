@@ -29,7 +29,13 @@ from nuiitivet.rendering.sizing import Sizing
 from nuiitivet.theme.resolver import with_opacity
 from nuiitivet.theme.theme import Theme
 from nuiitivet.theme.types import ColorSpec
-from nuiitivet.widgets.interaction import FocusNode, FocusScope, FocusSource, FocusTraversalPolicy
+from nuiitivet.widgets.interaction import (
+    FocusNode,
+    FocusScope,
+    FocusSource,
+    FocusTraversalPolicy,
+    InteractionHostMixin,
+)
 from nuiitivet.widgets.semantics import Semantics, SemanticsNode, SemanticsRole
 from nuiitivet.widgeting.callbacks import VoidCallback, invoke_event_handler
 from nuiitivet.widgeting.widget import Widget
@@ -1079,6 +1085,36 @@ class Menu(InteractiveWidget):
         focus_node = self._focusable_items[index].get_node(FocusNode)
         if isinstance(focus_node, FocusNode):
             focus_node.request_focus(FocusSource.KEYBOARD)
+
+
+def return_focus_to_opener(opener: InteractionHostMixin, menu: Menu | None, *, opened_from_keyboard: bool) -> None:
+    """Focus ``opener`` as the popup ``menu`` it opened closes.
+
+    The focus returns, as in the WAI-ARIA menu button pattern, when the menu
+    was opened from the keyboard or is closed by a key, and only while the
+    closing menu holds the focus or nothing does. It takes the source of the
+    input that closed the menu, so a click leaves no focus ring. A menu the
+    pointer opened and closed leaves no focus behind.
+
+    Args:
+        opener: The widget that opened the menu, holding a :class:`FocusNode`.
+        menu: The closing menu, or ``None`` when there is none to ask.
+        opened_from_keyboard: Whether the keyboard opened the menu.
+    """
+    from nuiitivet.widgeting.context_lookup import find_window
+
+    window = find_window(opener)
+    if window is None:
+        return
+    source = window._last_input_source
+    if not opened_from_keyboard and source is not FocusSource.KEYBOARD:
+        return
+    # An outside tap arrives after the menu's unmount, which cleared the focus.
+    if window._focused_node is not None and not (menu is not None and menu._holds_focus()):
+        return
+    node = opener.get_node(FocusNode)
+    if isinstance(node, FocusNode):
+        node.request_focus(source)
 
 
 __all__ = ["Menu", "MenuDivider", "MenuItem", "SubMenuItem"]

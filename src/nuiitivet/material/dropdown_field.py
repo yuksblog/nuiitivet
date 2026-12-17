@@ -9,7 +9,7 @@ from typing import Any, Callable, Generic, Optional, Sequence, TypeVar, cast
 from nuiitivet.common.back_reference import back_reference, weak_method_call
 from nuiitivet.input.cursor import MouseCursor
 from nuiitivet.input.pointer import PointerEvent
-from nuiitivet.material.menu import Menu, MenuDivider, MenuItem, SubMenuItem
+from nuiitivet.material.menu import Menu, MenuDivider, MenuItem, SubMenuItem, return_focus_to_opener
 from nuiitivet.material.styles.dropdown_field_style import DropdownFieldStyle
 from nuiitivet.material.text_fields import TextField
 from nuiitivet.modifiers.popup import popup
@@ -180,8 +180,9 @@ class DropdownField(ComposableWidget, Generic[T]):
     with the chosen option marked. Opened from the keyboard, the chosen
     option has the focus and the arrow keys move through the options.
     Picking one closes the menu and returns the focus to the field; Escape
-    closes it with no change. The field is one Tab stop, and assistive
-    technology hears a combo box.
+    closes it with no change. A menu opened from the keyboard also returns
+    the focus to the field when a click outside closes it. The field is one
+    Tab stop, and assistive technology hears a combo box.
 
     A State passed as ``value`` is written when the user picks an option,
     unless it is read-only: the field then shows what it holds, and the
@@ -261,6 +262,10 @@ class DropdownField(ComposableWidget, Generic[T]):
         )
 
         self._is_open: State[bool] = State(False)
+        self._was_open = False
+        self._opened_from_keyboard = False
+        # The next close: True refocuses the field, False leaves the focus, None follows the menu rule.
+        self._close_refocus: Optional[bool] = None
         # The chosen option's label: what the field shows.
         self._text: State[str] = State(self._label_of(self.value))
 
@@ -290,6 +295,7 @@ class DropdownField(ComposableWidget, Generic[T]):
         if self._options_source is not None:
             self._observe(self._options_source, self._apply_options)
         self._observe(self._source, self._apply_value)
+        self._observe(self._is_open, self._apply_open)
         if isinstance(disabled, StateBase):
             self._observe(cast("ReadOnlyStateProtocol[bool]", disabled), self._apply_disabled)
 
@@ -377,7 +383,29 @@ class DropdownField(ComposableWidget, Generic[T]):
 
     def _apply_disabled(self, disabled: bool) -> None:
         if disabled:
-            self._is_open.value = False
+            # No focus back: the field's own observer may not have disabled it yet.
+            self._close(refocus=False)
+
+    def _apply_open(self, opened: bool) -> None:
+        """Track how the menu opened, and return the focus to the field as it closes.
+
+        A close this widget made follows its ``refocus``. Any other one, such
+        as an outside tap or a write of the open state, follows
+        :func:`~nuiitivet.material.menu.return_focus_to_opener`.
+        """
+        was_open, self._was_open = self._was_open, bool(opened)
+        refocus, self._close_refocus = self._close_refocus, None
+        if opened:
+            if not was_open:
+                self._opened_from_keyboard = self._input_source() is FocusSource.KEYBOARD
+            return
+        from_keyboard, self._opened_from_keyboard = self._opened_from_keyboard, False
+        if not was_open or refocus is False:
+            return
+        if refocus:
+            self._focus_field(self._input_source())
+        else:
+            return_focus_to_opener(self._field._editable, self._menu, opened_from_keyboard=from_keyboard)
 
     def _field_width(self) -> Optional[int]:
         rect = self._field.layout_rect
@@ -405,9 +433,8 @@ class DropdownField(ComposableWidget, Generic[T]):
     def _close(self, *, refocus: bool) -> None:
         if not self._is_open.value:
             return
+        self._close_refocus = refocus
         self._is_open.value = False
-        if refocus:
-            self._focus_field(self._input_source())
 
     def _toggle(self) -> None:
         """A press on the field: focus it as a pointer would, and open or close the menu."""

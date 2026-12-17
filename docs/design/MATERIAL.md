@@ -23,7 +23,7 @@ flowchart LR
     widgets -- "takes its input through the core's nodes and scopes" --> interaction
     widgets -- "routes a text input's input into its editable text" --> editable
     editable -- "asks for the nodes of a text that takes no typing" --> widgets
-    widgets -- "reads how the user last acted" --> window
+    widgets -- "reads how the user last acted and what holds the focus" --> window
     widgets -- "clears the focus it holds" --> window
     window -- "offers Escape as a back action" --> widgets
 
