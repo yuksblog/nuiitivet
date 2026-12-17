@@ -38,6 +38,8 @@ _ROLES = {
     SemanticsRole.COMBO_BOX: accesskit.Role.COMBO_BOX,
     SemanticsRole.MENU: accesskit.Role.MENU,
     SemanticsRole.MENU_ITEM: accesskit.Role.MENU_ITEM,
+    SemanticsRole.LIST_BOX: accesskit.Role.LIST_BOX,
+    SemanticsRole.LIST_BOX_OPTION: accesskit.Role.LIST_BOX_OPTION,
     SemanticsRole.TEXT: accesskit.Role.LABEL,
     SemanticsRole.IMAGE: accesskit.Role.IMAGE,
     SemanticsRole.GROUP: accesskit.Role.GROUP,
@@ -125,6 +127,8 @@ def _node(entry: SemanticsEntry) -> accesskit.Node:
         node.set_min_numeric_value(float(said.min_value))
     if said.max_value is not None:
         node.set_max_numeric_value(float(said.max_value))
+    if said.active_descendant is not None:
+        node.set_active_descendant(said.active_descendant)
     x, y, w, h = entry.rect
     node.set_bounds(accesskit.Rect(x, y, x + w, y + h))
     node.set_children(list(entry.children))
