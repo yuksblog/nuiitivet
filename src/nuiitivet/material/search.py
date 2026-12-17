@@ -55,6 +55,7 @@ from nuiitivet.layout.scroll_viewport import reveal_widget
 from nuiitivet.layout.scrollable import VerticalScrollable
 from nuiitivet.rendering.padding import PaddingLike
 from nuiitivet.animation import Animatable
+from nuiitivet.material.buttons import IconButton
 from nuiitivet.material.interactive_widget import InteractiveWidget
 from nuiitivet.material.styles.search_bar_style import (
     SEARCH_BAR_FOCUS_MARGIN,
@@ -81,7 +82,7 @@ from nuiitivet.theme.type_scale import TypeScale
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
 from nuiitivet.widgeting.callbacks import StrCallback, invoke_event_handler
 from nuiitivet.widgets.editable_text import EditableText
-from nuiitivet.widgets.interaction import FocusChangeCallback, FocusSource
+from nuiitivet.widgets.interaction import FocusChangeCallback, FocusNode, FocusSource
 from nuiitivet.widgets.input_filter import InputFilterLike
 from nuiitivet.widgets.semantics import Semantics, SemanticsNode, SemanticsRole, attach_semantics
 from nuiitivet.widgets.text_editing import TextEditingValue, TextRange
@@ -172,6 +173,24 @@ class _SearchText(EditableText):
         return replace(said, role=SemanticsRole.COMBO_BOX, expanded=expanded, active_descendant=active)
 
 
+class _BarIconButton(IconButton):
+    """A tappable icon in the bar: Tab reaches it, and a press leaves the focus where it is.
+
+    A click on the clear icon would otherwise take the focus from the bar's
+    text and close the docked container under the user's next keystroke.
+    """
+
+    def request_focus_from_pointer(self) -> None:
+        """Take no focus from a press; a focus Tab gave becomes a pointer focus, which hides the ring."""
+        node = self.get_node(FocusNode)
+        if isinstance(node, FocusNode) and node.state.focused:
+            node.request_focus(FocusSource.POINTER)
+
+    def keeps_focus_on_press(self) -> bool:
+        """A press here leaves the focus in the bar's text."""
+        return True
+
+
 class _SearchBarCore(InteractiveWidget):
     """The search bar container itself: fully rounded, no elevation.
 
@@ -227,9 +246,11 @@ class _SearchBarCore(InteractiveWidget):
         if on_tap_trailing_icon is not None and trailing_icon is None:
             raise ValueError("on_tap_trailing_icon requires trailing_icon to be provided")
 
-        self.leading_icon = _build_text_field_icon(leading_icon, arg_name="leading_icon", on_tap=on_tap_leading_icon)
+        self.leading_icon = _build_text_field_icon(
+            leading_icon, arg_name="leading_icon", on_tap=on_tap_leading_icon, button_type=_BarIconButton
+        )
         self.trailing_icon = _build_text_field_icon(
-            trailing_icon, arg_name="trailing_icon", on_tap=on_tap_trailing_icon
+            trailing_icon, arg_name="trailing_icon", on_tap=on_tap_trailing_icon, button_type=_BarIconButton
         )
         if self.leading_icon is not None:
             self.add_child(self.leading_icon)
@@ -351,7 +372,7 @@ class _SearchBarCore(InteractiveWidget):
 
     def _handle_press(self, event) -> None:
         # Route focus through the editable's pointer entry point so the ring is
-        # suppressed for clicks, per MD3. Tappable icons are IconButton
+        # suppressed for clicks, per MD3. Tappable icons are _BarIconButton
         # children handling their own press, so they never reach here.
         self._editable.request_focus_from_pointer()
 
@@ -635,10 +656,7 @@ class _SearchPane(Widget):
 
     def hit_test(self, x: int, y: int):
         """Only the bar is interactive; the margins are not."""
-        hit = self._child.hit_test(x, y)
-        if hit is not None:
-            return hit
-        return None
+        return self._resolve_hit(x, y, child_hit=self._hit_test_children(x, y), self_opaque=False)
 
 
 class _DockedContainer(Widget):
@@ -870,7 +888,9 @@ class SearchBar(ComposableWidget):
     animation with it.
 
     The bar has no avatar slot and no disabled state. Its one trailing slot,
-    ``trailing_icon``, is generic: clearing the query is one use of it.
+    ``trailing_icon``, is generic: clearing the query is one use of it. A
+    click on a tappable icon leaves the focus where it is, so the user keeps
+    typing after a clear; Tab still stops on the icon.
     """
 
     def __init__(

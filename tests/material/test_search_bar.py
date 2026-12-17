@@ -12,6 +12,7 @@ from typing import Any
 
 from nuiitivet.layout.column import Column
 from nuiitivet.material.buttons import Button
+from nuiitivet.material.interactive_widget import InteractiveWidget
 from nuiitivet.material.search import (
     DockedSearchBar,
     SearchBar,
@@ -846,6 +847,126 @@ async def test_a_press_on_the_container_surface_leaves_the_focus_in_the_bar(nuii
     assert case.picks == []
     assert case.is_open.value
     assert case.bar_focused()
+
+
+class _WithIconButtons:
+    """A DockedSearchBar whose leading and trailing icons are buttons, the trailing one clearing the query."""
+
+    def __init__(self, nuiitivet_app: Any) -> None:
+        self.query: State[str] = State("")
+        self.taps: list[str] = []
+        self.bar = DockedSearchBar(
+            self.query,
+            suggestions=["apple", "banana"],
+            leading_icon="menu",
+            on_tap_leading_icon=lambda: self.taps.append("leading"),
+            trailing_icon="close",
+            on_tap_trailing_icon=self._clear,
+            key="docked",
+        )
+        self.app = nuiitivet_app(
+            Column(
+                [
+                    Button("before", on_click=lambda: None, key="before"),
+                    self.bar,
+                    Button("after", on_click=lambda: None, key="after"),
+                ]
+            ),
+            size=(480, 600),
+        )
+
+    def _clear(self) -> None:
+        self.taps.append("trailing")
+        self.query.value = ""
+
+    def focused_owner(self) -> Any:
+        node = self.app.window._focused_node
+        return node.owner if node is not None else None
+
+    def click_icon(self, icon: Any) -> None:
+        rect = icon.global_visual_rect
+        assert rect is not None
+        x, y, w, h = rect
+        self.app.click(x=x + w / 2, y=y + h / 2)
+
+
+@pytest.mark.parametrize("slot", ["leading", "trailing"])
+async def test_a_click_on_an_icon_button_leaves_the_focus_in_the_bar(nuiitivet_app, slot) -> None:
+    case = _WithIconButtons(nuiitivet_app)
+    case.app.click(key="docked")
+    case.app.type("an")
+    await case.app.idle()
+    assert case.bar.is_open.value
+
+    case.click_icon(getattr(case.bar._core, f"{slot}_icon"))
+    await case.app.idle()
+
+    assert case.taps == [slot]
+    assert case.focused_owner() is case.bar._core._editable
+    assert case.bar.is_open.value
+    case.app.type("b")
+    await case.app.idle()
+    assert case.query.value == ("b" if slot == "trailing" else "anb")
+
+
+async def test_a_click_on_an_icon_button_of_an_unfocused_bar_leaves_the_focus_where_it_is(nuiitivet_app) -> None:
+    case = _WithIconButtons(nuiitivet_app)
+    case.app.click(key="before")
+    await case.app.idle()
+    before = case.focused_owner()
+    assert before is not None and before.key == "before"
+
+    case.click_icon(case.bar._core.trailing_icon)
+    await case.app.idle()
+
+    assert case.taps == ["trailing"]
+    assert case.focused_owner() is before
+    assert not case.bar.is_open.value
+
+
+async def test_a_click_reaches_the_part_of_the_bar_drawn_under_it(nuiitivet_app) -> None:
+    """The pane hands its child the point in the child's own space, so the margin does not shift the hit."""
+    case = _WithIconButtons(nuiitivet_app)
+    icon = case.bar._core.trailing_icon
+    assert icon is not None
+    rect = icon.global_visual_rect
+    assert rect is not None
+    x, y, w, h = rect
+
+    case.app.click(x=x + w - 4, y=y + h / 2)
+    await case.app.idle()
+
+    assert case.taps == ["trailing"]
+
+
+async def test_a_click_on_an_icon_button_tab_focused_hides_its_ring(nuiitivet_app) -> None:
+    case = _WithIconButtons(nuiitivet_app)
+    case.app.click(key="before")
+    case.app.key("tab")
+    await case.app.idle()
+    icon = case.bar._core.leading_icon
+    assert isinstance(icon, InteractiveWidget)
+    assert case.focused_owner() is icon
+    assert icon.should_show_focus_ring
+
+    case.click_icon(icon)
+    await case.app.idle()
+
+    assert case.focused_owner() is icon
+    assert not icon.should_show_focus_ring
+
+
+async def test_tab_still_reaches_the_icon_buttons(nuiitivet_app) -> None:
+    case = _WithIconButtons(nuiitivet_app)
+    case.app.click(key="before")
+    await case.app.idle()
+
+    reached = []
+    for _ in range(4):
+        case.app.key("tab")
+        reached.append(case.focused_owner())
+    assert case.bar._core.leading_icon in reached
+    assert case.bar._core.trailing_icon in reached
 
 
 async def test_the_active_suggestion_shows_a_state_layer_and_no_focus_ring(nuiitivet_app) -> None:
