@@ -648,6 +648,9 @@ class _MenuListItem(InteractiveWidget):
     _PADDING_LEADING: int = 16
     _CHECK_ICON_SIZE: int = 24
     _PADDING_BETWEEN: int = 16
+    # The ring is drawn inside the row: the list's viewport clips at the row's edges,
+    # and the next row starts where this one ends.
+    _FOCUS_RING_OFFSET = -InteractiveWidget._FOCUS_RING_THICKNESS
 
     def __init__(
         self,
