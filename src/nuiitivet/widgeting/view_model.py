@@ -48,19 +48,26 @@ _frame_starts = 0
 
 
 @contextmanager
-def stops_at_exit() -> Iterator[None]:
+def stops_at_exit(*, earlier: bool = True) -> Iterator[None]:
     """Run the block as a frame start's rebuilds, then stop what they took out.
 
-    A stop queued inside the block asks for no frame. The stops run at its
-    exit, also when the block raises.
+    A stop queued inside the block asks for no frame. The stops run at the
+    exit of the outermost block, also when it raises: a block inside another
+    leaves them to the outer one.
+
+    Args:
+        earlier: Also run the stops queued before the outermost block. Off,
+            they wait for the frame they asked for.
     """
     global _frame_starts
+    kept = list(_pending_stops) if not earlier and not _frame_starts else []
     _frame_starts += 1
     try:
         yield
     finally:
         _frame_starts -= 1
-        flush_view_model_stops()
+        if not _frame_starts:
+            _run_stops(kept)
 
 
 def flush_view_model_stops() -> None:
@@ -71,10 +78,14 @@ def flush_view_model_stops() -> None:
     keeps its ViewModel active. Code that unmounts the root a window or a
     harness mounted runs it before returning.
     """
-    if not _pending_stops:
+    _run_stops([])
+
+
+def _run_stops(kept: List[Callable[[], None]]) -> None:
+    stops = [stop for stop in _pending_stops if stop not in kept]
+    if not stops:
         return
-    stops = list(_pending_stops)
-    _pending_stops.clear()
+    _pending_stops[:] = [stop for stop in _pending_stops if stop in kept]
     for stop in stops:
         try:
             stop()

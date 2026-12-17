@@ -64,6 +64,7 @@ from nuiitivet.material.toolbar import (
 from nuiitivet.testing import WidgetHost, mount
 from nuiitivet.theme.manager import ThemeManager
 from nuiitivet.theme.theme import Theme
+from nuiitivet.widgeting.frame_start import run_frame_queues
 from nuiitivet.widgeting.widget import Widget
 
 # The assertions below are the MD3 baseline geometry.
@@ -152,6 +153,7 @@ def test_card_follows_a_later_theme_change() -> None:
     assert card.corner_radius == CardStyle.filled().border_radius
 
     manager.set_theme(_theme_with(_filled_card_style=_CUSTOM_CARD_STYLE))
+    run_frame_queues()
 
     assert card.style == _CUSTOM_CARD_STYLE
     assert card.corner_radius == 28.0

@@ -140,17 +140,22 @@ flowchart LR
     manager["theme/<br>manager.py"]
     dependency["theme/<br>dependency.py"]
     readers[the theme readers]
+    builder["widgeting/<br>widget_builder.py"]
     window[the window]
+    settle[the settle]
 
     code -- "switches the theme" --> provider
     provider -- "sets the current theme" --> manager
     manager -- "tells the provider of the change" --> provider
     provider -- "invalidates the readers under each root" --> dependency
-    dependency -- "refreshes each marked reader" --> readers
+    dependency -- "marks each leaf reader for layout and repaint" --> readers
+    dependency -- "queues a rebuild of each host that read the theme" --> builder
     provider -- "has each window show the new theme" --> window
+    window -- "runs the queued rebuilds at the next frame start" --> builder
+    settle -- "runs the queued rebuilds before its layout" --> builder
 
     classDef endpoint fill:none
-    class code,provider,readers,window endpoint
+    class code,provider,readers,builder,window,settle endpoint
 ```
 
 #### The participants
@@ -167,9 +172,10 @@ flowchart LR
 | a design system's theme | the theme a design system builds, with its own extension and tokens, and each generic palette filled: [MATERIAL.md](MATERIAL.md) |
 | the provider | the owner of a theme manager, with the `AppScope` of each tree it serves: `runtime/app.py`, and `testing/mount.py` in a widget test ([APP_WINDOW.md](APP_WINDOW.md), [TESTING.md](TESTING.md)) |
 | the theme readers | the widgets that read the theme or name its tokens, such as `widgets/text.py`, `widgets/icon.py`, `widgets/editable_text.py`, `rendering/background_renderer.py` for a box, `overlay/dialogs.py`, the generic widgets and a design system's widgets ([TYPOGRAPHY.md](TYPOGRAPHY.md), [TEXT_EDITING.md](TEXT_EDITING.md), [BOX.md](BOX.md), [MATERIAL.md](MATERIAL.md)) |
-| `widgeting/widget_builder.py` | the builder, which runs a host's `build()` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| `widgeting/widget_builder.py` | the builder, which runs a host's `build()` and holds the rebuilds queued for the next frame start ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | `widgeting/context_lookup.py` | the walk up from a widget to the nearest `AppScope`, remembered on the widget ([APP_WINDOW.md](APP_WINDOW.md)) |
 | the window | the window, whose background and frame border are resolved outside the widget tree: `runtime/window.py` and `backends/pyglet/gpu_frame.py` ([APP_WINDOW.md](APP_WINDOW.md), [RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
+| the settle | the pass a dev bridge action or a test runs to bring the tree up to date outside a frame: `_interaction/action.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 | the generic widgets | the widgets that take their colours from a palette in the theme, and the styles that override a palette where a widget has one: `widgets/scrollbar.py` with `scrolling/scrollbar_style.py`, `menubar/bar.py` with `menubar/style.py`, and `matplotlib/figure.py` ([LAYOUT.md](LAYOUT.md), [MENU_BAR.md](MENU_BAR.md)) |
 
 ### Sequence
@@ -183,7 +189,9 @@ sequenceDiagram
     participant M as theme/<br>manager.py
     participant D as theme/<br>dependency.py
     participant R as the theme readers
+    participant B as widgeting/<br>widget_builder.py
     participant W as the window
+    participant S as the settle
 
     C->>P: switches the theme
     P->>M: sets the current theme
@@ -191,8 +199,8 @@ sequenceDiagram
     loop each root an AppScope of the provider serves
         P->>D: invalidates the readers under the root
         loop each marked reader
-            alt a build host
-                D->>R: rebuilds it
+            alt a host
+                D->>B: queues its rebuild for the next frame start
             else a leaf
                 D->>R: marks it for layout and repaint
             end
@@ -202,7 +210,13 @@ sequenceDiagram
         end
         P->>W: requests a frame
     end
-    W->>R: lays out and paints them in the next frame
+    alt in an app
+        W->>B: runs the queued rebuilds at the next frame start
+        W->>R: lays out and paints the readers in the next frame
+    else in a widget test
+        S->>B: runs the queued rebuilds before its layout
+        S->>R: lays out the readers
+    end
     R->>D: resolve a kept value again, the change count having moved
 ```
 

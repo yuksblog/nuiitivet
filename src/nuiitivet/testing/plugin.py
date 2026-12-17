@@ -195,6 +195,7 @@ def _clear_mutable_globals() -> None:
     callbacks.drop_pending_tasks()
     widget_binding._pending_invalidation.clear()
     widget_builder._pending_scope_recompositions.clear()
+    widget_builder._pending_rebuilds.clear()
     widget_size_change._pending_size_changes.clear()
     dependency._reader_stack.clear()
     _batch_context.set(None)
