@@ -2136,8 +2136,8 @@ class Window:
             try:
                 if self._focused_node.handle_key_event(kname or str(key), modifier_keys):
                     return True
-            except Exception:
-                exception_once(logger, "app_focused_node_handle_key_exc", "Focused node handle_key_event raised")
+            except Exception as exc:
+                self._contain_focused_failure(exc, "key event")
 
         # 3. Unhandled by the focused widget: offer it to the key_shortcut
         #    bindings, narrowest scope first.
@@ -2336,12 +2336,8 @@ class Window:
             try:
                 if self._focused_node.handle_key_release_event(kname or str(key), modifier_keys):
                     return True
-            except Exception:
-                exception_once(
-                    logger,
-                    "app_focused_node_handle_key_release_exc",
-                    "Focused node handle_key_release_event raised",
-                )
+            except Exception as exc:
+                self._contain_focused_failure(exc, "key release")
 
         return False
 
@@ -2453,8 +2449,8 @@ class Window:
             try:
                 if self._focused_node.handle_text_event(text):
                     return True
-            except Exception:
-                exception_once(logger, "app_focused_node_handle_text_exc", "Focused node handle_text_event raised")
+            except Exception as exc:
+                self._contain_focused_failure(exc, "text event")
         return False
 
     def _dispatch_text_motion(self, motion: int, select: bool = False) -> bool:
@@ -2469,12 +2465,8 @@ class Window:
             try:
                 if self._focused_node.handle_text_motion_event(motion, select):
                     return True
-            except Exception:
-                exception_once(
-                    logger,
-                    "app_focused_node_handle_text_motion_exc",
-                    "Focused node handle_text_motion_event raised",
-                )
+            except Exception as exc:
+                self._contain_focused_failure(exc, "text motion")
         return False
 
     def _dispatch_ime_composition(self, text: str, start: int, length: int) -> bool:
@@ -2490,13 +2482,17 @@ class Window:
                 if hasattr(self._focused_node, "handle_ime_composition_event"):
                     if self._focused_node.handle_ime_composition_event(text, start, length):
                         return True
-            except Exception:
-                exception_once(
-                    logger,
-                    "app_focused_node_handle_ime_composition_exc",
-                    "Focused node handle_ime_composition_event raised",
-                )
+            except Exception as exc:
+                self._contain_focused_failure(exc, "IME composition")
         return False
+
+    def _contain_focused_failure(self, exc: Exception, site: str) -> None:
+        node = self._focused_node
+        owner = type(getattr(node, "owner", None) or node).__name__
+        exception_once_per_exc(
+            logger, f"app_focused_node_exc:{site}:{owner}", "The focused node's %s raised (owner=%s)", site, owner
+        )
+        report_contained(exc, owner=owner, site=site)
 
     def _dispatch_mouse_press(self, x: int, y: int, *, button: Optional[int] = None, modifier_keys: int = 0):
         if self._modal_blocked():
@@ -2558,8 +2554,15 @@ class Window:
         )
         try:
             widget.dispatch_pointer_event(cancel_event)
-        except Exception:
-            exception_once(logger, "app_pointer_cancel_dispatch_exc", "dispatch_pointer_event(CANCEL) raised")
+        except Exception as exc:
+            owner = type(widget).__name__
+            exception_once_per_exc(
+                logger,
+                f"app_pointer_cancel_dispatch_exc:{owner}",
+                "dispatch_pointer_event(CANCEL) raised (target=%s)",
+                owner,
+            )
+            report_contained(exc, owner=owner, site="pointer event")
 
     def _render_frame(self, dt: float) -> None:
         """Draw this window's frame on its OS window and flip it."""

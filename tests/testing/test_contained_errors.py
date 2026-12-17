@@ -30,6 +30,7 @@ from nuiitivet.layout.for_each import ForEach
 from nuiitivet.material.buttons import Button
 from nuiitivet.material.navigation_visual_state import _paint_widget_with_visual_params
 from nuiitivet.material.text import Text
+from nuiitivet.modifiers.focus import focusable
 from nuiitivet.modifiers.transform import TransformBox
 from nuiitivet.modifiers.visible import _AnimatedVisibleBox
 from nuiitivet.modifiers.will_pop import WillPopScope
@@ -41,6 +42,7 @@ from nuiitivet.testing import AppHarness, ContainedCallbackWarning, mount
 from nuiitivet.testing.mount import WidgetHost
 from nuiitivet.widgeting import callbacks as _callbacks
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
+from nuiitivet.widgets.interaction import FocusNode
 from nuiitivet.widgets.raster_surface import RasterSurface
 
 
@@ -280,6 +282,71 @@ def test_a_raising_page_paint_in_a_navigation_layer_reaches_the_test() -> None:
                 canvas, _RaisingPaint(), 0, 0, 100, 100, opacity=0.5, scale=(1.0, 1.0), translation=(0.0, 0.0)
             ),
         )
+
+
+class _RaisingInput(Widget):
+    """A widget whose own input overrides raise."""
+
+    def __init__(self) -> None:
+        super().__init__(width=100, height=100)
+
+    def on_pointer_event(self, event: Any) -> bool:
+        raise ValueError("app code blew up")
+
+    def on_scroll_event(self, event: Any) -> bool:
+        raise ValueError("app code blew up")
+
+    def on_file_drop_event(self, event: Any) -> bool:
+        raise ValueError("app code blew up")
+
+
+@pytest.mark.parametrize(
+    "act",
+    [
+        lambda app, widget: app.window._dispatch_mouse_press(10, 10),
+        lambda app, widget: app.window._dispatch_mouse_scroll(10, 10, 0.0, 1.0),
+        lambda app, widget: app.window._dispatch_file_drop(10, 10, ["a.txt"]),
+        lambda app, widget: app.window._handle_pointer_cancel(1, widget, None),
+    ],
+    ids=["pointer", "scroll", "file_drop", "pointer_cancel"],
+)
+def test_a_raising_input_override_reaches_the_test(nuiitivet_app, act: Callable[[Any, Widget], object]) -> None:
+    widget = _RaisingInput()
+    app = nuiitivet_app(widget, size=SIZE)
+
+    act(app, widget)
+
+    with pytest.raises(ValueError, match="app code blew up") as excinfo:
+        app.settle()
+
+    assert "_RaisingInput" in "\n".join(getattr(excinfo.value, "__notes__", []))
+
+
+@pytest.mark.parametrize(
+    ("handler", "act"),
+    [
+        ("on_key", lambda window: window._dispatch_key_press("a")),
+        ("on_key_up", lambda window: window._dispatch_key_release("a")),
+        ("on_text", lambda window: window._dispatch_text("a")),
+        ("on_text_motion", lambda window: window._dispatch_text_motion(1)),
+        ("on_ime_composition", lambda window: window._dispatch_ime_composition("a", 0, 1)),
+    ],
+)
+def test_a_raising_key_handler_reaches_the_test(
+    nuiitivet_app, handler: str, act: Callable[[Any], object]
+) -> None:
+    widget: Any = Widget(width=100, height=100).modifier(focusable())
+    app = nuiitivet_app(widget, size=SIZE)
+    node = widget.get_node(FocusNode)
+    assert node is not None
+    # A text field sets the text handlers; focusable() exposes only the key ones.
+    setattr(node, f"_{handler}", _fail)
+    node.request_focus()
+
+    act(app.window)
+
+    with pytest.raises(ValueError, match="app code blew up"):
+        app.settle()
 
 
 def test_a_raising_root_paint_in_a_snapshot_reaches_the_test(nuiitivet_app) -> None:
