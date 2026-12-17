@@ -115,8 +115,8 @@ def test_build_writes_a_site_that_needs_no_other_server(app_path: Path, tmp_path
         assert (out / entry["url"]).is_file(), entry["url"]
     assert "app/app.py" in zipfile.ZipFile(out / "bundle.zip").namelist()
     licenses = {path.name for path in (out / "licenses").iterdir()}
-    assert {"pyodide-LICENSE.txt", "canvaskit-LICENSE.txt", "noto-sans-jp-LICENSE.txt"} <= licenses
-    assert "material-symbols-LICENSE.txt" in licenses
+    assert {"pyodide-LICENSE.txt", "cpython-LICENSE.txt", "canvaskit-LICENSE.txt"} <= licenses
+    assert {"noto-sans-jp-LICENSE.txt", "material-symbols-LICENSE.txt"} <= licenses
 
 
 def test_build_writes_the_app_s_sources_for_the_server(app_path: Path, tmp_path: Path) -> None:

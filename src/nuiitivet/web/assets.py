@@ -107,6 +107,12 @@ LICENSES: tuple[Asset, ...] = (
         "https://raw.githubusercontent.com/pyodide/pyodide/314.0.7/LICENSE",
         "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5",
     ),
+    # Pyodide's interpreter and python_stdlib.zip are CPython, of the version its lock file names.
+    Asset(
+        "licenses/cpython-LICENSE.txt",
+        "https://raw.githubusercontent.com/python/cpython/v3.14.2/LICENSE",
+        "b0e25a78cffb43f4d92de8b61ccfa1f1f98ecbc22330b54b5251e7b6ba010231",
+    ),
     Asset(
         "licenses/canvaskit-LICENSE.txt",
         CANVASKIT_CDN + "LICENSE",
