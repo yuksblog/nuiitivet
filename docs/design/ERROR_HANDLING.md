@@ -94,7 +94,7 @@ flowchart LR
     plugin -- "drops the sinks a test left" --> report
     plugin -- "marks each test's start" --> report
     sites -- "report the failure" --> report
-    callbacks -- "reports a handler's failure" --> report
+    callbacks -- "reports the failure" --> report
     report -- "hands each report to the sinks" --> support
     callbacks -- "reports each task it creates" --> support
     callbacks -- "lets an async handler's failure end its task" --> aio

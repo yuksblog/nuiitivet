@@ -24,6 +24,7 @@ installed *and* the test carries its marker, the plugin stands aside.
 from __future__ import annotations
 
 import asyncio
+import importlib
 import inspect
 import threading
 import warnings
@@ -180,8 +181,10 @@ def _refuse_thread_parallel() -> None:
 
 
 def _clear_mutable_globals() -> None:
+    from nuiitivet.backends.pyglet.ime import macos as macos_ime
     from nuiitivet.common import contained
     from nuiitivet.common.logging_once import _clear_log_once_keys_for_tests
+    from nuiitivet.dev import action_overlay, error_overlay
     from nuiitivet.layout import layout_utils
     from nuiitivet.observable.contexts import _batch_context
     from nuiitivet.theme import dependency
@@ -211,33 +214,37 @@ def _clear_mutable_globals() -> None:
     view_model._pending_stops.clear()
     layout_utils._pending.clear()
     idle_work._tasks.clear()
+    # Keyed by an id or a view pointer a later window can reuse, and holding the previous test's windows.
+    error_overlay._active_banner.clear()
+    action_overlay._registries.clear()
+    macos_ime._ptr_to_window.clear()
+    macos_ime._ptr_to_win.clear()
     dependency._reader_stack.clear()
     _batch_context.set(None)
     _clear_log_once_keys_for_tests()
 
 
-def _save_rebindable_globals() -> Tuple[Any, ...]:
-    from nuiitivet.common import call_probe, logging_once
-    from nuiitivet.dev import session
-    from nuiitivet.widgeting import callbacks
+# The hooks and switches a test can set, as (module, attribute).
+_REBINDABLE = (
+    ("nuiitivet.common.logging_once", "_LOG_ONCE_ENABLED"),
+    ("nuiitivet.dev.session", "_current_session"),
+    ("nuiitivet.dev.profiling", "_active"),
+    ("nuiitivet.common.call_probe", "_probe"),
+    ("nuiitivet.widgeting.callbacks", "_handler_task_listener"),
+    ("nuiitivet.observable.value", "_write_listener"),
+    ("nuiitivet.widgeting.widget_lifecycle", "_mount_listener"),
+    ("nuiitivet.widgeting.binding_probe", "_binding_probe"),
+    ("nuiitivet.widgeting.widget_builder", "_recomposition_probe"),
+)
 
-    return (
-        logging_once._LOG_ONCE_ENABLED,
-        session._current_session,
-        callbacks._handler_task_listener,
-        call_probe._probe,
-    )
+
+def _save_rebindable_globals() -> Tuple[Any, ...]:
+    return tuple(getattr(importlib.import_module(module), name) for module, name in _REBINDABLE)
 
 
 def _restore_rebindable_globals(saved: Tuple[Any, ...]) -> None:
-    from nuiitivet.common import call_probe, logging_once
-    from nuiitivet.dev import session
-    from nuiitivet.widgeting import callbacks
-
-    logging_once._LOG_ONCE_ENABLED = saved[0]
-    session._current_session = saved[1]
-    callbacks._handler_task_listener = saved[2]
-    call_probe._probe = saved[3]
+    for (module, name), value in zip(_REBINDABLE, saved):
+        setattr(importlib.import_module(module), name, value)
 
 
 # -- the per-test fixture --------------------------------------------------

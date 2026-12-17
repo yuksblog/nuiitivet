@@ -29,6 +29,7 @@ flowchart LR
     plugin -- "marks each test's start" --> report
     plugin -- "resets at both ends of a test" --> globals
     plugin -- "drops the observers and the waiting work a test left, at both ends of a test" --> callbacks
+    plugin -- "gives the handler task listener back after a test" --> callbacks
     plugin -- "drops the sinks a test left, at both ends of a test" --> report
     plugin -- "runs an async test on a fresh loop" --> aio
     plugin -- "hands the harnesses the test's configuration" --> harnesses
@@ -353,9 +354,11 @@ sequenceDiagram
 
 - Only `testing/` adds to `_task_observers` in `widgeting/callbacks.py`.
 - Only `testing/` adds to `_error_sinks` in `common/contained.py`.
-- Each container a framework module keeps at module level, and a test can
-  fill, is cleared by `testing/plugin.py` at both ends of a test the test does
-  not opt out of.
-- Each module-level value a test can rebind is saved by `testing/plugin.py`
-  before the test and restored after it.
+- Each container a framework module keeps at module level, where a test can
+  leave a widget, a window or a callback that a later test would reach, is
+  cleared by `testing/plugin.py` at both ends of a test without
+  `isolate=False`.
+- Each hook or switch a framework module keeps at module level, the clock
+  aside, and a test can set, is saved by `testing/plugin.py` before a test
+  without `isolate=False`, and restored after it.
 - No module of `nuiitivet` outside `testing/` imports from `testing/`.
