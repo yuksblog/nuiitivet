@@ -37,8 +37,11 @@ from nuiitivet.modifiers.will_pop import WillPopScope
 from nuiitivet.navigation.navigator import Navigator
 from nuiitivet.observable import State
 from nuiitivet.observable.runtime import _ThreadClock
+from nuiitivet.overlay.overlay import Overlay
 from nuiitivet.overlay.overlay_entry import OverlayEntry
 from nuiitivet.rendering.skia import make_raster_surface
+from nuiitivet.runtime.app import App
+from nuiitivet.runtime.window import Window
 from nuiitivet.testing import AppHarness, ContainedCallbackWarning, mount
 from nuiitivet.testing.mount import WidgetHost
 from nuiitivet.widgeting import callbacks as _callbacks
@@ -478,6 +481,28 @@ async def test_a_raising_screen_handle_back_event_reaches_the_test() -> None:
         nav.push(_RaisingBack())
         host.settle()
         assert await nav.request_back() is True
+        with pytest.raises(ValueError, match="app code blew up"):
+            host.settle()
+
+
+async def _close_async(overlay: Overlay) -> None:
+    assert await overlay.async_request_close_topmost() is True
+
+
+async def _close_sync(overlay: Overlay) -> None:
+    overlay.request_close_topmost()
+
+
+@pytest.mark.parametrize("close", [_close_async, _close_sync], ids=["async close", "sync close"])
+async def test_a_raising_overlay_content_handle_back_event_reaches_the_test(
+    close: Callable[[Overlay], Any],
+) -> None:
+    overlay = App(Window(content=Container())).main_window.overlay
+    overlay.show(_RaisingBack(), backdrop=True)
+    with mount(Widget()) as host:
+        host.layout(100, 100)
+        await close(overlay)
+        assert overlay.has_entries() is False
         with pytest.raises(ValueError, match="app code blew up"):
             host.settle()
 

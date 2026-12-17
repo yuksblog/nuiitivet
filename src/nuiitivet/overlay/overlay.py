@@ -31,7 +31,8 @@ from nuiitivet.transition.spec import (
 )
 from nuiitivet.transition.stack import StackRuntime
 from nuiitivet.transition.state import TransitionState
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
 from .overlay_aware import OverlayAware
 from .overlay_entry import OverlayEntry
 from .overlay_handle import OverlayHandle, _Outcome
@@ -58,6 +59,15 @@ class _ShowRecord:
     intent: Any
     replay: Callable[[Any, Any], OverlayHandle[Any]]
     handle: OverlayHandle[Any]
+
+
+def _contain_back_failure(exc: Exception, widget: Widget) -> None:
+    """Log and report what the content's ``handle_back_event`` raised; the dismiss still goes ahead."""
+    owner = type(widget).__name__
+    exception_once_per_exc(
+        logger, f"overlay_consult_will_pop_exc:{owner}", "handle_back_event raised (content=%s)", owner
+    )
+    report_contained(exc, owner=owner, site="handle_back_event")
 
 
 def _find_overlay_aware(widget: Widget) -> OverlayAware[Any] | None:
@@ -446,8 +456,8 @@ class Overlay(ComposableWidget):
             if inspect.isawaitable(result):
                 result = await result
             return bool(result)
-        except Exception:
-            exception_once(logger, "overlay_consult_will_pop_exc", "handle_back_event raised")
+        except Exception as exc:
+            _contain_back_failure(exc, widget)
             return True
 
     def _will_pop_proceed_sync(self, widget: Widget | None) -> bool | None:
@@ -459,8 +469,8 @@ class Overlay(ComposableWidget):
             return True
         try:
             result = handler()
-        except Exception:
-            exception_once(logger, "overlay_consult_will_pop_sync_exc", "handle_back_event raised")
+        except Exception as exc:
+            _contain_back_failure(exc, widget)
             return True
         if inspect.isawaitable(result):
             # The caller re-invokes and awaits; close this one to avoid a "never awaited" warning.
