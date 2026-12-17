@@ -657,11 +657,10 @@ class _MenuListItem(InteractiveWidget):
         item_width: float,
         style: "DatePickerStyle",
     ) -> None:
-        # Paint-only: no child widget tree. The MD3 visual (full-width selected
-        # background, state layer, focus ring) is drawn by InteractiveWidget;
-        # the check glyph + label are drawn directly in draw_children(). This
-        # avoids building a Row/Box/Text/Icon subtree per row, which dominates
-        # the cost of the year list (~101 rows).
+        # No Row/Box/Text subtree per row, which would dominate the cost of the
+        # year list (~101 rows). The MD3 visual (full-width selected background,
+        # state layer, focus ring) is drawn by InteractiveWidget; the label is
+        # drawn directly in draw_children(), next to the selected row's check icon.
         super().__init__(
             on_click=on_tap,
             width=int(item_width),
@@ -673,18 +672,23 @@ class _MenuListItem(InteractiveWidget):
         self._is_selected = is_selected
         self._style = style
 
-        # Only the selected row shows a check glyph. Reuse the Icon widget's
-        # robust glyph-rendering path (one instance, painted directly) rather
-        # than duplicating Material Symbols font resolution here.
+        # Only the selected row shows a check glyph, its one child.
         self._check_icon: Optional[Icon] = None
         self._drawn_reach: Optional[KeptReach] = None
         if is_selected:
-            icon = Icon("check", size=self._CHECK_ICON_SIZE)
-            icon._parent = self  # parent link so Theme.of() resolves during paint
-            self._check_icon = icon
+            self._check_icon = Icon("check", size=self._CHECK_ICON_SIZE)
+            self.add_child(self._check_icon)
 
     def _semantics(self) -> Optional[Semantics]:
         return Semantics(role=SemanticsRole.BUTTON, label=self._label, selected=self._is_selected)
+
+    def layout(self, width: int, height: int) -> None:
+        """Lay the check glyph out in its leading slot, vertically centred."""
+        super().layout(width, height)
+        if self._check_icon is not None:
+            size = self._CHECK_ICON_SIZE
+            self._check_icon.layout(size, size)
+            self._check_icon.set_layout_rect(self._PADDING_LEADING, (height - size) // 2, size, size)
 
     def draw_children(self, canvas, x: int, y: int, width: int, height: int) -> None:
         """Draw the leading check glyph (selected only) and the left-aligned label."""
@@ -703,13 +707,14 @@ class _MenuListItem(InteractiveWidget):
         reach = DrawnReach(self, x, y, width, height)
         self._drawn_reach = reach.kept()
 
-        # Leading check glyph (selected row only), vertically centred in the row.
-        if self._check_icon is not None:
-            icon_x = x + self._PADDING_LEADING
-            icon_y = y + (height - self._CHECK_ICON_SIZE) // 2
+        # Leading check glyph (selected row only), at the rect layout gave it.
+        icon = self._check_icon
+        icon_rect = icon.layout_rect if icon is not None else None
+        if icon is not None and icon_rect is not None:
+            rel_x, rel_y, icon_w, icon_h = icon_rect
             try:
-                self._check_icon.set_last_rect(icon_x, icon_y, self._CHECK_ICON_SIZE, self._CHECK_ICON_SIZE)
-                self._check_icon.paint(canvas, icon_x, icon_y, self._CHECK_ICON_SIZE, self._CHECK_ICON_SIZE)
+                icon.set_last_rect(x + rel_x, y + rel_y, icon_w, icon_h)
+                icon.paint(canvas, x + rel_x, y + rel_y, icon_w, icon_h)
             except Exception:
                 exception_once(_logger, "menu_item_icon_exc", "Failed to draw menu item check icon")
 
