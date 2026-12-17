@@ -12,6 +12,7 @@ from nuiitivet.input.cursor import MouseCursor
 from nuiitivet.input.events import FileDropEvent
 from nuiitivet.input.pointer import PointerEvent, PointerEventType
 from nuiitivet.common.logging_once import exception_once
+from nuiitivet.widgeting.widget_input import InputHubMixin
 
 logger = logging.getLogger(__name__)
 
@@ -249,6 +250,18 @@ def _handler_hosts_focused_node(handler: Any, focused_node: Any) -> bool:
     return False
 
 
+def _press_keeps_focus(target: Any) -> bool:
+    """Return True if ``target`` or an ancestor keeps the focus on a press inside it."""
+    current = target
+    visited: set[int] = set()
+    while current is not None and id(current) not in visited:
+        visited.add(id(current))
+        if isinstance(current, InputHubMixin) and current.keeps_focus_on_press():
+            return True
+        current = getattr(current, "_parent", None)
+    return False
+
+
 def dispatch_mouse_press(app: Any, x: int, y: int, *, button: Optional[int] = None, modifier_keys: int = 0):
     """Deliver a press to the widget under the pointer, then up its parents until one takes it.
 
@@ -278,7 +291,6 @@ def _dispatch_mouse_press(app: Any, x: int, y: int, *, button: Optional[int] = N
 
     # Capture focus state before dispatch so we can decide whether to blur.
     focused_before = getattr(app, "_focused_node", None)
-    focus_requests_before = getattr(app, "_focus_requests", 0)
 
     if target is None:
         # Click on empty area: blur any currently-focused node (primary only).
@@ -307,12 +319,10 @@ def _dispatch_mouse_press(app: Any, x: int, y: int, *, button: Optional[int] = N
         except Exception:
             exception_once(logger, "app_events_set_pressed_target_exc", "Failed to set app._pressed_target")
 
-    # If the press did not ask for the focus (e.g. click landed on a
-    # non-interactive area), blur the previously focused node so that text
-    # fields lose focus when clicking outside. A press that asked for the node
-    # already focused keeps it.
+    # If the press did not transfer focus to a node within the press target
+    # (e.g. click landed on a non-interactive area), blur the previously
+    # focused node so that text fields lose focus when clicking outside.
     focused_after = getattr(app, "_focused_node", None)
-    focus_requested = getattr(app, "_focus_requests", 0) != focus_requests_before
     # Two complementary in-group checks:
     # - target check: the press hit the focused widget itself or a descendant.
     # - handler check: the consuming press handler is the focused widget's
@@ -322,9 +332,9 @@ def _dispatch_mouse_press(app: Any, x: int, y: int, *, button: Optional[int] = N
         primary
         and focused_before is not None
         and focused_after is focused_before
-        and not focus_requested
         and not _press_target_contains_focused_node(target, focused_before)
         and not _handler_hosts_focused_node(handler, focused_before)
+        and not _press_keeps_focus(target)
     ):
         try:
             app.request_focus(None)

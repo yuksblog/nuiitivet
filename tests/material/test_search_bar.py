@@ -8,23 +8,22 @@ carries an elevation, and the docked container clamps to the MD3 height range.
 from __future__ import annotations
 
 import dataclasses
-from typing import Any, Callable, Optional
+from typing import Any
 
 from nuiitivet.layout.column import Column
 from nuiitivet.material.buttons import Button
-from nuiitivet.material.lists import ListGroup, ListItem
-from nuiitivet.material.text import Text
-from nuiitivet.widgeting.widget import Widget
 from nuiitivet.material.search import (
     DockedSearchBar,
     SearchBar,
     _DockedContainer,
     _SearchBarCore,
     _SearchPane,
+    _Suggestion,
 )
 from nuiitivet.material.styles.search_bar_style import DockedSearchBarStyle, SearchBarStyle
 from nuiitivet.observable import State
-from nuiitivet.widgets.interaction import FocusSource
+from nuiitivet.widgets.interaction import FocusNode, FocusSource
+from nuiitivet.widgets.semantics import SemanticsRole
 from nuiitivet.widgets.box import Box
 import pytest
 
@@ -178,34 +177,18 @@ class TestSearchPane:
         _mount(pane)
         assert pane._margin.target == 24.0
 
-        pane._core.focused.value = True
+        pane._on_focus_changed(True)
         assert pane._margin.target == 12.0
         _settle(pane)
         _, _, focused_w, _ = pane._bar_rect(600, 56)
 
-        pane._core.focused.value = False
+        pane._on_focus_changed(False)
         assert pane._margin.target == 24.0
         _settle(pane)
         _, _, blurred_w, _ = pane._bar_rect(600, 56)
 
         # The bar grows by 12dp on each side while focused; the box does not move.
         assert focused_w - blurred_w == 24
-
-    def test_an_open_container_keeps_the_focused_margin(self):
-        """The focus may be in the container; the bar keeps its width, and so does the container."""
-        is_open: State[bool] = State(False)
-        core = _SearchBarCore()
-        pane = _mount(_SearchPane(core, core=core, is_open=is_open))
-
-        is_open.value = True
-        assert pane._margin.target == 12.0
-
-        core.focused.value = True
-        is_open.value = False
-        assert pane._margin.target == 12.0
-
-        core.focused.value = False
-        assert pane._margin.target == 24.0
 
     def test_preferred_size_is_the_box(self):
         pane = self._pane()
@@ -331,6 +314,15 @@ class TestDockedSearchBar:
 
             _announce_focus(docked, True)
             assert docked.is_open.value is True
+        finally:
+            docked.unmount()
+
+    def test_closes_on_blur(self):
+        docked = _mount(self._docked())
+        try:
+            _announce_focus(docked, True)
+            _announce_focus(docked, False)
+            assert docked.is_open.value is False
         finally:
             docked.unmount()
 
@@ -596,24 +588,26 @@ class TestBarRectRounding:
 
 
 # ===========================================================================
-# The focus between the bar and the container, in a running app
+# Suggestions: the focus stays in the bar, in a running app
 # ===========================================================================
 
 
 class _Suggestions:
-    """A DockedSearchBar between two buttons, with clickable suggestions in its container."""
+    """A DockedSearchBar with suggestions, between two buttons."""
 
-    def __init__(self, nuiitivet_app: Any, *, content: Optional[Callable[[list[ListItem]], Widget]] = None) -> None:
-        self.clicks: list[str] = []
+    def __init__(self, nuiitivet_app: Any, **kwargs: Any) -> None:
+        self.picks: list[str] = []
+        self.submits: list[str] = []
+        self.query: State[str] = State("")
         self.is_open: State[bool] = State(False)
-        self.items = [
-            ListItem(label, on_click=lambda label=label: self.clicks.append(label), key=label)
-            for label in ("apple", "banana")
-        ]
         self.bar = DockedSearchBar(
-            content=content(self.items) if content is not None else ListGroup(self.items),
+            self.query,
+            suggestions=["apple", "banana", "cherry"],
+            on_select=self.picks.append,
+            on_submit=self.submits.append,
             is_open=self.is_open,
             key="docked",
+            **kwargs,
         )
         self.app = nuiitivet_app(
             Column([Button("before", key="before"), self.bar, Button("after", key="after")]), size=(480, 600)
@@ -624,182 +618,260 @@ class _Suggestions:
         return node.owner if node is not None else None
 
     def bar_focused(self) -> bool:
-        return bool(self.bar._core._editable.state.focused)
+        return self.focused_owner() is self.bar._core._editable
+
+    def row(self, index: int) -> _Suggestion:
+        assert self.bar._suggestions is not None
+        row = self.bar._suggestions.row(index)
+        assert row is not None
+        return row
 
     async def open_from_the_bar(self) -> None:
         self.app.click(key="docked")
         await self.app.idle()
         assert self.is_open.value
+        assert self.bar_focused()
 
 
-async def test_a_click_on_a_suggestion_fires_its_on_click_and_keeps_the_container_open(nuiitivet_app) -> None:
-    case = _Suggestions(nuiitivet_app)
-    await case.open_from_the_bar()
-
-    case.app.click(key="banana")
-    await case.app.idle()
-
-    assert case.clicks == ["banana"]
-    assert case.is_open.value
-    assert case.focused_owner() is case.items[1]
-
-
-async def test_down_from_the_bar_focuses_the_first_suggestion(nuiitivet_app) -> None:
+async def test_down_marks_the_first_suggestion_active_while_the_bar_keeps_the_focus(nuiitivet_app) -> None:
     case = _Suggestions(nuiitivet_app)
     await case.open_from_the_bar()
 
     case.app.key("down")
     await case.app.idle()
 
-    assert case.focused_owner() is case.items[0]
-    assert case.items[0].should_show_focus_ring
+    assert case.bar._active.value == 0
+    assert case.bar_focused()
     assert case.is_open.value
 
     case.app.key("down")
-    assert case.focused_owner() is case.items[1]
+    await case.app.idle()
+    assert case.bar._active.value == 1
 
 
-async def test_down_opens_a_closed_container_and_leaves_the_focus_in_the_bar(nuiitivet_app) -> None:
+async def test_down_and_up_move_through_the_suggestions_and_back_to_none(nuiitivet_app) -> None:
     case = _Suggestions(nuiitivet_app)
     await case.open_from_the_bar()
-    case.app.key("enter")
-    assert not case.is_open.value
+
+    seen = []
+    for _ in range(4):
+        case.app.key("down")
+        seen.append(case.bar._active.value)
+    assert seen == [0, 1, 2, None]
+
+    case.app.key("up")
+    assert case.bar._active.value == 2
+
+
+async def test_down_opens_a_closed_container_with_no_suggestion_active(nuiitivet_app) -> None:
+    case = _Suggestions(nuiitivet_app)
+    await case.open_from_the_bar()
+    case.is_open.value = False
+    await case.app.idle()
 
     case.app.key("down")
     await case.app.idle()
 
     assert case.is_open.value
+    assert case.bar._active.value is None
     assert case.bar_focused()
 
 
-async def test_enter_on_a_suggestion_fires_its_on_click(nuiitivet_app) -> None:
+async def test_typing_after_down_reaches_the_bar_and_leaves_no_suggestion_active(nuiitivet_app) -> None:
     case = _Suggestions(nuiitivet_app)
     await case.open_from_the_bar()
-
     case.app.key("down")
+
+    case.app.type("ch")
+    await case.app.idle()
+
+    assert case.bar.value == "ch"
+    assert case.query.value == "ch"
+    assert case.bar._active.value is None
+    assert case.bar_focused()
+
+
+async def test_enter_picks_the_active_suggestion(nuiitivet_app) -> None:
+    case = _Suggestions(nuiitivet_app)
+    await case.open_from_the_bar()
+    case.app.key("down")
+    case.app.key("down")
+
     case.app.key("enter")
     await case.app.idle()
 
-    assert case.clicks == ["apple"]
+    assert case.picks == ["banana"]
+    assert case.submits == []
+    assert not case.is_open.value
+    assert case.bar_focused()
 
 
-async def test_escape_in_the_container_closes_it_and_refocuses_the_bar(nuiitivet_app) -> None:
+async def test_enter_with_no_suggestion_active_submits_the_query(nuiitivet_app) -> None:
+    case = _Suggestions(nuiitivet_app)
+    await case.open_from_the_bar()
+    case.app.type("kiwi")
+
+    case.app.key("enter")
+    await case.app.idle()
+
+    assert case.submits == ["kiwi"]
+    assert case.picks == []
+    assert not case.is_open.value
+
+
+async def test_escape_clears_the_active_suggestion_then_closes(nuiitivet_app) -> None:
     case = _Suggestions(nuiitivet_app)
     await case.open_from_the_bar()
     case.app.key("down")
-    await case.app.idle()
 
     case.app.key("escape")
     await case.app.idle()
+    assert case.bar._active.value is None
+    assert case.is_open.value
 
-    assert not case.is_open.value
+    case.app.key("escape")
+    await case.app.wait_for(lambda: not case.is_open.value)
     assert case.bar_focused()
-    assert case.bar._core.should_show_focus_ring
 
 
-async def test_tab_out_of_the_container_closes_it(nuiitivet_app) -> None:
+async def test_a_click_on_a_suggestion_picks_it_and_the_bar_keeps_the_focus(nuiitivet_app) -> None:
     case = _Suggestions(nuiitivet_app)
     await case.open_from_the_bar()
+    case.app.type("an")
+    await case.app.idle()
+
+    rect = case.row(1).global_visual_rect
+    assert rect is not None
+    x, y, w, h = rect
+    case.app.click(x=x + w / 2, y=y + h / 2)
+    await case.app.idle()
+
+    assert case.picks == ["banana"]
+    assert not case.is_open.value
+    assert case.bar_focused()
+
+
+async def test_a_press_on_the_container_surface_leaves_the_focus_in_the_bar(nuiitivet_app) -> None:
+    case = _Suggestions(nuiitivet_app)
+    await case.open_from_the_bar()
+
+    # Below the last suggestion: the container's surface, off every row.
+    rect = case.bar._container.global_visual_rect
+    assert rect is not None
+    x, y, w, h = rect
+    case.app.click(x=x + w / 2, y=y + h - 4)
+    await case.app.idle()
+
+    assert case.picks == []
+    assert case.is_open.value
+    assert case.bar_focused()
+
+
+async def test_the_active_suggestion_shows_a_state_layer_and_no_focus_ring(nuiitivet_app) -> None:
+    case = _Suggestions(nuiitivet_app)
+    await case.open_from_the_bar()
+
     case.app.key("down")
     await case.app.idle()
 
-    case.app.key("tab")
-    await case.app.idle()
+    active, other = case.row(0), case.row(1)
+    assert active._get_active_state_layer_opacity() > 0
+    assert other._get_active_state_layer_opacity() == 0
+    assert active.get_node(FocusNode) is None
+    assert not active.should_show_focus_ring
 
-    assert not case.is_open.value
-    # The container's stops come last in the window's order, so Tab wraps to the page's first one.
-    assert case.focused_owner().key == "before"
 
-
-async def test_tab_out_of_the_bar_closes_the_container(nuiitivet_app) -> None:
+async def test_tab_leaves_the_bar_and_closes_the_container(nuiitivet_app) -> None:
     case = _Suggestions(nuiitivet_app)
     await case.open_from_the_bar()
+    case.app.key("down")
 
     case.app.key("tab")
     await case.app.idle()
 
     assert not case.is_open.value
     assert case.focused_owner().key == "after"
+    assert case.bar._active.value is None
 
 
-async def test_a_press_on_the_container_surface_keeps_it_open_and_typing_in_the_bar(nuiitivet_app) -> None:
-    case = _Suggestions(nuiitivet_app, content=lambda _: Column([Text("Recent searches", key="heading")], padding=16))
+async def test_the_active_suggestion_is_the_combo_box_active_descendant(nuiitivet_app) -> None:
+    case = _Suggestions(nuiitivet_app)
     await case.open_from_the_bar()
-    case.app.type("ap")
+    tree = case.app.window.semantics_tree()
+    bar = tree.entries[tree.focus].semantics
+    assert bar.role is SemanticsRole.COMBO_BOX
+    assert bar.expanded is True
+    assert bar.active_descendant is None
 
-    case.app.click(key="heading")
-    await case.app.idle()
-    case.app.type("ple")
-    await case.app.idle()
-
-    assert case.is_open.value
-    assert case.bar_focused()
-    assert not case.bar._core.should_show_focus_ring
-    assert case.bar.value == "apple"
-
-
-async def test_a_press_on_the_container_surface_takes_the_focus_from_a_suggestion_to_the_bar(nuiitivet_app) -> None:
-    case = _Suggestions(nuiitivet_app, content=lambda items: Column([ListGroup(items)], padding=16, key="padded"))
-    await case.open_from_the_bar()
     case.app.key("down")
     await case.app.idle()
-    assert case.focused_owner() is case.items[0]
 
-    # The padding's top left corner: on the surface, off every item.
-    rect = case.bar._container._content.global_visual_rect
-    assert rect is not None
-    x, y, _, _ = rect
-    case.app.click(x=x + 4, y=y + 4)
-    await case.app.idle()
-
-    assert case.is_open.value
-    assert case.bar_focused()
-
-
-@pytest.mark.parametrize("reach", ["down", "click"])
-async def test_a_press_outside_closes_the_container_and_leaves_the_bar(nuiitivet_app, reach: str) -> None:
-    case = _Suggestions(nuiitivet_app)
-    await case.open_from_the_bar()
-    if reach == "down":
-        case.app.key("down")
-    else:
-        case.app.click(key="apple")
-    await case.app.idle()
-    assert case.focused_owner() is case.items[0]
-
-    case.app.click(x=470, y=590)
-    await case.app.idle()
-
-    assert not case.is_open.value
-    assert not case.bar_focused()
+    first, second = case.row(0).semantics_node, case.row(1).semantics_node
+    assert first is not None and second is not None
+    tree = case.app.window.semantics_tree()
+    bar = tree.entries[tree.focus].semantics
+    option = tree.entries[first.id].semantics
+    assert bar.active_descendant == first.id
+    assert option.role is SemanticsRole.LIST_BOX_OPTION
+    assert option.label == "apple"
+    assert option.selected is True
+    assert tree.entries[second.id].semantics.selected is False
 
 
-async def test_a_close_by_the_app_returns_the_focus_to_the_bar(nuiitivet_app) -> None:
-    """A pick that closes the container leaves the focus where the user can keep typing."""
-    case = _Suggestions(nuiitivet_app)
-    await case.open_from_the_bar()
-    case.app.click(key="apple")
-    await case.app.idle()
+async def test_a_state_of_suggestions_rebuilds_the_rows_and_leaves_none_active(nuiitivet_app) -> None:
+    suggestions: State[list[str]] = State(["apple", "banana"])
+    picks: list[str] = []
+    bar = DockedSearchBar(suggestions=suggestions, on_select=picks.append, key="docked")
+    app = nuiitivet_app(Column([bar]), size=(480, 600))
+    app.click(key="docked")
+    await app.idle()
+    app.key("down")
+    assert bar._active.value == 0
 
-    case.is_open.value = False
-    await case.app.idle()
+    suggestions.value = ["cherry"]
+    await app.idle()
 
-    assert case.bar_focused()
-    assert not case.bar._core.should_show_focus_ring
-    assert not case.is_open.value
+    assert bar._active.value is None
+    assert bar._suggestions is not None
+    assert [row._index for row in bar._suggestions._rows] == [0]
+    app.key("down")
+    app.key("enter")
+    await app.wait_for(lambda: not bar.is_open.value)
+    assert picks == ["cherry"]
 
 
-async def test_disabling_the_focused_suggestion_drops_the_focus_and_closes_the_container(nuiitivet_app) -> None:
-    """The item gives the focus up through the window, so it has left the bar and the container both."""
-    case = _Suggestions(nuiitivet_app)
-    await case.open_from_the_bar()
-    case.app.key("down")
-    await case.app.idle()
-    assert case.focused_owner() is case.items[0]
+async def test_enter_with_nothing_to_do_is_left_for_a_shortcut(nuiitivet_app) -> None:
+    from nuiitivet.modifiers.key_shortcut import key_shortcut
 
-    case.items[0].disabled = True
-    await case.app.idle()
+    hits: list[int] = []
+    picks: list[str] = []
+    bar = DockedSearchBar(suggestions=["apple"], on_select=picks.append, close_on_enter=False, key="docked")
+    app = nuiitivet_app(
+        Column([bar]).modifier(key_shortcut("enter", on_trigger=lambda: hits.append(1))), size=(480, 600)
+    )
+    app.click(key="docked")
+    await app.idle()
 
-    assert case.app.window._focused_node is None
-    assert not case.is_open.value
-    assert not case.bar_focused()
+    app.key("enter")
+    await app.idle()
+    assert hits == [1]
+
+    app.key("down")
+    app.key("enter")
+    await app.idle()
+    assert picks == ["apple"]
+    assert hits == [1]
+
+
+class TestDockedSearchBarArguments:
+    def test_content_or_suggestions_is_required(self):
+        with pytest.raises(ValueError):
+            DockedSearchBar()
+
+    def test_content_and_suggestions_are_not_both_taken(self):
+        with pytest.raises(ValueError):
+            DockedSearchBar(content=Box(width=10, height=10), suggestions=["a"])
+
+    def test_on_select_requires_suggestions(self):
+        with pytest.raises(ValueError):
+            DockedSearchBar(content=Box(width=10, height=10), on_select=lambda _s: None)

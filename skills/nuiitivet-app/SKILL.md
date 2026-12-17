@@ -142,7 +142,7 @@ catalog below), not a job for `Container` — its box is layout-only.
 | Multi-line text input | `TextField` + `multiline` | `nv.TextField(value=obs, label="Notes", multiline=True)` |
 | Text input for a value something else owns | `TextField.deferred` | `nv.TextField.deferred(device.gain.map(str), on_commit=device.apply_gain)` |
 | Search input | `SearchBar` | `nv.SearchBar(obs, placeholder="Search", width=440)` |
-| Search + dropdown panel | `DockedSearchBar` | `nv.DockedSearchBar(obs, placeholder="Search", content=panel_widget)` |
+| Search + suggestions below | `DockedSearchBar` | `nv.DockedSearchBar(obs, suggestions=matches, on_select=pick)` |
 | Boolean toggle | `Checkbox` / `Switch` | `nv.Switch(checked=obs)` |
 | Single choice | `RadioButton`, one `State` shared as `group` | `nv.RadioButton("a", group=obs)` |
 | Single choice in a form of text fields, the options in a menu | `DropdownField` + `DropdownOption` | `nv.DropdownField([nv.DropdownOption("Linear", "linear"), nv.DropdownOption("Step", "step")], value=obs, label="Rule")` |

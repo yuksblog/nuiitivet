@@ -681,8 +681,6 @@ class Window:
         self._ui_scale_sink: Optional[Callable[[], None]] = None
         self._focused_target: Optional[InteractionHostMixin] = None
         self._focused_node: Optional[FocusNode] = None
-        # Counts every request_focus call, a request for the node already focused included.
-        self._focus_requests = 0
         # A keyboard-focused node waiting to be scrolled on screen after the next layout.
         self._focus_to_reveal: Optional[FocusNode] = None
         # Open blocking overlay entries, innermost last, each paired with the node
@@ -1750,11 +1748,7 @@ class Window:
         A keyboard focus scrolls the widget on screen after the next layout,
         also when the node is already focused. A pointer focus does not scroll.
         A request for the node already focused tells it the new source.
-
-        Once the focus has moved, the nodes it left hear it through
-        ``FocusNode.notify_focus_within``, then the nodes it entered.
         """
-        self._focus_requests += 1
         # A pointer focus leaves the content where it is: the clicked widget is under the cursor.
         keyboard = source is FocusSource.KEYBOARD
         self._focus_to_reveal = node if keyboard else None
@@ -1768,13 +1762,9 @@ class Window:
                 node.notify_focus_source(source)
             return
 
-        previous = self._focused_node
-        left = previous.focus_chain() if previous is not None else []
-        entered = node.focus_chain() if node is not None else []
-
         # Blur previous node
-        if previous:
-            previous._set_focused(False)
+        if self._focused_node:
+            self._focused_node._set_focused(False)
 
         # Focus new node
         self._focused_node = node
@@ -1785,30 +1775,6 @@ class Window:
                 self._focused_target = node.region
         else:
             self._focused_target = None
-
-        self._announce_focus_within(left, entered, node)
-
-    def _announce_focus_within(
-        self, left: list[FocusNode], entered: list[FocusNode], node: Optional[FocusNode]
-    ) -> None:
-        """Tell the nodes of ``left`` not in ``entered`` that the focus left, then the others that it arrived.
-
-        A handler that moves the focus on ends this announcement: that move
-        announces from where the focus is now.
-        """
-        stayed = {id(n) for n in left} & {id(n) for n in entered}
-        for chained in left:
-            if id(chained) in stayed:
-                continue
-            chained.notify_focus_within(False)
-            if self._focused_node is not node:
-                return
-        for chained in reversed(entered):
-            if id(chained) in stayed:
-                continue
-            chained.notify_focus_within(True)
-            if self._focused_node is not node:
-                return
 
     def _finish_layout(self, *, strict: bool = False) -> None:
         """Settle focus against the layout just made; every frame path runs it between layout and paint.
@@ -2046,24 +2012,6 @@ class Window:
         """Focus the first Tab stop of the current traversal root, or clear focus."""
         nodes = self._collect_focus_nodes()
         self.request_focus(nodes[0] if nodes else None, self._last_input_source)
-
-    def _focus_first_stop_in(self, widget: Widget) -> bool:
-        """Focus the first Tab stop inside ``widget`` as the keyboard, entering its scope as Tab does.
-
-        Returns False, with the focus left where it is, when ``widget`` holds
-        no Tab stop.
-        """
-        nodes: list[FocusNode] = []
-        for inner in self._iter_focus_traversal(widget):
-            if isinstance(inner, InteractionHostMixin):
-                node = inner.get_node(FocusNode)
-                if isinstance(node, FocusNode) and node.traversable:
-                    nodes.append(node)
-        stops = one_stop_per_group(nodes)
-        if not stops:
-            return False
-        self._focus_traversal_target(stops[0], go_back=False)
-        return True
 
     def _restore_focus_to(self, node: Optional[FocusNode]) -> None:
         """Give focus back to ``node``, or clear it when that widget is gone."""

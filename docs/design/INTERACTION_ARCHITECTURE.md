@@ -43,6 +43,7 @@ flowchart LR
     capture["runtime/<br>pointer.py"]
     lifecycle["widgeting/<br>widget_lifecycle.py"]
     scrollable[the scrollable]
+    keepers[the widgets that keep the focus on a press]
     batching[observable/]
 
     backend -- "pointer input" --> window
@@ -57,6 +58,7 @@ flowchart LR
     events -- "the owner of the pointer" --> capture
     events -- "records the widget under the pointer" --> window
     events -- "clears the focus a press left" --> window
+    events -- "whether a press keeps the focus" --> keepers
     events -- "asks for a frame" --> window
     input -- "hands the event to the host's nodes" --> interaction
     interaction -- "captures the pointer" --> input
@@ -69,7 +71,7 @@ flowchart LR
     window -- "a cancel event to the owner" --> input
 
     classDef endpoint fill:none
-    class backend,window,hit,lifecycle,scrollable,batching endpoint
+    class backend,window,hit,lifecycle,scrollable,keepers,batching endpoint
 ```
 
 #### The cursor follows the pointer
@@ -148,15 +150,14 @@ flowchart LR
     window -- "the open entries the keyboard reaches" --> overlay
     window -- "whether a subtree is hidden" --> blockers
     window -- "the children the walk descends into" --> containers
-    window -- "moves the focus" --> interaction
+    window -- "moves the focus among the stops" --> interaction
     interaction -- "requests the focus" --> window
     interaction -- "the members of a stop group" --> window
     events -- "clears the focus a press left" --> window
     roving -- "how its parts share one stop" --> interaction
     interaction -- "moves a scope's current member" --> roving
-    interaction -- "the focus entered or left a part" --> roving
     roving -- "reads how the user drives the app" --> window
-    roving -- "moves the focus among its parts" --> window
+    roving -- "clears its focus" --> window
     roving -- "scrolls an unbuilt item's slot on screen" --> viewport
     assistive -- "marks the input as the keyboard" --> window
     assistive -- "focuses a widget, or a part of it" --> interaction
@@ -205,6 +206,7 @@ flowchart LR
 | the hit test | the widget under a point: `widgeting/widget_kernel.py` and `widgeting/hit_participation.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [HIT_TESTING.md](HIT_TESTING.md)) |
 | `widgeting/widget_lifecycle.py` | the unmount of a widget ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | the scrollable | the widget that takes its pointer events in its own handler, without nodes: `layout/scrollable.py` ([LAYOUT.md](LAYOUT.md)) |
+| the widgets that keep the focus on a press | the widgets that answer that a press inside them leaves the focus where it is: a design system's search container ([MATERIAL.md](MATERIAL.md)) |
 | `observable/` | the batch that holds back the derivations a State write reaches until it ends: `observable/batching.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
 | the interaction modifiers | the modifiers that give a widget input: `modifiers/focus.py`, `modifiers/clickable.py`, `modifiers/hover.py`, `modifiers/pointer_input.py`, `modifiers/drop_target.py`, `modifiers/cursor.py`, `modifiers/key_shortcut.py`, `modifiers/context_menu.py` and `modifiers/tooltip.py` ([MODIFIER.md](MODIFIER.md), [KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
 | the host widgets | the widgets that inherit `InteractionHostMixin` directly, such as `widgets/clickable.py`, `widgets/editable_text.py`, `widgets/scrollbar.py` and a design system's widgets ([TEXT_EDITING.md](TEXT_EDITING.md), [LAYOUT.md](LAYOUT.md), [MATERIAL.md](MATERIAL.md)) |
