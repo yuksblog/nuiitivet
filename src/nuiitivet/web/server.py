@@ -29,6 +29,7 @@ from nuiitivet.web.assets import (
     PYODIDE_LOCK,
     PYODIDE_PACKAGES_CDN,
     RUNTIME,
+    SHARED_LIBRARY_LICENSES,
     TEXT_FONTS,
     Asset,
     fetch,
@@ -190,10 +191,26 @@ def site(app_path: Path, *, bundle_runtime: bool) -> dict[str, Source]:
         for entry in needed:
             wheel = Asset(f"pyodide/{entry['file_name']}", PYODIDE_PACKAGES_CDN + entry["file_name"], entry["sha256"])
             files[wheel.path] = fetch(wheel)
+            for asset in _shared_library_licenses(entry):
+                files[asset.path] = fetch(asset)
         files["licenses/material-symbols-LICENSE.txt"] = _SYMBOLS / "LICENSE.txt"
         files["licenses/nuiitivet-LICENSE.txt"] = lambda: _license_of("nuiitivet")
         files["licenses/materialyoucolor-LICENSE.txt"] = lambda: _license_of("materialyoucolor")
     return files
+
+
+def _shared_library_licenses(entry: dict) -> tuple[Asset, ...]:
+    """The licences a lock entry needs beside its file: those of a shared library, none for a wheel.
+
+    Raises:
+        RuntimeError: The entry is a shared library whose licences are not known.
+    """
+    if entry.get("package_type") != "shared_library":
+        return ()
+    try:
+        return SHARED_LIBRARY_LICENSES[entry["name"]]
+    except KeyError:
+        raise RuntimeError(f"the licence of Pyodide's shared library {entry['name']!r} is not known") from None
 
 
 def _license_of(distribution: str) -> bytes:

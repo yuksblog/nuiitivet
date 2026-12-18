@@ -115,8 +115,11 @@ def test_build_writes_a_site_that_needs_no_other_server(app_path: Path, tmp_path
         assert (out / entry["url"]).is_file(), entry["url"]
     assert "app/app.py" in zipfile.ZipFile(out / "bundle.zip").namelist()
     licenses = {path.name for path in (out / "licenses").iterdir()}
-    assert {"pyodide-LICENSE.txt", "canvaskit-LICENSE.txt", "noto-sans-jp-LICENSE.txt"} <= licenses
-    assert "material-symbols-LICENSE.txt" in licenses
+    assert {"pyodide-LICENSE.txt", "cpython-LICENSE.txt", "canvaskit-LICENSE.txt"} <= licenses
+    assert {"noto-sans-jp-LICENSE.txt", "material-symbols-LICENSE.txt"} <= licenses
+    # What the two wasm files have compiled in.
+    assert {"emscripten-LICENSE.txt", "zlib-LICENSE.txt", "libffi-LICENSE.txt", "hacl-star-LICENSE.txt"} <= licenses
+    assert {"freetype-FTL.txt", "harfbuzz-COPYING.txt", "icu-LICENSE.txt", "libpng-LICENSE.txt"} <= licenses
 
 
 def test_build_writes_the_app_s_sources_for_the_server(app_path: Path, tmp_path: Path) -> None:
@@ -221,6 +224,49 @@ def test_an_app_that_imports_a_pyodide_package_has_the_page_load_it(
     assert json.loads(server.read(served["config.json"]))["packages"] == ["numpy"]
     assert "pyodide/numpy-wasm32.whl" not in served
     assert "pyodide/numpy-wasm32.whl" in built
+
+
+def _inspice_lock(library: str) -> dict:
+    """A lock where InSpice, as in Pyodide's, depends on a shared library."""
+    return {
+        "packages": {
+            "inspice": {
+                "name": "inspice",
+                "file_name": "inspice.whl",
+                "sha256": "ab",
+                "depends": [library],
+                "imports": ["InSpice"],
+            },
+            library: {
+                "name": library,
+                "file_name": f"{library}.zip",
+                "sha256": "cd",
+                "depends": [],
+                "package_type": "shared_library",
+            },
+        }
+    }
+
+
+def test_a_built_site_carries_the_licence_of_a_shared_library_it_ships(
+    app_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app_path.write_text("import InSpice\n")
+    monkeypatch.setattr(server, "_pyodide_lock", lambda: _inspice_lock("libngspice"))
+
+    served = site(app_path, bundle_runtime=False)
+    built = site(app_path, bundle_runtime=True)
+
+    assert {"pyodide/inspice.whl", "pyodide/libngspice.zip", "licenses/ngspice-COPYING.txt"} <= set(built)
+    assert "licenses/ngspice-COPYING.txt" not in served
+
+
+def test_a_build_refuses_a_shared_library_of_unknown_licence(app_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    app_path.write_text("import InSpice\n")
+    monkeypatch.setattr(server, "_pyodide_lock", lambda: _inspice_lock("libunknown"))
+
+    with pytest.raises(RuntimeError, match="'libunknown' is not known"):
+        site(app_path, bundle_runtime=True)
 
 
 def test_an_app_without_such_imports_reads_no_lock(app_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
