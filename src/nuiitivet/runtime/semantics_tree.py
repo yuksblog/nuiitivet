@@ -97,7 +97,15 @@ class _Builder:
             rect=_rect_of(roots[0] if roots else None),
             children=tuple(top),
         )
+        self._drop_unknown_active_descendants()
         return SemanticsTree(entries=self.entries, focus=self._focused_entry())
+
+    def _drop_unknown_active_descendants(self) -> None:
+        """Clear each ``active_descendant`` that names no entry of this tree, such as a closed list's option."""
+        for entry_id, entry in list(self.entries.items()):
+            active = entry.semantics.active_descendant
+            if active is not None and active not in self.entries:
+                self.entries[entry_id] = replace(entry, semantics=replace(entry.semantics, active_descendant=None))
 
     def _walk(self, widget: Widget, siblings: list[int], folded: Optional[list[str]]) -> None:
         """Add ``widget``'s subtree beneath ``siblings``.

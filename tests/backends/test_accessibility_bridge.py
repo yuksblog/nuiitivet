@@ -125,6 +125,27 @@ def test_an_expandable_row_carries_its_open_state() -> None:
     assert _nodes(tree_update(tree, 1.0))[_entry(tree, SemanticsRole.BUTTON).id].is_expanded is True
 
 
+def test_a_combo_box_names_its_active_option_and_the_list_box_roles_go_out() -> None:
+    from nuiitivet.widgets.semantics import Semantics
+
+    rect = (0.0, 0.0, 1.0, 1.0)
+    combo_box = Semantics(role=SemanticsRole.COMBO_BOX, expanded=True, active_descendant=3)
+    option = Semantics(role=SemanticsRole.LIST_BOX_OPTION, label="apple", selected=True)
+    entries = {
+        ROOT_ID: SemanticsEntry(id=ROOT_ID, semantics=Semantics(role=SemanticsRole.GROUP), rect=rect, children=(1, 2)),
+        1: SemanticsEntry(id=1, semantics=combo_box, rect=rect),
+        2: SemanticsEntry(id=2, semantics=Semantics(role=SemanticsRole.LIST_BOX), rect=rect, children=(3,)),
+        3: SemanticsEntry(id=3, semantics=option, rect=rect),
+    }
+    nodes = _nodes(tree_update(SemanticsTree(entries=entries, focus=1), 1.0))
+
+    assert nodes[1].role == accesskit.Role.COMBO_BOX
+    assert nodes[1].active_descendant == 3
+    assert nodes[2].role == accesskit.Role.LIST_BOX
+    assert nodes[3].role == accesskit.Role.LIST_BOX_OPTION
+    assert nodes[3].is_selected is True
+
+
 def test_a_toggle_and_a_slider_carry_their_state() -> None:
     tree = _mounted(
         Column([Checkbox(indeterminate=True), HorizontalRangeSlider(value_start=20.0, value_end=80.0, max_value=100.0)])

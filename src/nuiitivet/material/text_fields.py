@@ -46,6 +46,7 @@ from nuiitivet.widgeting.paint_reach import DrawnReach, KeptReach, drawn_outsets
 from nuiitivet.widgeting.paint_replay import replay_safe
 
 if TYPE_CHECKING:
+    from nuiitivet.material.buttons import IconButton
     from nuiitivet.material.symbols import Symbol
     from nuiitivet.theme.theme import Theme
 
@@ -70,6 +71,7 @@ def _build_text_field_icon(
     *,
     arg_name: str,
     on_tap: Optional[Callable[[], None]] = None,
+    button_type: Optional[Type["IconButton"]] = None,
 ) -> Optional[Widget]:
     """Build the widget rendered for a leading / trailing text-field icon.
 
@@ -78,10 +80,11 @@ def _build_text_field_icon(
     text-field icon tokens which only model a tinted, non-interactive glyph.
 
     A *tappable* icon (``on_tap`` supplied) is upgraded to a standard
-    :class:`IconButton`. MD3 has no icon state-layer token in the text-field
-    set; per the Flutter / Compose implementations an interactive text-field
-    icon is a standard icon button, so it brings its own hover (8%), focus
-    (10%), and pressed state layers plus keyboard focusability.
+    :class:`IconButton`, or to ``button_type`` when given. MD3 has no icon
+    state-layer token in the text-field set; per the Flutter / Compose
+    implementations an interactive text-field icon is a standard icon button,
+    so it brings its own hover (8%), focus (10%), and pressed state layers plus
+    keyboard focusability.
     """
     if icon is None:
         return None
@@ -102,7 +105,7 @@ def _build_text_field_icon(
     if on_tap is not None:
         from nuiitivet.material.buttons import IconButton
 
-        button = IconButton(icon, on_click=on_tap)
+        button = (button_type or IconButton)(icon, on_click=on_tap)
         # A disabled field tints its icons, so the button must not dim itself on top.
         button.disabled_opacity = 1.0
         return button
