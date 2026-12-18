@@ -116,8 +116,10 @@ flowchart LR
     shortcuts["runtime/<br>shortcut_dispatch.py"]
     overlay[the overlay]
     navigator[the navigator]
+    batching[observable/]
 
     backend -- "keyboard input" --> window
+    window -- "batches the State writes of one event" --> batching
     window -- "keyboard input, along the focused chain" --> interaction
     window -- "a declined key, to the shortcut bindings" --> interaction
     window -- "whether a binding's widget is in the foreground" --> shortcuts
@@ -126,7 +128,7 @@ flowchart LR
     window -- "pops a route" --> navigator
 
     classDef endpoint fill:none
-    class backend,window,shortcuts,overlay,navigator endpoint
+    class backend,window,shortcuts,overlay,navigator,batching endpoint
 ```
 
 #### The focus moves
@@ -145,8 +147,10 @@ flowchart LR
     roving[the roving widgets]
     assistive[the semantics tree]
     viewport[the scroll viewports]
+    batching[observable/]
 
     backend -- "key events" --> window
+    window -- "batches the State writes of a focus change" --> batching
     window -- "the open entries the keyboard reaches" --> overlay
     window -- "whether a subtree is hidden" --> blockers
     window -- "the children the walk descends into" --> containers
@@ -163,7 +167,7 @@ flowchart LR
     assistive -- "focuses a widget, or a part of it" --> interaction
 
     classDef endpoint fill:none
-    class backend,window,overlay,blockers,containers,roving,assistive,viewport endpoint
+    class backend,window,overlay,blockers,containers,roving,assistive,viewport,batching endpoint
 ```
 
 #### The focus settles after a layout
@@ -215,7 +219,7 @@ flowchart LR
 | `modifiers/cursor.py` | the `cursor()` modifier, which sets the cursor a widget shows ([MODIFIER.md](MODIFIER.md)) |
 | the hosts with a cursor of their own | the hosts that answer a cursor of their own when no `cursor()` is set, such as `widgets/clickable.py`, `widgets/editable_text.py` and a design system's text fields ([TEXT_EDITING.md](TEXT_EDITING.md), [MATERIAL.md](MATERIAL.md)) |
 | `runtime/shortcut_dispatch.py` | the test that says whether a widget is in the foreground, for a shortcut binding ([KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
-| the overlay | the entries a window shows above its content, and those among them the keyboard reaches: `overlay/overlay.py` and its plain dialogs in `overlay/dialogs.py` ([OVERLAY.md](OVERLAY.md)) |
+| the overlay | the entries a window shows above its content, and those among them the keyboard reaches: `overlay/overlay.py` ([OVERLAY.md](OVERLAY.md)) |
 | the navigator | the routes of a window: `navigation/navigator.py` ([NAVIGATION.md](NAVIGATION.md)) |
 | the blockers | the `FocusTraversalBlocker`s, which hide their subtree from Tab at times: `Clickable` in `widgets/clickable.py`, `Collapsible` in `layout/collapsible.py`, and `modifiers/block_focus_traversal.py`, which `modifiers/visible.py` uses ([LAYOUT.md](LAYOUT.md), [MODIFIER.md](MODIFIER.md)) |
 | the containers | the children a walk descends into, narrowed by a container that keeps children mounted off screen: `widgeting/widget_children.py`, `layout/deck.py` and `navigation/navigator.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [LAYOUT.md](LAYOUT.md), [NAVIGATION.md](NAVIGATION.md)) |

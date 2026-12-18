@@ -29,6 +29,7 @@ from nuiitivet.rendering.sizing import Sizing
 from nuiitivet.theme.resolver import with_opacity
 from nuiitivet.theme.theme import Theme
 from nuiitivet.theme.types import ColorSpec
+from nuiitivet.widgeting.context_lookup import find_window
 from nuiitivet.widgets.interaction import (
     FocusNode,
     FocusScope,
@@ -1080,9 +1081,8 @@ class Menu(InteractiveWidget):
         need somewhere to start — it just does not look keyboard-driven until the
         user actually drives it with the keyboard.
         """
-        app = getattr(self, "_app", None)
-        source = getattr(app, "_last_input_source", None)
-        return source if isinstance(source, FocusSource) else FocusSource.KEYBOARD
+        window = find_window(self)
+        return window.last_input_source if window is not None else FocusSource.KEYBOARD
 
     def _set_focus_index(self, index: int, source: FocusSource = FocusSource.KEYBOARD) -> None:
         # Roving is focus, not selection: the focused item paints the MD3 focus
@@ -1175,12 +1175,10 @@ def return_focus_to_opener(opener: InteractionHostMixin, menu: Menu | None, *, o
         menu: The closing menu, or ``None`` when there is none to ask.
         opened_from_keyboard: Whether the keyboard opened the menu.
     """
-    from nuiitivet.widgeting.context_lookup import find_window
-
     window = find_window(opener)
     if window is None:
         return
-    source = window._last_input_source
+    source = window.last_input_source
     if not opened_from_keyboard and source is not FocusSource.KEYBOARD:
         return
     # An outside tap arrives after the menu's unmount, which cleared the focus.

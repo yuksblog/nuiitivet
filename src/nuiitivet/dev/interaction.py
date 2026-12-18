@@ -35,8 +35,10 @@ Two boundaries are load-bearing:
   marker that the human *typed* into a field.
 * **Never typed content.** A key that is a bare printable character with no
   command modifier is treated as typing and is *not* recorded as a ``key`` (that
-  would leak the text a character at a time); a burst of ``on_text`` collapses to
-  a single content-free ``text`` marker. Field values never enter the journal.
+  would leak the text a character at a time). So is any key a focused field
+  takes as text, such as a space or an Option or AltGr character. A burst of
+  ``on_text`` collapses to a single content-free ``text`` marker. Field values
+  never enter the journal.
 
 Scrolling obeys those rules too, plus two of its own, since a single wheel
 gesture arrives as dozens of events:
@@ -205,6 +207,11 @@ def _should_record_key(name: str, mask: int) -> bool:
     if mask & _COMMAND_MODS:
         return True
     return name in _SEMANTIC_KEYS
+
+
+def _types_a_character(name: str) -> bool:
+    """Whether the key ``name`` inserts a character when a field takes it as text."""
+    return len(name) == 1 or name == "space"
 
 
 def _visible_label(node: Any) -> Optional[str]:
@@ -745,10 +752,22 @@ class InteractionRecorder:
         self._last_scroll = _weak_ref(handler)
         self._last_kind = "scroll"
 
-    def on_key_press(self, name: str, modifier_keys: int) -> None:
-        """Record a semantic key press, dropping bare typing to protect content."""
+    def on_key_press(self, name: str, modifier_keys: int, *, into_text: bool = False) -> None:
+        """Record a semantic key press, dropping bare typing to protect content.
+
+        Args:
+            name: The key name, as the backend delivers it.
+            modifier_keys: The physical modifier-key mask held with it.
+            into_text: Whether the focused field takes this press as text, as
+                the window judges it. A character key pressed so is typing and
+                is dropped, whatever modifiers it carries: a space, an Option
+                or AltGr character. A key that types nothing, such as
+                Alt+Left, is still recorded.
+        """
         key_name = str(name).strip().lower()
-        if not key_name or not _should_record_key(key_name, modifier_keys):
+        if not key_name or (into_text and _types_a_character(key_name)):
+            return
+        if not _should_record_key(key_name, modifier_keys):
             return
         self._journal.record_key(key_name, _modifier_names(modifier_keys))
         self._last_kind = "key"

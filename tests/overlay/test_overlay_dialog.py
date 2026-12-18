@@ -8,15 +8,14 @@ from nuiitivet.input.pointer import PointerEventType
 from nuiitivet.material.dialogs import BasicDialog
 from nuiitivet.widgeting.hit_participation import HitParticipationBox
 from nuiitivet.overlay import Overlay
-from nuiitivet.overlay.intents import PlainDialogIntent
-from nuiitivet.overlay.dialogs import PlainDialog
 from nuiitivet.overlay.result import OverlayDismissReason
 from nuiitivet.layout.container import Container
 from nuiitivet.modifiers.clickable import clickable
 from nuiitivet.material.buttons import Button
 from nuiitivet.rendering.sizing import Sizing
-from nuiitivet.widgeting.widget import Widget
-from nuiitivet.widgets.interaction import InteractionRegion
+from nuiitivet.widgeting.widget import ComposableWidget, Widget
+from nuiitivet.widgets.box import Box
+from nuiitivet.widgets.interaction import InteractionRegion, ensure_interaction_region
 from nuiitivet.widgets.text import TextBase as Text
 from nuiitivet.material import ButtonStyle
 
@@ -46,6 +45,15 @@ def _find_descendant(widget: Widget, kind: type[W]) -> W | None:
             if found is not None:
                 return found
     return None
+
+
+class _OkDialog(ComposableWidget):
+    """A dialog whose OK button closes the dialog's own entry."""
+
+    def build(self) -> Widget:
+        region = ensure_interaction_region(Box(padding=8, child=Text("OK")))
+        region.enable_click(on_click=lambda: Overlay.of(self).close(target=self))
+        return region
 
 
 def _is_descendant_of(widget: Widget, ancestor: Widget) -> bool:
@@ -368,11 +376,11 @@ def test_overlay_show_widget_is_unmounted_on_close_topmost() -> None:
     assert widget_input.unmount_count == 1
 
 
-async def test_plain_dialog_ok_closes_its_own_entry_under_a_passthrough_entry() -> None:
+async def test_dialog_ok_closes_its_own_entry_under_a_passthrough_entry() -> None:
     root = Container(width=Sizing.weight(100), height=Sizing.weight(100))
     with AppHarness(root, size=(800, 600)) as app:
         overlay = Overlay.of(root, root=True)
-        dialog = PlainDialog(PlainDialogIntent(title="Title", message="Body"))
+        dialog = _OkDialog()
         handle = overlay.show(dialog, backdrop=True)
         toast = overlay.show(Text("Saved"), passthrough=True)
         await app.idle()

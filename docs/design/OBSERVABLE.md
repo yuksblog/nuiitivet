@@ -371,13 +371,13 @@ flowchart LR
 | `observable/protocols.py` | `StateBase`, the base of every State, with the bases of an owner and a subscription handle and the one `subscribe` that decides who holds a subscription |
 | `observable/topic.py` | `Topic`, which hands each published value to its subscribers |
 | `observable/runtime.py` | the installed clock every timer and every move to the UI thread is scheduled on, with the fallback clock that runs until one is installed |
-| the callers | the code that uses the observables: the app's own code, `observable/clocks.py`, and the framework's modules outside `widgeting/` that keep or follow a `State`, such as `runtime/window.py`, `scrolling/controller.py` and `modifiers/visible.py` ([APP_WINDOW.md](APP_WINDOW.md), [LAYOUT.md](LAYOUT.md), [MODIFIER.md](MODIFIER.md)) |
+| the callers | the code that uses the observables: the app's own code, `observable/clocks.py`, and the framework's modules outside `widgeting/` that keep or follow a `State`, such as `scrolling/controller.py` and `modifiers/visible.py` ([LAYOUT.md](LAYOUT.md), [MODIFIER.md](MODIFIER.md)) |
 | the subscribers | the callbacks a State or a `Topic` calls: the callers' functions and methods |
 | the widgets | a widget, a `SubscriptionOwner` that follows a `State` and listens while it is mounted: `widgeting/widget_lifecycle.py` and `widgeting/widget_binding.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | the ViewModels | a ViewModel, a `SubscriptionOwner` that listens while it is active: `widgeting/view_model.py` ([VIEW_MODEL.md](VIEW_MODEL.md)) |
 | `widgeting/held_subscription.py` | `HeldSubscription`, a subscription its owner attaches while it listens ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | the UI thread | the one answer to whether code runs on the UI thread: `runtime/threading.py` ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
-| the input dispatch | the path a pointer event or a dropped file takes into a widget's handlers: `widgeting/widget_input.py` ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
+| the input dispatch | the path an input event takes into a widget's handlers: `widgeting/widget_input.py` for a pointer event or a dropped file, `runtime/window.py` for a key, a text or a focus change ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md), [APP_WINDOW.md](APP_WINDOW.md)) |
 | `widgeting/callbacks.py` | where the framework's tasks are born ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
 | `observable/contexts.py` | what the running code carries: the open batch and the running derivation in its context, and the ViewModel being constructed on its thread |
 | a worker thread | a thread `switch_map` starts for each run of a plain function |
@@ -483,8 +483,8 @@ sequenceDiagram
 - `_StateValue`, `ComputedState` and `SourceSubscribingState` define the
   same operators.
 - No State's `__del__` calls the clock.
-- Every pointer event and file drop the backend delivers reaches a widget's
-  handlers inside `batch()`.
+- Every pointer event, file drop, key and text the backend delivers, and
+  every focus change, reaches a widget's handlers inside `batch()`.
 - No module imports `clock` from `observable/runtime.py` by name.
 - Outside a function body and a `TYPE_CHECKING` block, `observable/` imports
   nothing from outside itself but `common/` and `runtime/threading.py`.

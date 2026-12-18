@@ -99,8 +99,8 @@ class TestOnChangeEnd:
         ends: list[float] = []
         slider = cls(0.5, on_change_end=ends.append, min_value=0.0, max_value=1.0)
 
-        slider.handle_key_event("right")
-        slider.handle_key_event("right")
+        slider.on_key_event("right")
+        slider.on_key_event("right")
         slider._semantics_adjust(-1, -1)
 
         assert ends == [pytest.approx(0.51), pytest.approx(0.52), pytest.approx(0.51)]
@@ -115,7 +115,7 @@ class TestOnChangeEnd:
             assert len(ends) == 1
             assert ends[0][0] == pytest.approx(40.0, abs=1.0)
 
-            slider.handle_key_event("right")
+            slider.on_key_event("right")
             slider._semantics_adjust(1, 1)
 
         assert len(ends) == 3
@@ -191,7 +191,7 @@ class TestReadOnlyState:
         moves: list[float] = []
         slider = HorizontalSlider(source.map(float), on_change=moves.append, min_value=0.0, max_value=1.0)
 
-        slider.handle_key_event("right")
+        slider.on_key_event("right")
 
         assert moves == [pytest.approx(0.51)]
         assert source.value == 0.5
@@ -313,7 +313,7 @@ class TestDeferred:
             stops=11,
         )
 
-        slider.handle_key_event("right")
+        slider.on_key_event("right")
         slider._semantics_adjust(-1, 1)
 
         assert device.commits == [60.0, 70.0]
@@ -327,7 +327,7 @@ class TestDeferred:
             1.0, on_commit=commits.append, on_change_end=ends.append, min_value=0.0, max_value=1.0
         )
 
-        slider.handle_key_event("right")
+        slider.on_key_event("right")
 
         assert commits == []
         assert ends == [1.0]
@@ -382,7 +382,7 @@ class TestDeferred:
         with _open(slider) as (_app, hands):
             hands.press(0.5)
             hands.move(0.8)
-            slider.handle_key_event("right")
+            slider.on_key_event("right")
 
             assert commits == [60.0]
 
@@ -401,7 +401,7 @@ class TestDeferred:
         commits: list[float] = []
         slider = cls.deferred(source.map(float), on_commit=commits.append, min_value=0.0, max_value=1.0)
 
-        slider.handle_key_event("right")
+        slider.on_key_event("right")
 
         assert isinstance(slider, cls)
         assert commits == [pytest.approx(0.51)]

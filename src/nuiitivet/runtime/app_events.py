@@ -315,7 +315,7 @@ def _dispatch_mouse_press(app: Any, x: int, y: int, *, button: Optional[int] = N
     handler = _deliver_pointer_event(app, target, press_event)
     manager = _pointer_manager(app)
     if handler is not None and manager is not None:
-        manager.capture(handler, press_event, passive=True)
+        manager.capture(handler, press_event)
     if handler is not None:
         try:
             app._pressed_target = handler

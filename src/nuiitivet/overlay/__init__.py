@@ -11,13 +11,9 @@ from .layer_composer import OverlayLayerComposer, OverlayLayerCompositionContext
 from .result import OverlayDismissReason, OverlayResult
 from .toast import PlainToast
 
-from .intents import PlainDialogIntent, LoadingDialogIntent
-
 __all__ = [
-    "PlainDialogIntent",
     "IntentResolver",
     "MappingIntentResolver",
-    "LoadingDialogIntent",
     "Overlay",
     "OverlayLayerComposer",
     "OverlayLayerCompositionContext",

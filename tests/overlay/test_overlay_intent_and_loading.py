@@ -13,8 +13,6 @@ from nuiitivet.material.intents import BasicDialogIntent
 from nuiitivet.material.loading_indicator import LoadingIndicator
 from nuiitivet.material.overlay import MaterialOverlay
 from nuiitivet.material.transition_spec import MaterialTransitions
-from nuiitivet.overlay.intents import LoadingDialogIntent
-from nuiitivet.overlay.dialogs import PlainLoadingDialog
 from nuiitivet.rendering.sizing import Sizing
 from nuiitivet.testing import AppHarness
 from nuiitivet.transition.spec import EmptyTransitionSpec
@@ -79,7 +77,7 @@ def test_overlay_show_transition_does_not_carry_to_next_show() -> None:
 
 
 def test_overlay_loading_returns_handle() -> None:
-    overlay = MaterialOverlay(intents={LoadingDialogIntent: lambda i: PlainLoadingDialog(i)})
+    overlay = MaterialOverlay()
 
     handle = overlay.loading()
     assert overlay.has_entries() is True
@@ -88,7 +86,7 @@ def test_overlay_loading_returns_handle() -> None:
 
 
 def test_overlay_while_loading_context_closes_on_exit() -> None:
-    overlay = MaterialOverlay(intents={LoadingDialogIntent: lambda i: PlainLoadingDialog(i)})
+    overlay = MaterialOverlay()
 
     with overlay.while_loading():
         assert overlay.has_entries() is True
@@ -97,7 +95,7 @@ def test_overlay_while_loading_context_closes_on_exit() -> None:
 
 
 def test_overlay_while_loading_async_context_closes_on_exception() -> None:
-    overlay = MaterialOverlay(intents={LoadingDialogIntent: lambda i: PlainLoadingDialog(i)})
+    overlay = MaterialOverlay()
 
     async def run() -> None:
         with pytest.raises(RuntimeError, match="boom"):

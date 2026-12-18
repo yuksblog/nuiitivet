@@ -35,4 +35,4 @@ class LoadingIntent:
     pass
 
 
-__all__ = ["LoadingIntent"]
+__all__ = ["BasicDialogIntent", "LoadingIntent"]

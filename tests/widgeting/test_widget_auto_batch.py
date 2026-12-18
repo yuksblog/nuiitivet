@@ -4,6 +4,11 @@ from typing import Awaitable, Callable, Optional, Union
 import pytest
 
 from nuiitivet.layout.column import Column
+from nuiitivet.modifiers.focus import focusable
+from nuiitivet.runtime.app import App
+from nuiitivet.runtime.window import Window, _batched
+from nuiitivet.widgets.box import Box
+from nuiitivet.widgets.interaction import FocusNode, FocusSource, InteractionRegion
 from nuiitivet.material.buttons import Button
 from nuiitivet.material.text import Text
 from nuiitivet.testing import AppHarness
@@ -28,10 +33,6 @@ class DummyWidget(Widget):
 
     def on_pointer_event(self, event):
         self.vm_val.value = 1
-        return True
-
-    def on_key_event(self, key, modifier_keys):
-        self.vm_val.value = 2
         return True
 
 
@@ -73,18 +74,70 @@ def test_pointer_event_auto_batch():
     assert w2.computed.value == 20
 
 
-def test_key_event_auto_batch():
-    class VerifyingWidget(DummyWidget):
-        def on_key_event(self, key, modifier_keys):
-            self.vm_val.value = 20
-            assert self.computations == 1, "Computation should be deferred inside handler"
-            return True
+def _focused_window(
+    on_key: Callable[[str, int], bool], on_focus_change: Optional[Callable[[bool, FocusSource], None]] = None
+) -> tuple[Window, FocusNode]:
+    region = Box(width=10, height=10).modifier(focusable(on_key=on_key, on_focus_change=on_focus_change))
+    assert isinstance(region, InteractionRegion)
+    node = region.get_node(FocusNode)
+    assert isinstance(node, FocusNode)
+    return (App(Window(content=Column([region]))).main_window, node)
 
-    w = VerifyingWidget()
-    assert w.computations == 1
-    w.handle_key_event("A")
-    assert w.computations == 2
-    assert w.computed.value == 40
+
+def test_key_event_auto_batch():
+    source = State(0)
+    computations: list[int] = []
+    doubled = State.compute(lambda: computations.append(1) or source.value * 2)
+    seen_inside: list[int] = []
+
+    def on_key(key: str, modifier_keys: int) -> bool:
+        source.value = 20
+        seen_inside.append(len(computations))
+        return True
+
+    window, node = _focused_window(on_key)
+    window.request_focus(node)
+    before = len(computations)
+
+    window._dispatch_key_press("a", 0)
+
+    assert seen_inside == [before], "Computation should be deferred inside handler"
+    assert doubled.value == 40
+
+
+def test_a_raising_key_dispatch_still_recomputes_what_it_wrote():
+    source = State(0)
+    doubled = State.compute(lambda: source.value * 2)
+
+    @_batched
+    def dispatch() -> None:
+        source.value = 3
+        raise RuntimeError("boom")
+
+    with pytest.raises(RuntimeError, match="boom"):
+        dispatch()
+
+    assert doubled.value == 6
+
+
+def test_focus_change_auto_batch():
+    source = State(0)
+    computations: list[int] = []
+    doubled = State.compute(lambda: computations.append(1) or source.value * 2)
+    seen_inside: list[int] = []
+
+    def on_focus_change(focused: bool, how: FocusSource) -> None:
+        if focused:
+            source.value = 5
+            seen_inside.append(len(computations))
+
+    window, node = _focused_window(lambda key, modifier_keys: False, on_focus_change)
+    before = len(computations)
+
+    window.request_focus(node)
+
+    assert seen_inside == [before], "Computation should be deferred inside handler"
+    assert doubled.value == 10
 
 
 def test_button_click_auto_batch():
@@ -133,7 +186,7 @@ def test_interaction_controller_batching():
     from nuiitivet.widgets.interaction import InteractionController, InteractionState
 
     class WidgetWithCapture(DummyWidget):
-        def capture_pointer(self, event, passive=False):
+        def capture_pointer(self, event):
             return True
 
         def release_pointer(self, pointer_id):

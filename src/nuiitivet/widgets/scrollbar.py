@@ -188,6 +188,10 @@ class _ScrollbarBase(InteractionHostMixin, Widget):
         # However, for Hover, both might get it.
         return self._point_in_bar(x, y, include_slop=True)
 
+    def is_dragged_by(self, pointer_id: int) -> bool:
+        """Whether the pointer ``pointer_id`` is dragging the thumb."""
+        return self._dragging and self._active_pointer_id == pointer_id
+
     def _attach_container(self, container: _ScrollContainer) -> None:
         """Link back to the container weakly: a press on the bar ends its content drag."""
         self._container_ref = back_reference(container)

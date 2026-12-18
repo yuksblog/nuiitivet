@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Tuple
 
 from nuiitivet.common.logging_once import exception_once
 from nuiitivet.observable import batch
-from nuiitivet.input.events import FileDropEvent, FocusEvent, InputHandler, InputKind, KeyInputEvent
+from nuiitivet.input.events import FileDropEvent, InputHandler, InputKind
 from nuiitivet.input.pointer import PointerEvent, PointerEventType
 
 
@@ -15,9 +15,12 @@ _logger = logging.getLogger(__name__)
 
 
 class InputHubMixin:
-    """Allows widgets to register layered input hooks per channel."""
+    """Allows widgets to register layered input hooks per channel.
 
-    INPUT_PRIORITY: Tuple[InputKind, ...] = ("pointer", "scroll", "key", "focus")
+    Keys, text and focus reach a widget through its ``FocusNode``, not here.
+    """
+
+    INPUT_PRIORITY: Tuple[InputKind, ...] = ("pointer", "scroll")
 
     def __init__(self, *args, **kwargs) -> None:  # type: ignore[override]
         super().__init__(*args, **kwargs)
@@ -90,19 +93,18 @@ class InputHubMixin:
     def on_file_drop_event(self, event: FileDropEvent) -> bool:  # pragma: no cover - default no-op
         return False
 
-    def capture_pointer(self, event: PointerEvent, *, passive: bool = False) -> bool:
+    def capture_pointer(self, event: PointerEvent) -> bool:
         manager = self._pointer_manager()
         if manager is None:
             return False
         try:
-            manager.capture(self, event, passive=passive)
+            manager.capture(self, event)
             return True
         except Exception:
             exception_once(
                 _logger,
                 "widget_input_capture_pointer_exc",
-                "Failed to capture pointer (passive=%s)",
-                passive,
+                "Failed to capture pointer",
             )
             return False
 
@@ -134,37 +136,6 @@ class InputHubMixin:
                 "Failed to cancel pointer: pointer_id=%s",
                 pointer_id,
             )
-
-    # --- Key delivery ------------------------------------------------------
-    def handle_key_event(self, key: str, modifier_keys: int = 0) -> bool:
-        with batch():
-            event = KeyInputEvent(key=key, modifier_keys=modifier_keys)
-            if self._dispatch_input("key", event):
-                return True
-            return bool(self.on_key_event(key, modifier_keys))
-
-    def on_key_event(self, key: str, modifier_keys: int = 0) -> bool:  # pragma: no cover - default no-op
-        return False
-
-    def handle_key_release_event(self, key: str, modifier_keys: int = 0) -> bool:
-        with batch():
-            event = KeyInputEvent(key=key, modifier_keys=modifier_keys, released=True)
-            if self._dispatch_input("key", event):
-                return True
-            return bool(self.on_key_release_event(key, modifier_keys))
-
-    def on_key_release_event(self, key: str, modifier_keys: int = 0) -> bool:  # pragma: no cover - default no-op
-        return False
-
-    # --- Focus delivery ----------------------------------------------------
-    def handle_focus_event(self, event: FocusEvent) -> bool:
-        with batch():
-            if self._dispatch_input("focus", event):
-                return True
-            return bool(self.on_focus_event(event))
-
-    def on_focus_event(self, event: FocusEvent) -> bool:  # pragma: no cover - default no-op
-        return False
 
     # --- Helpers -----------------------------------------------------------
     def _dispatch_input(self, kind: InputKind, payload: Any) -> bool:

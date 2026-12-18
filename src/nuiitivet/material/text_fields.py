@@ -36,7 +36,6 @@ from nuiitivet.theme.resolver import resolve_color_to_rgba
 from nuiitivet.theme.types import ColorSpec
 from nuiitivet.widgets.editable_text import EditableText
 from nuiitivet.common.logging_once import exception_once
-from nuiitivet.platform import get_system_clipboard
 from nuiitivet.material.interactive_widget import InteractiveWidget
 from nuiitivet.material.theme.color_role import ColorRole
 from nuiitivet.material.theme.form_factor import default_form_factor, density_shrink, form_factor_of
@@ -1285,9 +1284,3 @@ class TextField(InteractiveWidget):
                 canvas.drawTextBlob(blob, cx + 16, supporting_y, paint_supporting)
                 if reach is not None:
                     reach.add_blob(blob, cx + 16, supporting_y)
-
-    def _copy_to_clipboard(self, text: str) -> None:
-        get_system_clipboard().set_text(text)
-
-    def _get_from_clipboard(self) -> str:
-        return get_system_clipboard().get_text() or ""

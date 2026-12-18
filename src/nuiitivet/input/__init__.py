@@ -4,7 +4,7 @@ This package contains backend-agnostic, mostly pure input event types.
 """
 
 from .cursor import MouseCursor
-from .events import FocusEvent, InputHandler, InputKind, KeyInputEvent
+from .events import InputHandler, InputKind
 from .pointer import PointerEvent, PointerEventType, PointerType
 from .codes import (
     BUTTON_LEFT,
@@ -44,10 +44,8 @@ __all__ = [
     "BUTTON_LEFT",
     "BUTTON_MIDDLE",
     "BUTTON_RIGHT",
-    "FocusEvent",
     "InputHandler",
     "InputKind",
-    "KeyInputEvent",
     "MOD_ACCEL",
     "MOD_ALT",
     "MOD_CTRL",

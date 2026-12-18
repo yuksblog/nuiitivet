@@ -126,19 +126,30 @@ class _UIThreadMarshaller:
         self._drain_interval = drain_interval
         self._queue: "queue.Queue[tuple[_UIJob, dict[str, Any], threading.Event]]" = queue.Queue()
         self._installed = False
+        # Guards each job's "started" / "cancelled" mark, so a job either runs or times out, never both.
+        self._claim_lock = threading.Lock()
 
     def call_on_ui_thread(self, job: _UIJob) -> Any:
         """Run ``job(app)`` on the UI thread and return its result.
 
+        A job the UI thread has not started when the timeout passes never runs.
+        A job it has started is waited for to the end.
+
         Raises:
-            TimeoutError: If the UI thread does not service the job in time.
+            TimeoutError: If the UI thread does not start the job in time.
             Exception: Whatever ``job`` raised, re-raised on the caller's thread.
         """
         holder: dict[str, Any] = {}
         done = threading.Event()
         self._queue.put((job, holder, done))
         if not done.wait(_UI_CALL_TIMEOUT):
-            raise TimeoutError("UI thread did not service the request in time")
+            with self._claim_lock:
+                started = holder.get("started", False)
+                if not started:
+                    holder["cancelled"] = True
+            if not started:
+                raise TimeoutError("UI thread did not service the request in time")
+            done.wait()
         if "error" in holder:
             raise holder["error"]
         return holder.get("result")
@@ -150,6 +161,10 @@ class _UIThreadMarshaller:
                 job, holder, done = self._queue.get_nowait()
             except queue.Empty:
                 return
+            with self._claim_lock:
+                if holder.get("cancelled", False):
+                    continue
+                holder["started"] = True
             try:
                 holder["result"] = job(self._app)
             except Exception as exc:  # surfaced on the waiting worker thread
@@ -276,6 +291,13 @@ def _resolve_window(app: Any, spec: Any) -> Any:
         if getattr(win, "id", None) == wid:
             return win
     raise TargetNotFoundError(f"no open window with id {wid}")
+
+
+def _settled_root(app: Any, spec: Any) -> Any:
+    """Settle the window a request addresses and return its root, for a read on the UI thread."""
+    window = _resolve_window(app, spec)
+    settle(window)
+    return window.root
 
 
 def _list_windows(app: Any) -> Optional[list[dict[str, Any]]]:
@@ -733,9 +755,7 @@ def _make_handler(
 
                     self._send_json(200, marshaller.call_on_ui_thread(_report))
                 elif path == "/describe_tree":
-                    tree = marshaller.call_on_ui_thread(
-                        lambda app: describe_tree(_resolve_window(app, window_spec).root)
-                    )
+                    tree = marshaller.call_on_ui_thread(lambda app: describe_tree(_settled_root(app, window_spec)))
                     self._send_json(200, {"tree": tree})
                 elif path == "/describe_state":
                     # ``include_animations`` opts the per-frame ``Animatable``
@@ -744,7 +764,7 @@ def _make_handler(
                     include_animations = _parse_flag(query, "include_animations")
                     state = marshaller.call_on_ui_thread(
                         lambda app: describe_state(
-                            _resolve_window(app, window_spec).root,
+                            _settled_root(app, window_spec),
                             include_animations=include_animations,
                         )
                     )
@@ -757,7 +777,7 @@ def _make_handler(
                     self._send_json(
                         200,
                         marshaller.call_on_ui_thread(
-                            lambda app: see_comments(_resolve_window(app, window_spec).root, comments)
+                            lambda app: see_comments(_settled_root(app, window_spec), comments)
                         ),
                     )
                 elif path == "/screenshot":
