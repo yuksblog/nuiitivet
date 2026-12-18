@@ -34,14 +34,19 @@ from nuiitivet.modifiers.focus import focusable
 from nuiitivet.modifiers.transform import TransformBox
 from nuiitivet.modifiers.visible import _AnimatedVisibleBox
 from nuiitivet.modifiers.will_pop import WillPopScope
+from nuiitivet.navigation.navigator import Navigator
 from nuiitivet.observable import State
 from nuiitivet.observable.runtime import _ThreadClock
+from nuiitivet.overlay.overlay import Overlay
 from nuiitivet.overlay.overlay_entry import OverlayEntry
 from nuiitivet.rendering.skia import make_raster_surface
+from nuiitivet.runtime.app import App
+from nuiitivet.runtime.window import Window
 from nuiitivet.testing import AppHarness, ContainedCallbackWarning, mount
 from nuiitivet.testing.mount import WidgetHost
 from nuiitivet.widgeting import callbacks as _callbacks
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
+from nuiitivet.widgets.box import ModifierBox
 from nuiitivet.widgets.interaction import FocusNode
 from nuiitivet.widgets.raster_surface import RasterSurface
 
@@ -157,6 +162,8 @@ class _RaisingInvalidate(Widget):
         raise ValueError("invalidate blew up")
 
 
+# The change's frame request and the flush each call invalidate(): two failures.
+@pytest.mark.filterwarnings("ignore::nuiitivet.testing.ContainedCallbackWarning")
 def test_a_raising_invalidate_during_a_binding_flush_reaches_the_test() -> None:
     source = State("a")
     with pytest.raises(ValueError, match="invalidate blew up"):
@@ -433,6 +440,186 @@ async def test_a_raising_on_will_pop_reaches_the_test() -> None:
         assert await scope.handle_back_event() is True
         with pytest.raises(ValueError, match="app code blew up"):
             host.settle()
+
+
+class _RaisingBack(Widget):
+    def handle_back_event(self) -> bool:
+        raise ValueError("app code blew up")
+
+
+class _Builds(ComposableWidget):
+    def __init__(self, child: Widget) -> None:
+        super().__init__()
+        self._child = child
+
+    def build(self) -> Widget:
+        return self._child
+
+
+@pytest.mark.parametrize(
+    "wrap",
+    [
+        _Builds,
+        lambda child: WillPopScope(child, on_will_pop=lambda: True),
+        lambda child: ModifierBox(child),
+    ],
+    ids=["build host", "WillPopScope", "ModifierBox"],
+)
+async def test_a_raising_child_handle_back_event_reaches_the_test(wrap: Callable[[Widget], Widget]) -> None:
+    outer = wrap(_RaisingBack())
+    with mount(outer) as host:
+        host.layout(100, 100)
+        assert await outer.handle_back_event() is True  # type: ignore[attr-defined]
+        with pytest.raises(ValueError, match="app code blew up"):
+            host.settle()
+
+
+async def test_a_raising_screen_handle_back_event_reaches_the_test() -> None:
+    nav = Navigator(Widget())
+    with mount(nav) as host:
+        host.layout(100, 100)
+        nav.push(_RaisingBack())
+        host.settle()
+        assert await nav.request_back() is True
+        with pytest.raises(ValueError, match="app code blew up"):
+            host.settle()
+
+
+async def _close_async(overlay: Overlay) -> None:
+    assert await overlay.async_request_close_topmost() is True
+
+
+async def _close_sync(overlay: Overlay) -> None:
+    overlay.request_close_topmost()
+
+
+@pytest.mark.parametrize("close", [_close_async, _close_sync], ids=["async close", "sync close"])
+async def test_a_raising_overlay_content_handle_back_event_reaches_the_test(
+    close: Callable[[Overlay], Any],
+) -> None:
+    overlay = App(Window(content=Container())).main_window.overlay
+    overlay.show(_RaisingBack(), backdrop=True)
+    with mount(Widget()) as host:
+        host.layout(100, 100)
+        await close(overlay)
+        assert overlay.has_entries() is False
+        with pytest.raises(ValueError, match="app code blew up"):
+            host.settle()
+
+
+class _UnchainedOnMount(ComposableWidget):
+    def on_mount(self) -> None:
+        pass
+
+    def build(self) -> Widget:
+        return Widget()
+
+
+class _UnchainedOnUnmount(Widget):
+    def on_unmount(self) -> None:
+        pass
+
+
+@pytest.mark.parametrize("child_type", [_UnchainedOnMount, _UnchainedOnUnmount], ids=["on_mount", "on_unmount"])
+def test_an_unchained_hook_in_a_built_subtree_reaches_the_test(child_type: Callable[[], Widget]) -> None:
+    with pytest.raises(RuntimeError, match=r"did not call super\(\)"):
+        with mount(_Builds(child_type())) as host:
+            host.layout(100, 100)
+
+
+class _ScopedHost(ComposableWidget):
+    """A host with one scope, whose ``invalidate()`` raises once when armed."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.armed = False
+        self.scope_id = ""
+
+    def build(self) -> Widget:
+        with self.scope("body") as handle:
+            self.scope_id = handle.id
+            return self.render_scope_with_handle(handle, Widget)
+
+    def invalidate(self, immediate: bool = False) -> None:
+        if self.armed:
+            self.armed = False
+            raise ValueError("app code blew up")
+        super().invalidate(immediate)
+
+
+@pytest.mark.parametrize("named", [True, False], ids=["its scope", "no scope of it"])
+def test_a_raising_invalidate_for_a_scope_reaches_the_test(named: bool) -> None:
+    widget = _ScopedHost()
+    with mount(widget) as host:
+        host.layout(100, 100)
+
+        def invalidate_scope() -> None:
+            widget.armed = True
+            widget.invalidate_scope_id(widget.scope_id if named else "no such scope")
+
+        _raises_at_settle(host, invalidate_scope)
+
+
+class _Observing(Widget):
+    """A widget whose ``invalidate()`` raises once when armed."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.armed = False
+
+    def invalidate(self, immediate: bool = False) -> None:
+        if self.armed:
+            self.armed = False
+            raise ValueError("app code blew up")
+        super().invalidate(immediate)
+
+
+def test_a_raising_observe_callback_reaches_the_test() -> None:
+    source = State(0)
+    widget = _Observing()
+    with mount(widget) as host:
+        host.layout(100, 100)
+        widget._observe(source, _fail_on_one)
+        _raises_at_settle(host, lambda: setattr(source, "value", 1))
+
+
+def test_a_raising_first_observe_callback_reaches_the_test() -> None:
+    widget = _Observing()
+    with mount(widget) as host:
+        host.layout(100, 100)
+        _raises_at_settle(host, lambda: widget._observe(State(1), _fail_on_one))
+
+
+def test_a_raising_invalidate_after_a_binding_change_reaches_the_test() -> None:
+    """The first ``invalidate()`` after the change raises; the flush's own call succeeds."""
+    source = State(0)
+    widget = _Observing()
+    with mount(widget) as host:
+        host.layout(100, 100)
+        widget._observe(source, lambda _value: None, dependency="text")
+
+        def change() -> None:
+            widget.armed = True
+            source.value = 1
+
+        _raises_at_settle(host, change)
+
+
+class _RaisingDisposable:
+    def __init__(self, exc: Exception) -> None:
+        self._exc = exc
+
+    def dispose(self) -> None:
+        raise self._exc
+
+
+def test_a_raising_bound_dispose_reaches_the_test() -> None:
+    """Disposed at unmount, so the only boundary left is the teardown report."""
+    widget = Widget()
+    with pytest.raises(ValueError, match="app code blew up"):
+        with mount(widget) as host:
+            host.layout(100, 100)
+            widget.bind(_RaisingDisposable(ValueError("app code blew up")))
 
 
 def test_a_raising_draw_function_reaches_the_test() -> None:
@@ -756,7 +943,17 @@ class _RaisingBuildWith(ComposableWidget):
         raise self._exc
 
 
-@pytest.mark.parametrize("widget_type", [_RaisingOnMountWith, _RaisingBuildWith], ids=["on_mount", "build"])
+class _BindsRaisingDisposable(Widget):
+    def __init__(self, exc: Exception) -> None:
+        super().__init__()
+        self.bind(_RaisingDisposable(exc))
+
+
+@pytest.mark.parametrize(
+    "widget_type",
+    [_RaisingOnMountWith, _RaisingBuildWith, _BindsRaisingDisposable],
+    ids=["on_mount", "build", "bound dispose"],
+)
 def test_two_different_errors_at_one_site_are_both_logged(
     widget_type: Callable[[Exception], Widget], caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -767,6 +964,27 @@ def test_two_different_errors_at_one_site_are_both_logged(
     logged = {str(record.exc_info[1]) for record in caplog.records if record.exc_info}
 
     assert {"first failure", "second failure"} <= logged
+
+
+def test_one_failing_sink_is_logged_once_for_like_dispose_callbacks(caplog: pytest.LogCaptureFixture) -> None:
+    """The report's site names the dispose callback, never its address: the sink's log key holds the site."""
+
+    def _bad_sink(_error) -> None:
+        raise RuntimeError("sink blew up")
+
+    _report._error_sinks.add(_bad_sink)
+    try:
+        with caplog.at_level(logging.ERROR, logger="nuiitivet"):
+            for _ in range(2):
+                widget = Widget()
+                widget.on_dispose(lambda: _boom())
+                widget.mount(None)
+                widget.unmount()
+    finally:
+        _report._error_sinks.discard(_bad_sink)
+    sink_logs = [record for record in caplog.records if "contained-error sink raised" in record.getMessage()]
+
+    assert len(sink_logs) == 1
 
 
 # -- levels -----------------------------------------------------------------

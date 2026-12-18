@@ -59,9 +59,16 @@ class WillPopScope(Widget):
                         result = await result
                     if not bool(result):
                         return False
-                except Exception:
+                except Exception as exc:
                     # Fail open to avoid trapping navigation.
-                    exception_once(_logger, "will_pop_child_handle_back_exc", "Child handle_back_event raised")
+                    owner = type(child).__name__
+                    exception_once_per_exc(
+                        _logger,
+                        f"will_pop_child_handle_back_exc:{owner}",
+                        "Child handle_back_event raised (child=%s)",
+                        owner,
+                    )
+                    report_contained(exc, owner=owner, site="handle_back_event")
                     return True
 
         if self._handling:

@@ -4,7 +4,8 @@ import math
 import logging
 from typing import Optional, Tuple, Union
 
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
 from nuiitivet.widgeting.unlaid_child import warn_child_without_rect
 from ..rendering.skia.paint_cache import CachedPaintMixin
 from ..widgeting.widget import Widget
@@ -456,7 +457,14 @@ class ModifierBox(Box):
             if inspect.isawaitable(result):
                 result = await result
             return bool(result)
-        except Exception:
+        except Exception as exc:
             # Fail open to avoid trapping navigation.
-            exception_once(_logger, "modifier_box_handle_back_exc", "Child handle_back_event raised")
+            owner = type(child).__name__
+            exception_once_per_exc(
+                _logger,
+                f"modifier_box_handle_back_exc:{owner}",
+                "Child handle_back_event raised (child=%s)",
+                owner,
+            )
+            report_contained(exc, owner=owner, site="handle_back_event")
             return True
