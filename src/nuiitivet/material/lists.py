@@ -1429,6 +1429,13 @@ class _ListTraversalPolicy(FocusTraversalPolicy):
         group = self._group()
         return range(group._column.item_count() if group is not None else 0)
 
+    def member_focus_nodes(self) -> list[FocusNode]:
+        """The stops of the items that have a widget, in order."""
+        group = self._group()
+        if group is None:
+            return []
+        return [node for item in group._column.list_items() for node in item._stops()]
+
     def current_index(self) -> int:
         group = self._group()
         current = group._current() if group is not None else None

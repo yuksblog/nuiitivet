@@ -701,6 +701,27 @@ def test_a_menu_rebuilt_after_a_press_keeps_the_focused_item(nuiitivet_app) -> N
     assert focused.label == "Large"
 
 
+def test_a_menu_rebuilt_keeps_a_pointer_focus_without_a_ring(nuiitivet_app) -> None:
+    size = State("small")
+    app = nuiitivet_app(Text("content"), size=(800, 600), menu=_view_model(size))
+    app.key("tab")
+    app.key("down")
+    app.key("down")  # Large
+    node = app.window._focused_node
+    assert isinstance(node, FocusNode)
+    node.request_focus(FocusSource.POINTER)
+
+    size.value = "large"
+    app.settle()
+
+    popup = _find_bar(app.window.root)._popup
+    assert isinstance(popup, Menu)
+    focused = popup._focused_item()
+    assert focused is not None and focused.state.focused
+    assert focused.label == "Large"
+    assert not focused.should_show_focus_ring
+
+
 def test_a_menu_rebuilt_with_the_focus_elsewhere_focuses_no_item(nuiitivet_app) -> None:
     size = State("small")
     button = Button("Go", key="go")
@@ -774,3 +795,37 @@ def test_a_shortcut_with_no_menu_open_leaves_the_focus(nuiitivet_app) -> None:
 
     assert record == ["save"]
     assert app.window._focused_node is before
+
+
+def _file_model(enabled: dict[str, State[bool]]) -> MenuBar:
+    labels = ("New", "Open...", "Save", "Exit")
+    return MenuBar(
+        [
+            MenuEntry(
+                "File",
+                submenu=[
+                    MenuEntry(label, on_select=lambda: None, enabled=enabled.get(label, True)) for label in labels
+                ],
+            ),
+        ]
+    )
+
+
+@pytest.mark.parametrize(("downs", "disabled", "expected"), [(2, "Save", "Exit"), (3, "Exit", "Save")])
+def test_a_focused_item_disabled_hands_the_focus_on(nuiitivet_app, downs: int, disabled: str, expected: str) -> None:
+    # The popup is rebuilt from the model: the focus goes on as it does off an item disabled in place.
+    enabled = State(True)
+    app = nuiitivet_app(Text("content"), size=(800, 600), menu=_file_model({disabled: enabled}))
+    app.key("tab")
+    app.key("down")
+    for _ in range(downs):
+        app.key("down")
+
+    enabled.value = False
+    app.settle()
+
+    popup = _find_bar(app.window.root)._popup
+    assert isinstance(popup, Menu)
+    focused = popup._focused_item()
+    assert focused is not None and focused.state.focused
+    assert focused.label == expected

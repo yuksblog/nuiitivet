@@ -148,8 +148,8 @@ flowchart LR
     window -- "the open entries the keyboard reaches" --> overlay
     window -- "whether a subtree is hidden" --> blockers
     window -- "the children the walk descends into" --> containers
-    window -- "moves the focus among the stops" --> interaction
-    interaction -- "requests the focus" --> window
+    window -- "moves the focus" --> interaction
+    interaction -- "requests or gives up the focus" --> window
     interaction -- "the members of a stop group" --> window
     events -- "clears the focus a press left" --> window
     roving -- "how its parts share one stop" --> interaction
@@ -178,17 +178,19 @@ flowchart LR
     containers[the containers]
     viewport[the scroll viewports]
     settle[the settle]
+    roving[the roving widgets]
 
     backend -- "settles the focus after the layout" --> window
     settle -- "settles the focus after its layout, as a frame does" --> window
     window -- "the open entries the keyboard reaches" --> overlay
     window -- "whether a subtree is hidden" --> blockers
     window -- "the children the walk descends into" --> containers
-    window -- "moves the focus among the stops" --> interaction
+    window -- "the nodes of a scope's members" --> roving
+    window -- "moves the focus" --> interaction
     window -- "scrolls a focus the keyboard gave on screen" --> viewport
 
     classDef endpoint fill:none
-    class backend,window,overlay,blockers,containers,viewport,settle endpoint
+    class backend,window,overlay,blockers,containers,viewport,settle,roving endpoint
 ```
 
 #### The participants

@@ -683,6 +683,9 @@ class Window:
         self._focused_node: Optional[FocusNode] = None
         # A keyboard-focused node waiting to be scrolled on screen after the next layout.
         self._focus_to_reveal: Optional[FocusNode] = None
+        # A node disabled while it held the focus, and its focus source, until the
+        # next layout hands that focus to another member of its scope.
+        self._focus_handoff: Optional[Tuple[FocusNode, FocusSource]] = None
         # Open blocking overlay entries, innermost last, each paired with the node
         # that held focus when it opened. A modal takes focus with it and hands it
         # back on close; the invoker cannot be looked up from the tree afterwards,
@@ -1749,6 +1752,7 @@ class Window:
         also when the node is already focused. A pointer focus does not scroll.
         A request for the node already focused tells it the new source.
         """
+        self._focus_handoff = None
         # A pointer focus leaves the content where it is: the clicked widget is under the cursor.
         keyboard = source is FocusSource.KEYBOARD
         self._focus_to_reveal = node if keyboard else None
@@ -1775,6 +1779,69 @@ class Window:
                 self._focused_target = node.region
         else:
             self._focused_target = None
+
+    def release_focus(self, node: FocusNode) -> None:
+        """Take the focus from ``node``, if it holds it, leaving the window with none.
+
+        A disabled member of a :class:`FocusScope` gets its focus handed on
+        after the next layout: to the next enabled member in the policy's
+        order, else to the previous one, under the source ``node`` was focused
+        with. Members disabled together are all passed over. The move runs no
+        boundary action of the policy, so a popup menu stays open. A focus
+        requested before that layout cancels the move.
+        """
+        if self._focused_node is not node:
+            return
+        source = node.focus_source
+        self.request_focus(None)
+        if node.state.disabled:
+            self._focus_handoff = (node, source)
+
+    def _hand_focus_on(self) -> None:
+        """Give the focus a disabled member released to another member of its scope."""
+        handoff, self._focus_handoff = self._focus_handoff, None
+        if handoff is None or self._focused_node is not None:
+            return
+        node, source = handoff
+        if not node.state.disabled and self._is_focus_reachable(node):
+            target: Optional[FocusNode] = node
+        else:
+            target = self._member_to_take_focus_from(node)
+        if target is not None:
+            self.request_focus(target, source)
+
+    def _member_to_take_focus_from(self, node: FocusNode) -> Optional[FocusNode]:
+        """Return the member of ``node``'s scope that takes its focus, or ``None``.
+
+        ``node`` is a member when it is no Tab stop and an ancestor of its
+        widget hosts the scope. Its place among the members is its place in
+        the tree, since a policy may leave a disabled member out.
+        """
+        owner = node.owner
+        scope = self._focus_scope_for(node)
+        host = scope.owner if scope is not None else None
+        if scope is None or node.traversable or owner is None or host is None or host is owner:
+            return None
+        order = {id(widget): index for index, widget in enumerate(self._iter_subtree(host))}
+        here = order.get(id(owner))
+        if here is None:
+            return None
+        after: list[FocusNode] = []
+        before: list[FocusNode] = []
+        for member in scope.policy.member_focus_nodes():
+            at = order.get(id(member.owner))
+            if member is not node and at is not None:
+                (after if at > here else before).append(member)
+        for member in after + before[::-1]:
+            if not member.state.disabled and self._is_focus_reachable(member):
+                return member
+        return None
+
+    def _iter_subtree(self, widget: Widget) -> Iterator[Widget]:
+        """Yield ``widget`` and the widgets Tab's walk descends into below it, the blockers' subtrees included."""
+        yield widget
+        for child in self._focus_traversal_descendants(widget):
+            yield from self._iter_subtree(child)
 
     def _finish_layout(self, *, strict: bool = False) -> None:
         """Settle focus against the layout just made; every frame path runs it between layout and paint.
@@ -1968,11 +2035,13 @@ class Window:
         Content stops being displayed outside the focus system — a
         ``Collapsible`` closes, a ``visible()`` flips to ``False``, a ``Deck``
         switches page, a route is pushed over another, a modal opens — so focus
-        left behind has to be dealt with here. Run once per frame, this both
-        maintains the modal focus trap and drops focus that is no longer
+        left behind has to be dealt with here. Run once per frame, this
+        maintains the modal focus trap, hands a disabled member's focus to
+        another member of its scope, and drops focus that is no longer
         reachable.
         """
         self._sync_overlay_focus_trap()
+        self._hand_focus_on()
 
         node = self._focused_node
         if node is None:
@@ -2717,6 +2786,7 @@ class Window:
         """
         self._focused_node = None
         self._focus_to_reveal = None
+        self._focus_handoff = None
         self._focused_target = None
         self._last_hover_target = None
         self._apply_mouse_cursor(MouseCursor.DEFAULT)

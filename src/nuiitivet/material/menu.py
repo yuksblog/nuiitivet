@@ -1072,7 +1072,7 @@ class Menu(InteractiveWidget):
         source = getattr(app, "_last_input_source", None)
         return source if isinstance(source, FocusSource) else FocusSource.KEYBOARD
 
-    def _set_focus_index(self, index: int) -> None:
+    def _set_focus_index(self, index: int, source: FocusSource = FocusSource.KEYBOARD) -> None:
         # Roving is focus, not selection: the focused item paints the MD3 focus
         # state layer (see MenuItem._get_active_state_layer_opacity), while
         # ``selected`` stays reserved for a genuinely selected entry.
@@ -1080,7 +1080,7 @@ class Menu(InteractiveWidget):
 
         focus_node = self._focusable_items[index].get_node(FocusNode)
         if isinstance(focus_node, FocusNode):
-            focus_node.request_focus(FocusSource.KEYBOARD)
+            focus_node.request_focus(source)
 
     # --- What its owner, such as a dropdown or the menu bar, asks of the menu ---
 
@@ -1112,11 +1112,31 @@ class Menu(InteractiveWidget):
         """
         self._open_position = position
 
-    def _focus_open_item(self) -> None:
-        """Focus the item a menu opened from the keyboard focuses, if it is mounted."""
+    def _open_near(self, position: int | None) -> None:
+        """Like :meth:`_open_at`, but a disabled item names the next enabled item, else the previous one.
+
+        A menu rebuilt in place of one whose focused item was disabled calls
+        it, so the focus moves as it does off an item disabled in place.
+        """
+        items = self._focusable_items
+        if position is not None and 0 <= position < len(items) and items[position].disabled:
+            after = [index for index in range(position + 1, len(items)) if not items[index].disabled]
+            before = [index for index in range(position - 1, -1, -1) if not items[index].disabled]
+            candidates = after + before
+            position = candidates[0] if candidates else None
+        self._open_at(position)
+
+    def _focus_open_item(self, source: FocusSource = FocusSource.KEYBOARD) -> None:
+        """Focus the item a menu opened from the keyboard focuses, if it is mounted, under ``source``."""
         item = self._keyboard_open_item()
         if item is not None and getattr(item, "_app", None) is not None:
-            self._focus_item(item)
+            self._set_focus_index(self._focusable_items.index(item), source)
+
+    def _focused_source(self) -> FocusSource:
+        """The source the current item was last focused under; the keyboard while no item is current."""
+        item = self._focused_item()
+        node = item.get_node(FocusNode) if item is not None else None
+        return node.focus_source if isinstance(node, FocusNode) else FocusSource.KEYBOARD
 
     def _focused_position(self) -> int | None:
         """The position of the item that holds the focus, counted without the dividers; ``None`` for none."""

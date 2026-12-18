@@ -31,6 +31,7 @@ from nuiitivet.theme.theme import Theme
 from nuiitivet.theme.type_scale import TypeScaleToken
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
 from nuiitivet.widgets.box import Box
+from nuiitivet.widgets.interaction import FocusSource
 
 from .controller import MenuBarController
 from nuiitivet.menus import MenuEntry
@@ -173,13 +174,16 @@ class MenuBarWidget(ComposableWidget):
         from_keyboard: bool,
         focus_first: bool = False,
         rebuilt_from: Optional[int] = None,
+        rebuilt_source: FocusSource = FocusSource.KEYBOARD,
         autofocus: bool = True,
     ) -> None:
         """Open the popup for ``index``.
 
         ``focus_first`` focuses the first enabled item. ``rebuilt_from`` is the
         position of the item that held the focus in the popup this one
-        replaces; the new popup focuses the item at that position.
+        replaces; the new popup focuses the item at that position, or the
+        enabled item nearest after it, else before it, under
+        ``rebuilt_source``, the source the replaced item was focused under.
         ``autofocus=False`` leaves the focus where it is, for a popup that
         replaces one that held no focus.
         """
@@ -203,7 +207,7 @@ class MenuBarWidget(ComposableWidget):
             return
 
         popup = _MenuBarPopup(self, self._build_popup_entries(item.submenu), autofocus=autofocus)
-        popup._open_at(rebuilt_from)
+        popup._open_near(rebuilt_from)
         position = OverlayPosition.anchored(
             lambda: top.global_visual_rect,
             target_anchor="bottom-left",
@@ -226,7 +230,7 @@ class MenuBarWidget(ComposableWidget):
             popup.focus_first_item()
         elif rebuilt_from is not None:
             # Shown on a mounted overlay, the item is mounted already.
-            popup._focus_open_item()
+            popup._focus_open_item(rebuilt_source)
         self._subscribe_open_items(item.submenu)
 
     def close_menu(self) -> None:
@@ -311,14 +315,17 @@ class MenuBarWidget(ComposableWidget):
             return
         popup = self._popup
         rebuilt_from: Optional[int] = None
+        rebuilt_source = FocusSource.KEYBOARD
         held_focus = False
         if isinstance(popup, Menu) and popup._holds_focus():
             held_focus = True
             rebuilt_from = popup._focused_position()
+            rebuilt_source = popup._focused_source()
         self._open(
             self._open_index,
             from_keyboard=self._opened_from_keyboard,
             rebuilt_from=rebuilt_from,
+            rebuilt_source=rebuilt_source,
             autofocus=held_focus,
         )
 
