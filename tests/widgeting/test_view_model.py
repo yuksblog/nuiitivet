@@ -26,7 +26,7 @@ from nuiitivet.runtime.window import Window
 from nuiitivet.testing import AppHarness, mount
 from nuiitivet.testing._leaks import _classify, track_subscriptions
 from nuiitivet.widgeting import view_model
-from nuiitivet.widgeting.view_model import ViewModel, flush_view_model_stops, view_models_of
+from nuiitivet.widgeting.view_model import ViewModel, flush_view_model_stops, stops_at_exit, view_models_of
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
 
 _LOGGER = "nuiitivet.widgeting.view_model"
@@ -384,6 +384,44 @@ def test_a_stop_queued_by_a_settle_asks_for_no_frame() -> None:
 
         assert log == ["start", "build", "stop"]
         assert [i for i in host.invalidations if not i.content] == []
+
+
+def test_a_rebuild_on_a_host_with_no_app_leaves_a_pending_stop_to_the_frame() -> None:
+    log: List[str] = []
+    parent = Column(children=[])
+    screen = _Screen(log)
+    loose = _Dropping([])
+    loose.rebuild()
+
+    with mount(parent) as host:
+        host.layout(100, 100)
+        parent.add_child(screen)
+        parent.remove_child(screen)
+
+        loose.drop()
+
+        assert log == ["start", "build"]
+        host.settle()
+        assert log == ["start", "build", "stop"]
+
+
+def test_a_rebuild_on_a_host_with_no_app_inside_a_frame_start_leaves_the_stops_to_its_end() -> None:
+    log: List[str] = []
+    parent = Column(children=[])
+    screen = _Screen(log)
+    loose = _Dropping([])
+    loose.rebuild()
+
+    with mount(parent) as host:
+        host.layout(100, 100)
+        parent.add_child(screen)
+        with stops_at_exit():
+            parent.remove_child(screen)
+            loose.drop()
+            assert "stop" not in log
+            parent.add_child(screen)
+
+        assert "stop" not in log
 
 
 def test_a_pass_that_raises_still_runs_the_pending_stops() -> None:

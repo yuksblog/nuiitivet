@@ -10,7 +10,7 @@ from nuiitivet.common.logging_once import exception_once
 
 from .view_model import stops_at_exit
 from .widget_binding import flush_binding_invalidations
-from .widget_builder import flush_scope_recompositions
+from .widget_builder import flush_queued_rebuilds, flush_scope_recompositions
 from .widget_size_change import flush_size_change_callbacks
 
 _logger = logging.getLogger(__name__)
@@ -23,6 +23,7 @@ def run_frame_queues(
     before: Optional[Callable[[], object]] = None,
     strict: bool = False,
     only_if_resized: bool = False,
+    widget: Optional[object] = None,
 ) -> bool:
     """Run what is queued for the start of a frame, told to a dev session's probe as one frame start.
 
@@ -39,6 +40,9 @@ def run_frame_queues(
             is logged once and the next queue still runs.
         only_if_resized: Stop after the size callbacks when none of them ran:
             the pass a settle runs after a layout that changed nothing.
+        widget: A widget with no app, which no frame will come to: run only
+            the builds queued on it, and the stops they queue. The size
+            callbacks and ``before`` do not run.
 
     Returns:
         Whether a size callback or a layout-affecting publish ran, so a layout
@@ -48,26 +52,28 @@ def run_frame_queues(
 
     def run() -> None:
         nonlocal resized
-        with stops_at_exit():
-            resized = _run(flush_size_change_callbacks, strict, False)
-            if only_if_resized and not resized:
-                return
-            if before is not None:
-                before()
+        with stops_at_exit(earlier=widget is None):
+            if widget is None:
+                resized = _run(flush_size_change_callbacks, strict, False)
+                if only_if_resized and not resized:
+                    return
+                if before is not None:
+                    before()
             # Twice: a recomposition can queue a binding invalidation.
             for _ in range(2):
-                _run(flush_binding_invalidations, strict, None)
-                _run(flush_scope_recompositions, strict, None)
+                _run(flush_queued_rebuilds, strict, None, widget)
+                _run(flush_binding_invalidations, strict, None, widget)
+                _run(flush_scope_recompositions, strict, None, widget)
 
     run_frame_start(run)
     return resized
 
 
-def _run(step: Callable[[], T], strict: bool, failed: T) -> T:
+def _run(step: Callable[..., T], strict: bool, failed: T, *args: object) -> T:
     if strict:
-        return step()
+        return step(*args)
     try:
-        return step()
+        return step(*args)
     except Exception:
         exception_once(_logger, f"frame_start_exc:{step.__name__}", "%s raised at the start of a frame", step.__name__)
         return failed

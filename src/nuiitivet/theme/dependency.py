@@ -18,6 +18,7 @@ from typing import Any, Callable, Generic, Iterator, List, Optional, TypeVar, ca
 
 from nuiitivet.common.logging_once import exception_once
 from nuiitivet.widgeting.context_lookup import find_app_scope
+from nuiitivet.widgeting.widget_builder import BuilderHostMixin, queue_rebuild
 
 __all__ = [
     "ThemeKept",
@@ -206,9 +207,10 @@ def _iter_subtree(root: Any) -> Iterator[Any]:
 def invalidate_theme_readers(root: Any) -> None:
     """Invalidate every theme reader in ``root``'s subtree.
 
-    Composables are rebuilt, so a value read in ``build()`` and embedded in the
-    returned tree is replaced. Leaves are re-measured and repainted, so a value
-    read in ``preferred_size()`` or ``paint()`` is resolved again.
+    Composables rebuild at the start of the next frame, so a value read in
+    ``build()`` and embedded in the returned tree is replaced. Leaves are
+    re-measured and repainted, so a value read in ``preferred_size()`` or
+    ``paint()`` is resolved again.
 
     The walk is O(tree), which is affordable because a theme change is a user
     action rather than a per-frame event.
@@ -217,20 +219,19 @@ def invalidate_theme_readers(root: Any) -> None:
         root: The provider whose subtree should be refreshed, i.e. the
             ``AppScope``.
     """
-    # Collect first: rebuilding a composable mutates the tree underneath us.
+    # Collect first: a reader with no app rebuilds at once, mutating the tree underneath us.
     readers = [node for node in _iter_subtree(root) if getattr(node, _MARK, False)]
     for reader in readers:
         # A composable's build output is stale, so discard it. Leaves have no
         # build to redo and are simply asked to measure and draw again.
-        rebuild = getattr(reader, "rebuild", None)
-        if callable(rebuild):
+        if isinstance(reader, BuilderHostMixin):
             try:
-                rebuild()
+                queue_rebuild(reader)
             except Exception:
                 exception_once(
                     _logger,
                     f"theme_dependency_rebuild_exc:{type(reader).__name__}",
-                    "rebuild() raised while refreshing a theme reader (reader=%s)",
+                    "Queueing the rebuild of a theme reader raised (reader=%s)",
                     type(reader).__name__,
                 )
             continue

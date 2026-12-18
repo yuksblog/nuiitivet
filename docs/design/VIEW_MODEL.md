@@ -189,7 +189,7 @@ flowchart LR
 | `common/logging_once.py` | logs a record once per key its call site names ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
 | the window | the window, which draws each frame and a one-shot render, and unmounts its root: `runtime/window.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
 | the settle | the pass a dev bridge action or a test runs to bring the tree up to date outside a frame: `_interaction/action.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
-| `widgeting/frame_start.py` | the frame start, which runs the frame-start queues in one order for a frame, a one-shot render and a settle |
+| `widgeting/frame_start.py` | the frame start, which runs the frame-start queues in one order for a frame, a one-shot render, a settle and a widget with no app |
 | the harnesses | what a test queries, settles and waits on, around the tree each one hosts: `testing/mount.py`, `testing/harness.py` and `testing/_support.py` ([TESTING.md](TESTING.md)) |
 | `common/call_probe.py` | the slot a dev session's slow-call reporter sits in, `None` in production ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 | `dev/snapshot.py` | the snapshot that carries the `State` values of a widget and its ViewModels across a reload ([HOT_RELOAD.md](HOT_RELOAD.md)) |
@@ -223,7 +223,7 @@ sequenceDiagram
 ### Rules
 
 - Each pass that rebuilds the tree runs the frame start,
-  `run_frame_queues()`, which runs `flush_view_model_stops()` after its last
+  `run_frame_queues()`, which runs the pending stops after its last
   rebuild.
 - Code that unmounts the root a window or a harness mounted runs
   `flush_view_model_stops()` before it returns.

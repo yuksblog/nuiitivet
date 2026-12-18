@@ -2,8 +2,10 @@ from __future__ import annotations
 
 from typing import List
 
+from nuiitivet.observable.value import State
 from nuiitivet.widgeting.widget import ComposableWidget, Widget, layout_depends_on, paint_depends_on
 from nuiitivet.widgeting.widget_binding import flush_binding_invalidations
+from nuiitivet.widgeting.widget_builder import flush_scope_recompositions
 
 
 class _Emitter:
@@ -108,6 +110,51 @@ def test_binding_queue_full_invalidation_without_app() -> None:
     # No app attached, so flush happens immediately.
     assert widget.layout_hits == 1
     assert widget.paint_hits == 1
+
+
+def _mounted_host() -> _ScopeAwareWidget:
+    host = _ScopeAwareWidget()
+    host._app = _AppStub()
+    host.rebuild()
+    assert host.scope_recomposes == 1
+    return host
+
+
+def test_a_state_change_on_an_unmounted_widget_leaves_a_mounted_host_to_the_frame() -> None:
+    mounted = _mounted_host()
+    emitter = _Emitter()
+    mounted._observe(emitter, lambda v: None, dependency="alpha")  # type: ignore[arg-type]
+    emitter.emit("update")
+    unmounted = _TestWidget()
+    state = State(0)
+    unmounted._observe(state, lambda v: None, dependency="size")
+
+    state.value = 1
+
+    assert unmounted.layout_hits == 1
+    assert mounted.scope_recomposes == 1
+
+    flush_binding_invalidations()
+
+    assert mounted.scope_recomposes == 2
+
+
+def test_a_scope_invalidated_on_an_unmounted_host_leaves_a_mounted_host_to_the_frame() -> None:
+    mounted = _mounted_host()
+    assert mounted.scope_id is not None
+    mounted.invalidate_scope_id(mounted.scope_id)
+    unmounted = _ScopeAwareWidget()
+    unmounted.rebuild()
+    assert unmounted.scope_id is not None
+
+    unmounted.invalidate_scope_id(unmounted.scope_id)
+
+    assert unmounted.scope_recomposes == 2
+    assert mounted.scope_recomposes == 1
+
+    flush_scope_recompositions()
+
+    assert mounted.scope_recomposes == 2
 
 
 def test_binding_queue_targets_scope_before_cache_clear() -> None:
