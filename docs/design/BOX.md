@@ -213,7 +213,7 @@ flowchart LR
 | the widget base | the base every widget shares, the box's own and its child's, which lays a widget out, paints it, resolves a point, follows its `State`s, keeps its reach and marks it changed: `widgeting/widget.py`, `widgeting/widget_kernel.py` and `widgeting/widget_binding.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | `layout/measure.py` | the one path a widget's measurement is kept and reused through ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
 | `layout/layout_engine.py` | `LayoutEngine`, the padding, border and placement arithmetic of one single-child container ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
-| `layout/alignment.py` | the nine-point vocabulary a child's place is read in ([LAYOUT.md](LAYOUT.md)) |
+| `layout/alignment.py` | the nine-point vocabulary a child's place is read in |
 | the theme | the colour a decoration names, resolved in the widget's theme, and the refresh of the widgets that read it: `theme/theme.py`, `theme/resolver.py` and `theme/dependency.py` ([THEME.md](THEME.md)) |
 | the canvas | the Skia canvas and the offscreen surface, with the paints, the shapes and the blur drawn on them: `rendering/skia/skia_module.py`, `rendering/skia/color.py`, `rendering/skia/geometry.py` and `rendering/skia/effects.py` |
 | the dev bridge | the reading of where a widget is on screen: `_interaction/perception.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |

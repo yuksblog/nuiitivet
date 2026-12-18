@@ -224,7 +224,6 @@ A widget's reach, from the widget that knows it to the code that reads it.
 
 ```mermaid
 flowchart LR
-    bounds["rendering/<br>visual_bounds.py"]
     widget["widgeting/<br>widget.py"]
     kernel["widgeting/<br>widget_kernel.py"]
     transformers[the transform modifiers]
@@ -232,7 +231,6 @@ flowchart LR
     cull[the cull]
     paintcache["rendering/skia/<br>paint_cache.py"]
 
-    transformers -- "measure their child's reach under the transform" --> bounds
     movers & transformers -- "tell the containers above that their reach changed" --> kernel
     cull -- "skips a child whose rect and reach lie outside the clip" --> widget
     cull -- "keeps the children's largest reach on their container" --> kernel
@@ -284,7 +282,6 @@ flowchart LR
 | `widgeting/children_store.py` | `ChildrenStore`, the children of one widget in order, each linked and mounted as it joins and unmounted and unlinked as it leaves |
 | `widgeting/widget_kernel.py` | `WidgetKernel`, the state every widget carries, such as its parent link, its rects, its paint generation and its children's largest reach |
 | `widgeting/paint_reach.py` | `subtree_paint_bounds`, where a subtree paints, and `DrawnReach`, what one paint drew past its rect |
-| `rendering/visual_bounds.py` | `transformed_outsets`, the reach of a rect under a transform, from the reach it has before it |
 | a Widget subclass | the widget's own code: its overrides, the callbacks registered on it, the methods it subscribes with and the children it adds |
 | the window | the window, which owns the root and runs each frame: `runtime/window.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
 | the harnesses | what a test mounts a tree on and settles: `testing/mount.py` and `testing/harness.py` ([TESTING.md](TESTING.md)) |

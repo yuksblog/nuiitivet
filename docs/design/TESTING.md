@@ -11,32 +11,42 @@ the test never waited for.
 
 #### A test is isolated
 
-One test, from pytest to what the plugin resets and closes around it.
+One test, from pytest to what the plugin resets around it.
 
 ```mermaid
 flowchart LR
     pytest[pytest]
-    tests[the app's tests]
     plugin["testing/<br>plugin.py"]
     globals[the process-global state]
     callbacks["widgeting/<br>callbacks.py"]
     report["common/<br>contained.py"]
     aio[the asyncio loop]
-    harnesses[the harnesses]
 
-    pytest -- "runs each test" --> plugin
-    tests -- "ask for a harness or the clock through a fixture" --> plugin
-    plugin -- "marks each test's start" --> report
+    pytest -- "sets up and tears down each test" --> plugin
     plugin -- "resets at both ends of a test" --> globals
-    plugin -- "drops the observers and the waiting work a test left, at both ends of a test" --> callbacks
-    plugin -- "gives the handler task listener back after a test" --> callbacks
-    plugin -- "drops the sinks a test left, at both ends of a test" --> report
+    plugin -- "keeps what a test left on it out of the next test" --> callbacks
+    plugin -- "keeps each report inside the test it comes from" --> report
     plugin -- "runs an async test on a fresh loop" --> aio
-    plugin -- "hands the harnesses the test's configuration" --> harnesses
-    plugin -- "scopes each harness to the test" --> harnesses
 
     classDef endpoint fill:none
-    class pytest,tests,globals,callbacks,report,aio endpoint
+    class pytest,globals,callbacks,report,aio endpoint
+```
+
+#### A harness is bound to its test
+
+A harness, from the fixture a test asks for to the end of the test.
+
+```mermaid
+flowchart LR
+    tests[the app's tests]
+    plugin["testing/<br>plugin.py"]
+    harnesses[the harnesses]
+
+    tests -- "ask for a harness through a fixture" --> plugin
+    plugin -- "binds each harness to the test" --> harnesses
+
+    classDef endpoint fill:none
+    class tests endpoint
 ```
 
 #### A test runs on a clock it pumps
@@ -53,6 +63,7 @@ flowchart LR
     clock["testing/<br>clock.py"]
     callers[the clock's callers]
 
+    tests -- "ask for the clock through a fixture" --> plugin
     plugin -- "installs an empty clock for the test" --> observable
     harnesses -- "install a clock where no plugin did" --> observable
     observable -- "hands over what the fallback clock armed" --> clock
@@ -197,11 +208,9 @@ flowchart LR
     aio[the asyncio loop]
     tasks["testing/<br>_tasks.py"]
 
-    harnesses -- "install their error sink" --> contained
+    harnesses -- "listen for contained failures through it" --> contained
     contained -- "adds and removes the sink" --> report
     report -- "hands each contained failure to the sinks" --> harnesses
-    harnesses -- "claim each failure" --> contained
-    harnesses -- "note the owner and the site on the failure they raise" --> contained
     callbacks -- "lets a handler's failure end its task" --> aio
     aio -- "reports each task's end" --> tasks
     tasks -- "claims each failed task" --> contained

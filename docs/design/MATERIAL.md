@@ -53,9 +53,9 @@ flowchart LR
     class semtree,editable,toggle endpoint
 ```
 
-#### A control draws itself
+#### A widget draws itself
 
-A paint of a Material control, from the control to the box that draws its
+A paint of a Material widget, from the widget to the box that draws its
 surface and the containers above that bound it.
 
 ```mermaid
@@ -379,7 +379,7 @@ flowchart LR
     overlay[the core overlay]
 
     code -- "shows a Material part through a shortcut" --> moverlay
-    moverlay -- "builds a shortcut's content" --> widgets
+    moverlay -- "builds a shortcut's default content" --> widgets
     moverlay -- "checks a sheet's kind" --> widgets
     moverlay -- "gives the default dialog's button its style" --> styles
     moverlay -- "rounds a side sheet's inner corners" --> cornermod
@@ -402,7 +402,7 @@ flowchart LR
     moverlay[the Material overlay]
     overlay[the core overlay]
 
-    moverlay -- "records a modal entry shown from an intent" --> overlay
+    moverlay -- "records a modal entry shown from an intent, with its replay" --> overlay
     overlay -- "replays a record on the rebuilt overlay" --> moverlay
     dev -- "carries the records across a reload or a restart" --> overlay
     dev -- "replays a recorded entry in a new process" --> moverlay
@@ -503,7 +503,34 @@ flowchart LR
 | the generic palettes | the palette extension of each widget that belongs to no design system, such as `scrolling/scrollbar_theme_data.py` and `menubar/theme_data.py` ([THEME.md](THEME.md)) |
 | the core theme | the theme above a widget, the colour token, the resolution of a colour and the generation a kept colour is checked against: `theme/theme.py`, `theme/types.py`, `theme/resolver.py` and `theme/dependency.py` ([THEME.md](THEME.md)) |
 | `rendering/shadow.py` | `Shadow`, one shadow layer in CSS `box-shadow` terms ([BOX.md](BOX.md)) |
-| the dev runner | the reload and the restart of an app under hot reload: `dev/overlay_snapshot.py` and `dev/restart.py` ([HOT_RELOAD.md](HOT_RELOAD.md)) |
+| the dev runner | the reload and the restart of an app under hot reload: `dev/controller.py`, `dev/overlay_snapshot.py` and `dev/restart.py` ([HOT_RELOAD.md](HOT_RELOAD.md)) |
+
+### Sequence
+
+One entry shown from an intent, from the show that records it to its show
+on the rebuilt overlay or in a new process.
+
+```mermaid
+sequenceDiagram
+    participant M as the Material overlay
+    participant O as the core overlay
+    participant D as the dev runner
+
+    M->>O: records a modal entry shown from an intent, with its replay
+    alt a reload
+        D->>O: takes the records from the old overlay
+        D->>O: hands the records to the rebuilt overlay
+        O->>M: replays each record on the rebuilt overlay
+    else a restart
+        D->>O: reads the records into the snapshot
+        D->>M: replays each record in the new process
+    end
+    M->>O: turns the recorded intent into its widget
+    M->>O: shows the entry again, and records it
+    opt a reload
+        D->>O: ends the carry of the records no entry took over
+    end
+```
 
 ### Rules
 
@@ -701,34 +728,6 @@ flowchart LR
     class code,core endpoint
 ```
 
-#### A shortcut shows an entry
-
-A dialog, a sheet, a snackbar or a loading indicator, from the call to the
-entry the core overlay shows, until the entry closes.
-
-```mermaid
-flowchart LR
-    code[the app's code]
-    moverlay["material/<br>overlay.py"]
-    widgets[the Material widgets]
-    transitions[the transition presets]
-    buttonstyle[the button style]
-    cornermod[the corner modifier]
-    core[the core overlay]
-
-    code -- "shows a Material part through a shortcut" --> moverlay
-    moverlay -- "builds a shortcut's default content" --> widgets
-    moverlay -- "checks a sheet's kind" --> widgets
-    moverlay -- "gives the default dialog's button its style" --> buttonstyle
-    moverlay -- "rounds a side sheet's inner corners" --> cornermod
-    moverlay -- "takes a shortcut's transition" --> transitions
-    moverlay -- "shows each shortcut's content as an entry" --> core
-    moverlay -- "closes the loading indicator as its block ends" --> core
-
-    classDef endpoint fill:none
-    class code,widgets,transitions,buttonstyle,cornermod,core endpoint
-```
-
 #### A window gets its overlay
 
 A window's overlay, from its default factory to the composer that paints
@@ -770,27 +769,6 @@ flowchart LR
     class code,core endpoint
 ```
 
-#### A reload carries an entry
-
-A modal entry shown from an intent, from its record to its replay after a
-reload or a restart.
-
-```mermaid
-flowchart LR
-    dev[the dev runner]
-    moverlay["material/<br>overlay.py"]
-    core[the core overlay]
-
-    moverlay -- "records a modal entry shown from an intent, with its replay" --> core
-    core -- "replays a record on the rebuilt overlay" --> moverlay
-    dev -- "carries the records across a reload or a restart" --> core
-    dev -- "replays a recorded entry in a new process" --> moverlay
-    moverlay -- "resolves an intent made before the reload" --> core
-
-    classDef endpoint fill:none
-    class dev,core endpoint
-```
-
 #### The participants
 
 | Module | Role |
@@ -800,13 +778,8 @@ flowchart LR
 | `material/protocols.py` | `MaterialOverlayProtocol`, the `OverlayProtocol` extended with the shortcuts, which a ViewModel is typed against |
 | the app's code | the app's own code: its widgets, its handlers and its ViewModels (Overview) |
 | the core overlay | the entries a window shows above its content, each anchored, timed and composed, with the intent table and the stand-in base: `overlay/overlay.py`, `overlay/overlay_position.py`, `overlay/layer_composer.py`, `overlay/overlay_handle.py`, `overlay/overlay_aware.py`, `overlay/intent_resolver.py` and `overlay/proxy.py` (Overview) |
-| the Material widgets | the MD3 widgets an app builds its screens from, and the control base they share: such as `material/interactive_widget.py`, `material/buttons.py` and `material/text.py` (Overview) |
-| the transition presets | the transition a dialog, a sheet and a snackbar run: `material/transition_spec.py` (The MD3 Transitions) |
 | the Material composer | the content moving with the transition, and the scrim: `material/overlay_visual_state.py` (The MD3 Transitions) |
-| the button style | the style of the default dialog's button, one of the Material styles: `material/styles/button_style.py` (Overview) |
-| the corner modifier | the rounded corners a side sheet is clipped to: `modifiers/corner_radius.py` (Overview) |
 | the Material window | the window that makes a Material overlay by default: `material/window.py` (Overview) |
-| the dev runner | the reload and the restart of an app under hot reload: `dev/overlay_snapshot.py` and `dev/restart.py` (Overview) |
 
 ### Rules
 

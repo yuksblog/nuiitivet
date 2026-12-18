@@ -686,7 +686,7 @@ flowchart LR
 | the code that measures | the code that measures a widget before it places it, such as `layout/row.py`, `widgets/box.py` and `overlay/overlay_position.py` ([LAYOUT.md](LAYOUT.md), [BOX.md](BOX.md), [OVERLAY.md](OVERLAY.md)) |
 | the single-child containers | the containers of one child laid out inside a padding and a border: `widgets/box.py` and `layout/container.py` ([BOX.md](BOX.md), [LAYOUT.md](LAYOUT.md)) |
 | the widget tree | the widgets measured, which keep their measurements and their layout cache token: `widgeting/widget_kernel.py` and `widgeting/widget.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
-| `rendering/sizing.py` | `Sizing`, how a widget asks for room on one axis ([LAYOUT.md](LAYOUT.md)) |
+| `rendering/sizing.py` | `Sizing`, how a widget asks for room on one axis |
 
 ### Rules
 
