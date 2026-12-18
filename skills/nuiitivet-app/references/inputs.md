@@ -75,12 +75,16 @@ nv.SearchBar(self.query, placeholder="Search", width=440)
 `width` names the **box**; the bar is inset 24dp inside it (12dp while focused).
 
 ```python
-nv.DockedSearchBar(self.query, placeholder="Search", content=panel_widget,
-                   on_submit=self.search, width=440)
+nv.DockedSearchBar(self.query, placeholder="Search", suggestions=self.matches,
+                   on_select=self.pick, on_submit=self.search, width=440)
 ```
 
-- One slot, `content`: a live widget bound to your `State`s (suggestions,
-  results, a spinner), not a rebuild callback.
+- `suggestions`: a list of strings, or a `State` of one. Down/Up move an
+  active suggestion while the focus stays in the bar; Enter or a click calls
+  `on_select` with it.
+- Or `content` in place of `suggestions`: a live widget bound to your
+  `State`s (results, a spinner), not a rebuild callback. The arrows do not
+  reach it.
 - It opens on focus, on a tap on the bar, and on typing. It closes on Enter
   (`close_on_enter=False` keeps it up), on Escape, and on blur — never on a tap
   on the bar itself. Pass `is_open` to drive it yourself.

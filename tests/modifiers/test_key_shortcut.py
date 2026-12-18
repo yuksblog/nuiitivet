@@ -19,6 +19,7 @@ from nuiitivet.layout.deck import Deck
 from nuiitivet.material.buttons import IconButton
 from nuiitivet.material.overlay import MaterialOverlay
 from nuiitivet.material.tooltip_widgets import Tooltip
+from nuiitivet.material.transition_spec import MaterialTransitions
 from nuiitivet.modifiers.key_shortcut import key_shortcut
 from nuiitivet.modifiers.tooltip import TooltipBox, tooltip
 from nuiitivet.observable import State
@@ -195,6 +196,21 @@ def test_foreground_does_not_fire_on_a_covered_route() -> None:
     assert saved == ["home"]
 
 
+def test_a_route_pushing_in_covers_the_one_below_from_the_start() -> None:
+    # The push transition paints both screens, but the keys belong to the
+    # incoming one from the first frame of it.
+    saved: list[str] = []
+    home = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: saved.append("home")))
+    detail = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: saved.append("detail")))
+    app = App(Window(content=home)).main_window
+    app.root.mount(app)
+
+    app.navigator.push(detail, transition=MaterialTransitions.page())
+    assert app.navigator._transition is not None
+    assert _press_accel_s(app) is True
+    assert saved == ["detail"]
+
+
 def test_foreground_does_not_fire_behind_a_blocking_overlay() -> None:
     saved: list[str] = []
     home = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: saved.append("home")))
@@ -219,6 +235,32 @@ def test_a_shortcut_inside_the_modal_still_fires() -> None:
 
     assert _press_accel_s(app) is True
     assert fired == ["dialog"]
+
+
+def test_an_entry_that_lets_its_anchor_through_blocks_none_of_the_shortcuts_behind() -> None:
+    # The focus may stay on the anchor, so its shortcuts agree with the Tab sequence.
+    saved: list[str] = []
+    home = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: saved.append("home")))
+    app = App(Window(content=home)).main_window
+    app.root.mount(app)
+
+    app.overlay.show(_box(), passthrough_rect=lambda: (0.0, 0.0, 100.0, 50.0))
+    assert _press_accel_s(app) is True
+    assert saved == ["home"]
+
+
+def test_a_nested_entry_that_lets_its_anchor_through_blocks_none_of_a_dialog_shortcuts() -> None:
+    fired: list[str] = []
+    nested = Overlay()
+    app = App(Window(content=nested)).main_window
+    app.root.mount(app)
+
+    lower = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: fired.append("lower")))
+    nested.show(lower, backdrop=True)
+    nested.show(_box(), passthrough_rect=lambda: (0.0, 0.0, 100.0, 50.0))
+
+    assert _press_accel_s(app) is True
+    assert fired == ["lower"]
 
 
 def test_a_passthrough_entry_above_a_dialog_blocks_none_of_its_shortcuts() -> None:

@@ -84,7 +84,7 @@ flowchart LR
     containers[the hiding containers]
 
     window -- "whether a binding's widget is in the foreground" --> dispatch
-    dispatch -- "whether a blocking entry hides the widget" --> overlay
+    dispatch -- "whether an entry that traps the keyboard hides the widget" --> overlay
     dispatch -- "climbs the parent links and lists each ancestor's children" --> base
     dispatch -- "whether an ancestor hides its subtree from Tab" --> blockers
     dispatch -- "whether an ancestor lets every point through" --> hitpart
@@ -147,6 +147,6 @@ flowchart LR
 - A binding fires only from the `ShortcutNode` of a widget in the window's
   tree.
 - `is_foreground` is false for a `ShortcutNode`'s owner that
-  `_iter_focus_traversal` from `_focus_traversal_root()` does not reach.
+  `_iter_focus_traversal` from `_focus_traversal_roots()` does not reach.
 - `input/shortcut.py` and `input/codes.py` import nothing from `widgets/`,
   `modifiers/`, `runtime/` or `backends/`.

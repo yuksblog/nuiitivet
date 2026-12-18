@@ -686,6 +686,9 @@ class Window:
         self._focused_node: Optional[FocusNode] = None
         # A keyboard-focused node waiting to be scrolled on screen after the next layout.
         self._focus_to_reveal: Optional[FocusNode] = None
+        # A node disabled while it held the focus, and its focus source, until the
+        # next layout hands that focus to another member of its scope.
+        self._focus_handoff: Optional[Tuple[FocusNode, FocusSource]] = None
         # Open blocking overlay entries, innermost last, each paired with the node
         # that held focus when it opened. A modal takes focus with it and hands it
         # back on close; the invoker cannot be looked up from the tree afterwards,
@@ -1765,6 +1768,7 @@ class Window:
         also when the node is already focused. A pointer focus does not scroll.
         A request for the node already focused tells it the new source.
         """
+        self._focus_handoff = None
         # A pointer focus leaves the content where it is: the clicked widget is under the cursor.
         keyboard = source is FocusSource.KEYBOARD
         self._focus_to_reveal = node if keyboard else None
@@ -1792,8 +1796,79 @@ class Window:
         else:
             self._focused_target = None
 
-    def _finish_layout(self) -> None:
-        """Settle focus against the layout just made; every frame path runs it between layout and paint."""
+    def release_focus(self, node: FocusNode) -> None:
+        """Take the focus from ``node``, if it holds it, leaving the window with none.
+
+        A disabled member of a :class:`FocusScope` gets its focus handed on
+        after the next layout: to the next enabled member in the policy's
+        order, else to the previous one, under the source ``node`` was focused
+        with. Members disabled together are all passed over. The move runs no
+        boundary action of the policy, so a popup menu stays open. A focus
+        requested before that layout cancels the move.
+        """
+        if self._focused_node is not node:
+            return
+        source = node.focus_source
+        self.request_focus(None)
+        if node.state.disabled:
+            self._focus_handoff = (node, source)
+
+    def _hand_focus_on(self) -> None:
+        """Give the focus a disabled member released to another member of its scope."""
+        handoff, self._focus_handoff = self._focus_handoff, None
+        if handoff is None or self._focused_node is not None:
+            return
+        node, source = handoff
+        if not node.state.disabled and self._is_focus_reachable(node):
+            target: Optional[FocusNode] = node
+        else:
+            target = self._member_to_take_focus_from(node)
+        if target is not None:
+            self.request_focus(target, source)
+
+    def _member_to_take_focus_from(self, node: FocusNode) -> Optional[FocusNode]:
+        """Return the member of ``node``'s scope that takes its focus, or ``None``.
+
+        ``node`` is a member when it is no Tab stop and an ancestor of its
+        widget hosts the scope. Its place among the members is its place in
+        the tree, since a policy may leave a disabled member out.
+        """
+        owner = node.owner
+        scope = self._focus_scope_for(node)
+        host = scope.owner if scope is not None else None
+        if scope is None or node.traversable or owner is None or host is None or host is owner:
+            return None
+        order = {id(widget): index for index, widget in enumerate(self._iter_subtree(host))}
+        here = order.get(id(owner))
+        if here is None:
+            return None
+        after: list[FocusNode] = []
+        before: list[FocusNode] = []
+        for member in scope.policy.member_focus_nodes():
+            at = order.get(id(member.owner))
+            if member is not node and at is not None:
+                (after if at > here else before).append(member)
+        for member in after + before[::-1]:
+            if not member.state.disabled and self._is_focus_reachable(member):
+                return member
+        return None
+
+    def _iter_subtree(self, widget: Widget) -> Iterator[Widget]:
+        """Yield ``widget`` and the widgets Tab's walk descends into below it, the blockers' subtrees included."""
+        yield widget
+        for child in self._focus_traversal_descendants(widget):
+            yield from self._iter_subtree(child)
+
+    def _finish_layout(self, *, strict: bool = False) -> None:
+        """Settle focus against the layout just made; every frame path runs it between layout and paint.
+
+        A settle that stands in for a frame runs it at the same place. ``strict``
+        lets an exception reach the caller; off, each step logs it once.
+        """
+        if strict:
+            self._release_focus_if_blocked()
+            self._reveal_focus()
+            return
         try:
             self._release_focus_if_blocked()
         except Exception:
@@ -1818,7 +1893,8 @@ class Window:
         """Return what this window says to assistive technology now.
 
         The entries are the widgets Tab can reach, and the disabled controls
-        among them. While a modal is open they are the modal's alone.
+        among them. While a modal is open they are the modal's and those of
+        the entries above it.
         """
         return build_semantics_tree(self)
 
@@ -1839,29 +1915,46 @@ class Window:
             return False
         return perform_semantics_action(self, entry_id, action)
 
-    def _occluding_overlay_content(self) -> Optional[Widget]:
-        """Return the content of the topmost input-blocking overlay entry, if any."""
+    def _focus_trapping_overlay_content(self) -> Optional[Widget]:
+        """Return the content of the topmost overlay entry that traps the keyboard, if any."""
         overlay = self._overlay
         if overlay is None:
             # No App-installed overlay (e.g. a bare widget tree in a test).
             return None
         try:
-            return overlay.occluding_content_widget()
+            return overlay.focus_trapping_content_widget()
         except Exception:
-            exception_once(logger, "app_occluding_overlay_content_exc", "occluding_content_widget raised")
+            exception_once(
+                logger, "app_focus_trapping_overlay_content_exc", "focus_trapping_content_widget raised"
+            )
             return None
 
-    def _focus_traversal_root(self) -> Optional[Widget]:
-        """Return the widget the Tab sequence starts from.
+    def _focus_traversal_roots(self) -> list[Widget]:
+        """Return the widgets the Tab sequence walks, in order.
 
         The app root, normally. While a modal (or any other input-blocking
-        overlay entry) is open, the sequence is trapped inside that entry:
-        everything behind it is already unreachable to the pointer, and the
-        keyboard has to agree — Tab must not walk out of a dialog into controls
-        the user cannot see or click.
+        overlay entry) is open, the sequence is trapped inside that entry and
+        the entries above it: everything behind it is already unreachable to
+        the pointer, and the keyboard has to agree — Tab must not walk out of a
+        dialog into controls the user cannot see or click. An entry that lets
+        its anchor through traps nothing: the anchor stays reachable to the
+        pointer.
         """
-        occluding = self._occluding_overlay_content()
-        return occluding if occluding is not None else getattr(self, "root", None)
+        overlay = self._overlay
+        reachable: Optional[list[Widget]] = None
+        if overlay is not None:
+            try:
+                reachable = overlay.keyboard_reachable_content_widgets()
+            except Exception:
+                exception_once(
+                    logger,
+                    "app_keyboard_reachable_overlay_contents_exc",
+                    "keyboard_reachable_content_widgets raised",
+                )
+        if reachable is not None:
+            return reachable
+        root = getattr(self, "root", None)
+        return [root] if root is not None else []
 
     def _focus_traversal_descendants(self, widget: Widget) -> list[Widget]:
         """Return the widgets one traversal step below ``widget``."""
@@ -1917,20 +2010,18 @@ class Window:
 
     def _traversable_focus_nodes(self) -> list[FocusNode]:
         res: list[FocusNode] = []
-        root = self._focus_traversal_root()
-        if root is None:
-            return res
-        try:
-            for widget in self._iter_focus_traversal(root):
-                try:
-                    if isinstance(widget, InteractionHostMixin):
-                        node = widget.get_node(FocusNode)
-                        if isinstance(node, FocusNode) and node.traversable:
-                            res.append(node)
-                except Exception:
-                    exception_once(logger, "app_collect_focus_nodes_walk_exc", "Collecting FocusNodes raised")
-        except Exception:
-            exception_once(logger, "app_collect_focus_nodes_root_exc", "Collecting FocusNodes from root raised")
+        for root in self._focus_traversal_roots():
+            try:
+                for widget in self._iter_focus_traversal(root):
+                    try:
+                        if isinstance(widget, InteractionHostMixin):
+                            node = widget.get_node(FocusNode)
+                            if isinstance(node, FocusNode) and node.traversable:
+                                res.append(node)
+                    except Exception:
+                        exception_once(logger, "app_collect_focus_nodes_walk_exc", "Collecting FocusNodes raised")
+            except Exception:
+                exception_once(logger, "app_collect_focus_nodes_root_exc", "Collecting FocusNodes from root raised")
         return res
 
     def _is_focus_reachable(self, node: Optional[FocusNode]) -> bool:
@@ -1946,11 +2037,10 @@ class Window:
         owner = node.owner
         if owner is None:
             return False
-        root = self._focus_traversal_root()
-        if root is None:
-            return False
         try:
-            return any(widget is owner for widget in self._iter_focus_traversal(root))
+            return any(
+                widget is owner for root in self._focus_traversal_roots() for widget in self._iter_focus_traversal(root)
+            )
         except Exception:
             exception_once(logger, "app_focus_reachable_exc", "Focus reachability walk raised")
             return True
@@ -1961,11 +2051,13 @@ class Window:
         Content stops being displayed outside the focus system — a
         ``Collapsible`` closes, a ``visible()`` flips to ``False``, a ``Deck``
         switches page, a route is pushed over another, a modal opens — so focus
-        left behind has to be dealt with here. Run once per frame, this both
-        maintains the modal focus trap and drops focus that is no longer
+        left behind has to be dealt with here. Run once per frame, this
+        maintains the modal focus trap, hands a disabled member's focus to
+        another member of its scope, and drops focus that is no longer
         reachable.
         """
         self._sync_overlay_focus_trap()
+        self._hand_focus_on()
 
         node = self._focused_node
         if node is None:
@@ -1980,19 +2072,22 @@ class Window:
         goes away focus returns to whatever invoked it. Neither half can be
         expressed as a traversal rule — on close the dialog is already detached,
         so there is no tree left to reason about — which is why the invoker is
-        remembered here, one frame at a time.
+        remembered here, one frame at a time. Content that focused itself as it
+        mounted, such as a popup menu, keeps that focus.
         """
-        occluding = self._occluding_overlay_content()
+        trapping = self._focus_trapping_overlay_content()
         trap = self._overlay_focus_trap
 
-        if occluding is not None:
-            if any(widget is occluding for widget, _ in trap):
+        if trapping is not None:
+            if any(widget is trapping for widget, _ in trap):
                 # Already trapped here; unwind only the entries closed above it.
-                while trap and trap[-1][0] is not occluding:
+                while trap and trap[-1][0] is not trapping:
                     self._restore_focus_to(trap.pop()[1])
                 return
-            trap.append((occluding, self._focused_node))
-            self._focus_first_stop()
+            focused = self._focused_node
+            trap.append((trapping, focused))
+            if not self._is_focus_reachable(focused):
+                self._focus_first_stop()
             return
 
         while trap:
@@ -2710,6 +2805,7 @@ class Window:
         """
         self._focused_node = None
         self._focus_to_reveal = None
+        self._focus_handoff = None
         self._focused_target = None
         self._last_hover_target = None
         self._apply_mouse_cursor(MouseCursor.DEFAULT)

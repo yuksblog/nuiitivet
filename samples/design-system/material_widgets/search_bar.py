@@ -6,7 +6,8 @@ grow into its margins.
 
 The docked bar shows the ordinary desktop loop: typing opens the container,
 Enter closes it and the results land on the page, and typing again brings the
-container back.
+container back. The container lists suggestions: click one, or press Down and
+then Enter, to search for it. The focus stays in the bar, so typing goes on.
 """
 
 from __future__ import annotations
@@ -21,6 +22,11 @@ def build_root() -> nv.Widget:
     submitted: nv.State[str] = nv.State("")
     matches = query.map(lambda q: [f for f in _FRUIT if q in f] if q else _FRUIT)
     results = submitted.map(lambda q: f"Results for '{q}'" if q else "Nothing searched yet")
+
+    def choose(fruit: str) -> None:
+        # The container has closed already; fill the bar and search, as Enter does for a typed query.
+        query.value = fruit
+        submitted.value = fruit
 
     return nv.Container(
         padding=24,
@@ -40,18 +46,9 @@ def build_root() -> nv.Widget:
                     placeholder="Search fruit",
                     trailing_icon="close",
                     on_tap_trailing_icon=lambda: setattr(query, "value", ""),
-                    # One slot: put whatever the query calls for in it. Here it
-                    # is suggestions, driven by the app's own State.
-                    content=nv.Container(
-                        padding=8,
-                        child=nv.Column(
-                            gap=4,
-                            cross_alignment="start",
-                            children=[
-                                nv.ForEach(matches, lambda item, index: nv.Text(item)),
-                            ],
-                        ),
-                    ),
+                    # The suggestions follow the query through the app's own State.
+                    suggestions=matches,
+                    on_select=choose,
                     # Enter closes the container (the default) and the page
                     # below renders the results.
                     on_submit=lambda value: setattr(submitted, "value", value),

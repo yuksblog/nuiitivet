@@ -44,20 +44,31 @@ not reflow its siblings.
 
 from __future__ import annotations
 
-from typing import Callable, Optional, Tuple, TYPE_CHECKING, Union
+from dataclasses import replace
+from typing import Any, Callable, Optional, Sequence, Tuple, TYPE_CHECKING, Union, cast
 
+from nuiitivet.common.back_reference import weak_method_call
 from nuiitivet.input.cursor import MouseCursor
+from nuiitivet.layout.column import Column
+from nuiitivet.layout.container import Container
+from nuiitivet.layout.layout_utils import unwatch_placement_inputs, watch_placement_inputs
+from nuiitivet.layout.scroll_viewport import reveal_widget
+from nuiitivet.layout.scrollable import VerticalScrollable
 from nuiitivet.rendering.padding import PaddingLike
 from nuiitivet.animation import Animatable
+from nuiitivet.material.buttons import IconButton
 from nuiitivet.material.interactive_widget import InteractiveWidget
 from nuiitivet.material.styles.search_bar_style import (
     SEARCH_BAR_FOCUS_MARGIN,
     DockedSearchBarStyle,
     SearchBarStyle,
 )
+from nuiitivet.material.text import Text
 from nuiitivet.modifiers.popup import popup
+from nuiitivet.modifiers.will_pop import will_pop
 from nuiitivet.observable import ReadOnlyStateProtocol, State
-from nuiitivet.rendering.sizing import SizingLike
+from nuiitivet.observable.protocols import StateBase
+from nuiitivet.rendering.sizing import Sizing, SizingLike
 from nuiitivet.rendering.skia import (
     draw_round_rect,
     get_default_font_fallbacks,
@@ -68,12 +79,14 @@ from nuiitivet.rendering.skia import (
     make_text_blob,
 )
 from nuiitivet.theme.resolver import resolve_color_to_rgba
+from nuiitivet.theme.type_scale import TypeScale
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
 from nuiitivet.widgeting.callbacks import StrCallback, invoke_event_handler
 from nuiitivet.widgets.editable_text import EditableText
-from nuiitivet.widgets.interaction import FocusChangeCallback, FocusSource
+from nuiitivet.widgets.interaction import FocusChangeCallback, FocusNode, FocusSource
 from nuiitivet.widgets.input_filter import InputFilterLike
-from nuiitivet.widgets.semantics import SemanticsNode
+from nuiitivet.widgets.semantics import Semantics, SemanticsNode, SemanticsRole, attach_semantics
+from nuiitivet.widgets.text_editing import TextEditingValue, TextRange
 
 # The "decorative Icon vs tappable IconButton" rule is identical for a search
 # bar and a text field, so the helper is shared rather than restated. Importing
@@ -92,7 +105,91 @@ if TYPE_CHECKING:
 
 _DENSITY_FLOOR = -4
 
+# A suggestion is a one-line MD3 list item: md.comp.list.list-item.one-line.container.height,
+# its leading and trailing space, and the list's top and bottom space.
+_SUGGESTION_HEIGHT = 56
+_SUGGESTION_INSET = 16
+_SUGGESTION_LIST_INSET = 8
+
 IconLike = Union["Symbol", str, ReadOnlyStateProtocol["Symbol"], ReadOnlyStateProtocol[str], None]
+
+#: The suggestions of a ``DockedSearchBar``: a list of strings, or a State of one.
+SuggestionsLike = Union[Sequence[str], ReadOnlyStateProtocol[Sequence[str]]]
+
+# Whether a docked bar's list is open, and the entry id of its active suggestion.
+_ComboBoxState = Tuple[bool, Optional[int]]
+
+
+class _SearchText(EditableText):
+    """The bar's editable text: a text field, or a combo box over a docked bar's suggestions.
+
+    ``on_key`` takes the keys the text leaves, outside an IME composition.
+    ``combo_box`` makes the text a combo box and says whether its list is
+    open and which suggestion is active.
+    """
+
+    def __init__(
+        self,
+        *args: Any,
+        on_key: Optional[Callable[[str, int], bool]] = None,
+        combo_box: Optional[Callable[[], Optional[_ComboBoxState]]] = None,
+        **kwargs: Any,
+    ) -> None:
+        self._on_unclaimed_key = on_key
+        self._combo_box = combo_box
+        self._caret_to_end = False
+        super().__init__(*args, **kwargs)
+
+    def end_caret_at_next_write(self) -> None:
+        """Collapse the caret at the end of the next text that code writes; the user's next input cancels it."""
+        self._caret_to_end = True
+
+    def _adopt_text(self, new_text: str) -> None:
+        to_end = self._caret_to_end and new_text != self.value
+        if to_end:
+            self._caret_to_end = False
+        super()._adopt_text(new_text)
+        if to_end:
+            end = len(self.value)
+            self._update_value(self._state_internal.value.copy_with(selection=TextRange(end, end)), user_edit=False)
+
+    def _update_value(self, new_value: TextEditingValue, *, user_edit: bool = True) -> None:
+        # The user's input cancels it; the value setter ends the caret itself.
+        self._caret_to_end = False
+        super()._update_value(new_value, user_edit=user_edit)
+
+    def _handle_key(self, key: str, modifier_keys: int) -> bool:
+        if super()._handle_key(key, modifier_keys):
+            return True
+        if self._on_unclaimed_key is None or self._state_internal.value.is_composing:
+            return False
+        return bool(self._on_unclaimed_key(key, modifier_keys))
+
+    def _semantics(self) -> Optional[Semantics]:
+        said = super()._semantics()
+        combo = self._combo_box() if self._combo_box is not None else None
+        if said is None or combo is None:
+            return said
+        expanded, active = combo
+        return replace(said, role=SemanticsRole.COMBO_BOX, expanded=expanded, active_descendant=active)
+
+
+class _BarIconButton(IconButton):
+    """A tappable icon in the bar: Tab reaches it, and a press leaves the focus where it is.
+
+    A click on the clear icon would otherwise take the focus from the bar's
+    text and close the docked container under the user's next keystroke.
+    """
+
+    def request_focus_from_pointer(self) -> None:
+        """Take no focus from a press; a focus Tab gave becomes a pointer focus, which hides the ring."""
+        node = self.get_node(FocusNode)
+        if isinstance(node, FocusNode) and node.state.focused:
+            node.request_focus(FocusSource.POINTER)
+
+    def keeps_focus_on_press(self) -> bool:
+        """A press here leaves the focus in the bar's text."""
+        return True
 
 
 class _SearchBarCore(InteractiveWidget):
@@ -121,6 +218,8 @@ class _SearchBarCore(InteractiveWidget):
         on_focus_change: Optional[FocusChangeCallback] = None,
         input_filter: Optional[InputFilterLike] = None,
         style: Optional[SearchBarStyle] = None,
+        on_key: Optional[Callable[[str, int], bool]] = None,
+        combo_box: Optional[Callable[[], Optional[_ComboBoxState]]] = None,
     ) -> None:
         self._user_style = style
         self._dense_style: Optional[Tuple[SearchBarStyle, int, SearchBarStyle]] = None
@@ -148,11 +247,15 @@ class _SearchBarCore(InteractiveWidget):
         if on_tap_trailing_icon is not None and trailing_icon is None:
             raise ValueError("on_tap_trailing_icon requires trailing_icon to be provided")
 
-        self.leading_icon = _build_text_field_icon(leading_icon, arg_name="leading_icon", on_tap=on_tap_leading_icon)
-        self.trailing_icon = _build_text_field_icon(
-            trailing_icon, arg_name="trailing_icon", on_tap=on_tap_trailing_icon
+        self.leading_icon = _build_text_field_icon(
+            leading_icon, arg_name="leading_icon", on_tap=on_tap_leading_icon, button_type=_BarIconButton
         )
-        self._editable = EditableText(
+        self.trailing_icon = _build_text_field_icon(
+            trailing_icon, arg_name="trailing_icon", on_tap=on_tap_trailing_icon, button_type=_BarIconButton
+        )
+        self._editable = _SearchText(
+            on_key=on_key,
+            combo_box=combo_box,
             value=value,
             on_change=self._handle_editable_change,
             # Passed straight through: only a caller that must tell typing
@@ -271,7 +374,7 @@ class _SearchBarCore(InteractiveWidget):
 
     def _handle_press(self, event) -> None:
         # Route focus through the editable's pointer entry point so the ring is
-        # suppressed for clicks, per MD3. Tappable icons are IconButton
+        # suppressed for clicks, per MD3. Tappable icons are _BarIconButton
         # children handling their own press, so they never reach here.
         self._editable.request_focus_from_pointer()
 
@@ -555,17 +658,15 @@ class _SearchPane(Widget):
 
     def hit_test(self, x: int, y: int):
         """Only the bar is interactive; the margins are not."""
-        hit = self._child.hit_test(x, y)
-        if hit is not None:
-            return hit
-        return None
+        return self._resolve_hit(x, y, child_hit=self._hit_test_children(x, y), self_opaque=False)
 
 
 class _DockedContainer(Widget):
     """The docked container: the surface below the bar.
 
     ``md.comp.search-view.contained.docked.results.shape`` (medium rounding) on
-    ``surface-container-high``, with no elevation.
+    ``surface-container-high``, with no elevation. The bar keeps the focus
+    while the container is pressed, its surface included.
     """
 
     def __init__(
@@ -581,7 +682,25 @@ class _DockedContainer(Widget):
         self._style = style
         self._bar_rect = bar_rect
         self._viewport_height = viewport_height
+        # The bar width and the viewport height the last measure read.
+        self._measured_against: Optional[Tuple[Optional[int], Optional[int]]] = None
         self.add_child(content)
+
+    def on_mount(self) -> None:
+        super().on_mount()
+        watch_placement_inputs(self)
+
+    def on_unmount(self) -> None:
+        unwatch_placement_inputs(self)
+        super().on_unmount()
+
+    def placement_inputs_changed(self) -> bool:
+        """Whether the bar's width or the viewport's height has changed since the last measure."""
+        return self._measured_against is not None and self._measure_inputs() != self._measured_against
+
+    def _measure_inputs(self) -> Tuple[Optional[int], Optional[int]]:
+        bar = self._bar_rect()
+        return (int(bar[2]) if bar is not None else None, self._viewport_height())
 
     def _resolvable_theme(self) -> "Theme | None":
         from nuiitivet.widgeting.context_lookup import is_premature_lookup
@@ -608,19 +727,19 @@ class _DockedContainer(Widget):
         ``_AnchoredOverlayPosition.layout`` measures its child through
         ``preferred_size(child)`` with no constraints at all, so an overlay's
         content is always measured unbounded. The viewport is resolved from the
-        tree instead.
+        tree instead, and the container is measured again when the bar's width
+        or the viewport's height changes.
         """
         style = self._style
 
-        bar = self._bar_rect()
-        if bar is not None:
-            width = int(bar[2])
+        bar_width, viewport = self._measured_against = self._measure_inputs()
+        if bar_width is not None:
+            width = bar_width
         elif max_width is not None:
             width = min(int(max_width), int(style.bar.max_width))
         else:
             width = int(style.bar.min_width)
 
-        viewport = self._viewport_height()
         if viewport is None and max_height is not None:
             viewport = int(max_height)
 
@@ -664,11 +783,116 @@ class _DockedContainer(Widget):
         self._content.paint(canvas, x + cx, y + cy, cw, ch)
 
     def hit_test(self, x: int, y: int):
-        """Route hits to the app's content first."""
-        hit = self._content.hit_test(x, y)
-        if hit is not None:
-            return hit
-        return super().hit_test(x, y)
+        """Route hits to the app's content first, then to the surface."""
+        return self._resolve_hit(x, y, child_hit=self._content.hit_test(x, y), self_opaque=True)
+
+    def keeps_focus_on_press(self) -> bool:
+        """A press here leaves the focus in the bar."""
+        return True
+
+
+class _Suggestion(InteractiveWidget):
+    """One suggestion: a one-line MD3 list item that takes no focus.
+
+    The bar keeps the focus. The active suggestion shows the focus state
+    layer and no ring.
+    """
+
+    def __init__(
+        self,
+        text: str,
+        *,
+        index: int,
+        active: ReadOnlyStateProtocol[Optional[int]],
+        on_pick: Callable[[int], None],
+    ) -> None:
+        self._index = index
+        self._on_pick = on_pick
+        self._active = False
+        super().__init__(
+            child=Container(
+                Text(text, type_scale=TypeScale.BODY_LARGE, max_lines=1, overflow="ellipsis", soft_wrap=False),
+                width=Sizing.weight(),
+                height=Sizing.weight(),
+                padding=(_SUGGESTION_INSET, 0, _SUGGESTION_INSET, 0),
+                alignment=("start", "center"),
+            ),
+            on_click=self._pick,
+            focusable=False,
+            width=Sizing.weight(),
+            height=_SUGGESTION_HEIGHT,
+        )
+        self._observe(active, self._apply_active)
+
+    def _apply_active(self, index: Optional[int]) -> None:
+        active = index == self._index
+        if active != self._active:
+            self._active = active
+            self.invalidate()
+
+    def _pick(self) -> None:
+        self._on_pick(self._index)
+
+    def _get_active_state_layer_opacity(self) -> float:
+        opacity = super()._get_active_state_layer_opacity()
+        return max(opacity, self._FOCUS_OPACITY) if self._active else opacity
+
+    def _semantics(self) -> Optional[Semantics]:
+        return Semantics(role=SemanticsRole.LIST_BOX_OPTION, selected=self._active)
+
+
+def _list_box_semantics() -> Semantics:
+    return Semantics(role=SemanticsRole.LIST_BOX)
+
+
+class _SuggestionList(ComposableWidget):
+    """The docked container's list of suggestions, one row each, rebuilt as they change."""
+
+    def __init__(
+        self,
+        suggestions: SuggestionsLike,
+        *,
+        active: ReadOnlyStateProtocol[Optional[int]],
+        on_pick: Callable[[int], None],
+    ) -> None:
+        super().__init__()
+        self._suggestions = suggestions
+        self._active = active
+        self._on_pick = on_pick
+        self._rows: list[_Suggestion] = []
+        self._built_items: Optional[list[str]] = None
+        attach_semantics(self, SemanticsNode(_list_box_semantics))
+        if isinstance(suggestions, StateBase):
+            # Observed, not subscribed: the list is mounted only while the container is open.
+            self._observe(suggestions, self._apply_suggestions)
+
+    @property
+    def items(self) -> list[str]:
+        """The suggestions now, in order."""
+        suggestions = self._suggestions
+        if isinstance(suggestions, StateBase):
+            return [str(item) for item in suggestions.value]
+        return [str(item) for item in cast(Sequence[str], suggestions)]
+
+    def row(self, index: int) -> Optional[_Suggestion]:
+        """Return the row built for the suggestion at ``index``, or ``None``."""
+        return self._rows[index] if 0 <= index < len(self._rows) else None
+
+    def _apply_suggestions(self, _items: Sequence[str]) -> None:
+        if self.built_child is not None and self.items != self._built_items:
+            self.rebuild()
+
+    def build(self) -> Widget:
+        """Return the rows in a column that scrolls."""
+        active, on_pick = self._active, self._on_pick
+        self._built_items = self.items
+        self._rows = [
+            _Suggestion(text, index=i, active=active, on_pick=on_pick) for i, text in enumerate(self._built_items)
+        ]
+        column = Column(
+            self._rows, width=Sizing.weight(), padding=(0, _SUGGESTION_LIST_INSET, 0, _SUGGESTION_LIST_INSET)
+        )
+        return VerticalScrollable(column)
 
 
 class SearchBar(ComposableWidget):
@@ -684,7 +908,9 @@ class SearchBar(ComposableWidget):
     animation with it.
 
     The bar has no avatar slot and no disabled state. Its one trailing slot,
-    ``trailing_icon``, is generic: clearing the query is one use of it.
+    ``trailing_icon``, is generic: clearing the query is one use of it. A
+    click on a tappable icon leaves the focus where it is, so the user keeps
+    typing after a clear; Tab still stops on the icon.
     """
 
     def __init__(
@@ -780,14 +1006,20 @@ class SearchBar(ComposableWidget):
 class DockedSearchBar(ComposableWidget):
     """Material Design 3 docked search (contained variant).
 
-    A :class:`SearchBar` with a container anchored 2dp below it, holding
-    whatever the query currently calls for — recent searches, suggestions,
-    results, a spinner, "no matches". There is one slot, ``content``, and the
-    application swaps what is inside it from its own States; the widget
-    only shows and hides the container. That also means the query pipeline
-    keeps running while the container is closed, so gate it yourself if that
-    matters. In a window too short for it, the container keeps its minimum
-    height and extends past the bottom edge; it never covers the bar.
+    A :class:`SearchBar` with a container anchored 2dp below it. The
+    container holds one of two things:
+
+    - ``suggestions``: a list of strings, shown as one-line list items the
+      user picks from with the arrow keys or a click. The keyboard focus
+      stays in the bar throughout.
+    - ``content``: any widget, such as results, a spinner or "no matches",
+      which the application swaps from its own States. It is shown, not
+      driven: the arrow keys do not reach it.
+
+    Either keeps updating while the container is closed, so gate the query
+    pipeline yourself if that matters. In a window too short for it, the
+    container keeps its minimum height and extends past the bottom edge; it
+    never covers the bar.
 
     **When the container opens and closes.** The state is a single State,
     writable at any time by the application, that this widget drives from
@@ -803,13 +1035,14 @@ class DockedSearchBar(ComposableWidget):
                                          bar already holds it, so the tap
                                          itself is a trigger
     User edits the text                  Open, even if it was just closed
-    Enter                                Close when *close_on_enter*
+    Down                                 Open, when closed
+    Enter, or a pick of a suggestion     Close when *close_on_enter*
     Escape                               Close, leaving the bar focused —
                                          typing reopens. With nothing to
                                          close, Escape is not claimed
-    Focus lost, or a tap outside         Close. The bar is *not* outside: a
-                                         tap there moves the caret and the
-                                         container stays up
+    Focus lost, or a tap outside         Close. Neither the bar nor the
+                                         container is outside: a tap on
+                                         either leaves the focus in the bar
     ==================================== ==================================
 
     The edit trigger is what makes "Enter closes the panel, results render on
@@ -818,6 +1051,16 @@ class DockedSearchBar(ComposableWidget):
     write to the bound State, does not reopen the container, so filling
     the bar in after a pick stays closed. The tap trigger covers the pointer
     half of the same gap.
+
+    **The active suggestion.** While the container is open, Down and Up move
+    an active suggestion through the list and back to none past either end.
+    It shows a state layer, and assistive technology reads it as the combo
+    box's active option. Typing still edits the bar. A change of the text or
+    of the suggestions, and a close, leave no suggestion active. With one
+    active, Enter picks it in place of a submit, and Escape clears it in
+    place of a close. A pick, by Enter or by a click, calls *on_select* with
+    the suggestion. The application's next write of the query puts the caret
+    at its end, unless the user moves the caret or types first.
 
     Escape rides the window's back-event path, which closes the topmost
     overlay entry — this container, when it is open — without moving focus.
@@ -829,7 +1072,9 @@ class DockedSearchBar(ComposableWidget):
         self,
         value: Union[str, ReadOnlyStateProtocol[str]] = "",
         *,
-        content: Widget,
+        content: Optional[Widget] = None,
+        suggestions: Optional[SuggestionsLike] = None,
+        on_select: Optional[StrCallback] = None,
         is_open: Optional[State[bool]] = None,
         close_on_enter: bool = True,
         placeholder: str | None = None,
@@ -851,14 +1096,20 @@ class DockedSearchBar(ComposableWidget):
 
         Args:
             value: Initial query text, or the State holding it.
-            content: Widget rendered inside the docked container.
+            content: Widget rendered inside the docked container. Give this or
+                *suggestions*.
+            suggestions: The strings the container lists for the user to pick
+                from, or a State of them. Give this or *content*.
+            on_select: Callback invoked with the suggestion the user picks, by
+                a click or by Enter on the active one.
             is_open: State holding whether the container is open. Pass one to
                 drive or observe it; when omitted an internal one is created and
                 exposed as :attr:`is_open`.
-            close_on_enter: Whether Enter closes the container. The default suits
-                a page that renders its own results; pass ``False`` to keep the
-                container up and swap ``content`` to the results instead. The
-                close runs before *on_submit*, so a search that wants the
+            close_on_enter: Whether Enter, and a pick of a suggestion, closes
+                the container. The default suits a page that renders its own
+                results; pass ``False`` to keep the container up and swap
+                ``content`` to the results instead. The close runs before
+                *on_submit* and *on_select*, so a search that wants the
                 container to stay up can reopen it from inside its own callback.
             placeholder: Supporting text shown inside the bar while it is empty.
             leading_icon: Icon source for the leading slot.
@@ -884,24 +1135,37 @@ class DockedSearchBar(ComposableWidget):
             padding: Insets from the allocated rect to the box.
             style: Custom style configuration.
             key: Stable widget identity for dev-bridge targeting and hot reload.
+
+        Raises:
+            ValueError: Neither or both of *content* and *suggestions* are
+                given, or *on_select* is given without *suggestions*.
         """
+        if (content is None) == (suggestions is None):
+            raise ValueError("DockedSearchBar takes one of content and suggestions")
+        if on_select is not None and suggestions is None:
+            raise ValueError("on_select requires suggestions to be provided")
         super().__init__(padding=padding, key=key)
         self._width = width
         self._style = style if style is not None else DockedSearchBarStyle()
         self._close_on_enter = bool(close_on_enter)
+        self._on_change = on_change
         self._on_user_edit = on_user_edit
         self._on_submit = on_submit
+        self._on_select = on_select
         self._on_focus_change = on_focus_change
 
         # Kept separate from ``core.focused`` so that an outside tap can close
         # the container (popup writes False here) without claiming the bar lost
         # focus.
         self._is_open: State[bool] = is_open if is_open is not None else State(False)
+        # The index of the active suggestion; the focus stays in the bar.
+        self._active: State[Optional[int]] = State(None)
 
         # EditableText declines Enter when it has no on_submit, so the key
         # stays available to a shortcut. The wrapper is withheld unless Enter
         # has something to do here -- the app's callback, closing the
-        # container, or both.
+        # container, or both. Without it, the bar's key handler picks an
+        # active suggestion on Enter.
         wants_enter = on_submit is not None or self._close_on_enter
 
         self._core = _SearchBarCore(
@@ -911,13 +1175,25 @@ class DockedSearchBar(ComposableWidget):
             on_tap_leading_icon=on_tap_leading_icon,
             trailing_icon=trailing_icon,
             on_tap_trailing_icon=on_tap_trailing_icon,
-            on_change=on_change,
+            on_change=self._handle_change,
             on_user_edit=self._handle_user_edit,
             on_submit=self._handle_submit if wants_enter else None,
             on_focus_change=self._handle_focus_change,
             input_filter=input_filter,
             style=self._style.bar,
+            on_key=weak_method_call(self._handle_bar_key),
+            combo_box=weak_method_call(self._combo_box_state) if suggestions is not None else None,
         )
+
+        self._suggestions: Optional[_SuggestionList] = None
+        if suggestions is not None:
+            self._suggestions = _SuggestionList(
+                suggestions, active=self._active, on_pick=weak_method_call(self._pick)
+            )
+            content = self._suggestions
+            if isinstance(suggestions, StateBase):
+                suggestions.subscribe(self._clear_active)
+        assert content is not None
 
         self._container = _DockedContainer(
             content,
@@ -925,6 +1201,10 @@ class DockedSearchBar(ComposableWidget):
             bar_rect=lambda: self._core.global_visual_rect,
             viewport_height=self._viewport_height,
         )
+        # Escape asks the popup's content before it closes the container.
+        self._popup_content = self._container.modifier(will_pop(weak_method_call(self._handle_will_pop)))
+        self._is_open.subscribe(self._on_open_changed)
+        self._active.subscribe(self._reveal_active)
 
     def _viewport_height(self) -> Optional[int]:
         """Return the window's height, read from the topmost laid-out ancestor.
@@ -1000,13 +1280,29 @@ class DockedSearchBar(ComposableWidget):
                 owner_name=type(self).__name__,
             )
 
+    def _handle_change(self, text: str) -> None:
+        """Leave no suggestion active once the text changes, then tell the application."""
+        self._active.value = None
+        if self._on_change is not None:
+            invoke_event_handler(
+                self._on_change,
+                text,
+                error_key="docked_search_bar_on_change",
+                error_msg="DockedSearchBar on_change raised",
+                owner_name=type(self).__name__,
+            )
+
     def _handle_submit(self, text: str) -> None:
-        """Close the container, then hand the query to the application.
+        """Pick the active suggestion; with none, close the container, then hand the query to the application.
 
         Closing first lets a search that wants the container to stay up reopen
         it from inside its own callback, and keeps the close from being
         skipped when that callback raises.
         """
+        active = self._active.value
+        if active is not None:
+            self._pick(active)
+            return
         if self._close_on_enter:
             self._is_open.value = False
         if self._on_submit is not None:
@@ -1018,12 +1314,87 @@ class DockedSearchBar(ComposableWidget):
                 owner_name=type(self).__name__,
             )
 
+    def _pick(self, index: int) -> None:
+        """Close the container as Enter does, then hand the suggestion at ``index`` to the application."""
+        items = self._suggestions.items if self._suggestions is not None else []
+        if not 0 <= index < len(items):
+            return
+        if self._close_on_enter:
+            self._is_open.value = False
+        # The app writes the pick into the query, in on_select or later.
+        self._core._editable.end_caret_at_next_write()
+        if self._on_select is not None:
+            invoke_event_handler(
+                self._on_select,
+                items[index],
+                error_key="docked_search_bar_on_select",
+                error_msg="DockedSearchBar on_select raised",
+                owner_name=type(self).__name__,
+            )
+
+    def _handle_bar_key(self, key: str, modifier_keys: int) -> bool:
+        """Take the keys the bar leaves: Down opens a closed container; Down and Up move the active suggestion.
+
+        Enter reaches here only when the bar declines it, and picks the active suggestion.
+        """
+        if modifier_keys:
+            return False
+        if key == "enter":
+            active = self._active.value
+            if active is None:
+                return False
+            self._pick(active)
+            return True
+        if key not in ("down", "up"):
+            return False
+        if not self._is_open.value:
+            if key != "down":
+                return False
+            self._is_open.value = True
+            return True
+        count = len(self._suggestions.items) if self._suggestions is not None else 0
+        if count == 0:
+            return False
+        # The positions run from none through each suggestion and back to none.
+        position = self._active.value
+        slot = count if position is None else position
+        slot = (slot + (1 if key == "down" else -1)) % (count + 1)
+        self._active.value = None if slot == count else slot
+        return True
+
+    def _clear_active(self, _value: object = None) -> None:
+        self._active.value = None
+
+    def _on_open_changed(self, opened: bool) -> None:
+        if not opened:
+            self._active.value = None
+
+    def _handle_will_pop(self) -> bool:
+        """Let Escape close the container, unless it clears the active suggestion first."""
+        if self._active.value is None:
+            return True
+        self._active.value = None
+        return False
+
+    def _reveal_active(self, index: Optional[int]) -> None:
+        row = self._suggestions.row(index) if self._suggestions is not None and index is not None else None
+        if row is not None and row.layout_rect is not None:
+            reveal_widget(row)
+
+    def _combo_box_state(self) -> _ComboBoxState:
+        """Whether the list is open, and the entry id of the active suggestion."""
+        index = self._active.value
+        row = self._suggestions.row(index) if self._suggestions is not None and index is not None else None
+        node = row.semantics_node if row is not None else None
+        return (bool(self._is_open.value), node.id if node is not None else None)
+
     def build(self) -> Widget:
         """Return the pane, with a popup anchored to the inset bar.
 
         The popup's ``offset`` is constant: ``OverlayPosition.anchored``
-        re-resolves the anchor rect on every layout pass, so anchoring to the
-        bar (rather than to the pane) tracks the margin animation for free.
+        places the container again in each frame that moves the anchor, so
+        anchoring to the bar (rather than to the pane) tracks the margin
+        animation.
 
         ``flip=False`` keeps the container below the bar even when the window
         is too short for it: it overflows downwards rather than opening
@@ -1033,7 +1404,7 @@ class DockedSearchBar(ComposableWidget):
         """
         anchored = self._core.modifier(
             popup(
-                self._container,
+                self._popup_content,
                 is_open=self._is_open,
                 anchor_passthrough=True,
                 target_anchor="bottom-left",

@@ -13,6 +13,7 @@ from nuiitivet.input.events import FileDropEvent
 from nuiitivet.input.pointer import PointerEvent, PointerEventType
 from nuiitivet.common.contained import report_contained
 from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
+from nuiitivet.widgeting.widget_input import InputHubMixin
 
 logger = logging.getLogger(__name__)
 
@@ -252,6 +253,18 @@ def _handler_hosts_focused_node(handler: Any, focused_node: Any) -> bool:
     return False
 
 
+def _press_keeps_focus(target: Any) -> bool:
+    """Return True if ``target`` or an ancestor keeps the focus on a press inside it."""
+    current = target
+    visited: set[int] = set()
+    while current is not None and id(current) not in visited:
+        visited.add(id(current))
+        if isinstance(current, InputHubMixin) and current.keeps_focus_on_press():
+            return True
+        current = getattr(current, "_parent", None)
+    return False
+
+
 def dispatch_mouse_press(app: Any, x: int, y: int, *, button: Optional[int] = None, modifier_keys: int = 0):
     """Deliver a press to the widget under the pointer, then up its parents until one takes it.
 
@@ -324,6 +337,7 @@ def _dispatch_mouse_press(app: Any, x: int, y: int, *, button: Optional[int] = N
         and focused_after is focused_before
         and not _press_target_contains_focused_node(target, focused_before)
         and not _handler_hosts_focused_node(handler, focused_before)
+        and not _press_keeps_focus(target)
     ):
         try:
             app.request_focus(None)

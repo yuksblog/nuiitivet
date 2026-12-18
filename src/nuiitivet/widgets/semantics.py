@@ -27,6 +27,8 @@ class SemanticsRole(str, Enum):
     COMBO_BOX = "combo_box"
     MENU = "menu"
     MENU_ITEM = "menu_item"
+    LIST_BOX = "list_box"
+    LIST_BOX_OPTION = "list_box_option"
     TEXT = "text"
     IMAGE = "image"
     GROUP = "group"
@@ -51,7 +53,9 @@ class SemanticsAction(Enum):
 
 # A role outside this set stands for one control: the text beneath it is its
 # label, not content of its own.
-CONTAINER_ROLES = frozenset({SemanticsRole.GROUP, SemanticsRole.MENU, SemanticsRole.RADIO_GROUP})
+CONTAINER_ROLES = frozenset(
+    {SemanticsRole.GROUP, SemanticsRole.MENU, SemanticsRole.RADIO_GROUP, SemanticsRole.LIST_BOX}
+)
 
 #: A label for the widget, or one label per part for a widget that has parts.
 SemanticsLabel = Union[str, ReadOnlyStateProtocol[str], Sequence[str]]
@@ -75,6 +79,9 @@ class Semantics:
         numeric_value: The number it holds, a slider's position.
         min_value: The lowest ``numeric_value``.
         max_value: The highest ``numeric_value``.
+        active_descendant: The id of the entry the keys act on while this
+            one keeps the focus, such as the active option of a combo box.
+            ``None`` for none. An id the tree does not hold is dropped.
     """
 
     role: SemanticsRole
@@ -87,6 +94,7 @@ class Semantics:
     numeric_value: Optional[float] = None
     min_value: Optional[float] = None
     max_value: Optional[float] = None
+    active_descendant: Optional[int] = None
 
 
 # Starts at 1: ROOT_ID, 0, is the window's own entry.

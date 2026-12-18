@@ -201,7 +201,7 @@ def test_a_latched_focus_first_item_focuses_the_first_item_not_the_open_one(nuii
     # request for the first item, latched before the items mount, still means the first.
     items = [MenuItem("A"), MenuItem("B"), MenuItem("C")]
     menu = Menu(items=list(items), autofocus=False)
-    menu._open_item = items[2]
+    menu._open_at(2)
     assert menu.focus_first_item() is False
 
     nuiitivet_app(Container(padding=16, child=menu), size=(400, 300))
@@ -275,6 +275,27 @@ def test_menu_item_uses_style_disabled_color() -> None:
     label = row.children_snapshot()[0]
     assert isinstance(label, Text)
     assert label.style.color == (ColorRole.ERROR, 0.38)
+
+
+def test_a_menu_item_disabled_after_it_is_built_takes_the_disabled_color() -> None:
+    item = MenuItem("Save")
+    style = MenuStyle().copy_with(disabled_color=ColorRole.ERROR)
+    item._bind_menu_style(style)
+    container = item.children_snapshot()[0]
+    row = container.children_snapshot()[0]
+    label = row.children_snapshot()[0]
+    assert isinstance(label, Text)
+    painted = label._paint_generation
+
+    item.disabled = True
+
+    assert label.style.color == (ColorRole.ERROR, 0.38)
+    # The label records itself again, so the screen shows the new color.
+    assert label._paint_generation > painted
+
+    item.disabled = False
+
+    assert label.style.color == style.label_color
 
 
 def test_menu_item_selected_disabled_uses_selected_foreground_opacity() -> None:
