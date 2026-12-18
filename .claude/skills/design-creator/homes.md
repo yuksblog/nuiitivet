@@ -49,6 +49,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `common/call_probe.py` | DEV_BRIDGE |
 | `common/contained.py` | ERROR_HANDLING |
 | `common/logging_once.py` | ERROR_HANDLING |
+| `common/target.py` | WEB_TARGET |
 | `dev/__main__.py` | HOT_RELOAD |
 | `dev/action.py` | DEV_BRIDGE |
 | `dev/action_observer.py` | DEV_BRIDGE |

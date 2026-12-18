@@ -893,8 +893,8 @@ class ListItem(InteractiveWidget):
         return int(self._style.divider_height)
 
     def paint_outsets(self) -> Tuple[int, int, int, int]:
-        # Past the base's ring outset: the focus indicator is inside the item. The divider lies below it.
-        left, top, right, bottom = super(InteractiveWidget, self).paint_outsets()
+        # The divider lies below the item.
+        left, top, right, bottom = super().paint_outsets()
         return (left, top, right, max(bottom, self._divider_height()))
 
     @replay_safe

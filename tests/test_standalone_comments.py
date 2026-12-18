@@ -43,8 +43,9 @@ HEX_COLOR = re.compile(r"""["']#[0-9a-fA-F]{3,8}["']""")
 MD_ANCHOR = re.compile(r"\]\(#[\w-]+\)")
 
 # File names that are an on-disk contract, not a document citation: the
-# skills loader looks for a literal SKILL.md next to each skill.
-ALLOWED_NAMES = ("SKILL.md",)
+# skills loader looks for a literal SKILL.md next to each skill, and the web
+# build fetches a third-party licence published as LICENSE.md.
+ALLOWED_NAMES = ("SKILL.md", "LICENSE.md")
 
 # This file legitimately names the patterns it hunts.
 SELF = Path(__file__).name

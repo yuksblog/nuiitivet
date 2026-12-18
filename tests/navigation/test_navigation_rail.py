@@ -504,6 +504,55 @@ def test_rail_item_follows_its_badges_after_a_remount():
     assert isinstance(button._badge_widget, LargeBadge)
 
 
+def test_rail_item_badge_is_its_last_child_and_mounts_and_leaves_with_it() -> None:
+    """The badge is the item's last child; a replaced badge is unmounted and unlinked."""
+    large_obs: _StateValue[Optional[str]] = _StateValue("3")
+    rail = NavigationRail(children=[RailItem(icon="home", label="Home", large_badge=large_obs)])
+
+    with mount(rail) as host:
+        host.layout(200, 400)
+        button = rail._item_buttons[0]
+        old = button._badge_widget
+        assert old is not None
+        assert button.children[-1] is old
+        assert old._parent is button and old._app is not None
+
+        large_obs.value = "4"
+
+        new = button._badge_widget
+        assert new is not None and new is not old
+        assert button.children[-1] is new and old not in button.children
+        assert new._parent is button and new._app is not None
+        assert old._parent is None and old._app is None
+
+        large_obs.value = None
+
+        assert button._badge_widget is None and new not in button.children
+
+
+def test_a_click_on_a_rail_item_badge_selects_the_item() -> None:
+    """A press on the badge reaches the item under it."""
+
+    def build() -> Widget:
+        return NavigationRail(
+            children=[
+                RailItem(icon="home", label="Home"),
+                RailItem(icon="search", label="Search", large_badge=_StateValue("3"), key="rail-2"),
+            ],
+            key="rail",
+        )
+
+    with AppHarness(build, size=(800, 600)) as app:
+        rail = app.get(key="rail").widget
+        badge = rail._item_buttons[1]._badge_widget
+        rect = badge.global_layout_rect
+        assert rect is not None
+
+        app.click(x=rect[0] + rect[2] / 2, y=rect[1] + rect[3] / 2)
+
+        assert rail.current_index == 1
+
+
 def test_rail_item_key_reaches_the_tree_and_click_selects_it() -> None:
     """The widget the rail mounts for an item carries the item's key."""
 

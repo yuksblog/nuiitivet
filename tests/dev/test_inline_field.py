@@ -16,6 +16,7 @@ from nuiitivet.input.codes import (
     TEXT_MOTION_LEFT,
     TEXT_MOTION_RIGHT,
     TEXT_MOTION_UP,
+    accel_mask,
 )
 from nuiitivet.dev import inline_field
 from nuiitivet.dev.inline_field import InlineField
@@ -109,7 +110,7 @@ def test_a_paste_keeps_line_breaks_normalized(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(inline_field, "get_system_clipboard", lambda: _Clipboard("a\r\nb"))
     field = InlineField.open("")
 
-    field.key("v", MOD_META)
+    field.key("v", accel_mask())
 
     assert field.text == "a\nb"
 
