@@ -5,7 +5,8 @@ import logging
 from typing import Optional, Tuple
 
 from nuiitivet.rendering.padding import PaddingLike
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
 from nuiitivet.widgeting.unlaid_child import warn_child_without_rect
 
 from ..widgeting.widget import Widget
@@ -94,8 +95,12 @@ class CrossAligned(Widget):
             child.set_last_rect(abs_x, abs_y, child_w, child_h)
             self._pass_paint_hints(child)
             child.paint(canvas, abs_x, abs_y, child_w, child_h)
-        except Exception:
-            exception_once(_logger, "cross_aligned_child_paint_exc", "CrossAligned child paint failed")
+        except Exception as exc:
+            owner = type(child).__name__
+            exception_once_per_exc(
+                _logger, f"cross_aligned_child_paint_exc:{owner}", "CrossAligned child paint failed (child=%s)", owner
+            )
+            report_contained(exc, owner=owner, site="paint()")
 
     def paint_outsets(self) -> Tuple[int, int, int, int]:
         if not self.children:

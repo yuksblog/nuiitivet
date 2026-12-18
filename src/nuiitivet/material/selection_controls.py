@@ -230,18 +230,8 @@ class Checkbox(Toggleable, InteractiveWidget):
 
         self._sync_from_external()
 
-    def _get_state_layer_target_opacity(self) -> float:
-        state = self.state
-        if state.dragging:
-            return float(self._DRAG_OPACITY)
-        if state.pressed:
-            return float(self._PRESS_OPACITY)
-        if state.hovered:
-            return float(self._HOVER_OPACITY)
-        return 0.0
-
     def _get_active_state_layer_opacity(self) -> float:
-        target = self._get_state_layer_target_opacity()
+        target = super()._get_active_state_layer_opacity()
         if abs(self._state_layer_anim.target - target) > 1e-6:
             self._state_layer_anim.target = target
         return float(self._state_layer_anim.value)
@@ -656,18 +646,8 @@ class RadioButton(Toggleable, InteractiveWidget, Generic[_T]):
                 owner_name=type(self).__name__,
             )
 
-    def _get_state_layer_target_opacity(self) -> float:
-        state = self.state
-        if state.dragging:
-            return float(self._DRAG_OPACITY)
-        if state.pressed:
-            return float(self._PRESS_OPACITY)
-        if state.hovered:
-            return float(self._HOVER_OPACITY)
-        return 0.0
-
     def _get_active_state_layer_opacity(self) -> float:
-        target = self._get_state_layer_target_opacity()
+        target = super()._get_active_state_layer_opacity()
         if abs(self._state_layer_anim.target - target) > 1e-6:
             self._state_layer_anim.target = target
         return float(self._state_layer_anim.value)
@@ -871,18 +851,8 @@ class Switch(Toggleable, InteractiveWidget):
             return SwitchStyle()
         return theme.switch_style
 
-    def _get_state_layer_target_opacity(self) -> float:
-        state = self.state
-        if state.dragging:
-            return float(self._DRAG_OPACITY)
-        if state.pressed:
-            return float(self._PRESS_OPACITY)
-        if state.hovered:
-            return float(self._HOVER_OPACITY)
-        return 0.0
-
     def _get_active_state_layer_opacity(self) -> float:
-        target = self._get_state_layer_target_opacity()
+        target = super()._get_active_state_layer_opacity()
         if abs(self._state_layer_anim.target - target) > 1e-6:
             self._state_layer_anim.target = target
         return float(self._state_layer_anim.value)

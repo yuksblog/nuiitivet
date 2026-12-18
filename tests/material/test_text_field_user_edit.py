@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from nuiitivet.input.codes import MOD_META, TEXT_MOTION_BACKSPACE
+from nuiitivet.input.codes import TEXT_MOTION_BACKSPACE, accel_mask
 from nuiitivet.material.text_fields import TextField
 from nuiitivet.observable.value import State
 from nuiitivet.widgets.text_editing import TextRange
@@ -57,7 +57,7 @@ def test_paste_reports_the_pasted_text(mock_get_clipboard: MagicMock, factory: s
     field = _field(factory, State("hello"), edits, [])
     _caret_at_end(field)
 
-    field._editable._handle_key("v", MOD_META)
+    field._editable._handle_key("v", accel_mask())
 
     assert edits == ["hello world"]
 

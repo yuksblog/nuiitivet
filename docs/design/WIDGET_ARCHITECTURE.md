@@ -49,6 +49,7 @@ flowchart LR
     snapshot["dev/<br>snapshot.py"]
     pointer["runtime/<br>pointer.py"]
     callbacks["widgeting/<br>callbacks.py"]
+    report["common/<br>contained.py"]
     observable[observable/]
 
     lifecycle -- "the mount and unmount overrides" --> subclass
@@ -63,9 +64,10 @@ flowchart LR
     snapshot -- "listens for each mount as it begins" --> lifecycle
     lifecycle -- "releases the pointer captures" --> pointer
     lifecycle -- "runs the callbacks and contains a failure" --> callbacks
+    lifecycle -- "reports a failing override, hook or dispose callback" --> report
 
     classDef endpoint fill:none
-    class subclass,lifecyclemods,lookup,started,snapshot,pointer,callbacks,observable endpoint
+    class subclass,lifecyclemods,lookup,started,snapshot,pointer,callbacks,report,observable endpoint
 ```
 
 #### An owner holds its subscriptions
@@ -117,7 +119,7 @@ flowchart LR
     settle[the settle]
     profiler[the dev profiler]
     engine["layout/<br>layout_engine.py"]
-    callbacks["widgeting/<br>callbacks.py"]
+    report["common/<br>contained.py"]
 
     observable -- "each new value" --> held
     held -- "delivers the value" --> subclass
@@ -139,10 +141,10 @@ flowchart LR
     settle -- "flushes the recompositions before its layout" --> builder
     binding -- "flushes the recompositions after its own queue" --> builder
     builder -- "counts each recomposition" --> profiler
-    binding & builder -- "contain a failing invalidation or rebuild" --> callbacks
+    binding & builder -- "report a failing invalidation or rebuild" --> report
 
     classDef endpoint fill:none
-    class subclass,observable,window,settle,profiler,engine,callbacks endpoint
+    class subclass,observable,window,settle,profiler,engine,report endpoint
 ```
 
 #### A child joins its parent
@@ -288,6 +290,7 @@ flowchart LR
 | `dev/snapshot.py` | the hot reload's mount listener ([HOT_RELOAD.md](HOT_RELOAD.md)) |
 | `runtime/pointer.py` | the pointer captures ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
 | `widgeting/callbacks.py` | the run of a callback, an async one as a task, and the containment of its failure ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
+| `common/contained.py` | the report of a contained failure to a test's harness ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
 | the dev profiler | the count of the updates delivered to each widget and of each recomposition: `widgeting/binding_probe.py` and `dev/profiling.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 | the settle | the pass a dev bridge action or a test runs to bring the tree up to date outside a frame: `_interaction/action.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 | `layout/layout_engine.py` | the layout engine a container lays its children out with, and its cache ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |

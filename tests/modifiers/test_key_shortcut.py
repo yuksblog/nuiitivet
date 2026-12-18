@@ -122,6 +122,14 @@ def test_foreground_fires_with_nothing_focused() -> None:
     assert saved == ["save"]
 
 
+def test_the_harness_fires_accel_s_from_an_int_mask() -> None:
+    saved: list[str] = []
+    canvas = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: saved.append("save")))
+    with AppHarness(Column([canvas]), size=(200, 100)) as app:
+        assert app.key("s", MOD_ACCEL)["modifiers"] == accel_mask()
+    assert saved == ["save"]
+
+
 def test_foreground_fires_while_focus_is_elsewhere() -> None:
     saved: list[str] = []
     canvas = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: saved.append("save")))

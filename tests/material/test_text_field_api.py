@@ -9,7 +9,7 @@ from nuiitivet.widgets.box import Box
 from nuiitivet.widgets.text_editing import TextRange
 from nuiitivet.observable import State
 from nuiitivet.widgets.input_filter import digits_only, max_length
-from nuiitivet.input.codes import MOD_META, TEXT_MOTION_BACKSPACE
+from nuiitivet.input.codes import TEXT_MOTION_BACKSPACE, accel_mask
 from nuiitivet.input.pointer import PointerEventType
 
 from tests.helpers.pointer import send_pointer_event_for_test_via_app_routing
@@ -114,7 +114,7 @@ def test_copy(mock_get_clipboard):
     # Select "ell"
     tf._editable._state_internal.value = tf._editable._state_internal.value.copy_with(selection=TextRange(1, 4))
 
-    tf._editable._handle_key("c", MOD_META)
+    tf._editable._handle_key("c", accel_mask())
 
     mock_clipboard.set_text.assert_called_with("ell")
 
@@ -129,7 +129,7 @@ def test_paste(mock_get_clipboard):
     # Cursor at end
     tf._editable._state_internal.value = tf._editable._state_internal.value.copy_with(selection=TextRange(5, 5))
 
-    tf._editable._handle_key("v", MOD_META)
+    tf._editable._handle_key("v", accel_mask())
 
     assert tf.value == "hello world"
 

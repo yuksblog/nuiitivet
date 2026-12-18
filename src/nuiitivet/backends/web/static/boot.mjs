@@ -21,14 +21,19 @@ function loadScript(src) {
   });
 }
 
-async function fetchBuffer(url) {
+// A file the server makes from the sources answers with why it failed.
+async function fetchOk(url) {
   const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url}: ${response.status}`);
-  return response.arrayBuffer();
+  if (!response.ok) throw new Error(`${url}: ${response.status}\n${await response.text()}`);
+  return response;
+}
+
+async function fetchBuffer(url) {
+  return (await fetchOk(url)).arrayBuffer();
 }
 
 async function start() {
-  const config = await fetch("config.json").then((response) => response.json());
+  const config = await (await fetchOk("config.json")).json();
   const pyodide = new URL(config.pyodide, location.href).href;
   const packagesUrl = new URL(config.packages_url, location.href).href;
   const canvaskit = new URL(config.canvaskit, location.href).href;

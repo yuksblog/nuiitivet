@@ -41,6 +41,94 @@ def test_mutable_global_leak_is_cleared_between_tests(pytester: pytest.Pytester)
     result.assert_outcomes(passed=2)
 
 
+def test_frame_queues_are_cleared_between_tests(pytester: pytest.Pytester):
+    pytester.makepyfile(
+        """
+        import weakref
+
+        from nuiitivet.layout import layout_utils
+        from nuiitivet.widgeting import idle_work, view_model, widget_size_change
+
+        class _Alive:
+            pass
+
+        KEPT = _Alive()
+
+        def test_leaves_work_queued():
+            view_model._pending_stops.append(lambda: None)
+            widget_size_change._pending_publishes[1] = (lambda: None, False)
+            layout_utils._pending.append(weakref.ref(KEPT))
+            idle_work._tasks.append(lambda deadline: False)
+
+        def test_next_starts_clean():
+            assert view_model._pending_stops == []
+            assert widget_size_change._pending_publishes == {}
+            assert list(layout_utils._pending) == []
+            assert idle_work._tasks == []
+        """
+    )
+    result = pytester.runpytest_inprocess("-p", "no:asyncio")
+    result.assert_outcomes(passed=2)
+
+
+def test_window_registries_are_cleared_between_tests(pytester: pytest.Pytester):
+    pytester.makepyfile(
+        """
+        from nuiitivet.backends.pyglet.ime import macos
+        from nuiitivet.dev import action_overlay, error_overlay
+
+        class _Window:
+            pass
+
+        KEPT = _Window()
+
+        def test_leaves_a_window_registered():
+            error_overlay._active_banner[id(KEPT)] = (object(), object())
+            action_overlay._registry(KEPT)
+            macos._register_view(12345, object(), KEPT)
+
+        def test_next_starts_clean():
+            assert error_overlay._active_banner == {}
+            assert action_overlay._registries == {}
+            assert macos._ptr_to_window == {}
+            assert macos._ptr_to_win == {}
+        """
+    )
+    result = pytester.runpytest_inprocess("-p", "no:asyncio")
+    result.assert_outcomes(passed=2)
+
+
+def test_rebound_slots_are_restored_after_a_test(pytester: pytest.Pytester):
+    pytester.makepyfile(
+        """
+        from nuiitivet.common import call_probe
+        from nuiitivet.dev import profiling
+        from nuiitivet.observable import value
+        from nuiitivet.widgeting import binding_probe, callbacks, widget_builder, widget_lifecycle
+
+        def test_rebinds():
+            callbacks._handler_task_listener = lambda task, kind, fn: None
+            call_probe._probe = object()
+            profiling._active = object()
+            value._write_listener = lambda state: None
+            widget_lifecycle._mount_listener = lambda widget: None
+            binding_probe._binding_probe = lambda widget: None
+            widget_builder._recomposition_probe = lambda widget, count: None
+
+        def test_next_sees_the_defaults():
+            assert callbacks._handler_task_listener is None
+            assert call_probe._probe is None
+            assert profiling._active is None
+            assert value._write_listener is None
+            assert widget_lifecycle._mount_listener is None
+            assert binding_probe._binding_probe is None
+            assert widget_builder._recomposition_probe is None
+        """
+    )
+    result = pytester.runpytest_inprocess("-p", "no:asyncio")
+    result.assert_outcomes(passed=2)
+
+
 def test_armed_timer_is_swept_between_tests(pytester: pytest.Pytester):
     pytester.makepyfile(
         """

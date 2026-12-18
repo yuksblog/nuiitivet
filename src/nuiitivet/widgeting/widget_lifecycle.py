@@ -6,11 +6,12 @@ import asyncio
 import logging
 from typing import Any, Callable, List, Optional, Tuple, TypeVar
 
-from ..common.logging_once import exception_once
+from ..common.contained import report_contained
+from ..common.logging_once import exception_once, exception_once_per_exc
 from ..observable.protocols import OwnedSubscription, StateBase, SubscriptionOwner
 from ..runtime.threading import assert_ui_thread
 from .binding_probe import notify_binding_probe
-from .callbacks import PendingTask, VoidCallback, invoke_event_handler, report_contained
+from .callbacks import PendingTask, VoidCallback, invoke_event_handler
 from .context_lookup import forget_app_scope
 from .held_subscription import HeldSubscription, detach_all, hold
 
@@ -211,7 +212,7 @@ class LifecycleHostMixin(SubscriptionOwner):
             try:
                 dispose_callback()
             except Exception as exc:
-                exception_once(
+                exception_once_per_exc(
                     _logger,
                     "widget_lifecycle_dispose_callback_exc",
                     "Exception in dispose callback: callback=%r",
@@ -393,7 +394,7 @@ class LifecycleHostMixin(SubscriptionOwner):
             return True, func(*args, **kwargs)
         except Exception as exc:
             name = getattr(func, "__name__", "<unknown>")
-            exception_once(
+            exception_once_per_exc(
                 _logger,
                 f"widget_lifecycle_safe_call_exc:{name}",
                 "Exception in lifecycle hook: %s",

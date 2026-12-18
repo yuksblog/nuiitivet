@@ -12,6 +12,7 @@ from types import FrameType
 from typing import TYPE_CHECKING, Any, Awaitable, Callable, Iterator, List, Optional, Self, Tuple, TypeVar, Union
 
 from nuiitivet.common.call_probe import call_probe
+from nuiitivet.common.contained import report_contained
 from nuiitivet.common.logging_once import exception_once_per_exc
 from nuiitivet.observable.contexts import _constructing
 from nuiitivet.observable.protocols import (
@@ -21,7 +22,7 @@ from nuiitivet.observable.protocols import (
     SubscriptionOwner,
 )
 
-from .callbacks import report_contained, schedule_handler
+from .callbacks import schedule_handler
 from .held_subscription import HeldSubscription, hold
 from .widget_lifecycle import LifecycleHostMixin
 

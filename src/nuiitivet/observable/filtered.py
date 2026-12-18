@@ -18,8 +18,10 @@ from __future__ import annotations
 import logging
 from typing import Callable, TypeVar
 
+from nuiitivet.common.contained import report_contained
 from nuiitivet.common.logging_once import exception_once_per_exc
 
+from .equality import qualified_name
 from .protocols import ReadOnlyStateProtocol
 from .wrapper import ShapingState, _untracked
 
@@ -72,12 +74,13 @@ class FilteredState(ShapingState[T]):
     def _passes(self, value: T) -> bool:
         try:
             return bool(_untracked(lambda: self._pred(value)))
-        except Exception:
+        except Exception as exc:
             exception_once_per_exc(
                 logger,
                 "filter_pred_raised",
                 "filter predicate raised; the value was treated as not passing",
             )
+            report_contained(exc, owner=qualified_name(self._pred), site="filter predicate")
             return False
 
     def _on_source_changed(self, value: T) -> None:

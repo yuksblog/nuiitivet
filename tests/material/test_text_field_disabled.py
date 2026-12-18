@@ -237,7 +237,15 @@ def _holds(px: Any, rect: Tuple[int, int, int, int], rgba: Tuple[int, int, int, 
 def test_a_field_disabled_while_focused_takes_no_more_keys(nuiitivet_app) -> None:
     value = State("abc")
     disabled = State(False)
-    app = _mount(nuiitivet_app, TextField(value, disabled=disabled, width=240, key="field"))
+    focus_changes: list[bool] = []
+    field = TextField(
+        value,
+        disabled=disabled,
+        width=240,
+        key="field",
+        on_focus_change=lambda focused, _: focus_changes.append(focused),
+    )
+    app = _mount(nuiitivet_app, field)
     app.type("x", key="field")
     assert value.value == "abcx"
 
@@ -247,3 +255,4 @@ def test_a_field_disabled_while_focused_takes_no_more_keys(nuiitivet_app) -> Non
     assert result["handled"] is False
     assert value.value == "abcx"
     assert app.window._focused_node is None
+    assert focus_changes[-1] is False

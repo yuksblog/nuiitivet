@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import asyncio
-import dataclasses
 import inspect
 import logging
 from collections.abc import Awaitable, Coroutine
 from typing import Any, Callable, Optional, Set, TypeVar, Union
 
 from nuiitivet.common.call_probe import CallKind, call_probe, probed_steps
+from nuiitivet.common.contained import report_contained
 from nuiitivet.common.logging_once import exception_once_per_exc, warning_once
 from nuiitivet.observable import detach_batch
 
@@ -39,61 +39,6 @@ def set_handler_task_listener(
     previous = _handler_task_listener
     _handler_task_listener = listener
     return previous
-
-
-@dataclasses.dataclass(frozen=True, eq=False)
-class ContainedError:
-    """An exception the framework caught from user code and carried on past.
-
-    Compared by identity, not by value: one containment produces one record,
-    handed to every listening sink, and two harnesses in one test have to agree
-    on whether *this* failure has been reported yet. Two separate failures that
-    happen to look alike are two failures.
-
-    Attributes:
-        exc: The original exception, traceback intact.
-        owner: Who raised it -- the widget's type name, or the handler's
-            ``owner_name``.
-        site: Which containment reported it, so a test's message can say what
-            the framework was doing rather than only what failed.
-    """
-
-    exc: BaseException
-    owner: str
-    site: str
-
-
-#: Sinks notified of every exception the framework contains on behalf of user
-#: code. A *set*, for the same reason as :data:`_task_observers`.
-_error_sinks: Set[Callable[[ContainedError], None]] = set()
-
-
-def report_contained(exc: BaseException, *, owner: str, site: str) -> None:
-    """Tell any listening harness that user code raised and was contained.
-
-    Called from *inside* the ``except`` blocks that already log and swallow, and
-    it changes none of them: the exception stays caught, stays logged, and the
-    frame still survives. Containment is correct in production -- one broken
-    callback must not kill the frame -- and wrong in a test, where it lets an
-    ``on_click`` that raised read as an ``on_click`` that worked. Production
-    pays one iteration over an empty set.
-
-    A sink must not raise. One that does is logged once, and its report is
-    dropped.
-    """
-    if not _error_sinks:
-        return
-    contained = ContainedError(exc, owner, site)
-    for sink in tuple(_error_sinks):
-        try:
-            sink(contained)
-        except Exception:
-            exception_once_per_exc(
-                logger,
-                f"contained_error_sink_exc:{site}",
-                "A contained-error sink raised; the report was dropped (site=%s)",
-                site,
-            )
 
 
 class UnschedulableAsyncWork(BaseException):

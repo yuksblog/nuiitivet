@@ -84,37 +84,32 @@ class TraySniBridge:
         self._registered = threading.Event()
 
     def install(self) -> None:
-        """Show the icon; raises when the session has no bus or no tray host."""
-        conn = open_dbus_connection(bus="SESSION")
-        try:
-            bus = Proxy(message_bus, conn, timeout=_REPLY_TIMEOUT)
-            if not bus.NameHasOwner(_WATCHER_NAME)[0]:
-                raise RuntimeError("no StatusNotifierWatcher on the session bus; the desktop hosts no tray icons")
-            # A restarted desktop shell forgets every item; this signal says when to register again.
-            watcher_changes = MatchRule(
-                type="signal", sender=_BUS_NAME, interface=_BUS_NAME, member="NameOwnerChanged"
-            )
-            watcher_changes.add_arg_condition(0, _WATCHER_NAME)
-            bus.AddMatch(watcher_changes)
-        except Exception:
-            conn.close()
-            raise
+        """Show the icon; raises when the session has no bus or no tray host.
+
+        After a raise, :meth:`uninstall` releases what the install had opened.
+        """
+        conn = self._conn = open_dbus_connection(bus="SESSION")
+        bus = Proxy(message_bus, conn, timeout=_REPLY_TIMEOUT)
+        if not bus.NameHasOwner(_WATCHER_NAME)[0]:
+            raise RuntimeError("no StatusNotifierWatcher on the session bus; the desktop hosts no tray icons")
+        # A restarted desktop shell forgets every item; this signal says when to register again.
+        watcher_changes = MatchRule(type="signal", sender=_BUS_NAME, interface=_BUS_NAME, member="NameOwnerChanged")
+        watcher_changes.add_arg_condition(0, _WATCHER_NAME)
+        bus.AddMatch(watcher_changes)
 
         _, self._commands = plan_menu(self._tray.menu)
         self._icon = self._load_icon()
-        self._conn = conn
         self._thread = threading.Thread(target=self._run, args=(conn,), name="nuiitivet-tray", daemon=True)
         self._thread.start()
 
         self._register()
         if not self._registered.wait(timeout=_REPLY_TIMEOUT) or self._register_error is not None:
             error = self._register_error or "no reply"
-            self.uninstall()
             raise RuntimeError(f"StatusNotifierWatcher refused the tray icon: {error}")
         self._subscribe()
 
     def uninstall(self) -> None:
-        """Remove the icon and stop the receiver thread."""
+        """Remove the icon and stop the receiver thread, also after a failed :meth:`install`."""
         subscriptions, self._subscriptions = self._subscriptions, []
         for subscription in subscriptions:
             dispose = getattr(subscription, "dispose", None)
@@ -204,12 +199,21 @@ class TraySniBridge:
         if kind is MessageType.method_call:
             self._answer(message)
         elif kind is MessageType.signal:
-            if fields.get(HeaderFields.member) == "NameOwnerChanged" and message.body[2]:
-                self._register()
+            if fields.get(HeaderFields.member) == "NameOwnerChanged":
+                if message.body[2]:
+                    self._register()
+                else:
+                    # The watcher left the bus, and the icon with it.
+                    self._report_showing(False)
         elif fields.get(HeaderFields.reply_serial) == self._register_serial:
             if kind is MessageType.error:
                 self._register_error = str(fields.get(HeaderFields.error_name))
+            self._report_showing(kind is not MessageType.error)
             self._registered.set()
+
+    def _report_showing(self, showing: bool) -> None:
+        tray = self._tray
+        self._hop(lambda: tray._set_showing(self, showing))
 
     def _answer(self, call: Any) -> None:
         fields = call.header.fields

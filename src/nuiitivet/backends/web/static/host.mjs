@@ -119,7 +119,7 @@ export function installHost(CK, canvas, input, fonts) {
 
     release(o) { o.delete(); },
 
-    paint(p, color, aa, style, strokeWidth, cap, maskFilter, pathEffect) {
+    paint(p, color, aa, style, strokeWidth, cap, maskFilter, pathEffect, colorFilter) {
       if (!p) p = new CK.Paint();
       p.setColorInt(color);
       p.setAntiAlias(aa);
@@ -128,9 +128,15 @@ export function installHost(CK, canvas, input, fonts) {
       p.setStrokeCap(caps[cap]);
       p.setMaskFilter(maskFilter ?? null);
       p.setPathEffect(pathEffect ?? null);
+      p.setColorFilter(colorFilter ?? null);
       return p;
     },
     blur(sigma, respectCTM) { return CK.MaskFilter.MakeBlur(CK.BlurStyle.Normal, sigma, respectCTM); },
+    // `mode` names a member of CanvasKit's BlendMode.
+    blendFilter(color, mode) {
+      const c = CK.Color((color >>> 16) & 255, (color >>> 8) & 255, color & 255, (color >>> 24) / 255);
+      return CK.ColorFilter.MakeBlend(c, CK.BlendMode[mode]);
+    },
     dash(intervals, phase) { return CK.PathEffect.MakeDash(Array.from(intervals), phase); },
 
     m(c, sx, kx, tx, ky, sy, ty) {

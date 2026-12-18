@@ -253,11 +253,6 @@ class _SearchBarCore(InteractiveWidget):
         self.trailing_icon = _build_text_field_icon(
             trailing_icon, arg_name="trailing_icon", on_tap=on_tap_trailing_icon, button_type=_BarIconButton
         )
-        if self.leading_icon is not None:
-            self.add_child(self.leading_icon)
-        if self.trailing_icon is not None:
-            self.add_child(self.trailing_icon)
-
         self._editable = _SearchText(
             on_key=on_key,
             combo_box=combo_box,
@@ -279,7 +274,13 @@ class _SearchBarCore(InteractiveWidget):
         )
         # The placeholder is painted here, not by a Text; it names the field.
         self._editable.semantics_label = placeholder
+
+        # Tab follows child order: leading icon, then the text, then trailing icon.
+        if self.leading_icon is not None:
+            self.add_child(self.leading_icon)
         self.add_child(self._editable)
+        if self.trailing_icon is not None:
+            self.add_child(self.trailing_icon)
 
         self.enable_click(on_press=self._handle_press)
 

@@ -17,7 +17,8 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Union, 
 
 from ..widgeting.widget import ComposableWidget, Widget
 from nuiitivet.observable import StateProtocol
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
 from .spacer import Spacer
 from nuiitivet.widgeting.paint_replay import replay_safe
 
@@ -120,6 +121,8 @@ class ForEach(ComposableWidget):
         self._window: Optional[Tuple[int, int]] = None
         # Set for the rebuild one set_window() call runs: the items it builds.
         self._build_range: Optional[Tuple[int, int]] = None
+        # The last read of the items raised, and was reported.
+        self._items_unreadable = False
 
     def build(self) -> Widget:
         self._rebuild_children()
@@ -231,18 +234,20 @@ class ForEach(ComposableWidget):
     # ---- Data helpers -------------------------------------------------
     def _materialize_items(self) -> List[Any]:
         items_obj = self._resolve_items_object()
-        if hasattr(items_obj, "value"):
-            try:
-                value = getattr(items_obj, "value")
-                return list(value) if value is not None else []
-            except Exception:
-                logger.exception("error accessing .value on items")
-                return []
         try:
-            return list(items_obj) if items_obj is not None else []
-        except Exception:
-            logger.exception("error converting items to list")
+            # Inside the try: hasattr() lets a raising ``value`` property through.
+            if hasattr(items_obj, "value"):
+                items_obj = items_obj.value
+            items = list(items_obj) if items_obj is not None else []
+        except Exception as exc:
+            exception_once_per_exc(logger, "for_each_items_exc", "ForEach items could not be read")
+            # Every layout pass reads the items again while none were read: one report until a read succeeds.
+            if not self._items_unreadable:
+                self._items_unreadable = True
+                report_contained(exc, owner=type(self).__name__, site="ForEach items")
             return []
+        self._items_unreadable = False
+        return items
 
     def _consume_pending_tokens(self) -> Optional[List[_TokenInfo]]:
         if self._pending_tokens is None:
@@ -272,8 +277,9 @@ class ForEach(ComposableWidget):
         else:
             try:
                 resolved = self.key_fn(value, idx)
-            except Exception:
-                logger.exception("key function failed for ForEach item")
+            except Exception as exc:
+                exception_once_per_exc(logger, "for_each_key_fn_exc", "ForEach key function failed at index %s", idx)
+                report_contained(exc, owner=type(self).__name__, site="ForEach key function")
                 resolved = None
             if resolved is None:
                 base = "none"
@@ -377,15 +383,11 @@ class ForEach(ComposableWidget):
     def _build_entry_widget(self, entry: _ForEachEntry) -> Widget:
         try:
             built = self.builder(entry.value, entry.index)
-        except Exception:
-            logger.exception("ForEach builder failed for item index %s", entry.index)
-            return Spacer(width=0, height=0)
-        if not isinstance(built, Widget):
-            logger.error(
-                "ForEach builder must return a Widget; received %s at index %s",
-                type(built).__name__,
-                entry.index,
-            )
+            if not isinstance(built, Widget):
+                raise TypeError(f"ForEach builder must return a Widget, got {type(built).__name__}")
+        except Exception as exc:
+            exception_once_per_exc(logger, "for_each_builder_exc", "ForEach builder failed at index %s", entry.index)
+            report_contained(exc, owner=type(self).__name__, site="ForEach builder")
             return Spacer(width=0, height=0)
         return built
 

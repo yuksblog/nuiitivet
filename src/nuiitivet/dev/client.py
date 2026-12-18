@@ -38,6 +38,7 @@ from urllib.request import (
 from .bridge import (
     DISCOVERY_DIRNAME,
     DISCOVERY_FILENAME,
+    LOOPBACK_HOST,
     _WAIT_COMMENTS_DEFAULT_TIMEOUT,
     _WAIT_FOR_DEFAULT_TIMEOUT,
 )
@@ -186,11 +187,13 @@ def _extract_error(exc: URLError) -> str:
 
 
 class BridgeClient:
-    """A thin HTTP client for one discovered dev bridge."""
+    """A thin HTTP client for one discovered dev bridge.
+
+    It calls the loopback address only.
+    """
 
     def __init__(
         self,
-        host: str,
         port: int,
         *,
         timeout: float = 10.0,
@@ -198,7 +201,7 @@ class BridgeClient:
         run: Optional[str] = None,
         pid: int = 0,
     ) -> None:
-        self._base = f"http://{host}:{port}"
+        self._base = f"http://{LOOPBACK_HOST}:{port}"
         self._timeout = timeout
         # Set when discovered from a file, so a dead bridge can be cleaned up.
         self._discovery_path = discovery_path
@@ -211,7 +214,8 @@ class BridgeClient:
         """Locate the running bridge via its discovery file.
 
         A file whose recorded ``pid`` no longer exists is treated as stale: it is
-        removed and discovery fails as if no app were running.
+        removed and discovery fails as if no app were running. The file names a
+        port only; the client always calls the loopback address.
 
         Raises:
             BridgeNotFoundError: If no live discovery file could be found.
@@ -221,7 +225,6 @@ class BridgeClient:
             raise BridgeNotFoundError(_NOT_RUNNING_HINT)
         try:
             info = json.loads(path.read_text(encoding="utf-8"))
-            host = str(info["host"])
             port = int(info["port"])
             pid = int(info.get("pid", 0))
             run = info.get("run")
@@ -235,9 +238,7 @@ class BridgeClient:
                 "Start one with 'python -m nuiitivet.dev run <app.py>'."
             )
 
-        return cls(
-            host, port, timeout=timeout, discovery_path=path, run=run if isinstance(run, str) else None, pid=pid
-        )
+        return cls(port, timeout=timeout, discovery_path=path, run=run if isinstance(run, str) else None, pid=pid)
 
     def _get(self, endpoint: str) -> tuple[bytes, str]:
         """GET ``endpoint``; return ``(body, content_type)``.

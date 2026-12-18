@@ -170,7 +170,7 @@ class Clickable(InteractionHostMixin, FocusTraversalBlocker, Box):
             self.state.pointer_position = None
             self.state.press_position = None
 
-            self.state.focused = False
+            # The node writes `focused`, so its focus-change callbacks run.
             node = self.get_node(FocusNode)
             if isinstance(node, FocusNode):
                 node.release_focus()

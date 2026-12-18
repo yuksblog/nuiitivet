@@ -25,6 +25,7 @@ from __future__ import annotations
 import logging
 from typing import Callable, List, TypeVar
 
+from nuiitivet.common.contained import callback_owner, report_contained
 from nuiitivet.common.logging_once import exception_once_per_exc
 
 from .protocols import Listener, is_internal_subscription
@@ -74,7 +75,7 @@ def notify_all(
             continue
         try:
             callback(current())
-        except Exception:
+        except Exception as exc:
             if is_internal_subscription(callback):
                 raise
             exception_once_per_exc(
@@ -82,3 +83,4 @@ def notify_all(
                 f"observable_subscriber_raised:{key}",
                 "Subscriber raised; the remaining subscribers were still notified",
             )
+            report_contained(exc, owner=callback_owner(callback), site=f"{key} subscriber")

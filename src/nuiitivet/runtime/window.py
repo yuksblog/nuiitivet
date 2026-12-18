@@ -15,7 +15,6 @@ import os
 import sys
 import time
 import traceback
-import warnings
 import weakref
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Callable, Iterator, Optional, Sequence, Tuple
@@ -50,7 +49,8 @@ from nuiitivet.platform.ime import IMEManager
 from .semantics_tree import SemanticsTree, build_semantics_tree, perform_semantics_action
 from ..widgets.semantics import SemanticsAction
 from .shortcut_dispatch import is_foreground
-from nuiitivet.common.logging_once import debug_once, exception_once, warning_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import debug_once, exception_once, exception_once_per_exc, warning_once
 from .app_events import (
     dispatch_file_drop as _dispatch_file_drop_fn,
     dispatch_mouse_motion as _dispatch_mouse_motion_fn,
@@ -652,6 +652,9 @@ class Window:
 
         self._title_value: str | None | StateBase[str | None] = title
         self._title_disposable: Optional[Disposable] = None
+        # Installed by a backend that shows the title somewhere other than an
+        # OS window's caption, such as a browser tab; it is handed each new title.
+        self._title_sink: Optional[Callable[[str], None]] = None
 
         self._scale = 1.0
         # Widgets whose layout reads the scale; see :meth:`_relayout_on_scale_change`.
@@ -683,6 +686,9 @@ class Window:
         self._focused_node: Optional[FocusNode] = None
         # A keyboard-focused node waiting to be scrolled on screen after the next layout.
         self._focus_to_reveal: Optional[FocusNode] = None
+        # A node disabled while it held the focus, and its focus source, until the
+        # next layout hands that focus to another member of its scope.
+        self._focus_handoff: Optional[Tuple[FocusNode, FocusSource]] = None
         # Open blocking overlay entries, innermost last, each paired with the node
         # that held focus when it opened. A modal takes focus with it and hands it
         # back on close; the invoker cannot be looked up from the tree afterwards,
@@ -1114,7 +1120,6 @@ class Window:
             )
 
         app._register_window(self)
-        self._notify_visibility_changed()
         return self
 
     def close(self) -> None:
@@ -1431,10 +1436,17 @@ class Window:
         return str(value) if value is not None else None
 
     def _apply_window_title(self, title: "str | None") -> None:
+        text = str(title) if title is not None else ""
+        sink = self._title_sink
+        if sink is not None:
+            try:
+                sink(text)
+            except Exception:
+                exception_once(logger, "window_title_sink_exc", "Title sink raised")
         window = getattr(self, "_window", None)
         if window is not None:
             try:
-                window.set_caption(str(title) if title is not None else "")
+                window.set_caption(text)
             except Exception:
                 exception_once(logger, "app_title_set_caption_exc", "window.set_caption raised")
 
@@ -1476,8 +1488,8 @@ class Window:
     def _mount_paint_unmount(self, canvas, x: int, y: int, w: int, h: int, *, settle: bool = False) -> None:
         """Temporarily mount the root widget, paint it, then unmount.
 
-        All exceptions are converted to warnings to avoid crashing render
-        paths while preserving debugging information.
+        A failure of a step is logged and reported to a test harness, and the
+        next step still runs.
         """
         if getattr(self, "root", None) is None:
             return
@@ -1488,8 +1500,8 @@ class Window:
         if not is_mounted:
             try:
                 self.root.mount(self)
-            except Exception as e:
-                warnings.warn(f"root.mount() failed: {e}", RuntimeWarning, stacklevel=2)
+            except Exception as exc:
+                self._contain_root_failure(exc, "mount")
 
         try:
             needs_layout = getattr(self.root, "needs_layout", True)
@@ -1500,22 +1512,29 @@ class Window:
             self._last_layout_size = current_size
             if settle:
                 self._settle_pending_size_changes(w, h)
-        except Exception as e:
-            warnings.warn(f"root.layout() failed: {e}", RuntimeWarning, stacklevel=2)
+        except Exception as exc:
+            self._contain_root_failure(exc, "layout")
 
         self._finish_layout()
 
         try:
             self.root.paint(canvas, x, y, w, h)
-        except Exception as e:
-            warnings.warn(f"root.paint() failed: {e}", RuntimeWarning, stacklevel=2)
+        except Exception as exc:
+            self._contain_root_failure(exc, "paint()")
 
         if not is_mounted:
             try:
                 self.root.unmount()
-            except Exception as e:
-                warnings.warn(f"root.unmount() failed: {e}", RuntimeWarning, stacklevel=2)
+            except Exception as exc:
+                self._contain_root_failure(exc, "unmount")
             flush_view_model_stops()
+
+    def _contain_root_failure(self, exc: Exception, site: str) -> None:
+        owner = type(self.root).__name__
+        exception_once_per_exc(
+            logger, f"app_snapshot_root_exc:{site}:{owner}", "The root's %s raised (root=%s)", site, owner
+        )
+        report_contained(exc, owner=owner, site=site)
 
     # --- Window / interactive runtime ---------------------------------
     def invalidate(self, immediate: bool = False, content: bool = True):
@@ -1749,6 +1768,7 @@ class Window:
         also when the node is already focused. A pointer focus does not scroll.
         A request for the node already focused tells it the new source.
         """
+        self._focus_handoff = None
         # A pointer focus leaves the content where it is: the clicked widget is under the cursor.
         keyboard = source is FocusSource.KEYBOARD
         self._focus_to_reveal = node if keyboard else None
@@ -1775,6 +1795,69 @@ class Window:
                 self._focused_target = node.region
         else:
             self._focused_target = None
+
+    def release_focus(self, node: FocusNode) -> None:
+        """Take the focus from ``node``, if it holds it, leaving the window with none.
+
+        A disabled member of a :class:`FocusScope` gets its focus handed on
+        after the next layout: to the next enabled member in the policy's
+        order, else to the previous one, under the source ``node`` was focused
+        with. Members disabled together are all passed over. The move runs no
+        boundary action of the policy, so a popup menu stays open. A focus
+        requested before that layout cancels the move.
+        """
+        if self._focused_node is not node:
+            return
+        source = node.focus_source
+        self.request_focus(None)
+        if node.state.disabled:
+            self._focus_handoff = (node, source)
+
+    def _hand_focus_on(self) -> None:
+        """Give the focus a disabled member released to another member of its scope."""
+        handoff, self._focus_handoff = self._focus_handoff, None
+        if handoff is None or self._focused_node is not None:
+            return
+        node, source = handoff
+        if not node.state.disabled and self._is_focus_reachable(node):
+            target: Optional[FocusNode] = node
+        else:
+            target = self._member_to_take_focus_from(node)
+        if target is not None:
+            self.request_focus(target, source)
+
+    def _member_to_take_focus_from(self, node: FocusNode) -> Optional[FocusNode]:
+        """Return the member of ``node``'s scope that takes its focus, or ``None``.
+
+        ``node`` is a member when it is no Tab stop and an ancestor of its
+        widget hosts the scope. Its place among the members is its place in
+        the tree, since a policy may leave a disabled member out.
+        """
+        owner = node.owner
+        scope = self._focus_scope_for(node)
+        host = scope.owner if scope is not None else None
+        if scope is None or node.traversable or owner is None or host is None or host is owner:
+            return None
+        order = {id(widget): index for index, widget in enumerate(self._iter_subtree(host))}
+        here = order.get(id(owner))
+        if here is None:
+            return None
+        after: list[FocusNode] = []
+        before: list[FocusNode] = []
+        for member in scope.policy.member_focus_nodes():
+            at = order.get(id(member.owner))
+            if member is not node and at is not None:
+                (after if at > here else before).append(member)
+        for member in after + before[::-1]:
+            if not member.state.disabled and self._is_focus_reachable(member):
+                return member
+        return None
+
+    def _iter_subtree(self, widget: Widget) -> Iterator[Widget]:
+        """Yield ``widget`` and the widgets Tab's walk descends into below it, the blockers' subtrees included."""
+        yield widget
+        for child in self._focus_traversal_descendants(widget):
+            yield from self._iter_subtree(child)
 
     def _finish_layout(self, *, strict: bool = False) -> None:
         """Settle focus against the layout just made; every frame path runs it between layout and paint.
@@ -1968,11 +2051,13 @@ class Window:
         Content stops being displayed outside the focus system — a
         ``Collapsible`` closes, a ``visible()`` flips to ``False``, a ``Deck``
         switches page, a route is pushed over another, a modal opens — so focus
-        left behind has to be dealt with here. Run once per frame, this both
-        maintains the modal focus trap and drops focus that is no longer
+        left behind has to be dealt with here. Run once per frame, this
+        maintains the modal focus trap, hands a disabled member's focus to
+        another member of its scope, and drops focus that is no longer
         reachable.
         """
         self._sync_overlay_focus_trap()
+        self._hand_focus_on()
 
         node = self._focused_node
         if node is None:
@@ -2155,8 +2240,8 @@ class Window:
             try:
                 if self._focused_node.handle_key_event(kname or str(key), modifier_keys):
                     return True
-            except Exception:
-                exception_once(logger, "app_focused_node_handle_key_exc", "Focused node handle_key_event raised")
+            except Exception as exc:
+                self._contain_focused_failure(exc, "key event")
 
         # 3. Unhandled by the focused widget: offer it to the key_shortcut
         #    bindings, narrowest scope first.
@@ -2355,12 +2440,8 @@ class Window:
             try:
                 if self._focused_node.handle_key_release_event(kname or str(key), modifier_keys):
                     return True
-            except Exception:
-                exception_once(
-                    logger,
-                    "app_focused_node_handle_key_release_exc",
-                    "Focused node handle_key_release_event raised",
-                )
+            except Exception as exc:
+                self._contain_focused_failure(exc, "key release")
 
         return False
 
@@ -2472,8 +2553,8 @@ class Window:
             try:
                 if self._focused_node.handle_text_event(text):
                     return True
-            except Exception:
-                exception_once(logger, "app_focused_node_handle_text_exc", "Focused node handle_text_event raised")
+            except Exception as exc:
+                self._contain_focused_failure(exc, "text event")
         return False
 
     def _dispatch_text_motion(self, motion: int, select: bool = False) -> bool:
@@ -2488,12 +2569,8 @@ class Window:
             try:
                 if self._focused_node.handle_text_motion_event(motion, select):
                     return True
-            except Exception:
-                exception_once(
-                    logger,
-                    "app_focused_node_handle_text_motion_exc",
-                    "Focused node handle_text_motion_event raised",
-                )
+            except Exception as exc:
+                self._contain_focused_failure(exc, "text motion")
         return False
 
     def _dispatch_ime_composition(self, text: str, start: int, length: int) -> bool:
@@ -2509,13 +2586,17 @@ class Window:
                 if hasattr(self._focused_node, "handle_ime_composition_event"):
                     if self._focused_node.handle_ime_composition_event(text, start, length):
                         return True
-            except Exception:
-                exception_once(
-                    logger,
-                    "app_focused_node_handle_ime_composition_exc",
-                    "Focused node handle_ime_composition_event raised",
-                )
+            except Exception as exc:
+                self._contain_focused_failure(exc, "IME composition")
         return False
+
+    def _contain_focused_failure(self, exc: Exception, site: str) -> None:
+        node = self._focused_node
+        owner = type(getattr(node, "owner", None) or node).__name__
+        exception_once_per_exc(
+            logger, f"app_focused_node_exc:{site}:{owner}", "The focused node's %s raised (owner=%s)", site, owner
+        )
+        report_contained(exc, owner=owner, site=site)
 
     def _dispatch_mouse_press(self, x: int, y: int, *, button: Optional[int] = None, modifier_keys: int = 0):
         if self._modal_blocked():
@@ -2577,8 +2658,15 @@ class Window:
         )
         try:
             widget.dispatch_pointer_event(cancel_event)
-        except Exception:
-            exception_once(logger, "app_pointer_cancel_dispatch_exc", "dispatch_pointer_event(CANCEL) raised")
+        except Exception as exc:
+            owner = type(widget).__name__
+            exception_once_per_exc(
+                logger,
+                f"app_pointer_cancel_dispatch_exc:{owner}",
+                "dispatch_pointer_event(CANCEL) raised (target=%s)",
+                owner,
+            )
+            report_contained(exc, owner=owner, site="pointer event")
 
     def _render_frame(self, dt: float) -> None:
         """Draw this window's frame on its OS window and flip it."""
@@ -2717,6 +2805,7 @@ class Window:
         """
         self._focused_node = None
         self._focus_to_reveal = None
+        self._focus_handoff = None
         self._focused_target = None
         self._last_hover_target = None
         self._apply_mouse_cursor(MouseCursor.DEFAULT)

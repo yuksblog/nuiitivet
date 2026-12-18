@@ -24,6 +24,7 @@ installed *and* the test carries its marker, the plugin stands aside.
 from __future__ import annotations
 
 import asyncio
+import importlib
 import inspect
 import threading
 import warnings
@@ -33,6 +34,7 @@ import pytest
 
 import tomllib
 
+from nuiitivet.common.contained import mark_boundary
 from nuiitivet.testing import _support
 from nuiitivet.testing._contained import CALLBACK_ERROR_LEVELS
 from nuiitivet.testing._leaks import LEAK_CHECK_LEVELS, track_subscriptions
@@ -179,10 +181,21 @@ def _refuse_thread_parallel() -> None:
 
 
 def _clear_mutable_globals() -> None:
+    from nuiitivet.backends.pyglet.ime import macos as macos_ime
+    from nuiitivet.common import contained
     from nuiitivet.common.logging_once import _clear_log_once_keys_for_tests
+    from nuiitivet.dev import action_overlay, error_overlay
+    from nuiitivet.layout import layout_utils
     from nuiitivet.observable.contexts import _batch_context
     from nuiitivet.theme import dependency
-    from nuiitivet.widgeting import callbacks, widget_binding, widget_builder, widget_size_change
+    from nuiitivet.widgeting import (
+        callbacks,
+        idle_work,
+        view_model,
+        widget_binding,
+        widget_builder,
+        widget_size_change,
+    )
 
     # A harness left behind by a failing test would otherwise keep receiving the
     # next test's tasks into a registry nobody reads, so idle() there would
@@ -190,30 +203,48 @@ def _clear_mutable_globals() -> None:
     # callback errors into a queue that is never drained, where they would either
     # vanish or be blamed on the wrong test.
     callbacks._task_observers.clear()
-    callbacks._error_sinks.clear()
+    contained._error_sinks.clear()
     # Work a loop-less test spawned would otherwise start on the next test's loop.
     callbacks.drop_pending_tasks()
     widget_binding._pending_invalidation.clear()
     widget_builder._pending_scope_recompositions.clear()
     widget_size_change._pending_size_changes.clear()
+    widget_size_change._pending_publishes.clear()
+    # A stop, a layout or an idle task left here would run the previous test's widgets in this one.
+    view_model._pending_stops.clear()
+    layout_utils._pending.clear()
+    idle_work._tasks.clear()
+    # Keyed by an id or a view pointer a later window can reuse, and holding the previous test's windows.
+    error_overlay._active_banner.clear()
+    action_overlay._registries.clear()
+    macos_ime._ptr_to_window.clear()
+    macos_ime._ptr_to_win.clear()
     dependency._reader_stack.clear()
     _batch_context.set(None)
     _clear_log_once_keys_for_tests()
 
 
-def _save_rebindable_globals() -> Tuple[Any, ...]:
-    from nuiitivet.common import logging_once
-    from nuiitivet.dev import session
+# The hooks and switches a test can set, as (module, attribute).
+_REBINDABLE = (
+    ("nuiitivet.common.logging_once", "_LOG_ONCE_ENABLED"),
+    ("nuiitivet.dev.session", "_current_session"),
+    ("nuiitivet.dev.profiling", "_active"),
+    ("nuiitivet.common.call_probe", "_probe"),
+    ("nuiitivet.widgeting.callbacks", "_handler_task_listener"),
+    ("nuiitivet.observable.value", "_write_listener"),
+    ("nuiitivet.widgeting.widget_lifecycle", "_mount_listener"),
+    ("nuiitivet.widgeting.binding_probe", "_binding_probe"),
+    ("nuiitivet.widgeting.widget_builder", "_recomposition_probe"),
+)
 
-    return (logging_once._LOG_ONCE_ENABLED, session._current_session)
+
+def _save_rebindable_globals() -> Tuple[Any, ...]:
+    return tuple(getattr(importlib.import_module(module), name) for module, name in _REBINDABLE)
 
 
 def _restore_rebindable_globals(saved: Tuple[Any, ...]) -> None:
-    from nuiitivet.common import logging_once
-    from nuiitivet.dev import session
-
-    logging_once._LOG_ONCE_ENABLED = saved[0]
-    session._current_session = saved[1]
+    for (module, name), value in zip(_REBINDABLE, saved):
+        setattr(importlib.import_module(module), name, value)
 
 
 # -- the per-test fixture --------------------------------------------------
@@ -273,6 +304,8 @@ def _nuiitivet_test_env(request: pytest.FixtureRequest) -> Iterator[Optional[Har
     clock_mode = cfg.get("clock", "harness")
     isolate = cfg.get("isolate", True)
 
+    # First, before this test's harnesses listen: work of an earlier test reports to none of them.
+    mark_boundary()
     _support._set_clock_opted_out(clock_mode == "real")
     _support._set_wait_timeout(cfg.get("wait_timeout"))
     _support._set_leak_check(cfg.get("leak_check"))

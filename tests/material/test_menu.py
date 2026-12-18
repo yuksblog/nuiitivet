@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import time
+from unittest.mock import patch
 
+from nuiitivet.layout import layout_utils
 from nuiitivet.layout.container import Container
 from nuiitivet.layout.row import Row
 from nuiitivet.material import Menu, MenuDivider, MenuItem, SubMenuItem
@@ -18,13 +21,16 @@ from nuiitivet.material.styles.menu_style import MenuStyle
 from nuiitivet.material.text import Text
 from nuiitivet.material.theme.color_role import ColorRole
 from nuiitivet.material.theme.elevation import elevation_shadows
+from nuiitivet.material.theme.material_theme import MaterialThemeFactory
 from nuiitivet.material.theme.theme_data import MaterialThemeData
 from nuiitivet.modifiers.popup import popup
 from nuiitivet.observable import State, runtime
 from nuiitivet.rendering.sizing import Sizing
+from nuiitivet.rendering.skia import make_raster_surface
+from nuiitivet.testing import mount
 from nuiitivet.theme.theme import Theme
 from nuiitivet.theme.type_scale import TypeScale
-from nuiitivet.widgets.interaction import FocusNode
+from nuiitivet.widgets.interaction import FocusNode, FocusSource
 
 # The assertions below are the MD3 baseline geometry.
 pytestmark = pytest.mark.usefixtures("mobile_form_factor")
@@ -271,6 +277,27 @@ def test_menu_item_uses_style_disabled_color() -> None:
     assert label.style.color == (ColorRole.ERROR, 0.38)
 
 
+def test_a_menu_item_disabled_after_it_is_built_takes_the_disabled_color() -> None:
+    item = MenuItem("Save")
+    style = MenuStyle().copy_with(disabled_color=ColorRole.ERROR)
+    item._bind_menu_style(style)
+    container = item.children_snapshot()[0]
+    row = container.children_snapshot()[0]
+    label = row.children_snapshot()[0]
+    assert isinstance(label, Text)
+    painted = label._paint_generation
+
+    item.disabled = True
+
+    assert label.style.color == (ColorRole.ERROR, 0.38)
+    # The label records itself again, so the screen shows the new color.
+    assert label._paint_generation > painted
+
+    item.disabled = False
+
+    assert label.style.color == style.label_color
+
+
 def test_menu_item_selected_disabled_uses_selected_foreground_opacity() -> None:
     item = MenuItem("Selected", disabled=True)
     style = MenuStyle.standard()
@@ -311,6 +338,62 @@ def test_menu_item_hover_callback_updates_interactive_icon_color() -> None:
     icon = row.children_snapshot()[0]
     assert isinstance(icon, Icon)
     assert icon.style.color == style.interactive_icon_color
+
+
+@pytest.mark.parametrize(
+    ("source", "interactive"),
+    [(FocusSource.KEYBOARD, True), (FocusSource.POINTER, False)],
+    ids=["keyboard", "pointer"],
+)
+def test_menu_item_focus_uses_interactive_icon_color_only_with_the_focus_ring(
+    source: FocusSource, interactive: bool
+) -> None:
+    item = MenuItem("Vibrant", leading_icon=Symbols.close)
+    style = MenuStyle.vibrant()
+    item._bind_menu_style(style)
+
+    node = item.get_node(FocusNode)
+    assert isinstance(node, FocusNode)
+    node.request_focus(source)
+
+    icon = item._leading_icon_widget
+    assert isinstance(icon, Icon)
+    assert item.state.focused
+    expected = style.interactive_icon_color if interactive else style.icon_color
+    assert icon.style.color == expected
+
+
+def _menu_item_frames(replay: bool) -> list[str]:
+    # Painted as the root, the item is not recorded whole: its row records the label and the icons.
+    item = MenuItem("Open", leading_icon=Symbols.close, trailing_text="Ctrl+O")
+    item._bind_menu_style(MenuStyle.standard())
+    surface = make_raster_surface(240, 60)
+    canvas = surface.getCanvas()
+    out: list[str] = []
+
+    with patch.object(layout_utils, "_REPLAY", replay):
+        with mount(item, theme=MaterialThemeFactory.light("#6750A4"), leak_check="off") as host:
+            host.layout(240, 60)
+
+            def frame() -> None:
+                canvas.clear(0xFFFFFFFF)
+                item.paint(canvas, 0, 0, 240, 60)
+                out.append(hashlib.sha256(bytes(surface.makeImageSnapshot().tobytes())).hexdigest())
+
+            frame()
+            frame()
+            item._set_selected(True)
+            frame()
+            frame()
+    return out
+
+
+def test_a_replayed_menu_item_paints_its_selected_colours() -> None:
+    direct = _menu_item_frames(replay=False)
+    replayed = _menu_item_frames(replay=True)
+
+    assert direct[1] != direct[2]
+    assert replayed == direct
 
 
 def test_menu_item_hover_does_not_replace_content_container() -> None:

@@ -64,3 +64,10 @@ def test_an_app_without_a_worker_function_names_none(tmp_path: Path) -> None:
     (tmp_path / "app.py").write_text("")
 
     assert json.loads(read(site(tmp_path / "app.py", bundle_runtime=False)["config.json"]))["workers"] == []
+
+
+def test_a_worker_module_added_while_serving_reaches_the_next_page_load(app_dir: Path) -> None:
+    files = site(app_dir / "app.py", bundle_runtime=False)
+    (app_dir / "added.py").write_text(_JOBS)
+
+    assert "added" in json.loads(read(files["config.json"]))["workers"]

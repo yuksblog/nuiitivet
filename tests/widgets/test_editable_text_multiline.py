@@ -9,12 +9,12 @@ from __future__ import annotations
 import pytest
 
 from nuiitivet.input.codes import (
-    MOD_META,
     MOD_SHIFT,
     TEXT_MOTION_DOWN,
     TEXT_MOTION_END,
     TEXT_MOTION_HOME,
     TEXT_MOTION_UP,
+    accel_mask,
 )
 from nuiitivet.input.pointer import PointerEvent, PointerEventType
 from nuiitivet.widgets.editable_text import EditableText
@@ -155,7 +155,7 @@ def test_a_paste_keeps_line_breaks_in_a_multi_line_field_and_normalizes_them(mon
     monkeypatch.setattr("nuiitivet.widgets.editable_text.get_system_clipboard", lambda: _Clipboard("a\r\nb\rc\n"))
     w = _multiline()
 
-    assert w._handle_key("v", MOD_META) is True
+    assert w._handle_key("v", accel_mask()) is True
 
     assert w.value == "a\nb\nc\n"
 
@@ -164,7 +164,7 @@ def test_a_paste_drops_line_breaks_in_a_single_line_field(monkeypatch) -> None:
     monkeypatch.setattr("nuiitivet.widgets.editable_text.get_system_clipboard", lambda: _Clipboard("a\r\nb\rc"))
     w = _field()
 
-    w._handle_key("v", MOD_META)
+    w._handle_key("v", accel_mask())
 
     assert w.value == "abc"
 

@@ -171,6 +171,8 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
   - Hover, press, focus and disabled are painted from the host's one `state`
   - Focus moves through `request_focus`, never `_set_focused` or
     `state.focused`
+  - A host disabled while it holds the focus gives it up through its
+    node's `release_focus()`
   - Taking the focus on its own, as a menu does when it opens: with the
     window's `_last_input_source`
   - A subtree hidden from Tab at times: the widget inherits
@@ -179,7 +181,8 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
     returns only the shown ones, read anew on each call
   - Parts the widget roves: a `FocusScope` with a policy; the parts' nodes
     are `traversable=False`, the owner's `FocusNode` is the one Tab stop, a
-    disabled part is no member
+    disabled part is no member; a policy whose members are indices names
+    their nodes in `member_focus_nodes()`
   - Separate widgets that are one Tab stop, as the radio buttons of a group
     are: the same `stop_group` object on each `FocusNode`
   - The host's own cursor answer changed: `self._mouse_cursor_changed()`;

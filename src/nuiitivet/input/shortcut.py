@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Union
 
+from ..common.target import is_macos
 from ..widgeting.callbacks import VoidCallback
 from .codes import (
     MOD_ACCEL,
@@ -184,17 +185,16 @@ class Shortcut:
     def display(self) -> str:
         """Human-readable accelerator label for this gesture, per platform.
 
-        macOS uses the compact symbol form in Apple's canonical modifier order
-        (``⌃⌥⇧⌘S``); other platforms use the ``Ctrl+Shift+S`` form.
-        ``MOD_ACCEL`` renders as its resolved physical modifier (⌘ on macOS,
-        ``Ctrl`` elsewhere), so one :class:`Shortcut` yields the right label
-        everywhere — this is what menu items show next to their command.
+        macOS, a browser on a Mac included, uses the compact symbol form in
+        Apple's canonical modifier order (``⌃⌥⇧⌘S``); other platforms use the
+        ``Ctrl+Shift+S`` form. ``MOD_ACCEL`` renders as its resolved physical
+        modifier (⌘ on macOS, ``Ctrl`` elsewhere), so one :class:`Shortcut`
+        yields the right label everywhere — this is what menu items show next
+        to their command.
         """
-        import sys
-
         mods = resolve_modifiers(self.modifiers)
         key_label = _display_key_name(self.key)
-        if sys.platform == "darwin":
+        if is_macos():
             parts = []
             if mods & MOD_CTRL:
                 parts.append("⌃")

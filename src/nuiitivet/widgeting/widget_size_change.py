@@ -17,10 +17,11 @@ import weakref
 from collections.abc import Awaitable
 from typing import Any, Callable, Dict, Tuple, Union
 
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
 from nuiitivet.rendering.size import Size
 
-from .callbacks import invoke_event_handler, report_contained
+from .callbacks import invoke_event_handler
 
 _logger = logging.getLogger(__name__)
 
@@ -48,7 +49,7 @@ def _request_flush_frame(widget: Any) -> None:
     try:
         invalidate()
     except Exception as exc:
-        exception_once(
+        exception_once_per_exc(
             _logger,
             f"widget_size_change_invalidate_exc:{type(widget).__name__}",
             "Exception in invalidate() after a size change for widget=%s",

@@ -169,13 +169,47 @@ def test_bridge_health_and_discovery(tmp_path: Path, dev_run: None) -> None:
         discovery = tmp_path / DISCOVERY_DIRNAME / DISCOVERY_FILENAME
         assert discovery.is_file()
 
-        client = BridgeClient("127.0.0.1", _port_of(bridge))
+        client = BridgeClient(_port_of(bridge))
         # /health does not touch the UI thread, so no pump is needed.
         body, _ = client._get("/health")
         assert b"ok" in body
     finally:
         bridge.shutdown()
     assert not (tmp_path / DISCOVERY_DIRNAME / DISCOVERY_FILENAME).exists()
+
+
+def test_bridge_takes_no_host(tmp_path: Path) -> None:
+    """The bridge drives the app, so no caller can open it to the network."""
+    with pytest.raises(TypeError, match="host"):
+        DevBridge(_fake_app(), tmp_path, host="0.0.0.0")  # type: ignore[call-arg]
+
+
+def test_bridge_listens_on_loopback_and_publishes_only_its_port(tmp_path: Path, dev_run: None) -> None:
+    bridge = DevBridge(_fake_app(), tmp_path)
+    bridge.start()
+    try:
+        assert bridge._server is not None
+        assert bridge._server.server_address[0] == "127.0.0.1"
+        info = json.loads((tmp_path / DISCOVERY_DIRNAME / DISCOVERY_FILENAME).read_text(encoding="utf-8"))
+        assert "host" not in info
+    finally:
+        bridge.shutdown()
+
+
+def test_discover_calls_loopback_whatever_host_the_file_names(tmp_path: Path, dev_run: None) -> None:
+    """A discovery file that names another host never sends a call off the machine."""
+    bridge = DevBridge(_fake_app(), tmp_path)
+    bridge.start()
+    try:
+        path = tmp_path / DISCOVERY_DIRNAME / DISCOVERY_FILENAME
+        info = json.loads(path.read_text(encoding="utf-8"))
+        # TEST-NET-1 (RFC 5737): reserved for documentation, routed nowhere.
+        info["host"] = "192.0.2.1"
+        path.write_text(json.dumps(info), encoding="utf-8")
+        body, _ = BridgeClient.discover(tmp_path, timeout=2.0)._get("/health")
+        assert b"ok" in body
+    finally:
+        bridge.shutdown()
 
 
 def test_client_opener_speaks_no_https() -> None:
@@ -195,7 +229,7 @@ def test_client_ignores_an_environment_proxy(
     bridge = DevBridge(_fake_app(), tmp_path)
     bridge.start()
     try:
-        body, _ = BridgeClient("127.0.0.1", _port_of(bridge))._get("/health")
+        body, _ = BridgeClient(_port_of(bridge))._get("/health")
         assert b"ok" in body
     finally:
         bridge.shutdown()
@@ -214,7 +248,7 @@ def test_client_reaches_the_bridge_with_an_unwritable_sslkeylogfile(
     bridge = DevBridge(_fake_app(), tmp_path)
     bridge.start()
     try:
-        client = BridgeClient("127.0.0.1", _port_of(bridge))
+        client = BridgeClient(_port_of(bridge))
         body, _ = client._get("/health")
         assert b"ok" in body
     finally:
@@ -224,7 +258,7 @@ def test_client_reaches_the_bridge_with_an_unwritable_sslkeylogfile(
         probe.bind(("127.0.0.1", 0))
         closed_port = probe.getsockname()[1]
     with pytest.raises(BridgeNotFoundError):
-        BridgeClient("127.0.0.1", closed_port)._get("/health")
+        BridgeClient(closed_port)._get("/health")
 
 
 def test_bridge_describe_tree_and_screenshot(tmp_path: Path, dev_run: None) -> None:
@@ -232,7 +266,7 @@ def test_bridge_describe_tree_and_screenshot(tmp_path: Path, dev_run: None) -> N
     bridge.start()
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
             tree = client.describe_tree()
             assert tree["type"] == "_FakeNode"
             assert tree["label"] == "increment"
@@ -249,7 +283,7 @@ def test_bridge_screenshot_scoped_to_a_target(tmp_path: Path, dev_run: None) -> 
     bridge.start()
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
             assert client.screenshot(key="submit", padding=4) == _FakeApp._PNG
             assert client.screenshot(rect=[5, 5, 20, 20]) == _FakeApp._PNG
             assert client.screenshot() == _FakeApp._PNG
@@ -265,7 +299,7 @@ def test_bridge_screenshot_rejects_bad_scope(tmp_path: Path, dev_run: None) -> N
     bridge.start()
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
             with pytest.raises(RuntimeError, match="no widget matched"):
                 client.screenshot(key="nope")
             with pytest.raises(RuntimeError, match="rect must be"):
@@ -283,7 +317,7 @@ def test_bridge_describe_state(tmp_path: Path, dev_run: None) -> None:
     bridge.start()
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
             state = client.describe_state()
             assert state["type"] == "_FakeNode"
             assert state["state"] == {"count": 7}
@@ -302,7 +336,7 @@ def test_bridge_describe_state_include_animations(tmp_path: Path, dev_run: None)
     bridge.start()
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
             # The default filters the animation channel out...
             assert client.describe_state()["state"] == {"count": 7}
             # ...and the query argument carries the opt-in through the endpoint.
@@ -330,7 +364,7 @@ def test_bridge_status_aggregates_signals(tmp_path: Path, dev_run: None) -> None
     bridge.start()
     try:
         with _Pump(bridge):  # title + blank probe hop the UI thread
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
             status = client.status()
             assert status["running"] is True
             assert status["title"] == "Counter"
@@ -348,7 +382,7 @@ def test_bridge_status_defaults_without_journals(tmp_path: Path, dev_run: None) 
     bridge.start()
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
             status = client.status()
             assert status["running"] is True
             assert status["last_reload"] is None
@@ -367,7 +401,7 @@ def test_bridge_reload_log_serves_journal(tmp_path: Path, dev_run: None) -> None
     bridge.start()
     try:
         # /reload_log does not touch the UI thread, so no pump is needed.
-        client = BridgeClient("127.0.0.1", _port_of(bridge))
+        client = BridgeClient(_port_of(bridge))
         events = client.reload_log()
         assert [e["outcome"] for e in events] == ["success", "error"]
         assert events[0]["modules"] == ["pkg.a", "pkg.b"]
@@ -386,7 +420,7 @@ def test_bridge_reload_log_respects_limit(tmp_path: Path, dev_run: None) -> None
     bridge = DevBridge(_fake_app(), tmp_path, journal=journal)
     bridge.start()
     try:
-        client = BridgeClient("127.0.0.1", _port_of(bridge))
+        client = BridgeClient(_port_of(bridge))
         events = client.reload_log(limit=2)
         assert [e["seq"] for e in events] == [3, 4]
     finally:
@@ -397,7 +431,7 @@ def test_bridge_reload_log_empty_without_journal(tmp_path: Path, dev_run: None) 
     bridge = DevBridge(_fake_app(), tmp_path)
     bridge.start()
     try:
-        client = BridgeClient("127.0.0.1", _port_of(bridge))
+        client = BridgeClient(_port_of(bridge))
         assert client.reload_log() == []
     finally:
         bridge.shutdown()
@@ -413,7 +447,7 @@ def test_bridge_interaction_log_serves_journal(tmp_path: Path, dev_run: None) ->
     bridge.start()
     try:
         # /interaction_log does not touch the UI thread, so no pump is needed.
-        client = BridgeClient("127.0.0.1", _port_of(bridge))
+        client = BridgeClient(_port_of(bridge))
         events = client.interaction_log()
         assert [e["kind"] for e in events] == ["click", "key", "text"]
         assert events[0]["target"] == {"type": "Button", "label": "increment"}
@@ -432,7 +466,7 @@ def test_bridge_interaction_log_respects_limit(tmp_path: Path, dev_run: None) ->
     bridge = DevBridge(_fake_app(), tmp_path, interaction_journal=interaction)
     bridge.start()
     try:
-        client = BridgeClient("127.0.0.1", _port_of(bridge))
+        client = BridgeClient(_port_of(bridge))
         events = client.interaction_log(limit=2)
         assert [e["seq"] for e in events] == [3, 4]
     finally:
@@ -443,7 +477,7 @@ def test_bridge_interaction_log_empty_without_journal(tmp_path: Path, dev_run: N
     bridge = DevBridge(_fake_app(), tmp_path)
     bridge.start()
     try:
-        client = BridgeClient("127.0.0.1", _port_of(bridge))
+        client = BridgeClient(_port_of(bridge))
         assert client.interaction_log() == []
     finally:
         bridge.shutdown()
@@ -479,7 +513,7 @@ def test_bridge_runtime_log_serves_journal(tmp_path: Path, dev_run: None) -> Non
     bridge.start()
     try:
         # /runtime_log does not touch the UI thread, so no pump is needed.
-        client = BridgeClient("127.0.0.1", _port_of(bridge))
+        client = BridgeClient(_port_of(bridge))
         events = client.runtime_log()
         assert [e["source"] for e in events] == ["logging", "thread"]
         assert events[0]["message"] == "heads up"
@@ -498,7 +532,7 @@ def test_bridge_runtime_log_respects_limit(tmp_path: Path, dev_run: None) -> Non
     bridge = DevBridge(_fake_app(), tmp_path, runtime_journal=runtime)
     bridge.start()
     try:
-        client = BridgeClient("127.0.0.1", _port_of(bridge))
+        client = BridgeClient(_port_of(bridge))
         events = client.runtime_log(limit=2)
         assert [e["seq"] for e in events] == [3, 4]
     finally:
@@ -509,7 +543,7 @@ def test_bridge_runtime_log_empty_without_journal(tmp_path: Path, dev_run: None)
     bridge = DevBridge(_fake_app(), tmp_path)
     bridge.start()
     try:
-        client = BridgeClient("127.0.0.1", _port_of(bridge))
+        client = BridgeClient(_port_of(bridge))
         assert client.runtime_log() == []
     finally:
         bridge.shutdown()
@@ -520,7 +554,7 @@ def test_bridge_runtime_log_verbose_roundtrips(tmp_path: Path, dev_run: None) ->
     bridge = DevBridge(_fake_app(), tmp_path, runtime_capture=capture)
     bridge.start()
     try:
-        client = BridgeClient("127.0.0.1", _port_of(bridge))
+        client = BridgeClient(_port_of(bridge))
         assert client.runtime_log_verbose() is False
         assert client.set_runtime_log_verbose(True) is True
         assert client.runtime_log_verbose() is True
@@ -535,7 +569,7 @@ def test_bridge_runtime_log_verbose_without_capture_is_404(
     bridge = DevBridge(_fake_app(), tmp_path)
     bridge.start()
     try:
-        client = BridgeClient("127.0.0.1", _port_of(bridge))
+        client = BridgeClient(_port_of(bridge))
         # No capture wired: reading state is a benign False...
         assert client.runtime_log_verbose() is False
         # ...but attempting to set it is refused rather than silently ignored.
@@ -552,7 +586,7 @@ def test_bridge_profile_start_stop_roundtrip(tmp_path: Path, dev_run: None) -> N
     bridge.start()
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
             assert client.profile_active() is False
             assert client.profile_start() == {"active": True, "was_active": False}
             assert client.profile_active() is True
@@ -572,7 +606,7 @@ def test_bridge_profile_stop_without_session_reports_none(tmp_path: Path, dev_ru
     bridge.start()
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
             assert client.profile_stop() == {"active": False, "report": None}
     finally:
         bridge.shutdown()
@@ -584,7 +618,7 @@ def test_bridge_click_by_key(tmp_path: Path, dev_run: None) -> None:
     bridge.start()
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
             result = client.click(key="submit")
             # Center of the root's (0, 0, 10, 10) rect is (5, 5).
             assert result["x"] == 5 and result["y"] == 5
@@ -600,7 +634,7 @@ def test_bridge_scroll_by_key(tmp_path: Path, dev_run: None) -> None:
     bridge.start()
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
             result = client.scroll(key="feed", dy=5.0)
             assert app.scrolls == [(5, 5, 0.0, 5.0)]
             assert result["handled"] is True
@@ -617,7 +651,7 @@ def test_bridge_scroll_carries_the_held_modifiers(tmp_path: Path, dev_run: None)
     bridge.start()
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
 
             result = client.scroll(key="feed", dy=1.0, modifiers=["ctrl", "shift"])
             assert result["modifiers"] == MOD_CTRL | MOD_SHIFT
@@ -635,7 +669,7 @@ def test_bridge_scroll_with_an_unknown_modifier_is_400(tmp_path: Path, dev_run: 
     bridge.start()
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
             with pytest.raises(RuntimeError, match="unknown modifier"):
                 client.scroll(key="feed", dy=1.0, modifiers=["hyper"])
             assert app.scrolls == []
@@ -649,7 +683,7 @@ def test_bridge_scroll_without_a_delta_is_400(tmp_path: Path, dev_run: None) -> 
     bridge.start()
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
             with pytest.raises(RuntimeError, match="non-zero"):
                 client.scroll(key="feed")
             assert app.scrolls == []
@@ -664,7 +698,7 @@ def test_bridge_scroll_on_a_non_region_is_400(tmp_path: Path, dev_run: None) -> 
     bridge.start()
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
             with pytest.raises(RuntimeError, match="not a scrollable region"):
                 client.scroll(key="submit", dy=5.0)
             assert app.scrolls == []
@@ -679,7 +713,7 @@ def test_bridge_scroll_into_view_without_a_region_is_400(tmp_path: Path, dev_run
     bridge.start()
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
             with pytest.raises(RuntimeError, match="not inside a scrollable region"):
                 client.scroll_into_view(key="submit")
     finally:
@@ -692,7 +726,7 @@ def test_bridge_type_and_key(tmp_path: Path, dev_run: None) -> None:
     bridge.start()
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
             assert client.type_text("hi")["typed"] == "hi"
             assert app.texts == ["hi"]
 
@@ -710,7 +744,7 @@ def test_bridge_key_carries_the_text_motion_of_an_editing_key(tmp_path: Path, de
     bridge.start()
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
 
             client.key("backspace")
             assert app.text_motions == [(TEXT_MOTION_BACKSPACE, False)]
@@ -730,7 +764,7 @@ def test_bridge_click_missing_target_is_404(tmp_path: Path, dev_run: None) -> No
     bridge.start()
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
             with pytest.raises(RuntimeError, match="no widget matched"):
                 client.click(key="does-not-exist")
     finally:
@@ -742,7 +776,7 @@ def test_bridge_wait_for_satisfied_immediately(tmp_path: Path, dev_run: None) ->
     bridge.start()
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
             result = client.wait_for(label="increment", timeout=1.0)
             assert result["satisfied"] is True
             assert result["timed_out"] is False
@@ -756,7 +790,7 @@ def test_bridge_wait_for_times_out(tmp_path: Path, dev_run: None) -> None:
     bridge.start()
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
             result = client.wait_for(label="never", timeout=0.15, min_interval=0.02)
             assert result["satisfied"] is False
             assert result["timed_out"] is True
@@ -787,7 +821,7 @@ def test_bridge_wait_for_becomes_present(tmp_path: Path, dev_run: None, monkeypa
 
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
             worker = threading.Thread(target=add_later)
             worker.start()
             result = client.wait_for(label="Loaded", timeout=2.0, min_interval=0.02)
@@ -810,7 +844,7 @@ def test_bridge_wait_for_absent(tmp_path: Path, dev_run: None) -> None:
 
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
             worker = threading.Thread(target=clear_later)
             worker.start()
             result = client.wait_for(key="spinner", present=False, timeout=2.0, min_interval=0.02)
@@ -906,7 +940,7 @@ def test_bridge_wait_for_empty_condition_is_400(tmp_path: Path, dev_run: None) -
     bridge = DevBridge(_fake_app(), tmp_path)
     bridge.start()
     try:
-        client = BridgeClient("127.0.0.1", _port_of(bridge))
+        client = BridgeClient(_port_of(bridge))
         # No key/label/text: the bridge rejects it before touching the UI thread.
         with pytest.raises(RuntimeError, match="one of"):
             client.wait_for()
@@ -924,7 +958,7 @@ def test_bridge_request_timeout_without_pump(
     bridge.start()
     try:
         # The client waits far longer than the server, so the error is the server's.
-        client = BridgeClient("127.0.0.1", _port_of(bridge), timeout=3.0)
+        client = BridgeClient(_port_of(bridge), timeout=3.0)
         body, _ = client._get("/health")  # sanity: server is up
         assert b"ok" in body
         with pytest.raises(RuntimeError, match="UI thread did not service the request in time") as excinfo:
@@ -942,7 +976,7 @@ def test_shutdown_does_not_wait_out_a_long_poll(tmp_path: Path, dev_run: None) -
         bridge.start()
         # A shutdown returns at once when it finds the server between two waits.
         # An answered request and a pause put the server back inside one.
-        BridgeClient("127.0.0.1", _port_of(bridge))._get("/health")
+        BridgeClient(_port_of(bridge))._get("/health")
         time.sleep(0.05)
         started = time.perf_counter()
         bridge.shutdown()
@@ -956,7 +990,7 @@ def test_find_discovery_file_searches_parents(tmp_path: Path) -> None:
     root = tmp_path
     (root / DISCOVERY_DIRNAME).mkdir()
     disco = root / DISCOVERY_DIRNAME / DISCOVERY_FILENAME
-    disco.write_text('{"host": "127.0.0.1", "port": 1234}', encoding="utf-8")
+    disco.write_text('{"port": 1234}', encoding="utf-8")
 
     nested = root / "a" / "b"
     nested.mkdir(parents=True)
@@ -972,7 +1006,7 @@ def _write_discovery(directory: Path, *, port: int, pid: int) -> Path:
     disco_dir = directory / DISCOVERY_DIRNAME
     disco_dir.mkdir(parents=True, exist_ok=True)
     path = disco_dir / DISCOVERY_FILENAME
-    path.write_text(json.dumps({"host": "127.0.0.1", "port": port, "pid": pid}), encoding="utf-8")
+    path.write_text(json.dumps({"port": port, "pid": pid}), encoding="utf-8")
     return path
 
 
@@ -994,7 +1028,7 @@ def test_discover_removes_stale_file_for_dead_pid(tmp_path: Path) -> None:
 def test_get_cleans_up_on_connection_refused(tmp_path: Path) -> None:
     # Port 1 is not listening: the connection is refused.
     path = _write_discovery(tmp_path, port=1, pid=0)
-    client = BridgeClient("127.0.0.1", 1, timeout=2.0, discovery_path=path)
+    client = BridgeClient(1, timeout=2.0, discovery_path=path)
     with pytest.raises(BridgeNotFoundError):
         client.describe_tree()
     assert not path.exists()
@@ -1014,7 +1048,7 @@ def test_bridge_serves_the_human_s_designation(tmp_path: Path, dev_run: None) ->
     bridge.start()
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
             payload = client.see_comments()
 
             assert payload["regions"] == []
@@ -1034,7 +1068,7 @@ def test_bridge_without_a_selection_serves_an_empty_designation(
     bridge.start()
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
 
             assert client.see_comments()["nodes"] == []
     finally:
@@ -1053,7 +1087,7 @@ def test_status_carries_the_selection_roll_up(tmp_path: Path, dev_run: None) -> 
     bridge.start()
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
 
             summary = client.status()["comments"]
             assert summary["sent"] == 0
@@ -1069,7 +1103,7 @@ def test_status_selection_is_null_without_one(tmp_path: Path, dev_run: None) -> 
     bridge.start()
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
 
             assert client.status()["comments"] is None
     finally:
@@ -1146,7 +1180,7 @@ def test_get_carries_the_bridge_reason_for_an_unknown_window(
     bridge.start()
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
             with pytest.raises(RuntimeError, match="no open window with id 99"):
                 client.describe_tree(window=99)
     finally:
@@ -1165,7 +1199,7 @@ def test_bridge_serves_the_instruction_and_counts_it_on_status(tmp_path: Path, d
     bridge.start()
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
 
             assert client.status()["comments"]["instructions"] == 1
             (node,) = client.see_comments()["nodes"]
@@ -1191,7 +1225,7 @@ def test_bridge_wait_comments_returns_on_a_send_and_times_out_otherwise(tmp_path
 
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
             result = client.wait_comments(timeout=0.1)
             assert result["satisfied"] is False and result["timed_out"] is True
             assert result["sent"] == 0
@@ -1223,7 +1257,7 @@ def test_bridge_shutdown_releases_a_waiting_wait_comments(tmp_path: Path, dev_ru
     outcomes: list[Any] = []
 
     def wait() -> None:
-        client = BridgeClient("127.0.0.1", _port_of(bridge))
+        client = BridgeClient(_port_of(bridge))
         try:
             outcomes.append(client.wait_comments(timeout=30.0))
         except Exception as exc:  # the connection may close under the request
@@ -1245,7 +1279,7 @@ def test_bridge_wait_comments_without_a_buffer_is_400(tmp_path: Path, dev_run: N
     bridge.start()
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
             with pytest.raises(RuntimeError, match="not enabled"):
                 client.wait_comments(timeout=0.0)
     finally:
@@ -1265,7 +1299,7 @@ def test_bridge_writes_the_agents_answers_on_their_marks_or_none_of_them(tmp_pat
     bridge.start()
     try:
         with _Pump(bridge):
-            client = BridgeClient("127.0.0.1", _port_of(bridge))
+            client = BridgeClient(_port_of(bridge))
             seq = client.status()["comments"]["seq"]
 
             result = client.answer_comments(
