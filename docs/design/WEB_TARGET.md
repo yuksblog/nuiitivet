@@ -3,11 +3,11 @@
 ## Overview
 
 The web target runs the app's unchanged source in a browser, on a page the
-web tools serve or build as a site.
+web tools serve or write as a site.
 
 ### Structure
 
-#### The page is made and served
+#### The page's files are made, served or written as a site
 
 The page's files and the server functions, from the app's sources to the
 browser or a site.
@@ -16,7 +16,7 @@ browser or a site.
 flowchart LR
     tools[The Web Tools]
     code[the app's code]
-    cdn[the CDN]
+    cdn[the download hosts]
     stand[the page's stand-ins]
     symbols["material/<br>symbols/"]
     boot[The Boot]
@@ -29,7 +29,7 @@ flowchart LR
     tools -- "writes a stand-in for each server-only module that holds a server function" --> stand
     tools -- "puts the icon font in the page" --> symbols
     tools -- "configures the page's start" --> boot
-    tools -- "opens the page under run" --> browser
+    tools -- "opens the page under the run command" --> browser
     tools -- "serves the page's files" --> browser
     tools -- "writes the page's files as a site" --> fileserver
     fileserver -- "serves the site" --> browser
@@ -49,7 +49,7 @@ flowchart LR
     workers[The Page's Web Workers]
     pyodide[Pyodide]
     canvaskit[CanvasKit]
-    cdn[the CDN]
+    cdn[the download hosts]
     host["backends/web/static/<br>host.mjs"]
     runner["backends/web/<br>runner.py"]
     adapter["backends/web/<br>skia.py"]
@@ -62,7 +62,7 @@ flowchart LR
     boot -- "starts the first worker while the page loads" --> workers
     boot -- "loads it with the packages, the framework and the app's sources" --> pyodide
     boot -- "loads it" --> canvaskit
-    boot -- "loads the runtimes and the packages from it under run" --> cdn
+    boot -- "loads the runtimes and the packages from it under the run command" --> cdn
     boot -- "installs the host" --> host
     boot -- "prepares the backend" --> runner
     runner -- "installs it as the skia module" --> adapter
@@ -192,12 +192,10 @@ flowchart LR
     browser[the browser]
     host["backends/web/static/<br>host.mjs"]
     runner["backends/web/<br>runner.py"]
-    webinput["backends/web/<br>input.py"]
     window["runtime/<br>window.py"]
 
     browser -- "the page's input events" --> host
     host -- "input events, in logical pixels" --> runner
-    runner -- "translates the input into the framework's codes" --> webinput
     runner -- "input events, in logical pixels" --> window
     runner -- "asks whether Escape goes back" --> window
     host -- "keeps from the browser an event a widget took" --> browser
@@ -260,11 +258,9 @@ The cursor, from the window to the canvas.
 flowchart LR
     window["runtime/<br>window.py"]
     runner["backends/web/<br>runner.py"]
-    webinput["backends/web/<br>input.py"]
     host["backends/web/static/<br>host.mjs"]
 
     window -- "shows a cursor" --> runner
-    runner -- "names the cursor in CSS" --> webinput
     runner -- "sets the canvas's cursor" --> host
 
     classDef endpoint fill:none
@@ -306,12 +302,12 @@ flowchart LR
     remote[the worker and server functions]
     workers[The Page's Web Workers]
     pyodide[Pyodide]
-    cdn[the CDN]
+    cdn[the download hosts]
     code[the app's code]
 
     remote -- "takes the workers the pool needs, up to the machine's count" --> workers
     workers -- "load it with the packages, the framework and the app's sources" --> pyodide
-    workers -- "load the runtime and the packages from it under run" --> cdn
+    workers -- "load the runtime and the packages from it under the run command" --> cdn
     workers -- "import the modules that hold a worker function" --> code
     workers -- "report a worker ready or ended" --> remote
 
@@ -385,14 +381,13 @@ flowchart LR
 | `backends/web/static/host.mjs` | `NV_HOST`, the page's side of the canvas, its surface and the input element, through which the Python side reaches the browser |
 | `backends/web/runner.py` | the browser backend: the frame loop on the browser's event loop, which realizes the main window on the canvas and hands it the page's input |
 | `backends/web/clock.py` | `BrowserClock`, the installed clock in a browser, which wakes the loop for a due callback |
-| `backends/web/input.py` | the translation between the browser's input codes and the framework's: buttons, wheel deltas and keys in, cursors out as CSS |
 | `backends/web/skia.py` | the `skia` module in a browser, with skia-python's shape over CanvasKit |
 | `platform/file_dialog_browser.py` | `BrowserFileDialogBackend`, the file dialogs in a browser: the page's file picker, and a download in place of a save dialog |
 | `common/target.py` | the one answer to whether the app runs in a browser, and whether macOS hosts it |
 | The Page's Web Workers | the Web Workers the page runs the worker functions' calls in, each with a Pyodide of its own: `backends/web/static/workers.mjs`, `backends/web/static/worker.mjs` and `backends/web/worker.py` (The Page's Web Workers) |
 | the app's code | the app's own code: its entry script and the other sources in its directory |
 | the browser | the browser the page runs in, and the APIs it gives the page |
-| the CDN | the hosts the files the page needs are downloaded from, each file pinned |
+| the download hosts | the hosts the files the page needs are downloaded from, each file pinned |
 | the page's stand-ins | the modules the web tools write in place of the server-only ones that hold a server function, which carry each server function's signature with its call sent to the server ([WORKER_AND_SERVER_FUNCTIONS.md](WORKER_AND_SERVER_FUNCTIONS.md)) |
 | `material/symbols/` | the icon font of the default style, and its licence |
 | a file server | any static host a built site is copied to |
@@ -415,6 +410,56 @@ flowchart LR
 | the worker and server functions | the functions the app awaits that run away from the UI thread: `remote/function.py`, `remote/worker.py` and `remote/pool.py` ([WORKER_AND_SERVER_FUNCTIONS.md](WORKER_AND_SERVER_FUNCTIONS.md)) |
 | the per-target code | the code that takes another path in a browser, such as `runtime/app.py`, `platform/clipboard.py` and `remote/function.py` ([APP_WINDOW.md](APP_WINDOW.md), [WORKER_AND_SERVER_FUNCTIONS.md](WORKER_AND_SERVER_FUNCTIONS.md)) |
 | the keyboard shortcuts | the primary modifier and a gesture's label, which differ on macOS: `input/codes.py` and `input/shortcut.py` ([KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
+
+### Sequence
+
+#### The host comes before the backend
+
+The page's start, from the host it installs to the backend it prepares.
+
+```mermaid
+sequenceDiagram
+    participant B as The Boot
+    participant H as backends/web/static/<br>host.mjs
+    participant R as backends/web/<br>runner.py
+    participant A as backends/web/<br>skia.py
+
+    B->>H: installs the host
+    B->>R: imports the backend
+    R->>A: imports the adapter
+    A->>H: takes the host, as it is imported
+    B->>R: prepares the backend
+    R->>H: hands the host its input callbacks
+    R->>A: installs it as the skia module
+```
+
+#### A due callback wakes the loop
+
+A timer, from the code that schedules it to the callback that runs when it
+is due.
+
+```mermaid
+sequenceDiagram
+    participant S as the schedulers
+    participant C as backends/web/<br>clock.py
+    participant R as backends/web/<br>runner.py
+    participant B as the browser
+
+    S->>C: schedules a timer
+    loop while a timer is scheduled
+        alt the earliest deadline is less than a frame away
+            C->>R: asks for a frame
+            R->>B: asks for an animation frame
+            B->>R: runs the animation frame
+        else a later deadline
+            C->>R: asks for a timer
+            R->>B: asks for a timer
+            B->>R: runs the timer
+        end
+        R->>C: fires what is due
+        C->>S: runs each due callback
+    end
+```
 
 ### Rules
 
@@ -449,7 +494,7 @@ flowchart LR
     packages["web/<br>packages.py"]
     assets["web/<br>assets.py"]
     code[the app's code]
-    cdn[the CDN]
+    cdn[the download hosts]
     stand[the page's stand-ins]
     symbols["material/<br>symbols/"]
     boot[The Boot]
@@ -471,7 +516,7 @@ flowchart LR
     class code,cdn,stand,symbols,boot endpoint
 ```
 
-#### The page is served or built
+#### The page is served or written as a site
 
 The page's files and the server functions, from a command to the browser
 or a site.
@@ -485,15 +530,15 @@ flowchart LR
     fileserver[a file server]
     code[the app's code]
 
-    main -- "serves or builds the app's page" --> server
+    main -- "serves the app's page or writes it as a site" --> server
     main -- "loads the server functions before it serves" --> server
     server -- "lists the modules that hold a server function" --> stubs
     server -- "imports those modules" --> code
-    main -- "opens the page under run" --> browser
+    main -- "opens the page under the run command" --> browser
     server -- "serves the page's files" --> browser
     server -- "writes the page's files as a site" --> fileserver
     fileserver -- "serves the site" --> browser
-    server -- "copies the app's sources for serve" --> code
+    server -- "copies the app's sources for the serve command" --> code
 
     classDef endpoint fill:none
     class browser,fileserver,code endpoint
@@ -531,7 +576,7 @@ flowchart LR
 | `web/assets.py` | the files the web tools download, each pinned by its digest and kept once per machine |
 | `web/calls.py` | the server's side of a server call: one post in, the writes and the result streamed back |
 | the app's code | the app's own code (Overview) |
-| the CDN | the hosts the downloads come from (Overview) |
+| the download hosts | the hosts the downloads come from (Overview) |
 | the page's stand-ins | the modules written in place of the server-only ones that hold a server function (Overview) |
 | `material/symbols/` | the icon font of the default style, and its licence (Overview) |
 | The Boot | the page's start (Overview) |
@@ -539,6 +584,34 @@ flowchart LR
 | a file server | any static host a built site is copied to (Overview) |
 | the worker and server functions | the functions the app awaits that run away from the UI thread, the page's side and the server's: `remote/function.py` (Overview) |
 | `observable/` | the `CancelToken` a server call reads: `observable/switched.py` (Overview) |
+
+### Sequence
+
+A server call, from the page's post to the result streamed back.
+
+```mermaid
+sequenceDiagram
+    participant F as the worker and server functions
+    participant S as web/<br>server.py
+    participant C as web/<br>calls.py
+    participant Fs as the worker and server functions (on the server)
+    participant O as observable/
+
+    F->>S: posts a server call
+    S->>C: hands over the post to the call route
+    C->>Fs: runs the call on a thread of its own
+    loop while the call runs
+        Fs->>C: writes a progress value
+        C->>F: streams the newest write of each State
+    end
+    alt the call ends
+        Fs-->>C: the result or the exception
+        C->>F: streams the result or the exception
+    else the caller is cancelled
+        F->>C: hangs up
+        C->>O: sets the call's token
+    end
+```
 
 ### Rules
 
@@ -556,7 +629,7 @@ own, while the page keeps answering.
 
 ### Structure
 
-#### A worker starts
+#### A Web Worker starts
 
 A Web Worker, from the page's request to the worker modules imported.
 
@@ -568,14 +641,14 @@ flowchart LR
     workerjs["backends/web/static/<br>worker.mjs"]
     side["backends/web/<br>worker.py"]
     pyodide[Pyodide]
-    cdn[the CDN]
+    cdn[the download hosts]
     code[the app's code]
 
     boot -- "starts the first worker while the page loads" --> workersjs
     remote -- "takes the workers the pool needs, up to the machine's count" --> workersjs
     workersjs -- "boots a worker with the worker modules" --> workerjs
     workerjs -- "loads it with the packages, the framework and the app's sources" --> pyodide
-    workerjs -- "loads the runtime and the packages from it under run" --> cdn
+    workerjs -- "loads the runtime and the packages from it under the run command" --> cdn
     workerjs -- "hands over the worker modules" --> side
     side -- "imports the modules that hold a worker function" --> code
     workerjs -- "reports that it is ready, or why it failed" --> workersjs
@@ -585,7 +658,7 @@ flowchart LR
     class boot,remote,pyodide,cdn,code endpoint
 ```
 
-#### A call runs in a worker
+#### A worker call runs in a Web Worker
 
 One call, from the page's post to the messages the worker sends back.
 
@@ -619,5 +692,67 @@ flowchart LR
 | The Boot | the page's start (Overview) |
 | the worker and server functions | the page's pool of Web Workers and the side of a call that runs the function: `remote/pool.py`, `remote/worker.py` and `remote/function.py` (Overview) |
 | Pyodide | Python in the browser (Overview) |
-| the CDN | the hosts the downloads come from (Overview) |
+| the download hosts | the hosts the downloads come from (Overview) |
 | the app's code | the app's own code (Overview) |
+
+### Sequence
+
+#### A Web Worker boots
+
+A Web Worker's start, from the request that boots it to the pool that
+learns it is ready.
+
+```mermaid
+sequenceDiagram
+    participant B as The Boot
+    participant F as the worker and server functions
+    participant J as backends/web/static/<br>workers.mjs
+    participant W as backends/web/static/<br>worker.mjs
+    participant P as Pyodide
+    participant S as backends/web/<br>worker.py
+    participant A as the app's code
+
+    B->>J: starts the first worker while the page loads
+    J->>W: boots a worker with the worker modules
+    W->>P: loads it with the packages, the framework and the app's sources
+    W->>S: hands over the worker modules
+    S->>A: imports the modules that hold a worker function
+    W->>J: reports that it is ready, or why it failed
+    F->>J: takes a worker the pool needs
+    opt no worker the page started is left
+        J->>W: boots another worker, which loads and reports the same way
+    end
+    J->>F: reports the worker ready or ended
+```
+
+#### A worker call streams back
+
+One call, from the page's post to the result, or to the end of the worker
+of a cancelled call.
+
+```mermaid
+sequenceDiagram
+    participant F as the worker and server functions
+    participant J as backends/web/static/<br>workers.mjs
+    participant W as backends/web/static/<br>worker.mjs
+    participant S as backends/web/<br>worker.py
+    participant Fw as the worker and server functions (in the worker)
+
+    F->>J: posts a call to a worker
+    J->>W: posts the call
+    W->>S: hands over the call
+    S->>Fw: runs the call
+    loop each progress write
+        Fw->>S: hands over the write
+        S->>J: posts the write
+        J->>F: hands the message on
+    end
+    alt the call ends
+        Fw->>S: hands over the result or the exception
+        S->>J: posts the result or the exception
+        J->>F: hands the message on
+    else the caller is cancelled
+        F->>J: ends the worker of the cancelled call
+        J->>W: ends the worker
+    end
+```

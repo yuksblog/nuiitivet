@@ -271,7 +271,7 @@ flowchart LR
 | `widgets/box.py` | `Box`, and `ModifierBox`, the `Box` a decoration modifier wraps a widget in ([BOX.md](BOX.md)) |
 | `widgets/interaction.py` | the regions and the nodes a widget takes input through ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
 | the State | the `State` a modifier follows or sets: `observable/value.py`, `observable/computed.py` and `observable/protocols.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
-| `layout/alignment.py` | the nine-point vocabulary an origin or an anchor is read in ([LAYOUT.md](LAYOUT.md)) |
+| `layout/alignment.py` | the nine-point vocabulary an origin or an anchor is read in |
 | the paint reach | how far a widget paints past its rect, and the containers above told when it changes: `rendering/visual_bounds.py`, `widgeting/paint_reach.py` and `widgeting/widget_kernel.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | the canvas | the Skia canvas, with the opacity layer a fade is drawn on: `rendering/skia/color.py` |
 | the design system's badge | the badge that gives the anchors of its spec ([MATERIAL.md](MATERIAL.md)) |

@@ -210,11 +210,11 @@ sequenceDiagram
 
     F->>B: runs the rebuilds of a frame start
     B->>V: tells it of the owner's unmount
-    alt a rebuild of the same frame start mounts the owner again
+    opt a rebuild of the same frame start mounts the owner again
         B->>V: tells it of the owner's mount
-        F->>V: runs the pending stops, after the last rebuild
-    else the owner stays out of the tree
-        F->>V: runs the pending stops, after the last rebuild
+    end
+    F->>V: runs the pending stops, after the last rebuild
+    opt the owner is still out of the tree
         V->>H: detaches the subscriptions it holds
         V->>A: calls the undo of each start function
     end

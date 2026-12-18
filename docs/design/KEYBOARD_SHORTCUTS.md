@@ -1,6 +1,6 @@
 # Keyboard Shortcuts
 
-## The Shortcuts
+## The Shortcuts and the Input Codes
 
 The shortcuts run the app's commands from key gestures, whether or not a
 widget holds the focus. The input codes name the modifier keys, the pointer

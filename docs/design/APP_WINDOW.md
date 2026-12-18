@@ -333,7 +333,7 @@ flowchart LR
 | the root Geometry | the provider that tracks the window's size for `Geometry.of`: `layout/geometry.py` ([GEOMETRY.md](GEOMETRY.md)) |
 | the widget tree | the root and the widgets below it, mounted, measured and painted through `widgeting/widget.py` and `widgeting/widget_lifecycle.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | the frame-start queues | the size callbacks, the rebuilds and the ViewModel stops a frame runs first, and the function that runs them: `widgeting/frame_start.py`, `widgeting/widget_size_change.py`, `widgeting/widget_binding.py`, `widgeting/widget_builder.py` and `widgeting/view_model.py` ([GEOMETRY.md](GEOMETRY.md), [WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [VIEW_MODEL.md](VIEW_MODEL.md)) |
-| `layout/alignment.py` | the nine-point vocabulary a position is written in ([LAYOUT.md](LAYOUT.md)) |
+| `layout/alignment.py` | the nine-point vocabulary a position is written in |
 | the interaction nodes | the nodes a widget takes input through, `DraggableNode`, the focused `FocusNode` and the `ShortcutNode`s among them: `widgets/interaction.py` ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
 | the other lookups | the code that walks up from a widget to a provider, an `AppScope` or its window, such as `navigation/navigator.py`, `theme/theme.py` and `widgets/editable_text.py` ([NAVIGATION.md](NAVIGATION.md), [THEME.md](THEME.md), [TEXT_EDITING.md](TEXT_EDITING.md)) |
 | the theme | the app's current theme and the colours resolved in it: `theme/manager.py`, `theme/plain_theme.py` and `theme/resolver.py` ([THEME.md](THEME.md)) |

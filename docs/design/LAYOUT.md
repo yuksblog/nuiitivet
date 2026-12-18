@@ -6,65 +6,6 @@ Layout sizes and places each widget inside its container.
 
 ### Structure
 
-#### A size is written on one axis
-
-A size on one axis, from the code that writes it to the container that reads
-it.
-
-```mermaid
-flowchart LR
-    code[the app's code]
-    tree[the widget tree]
-    containers[the containers]
-    sizing["rendering/<br>sizing.py"]
-
-    code -- "sizes a widget on each axis" --> tree
-    tree -- "parses a width or a height" --> sizing
-    containers -- "read the room each child asks for" --> tree
-
-    classDef endpoint fill:none
-    class code,tree endpoint
-```
-
-#### A container's tracks are sized
-
-The tracks of a container, from the sizes the app gives them to their parsed
-form.
-
-```mermaid
-flowchart LR
-    code[the app's code]
-    tracked[the containers with tracks]
-    sizing["rendering/<br>sizing.py"]
-
-    code -- "sizes the rows and the columns" --> tracked
-    tracked -- "parse their track sizes" --> sizing
-
-    classDef endpoint fill:none
-    class code endpoint
-```
-
-#### An alignment is read in nine points
-
-An alignment, from the code that takes it to its point in a rect.
-
-```mermaid
-flowchart LR
-    ninepoint[the nine-point containers]
-    anchors[the other anchors]
-    windows[the window size and place]
-    devtools[the dev modes]
-    alignment["layout/<br>alignment.py"]
-
-    ninepoint -- "read their alignment" --> alignment
-    anchors -- "read an alignment or an anchor" --> alignment
-    windows -- "read a window's place" --> alignment
-    devtools -- "snap a dragged widget to an alignment" --> alignment
-
-    classDef endpoint fill:none
-    class anchors,windows,devtools endpoint
-```
-
 #### A child overrides its cross-axis alignment
 
 A child's own cross-axis alignment, from the app's code to the container that
@@ -73,13 +14,13 @@ honours it.
 ```mermaid
 flowchart LR
     code[the app's code]
-    devtools[the dev modes]
+    devtools[the layout edit mode]
     cross["layout/<br>cross_aligned.py"]
     lines[the line containers]
     tree[the widget tree]
 
     code -- "wraps a child in a cross-axis override" --> cross
-    devtools -- "rewrite a child's cross-axis override" --> cross
+    devtools -- "rewrites a child's cross-axis override" --> cross
     cross -- "sets the override it carries" --> tree
     lines -- "read each child's cross-axis override" --> tree
 
@@ -175,25 +116,25 @@ flowchart LR
     class code,animation endpoint
 ```
 
-#### The dev modes read a container's placing
+#### The layout edit mode reads a container's placing
 
-Where and how a container placed its children, from the container to the dev
-modes.
+Where and how a container placed its children, from the container to the
+layout edit mode.
 
 ```mermaid
 flowchart LR
-    devtools[the dev modes]
+    devtools[the layout edit mode]
     editable[the editable containers]
     foreach["layout/<br>for_each.py"]
 
-    devtools -- "read how they place and share out their children" --> editable
-    devtools -- "see through a provider to its items" --> foreach
+    devtools -- "reads how they place and share out their children" --> editable
+    devtools -- "sees through a provider to its items" --> foreach
 
     classDef endpoint fill:none
     class devtools endpoint
 ```
 
-#### A lazy container holds only the items in view
+#### A lazy container holds only the items near the view
 
 A lazy container, from its items to the viewport that shows them.
 
@@ -212,26 +153,19 @@ flowchart LR
 
 | Module | Role |
 | --- | --- |
-| `rendering/sizing.py` | `Sizing`, how a widget asks for room on one axis: `fixed`, `auto` or `weight` |
-| `layout/alignment.py` | the nine-point vocabulary a two-axis alignment is written in, and its point in a rect |
-| the containers | the widgets of `layout/` outside the scrolling that size and place children of their own: such as `layout/row.py`, `layout/flow.py` and `layout/deck.py` |
-| the containers with tracks | the containers whose rows and columns the app sizes: `layout/grid.py` |
-| the nine-point containers | the containers that align a child by a nine-point alignment: such as `layout/container.py`, `layout/stack.py` and `layout/collapsible.py` |
 | the line containers | the containers that share one axis out and let a child override its cross-axis alignment: `layout/row.py` and `layout/column.py` |
 | `layout/cross_aligned.py` | `CrossAligned`, the wrapper that carries one child's cross-axis alignment for a line container to read |
 | the State-taking containers | the containers with a parameter of their own, beyond the size and the padding every widget takes, that takes a `State` their layout reads: such as `layout/column.py` and `layout/deck.py` |
-| the item containers | the containers with a `builder()` or a `lazy()` that builds their children from items: such as `layout/row.py`, `layout/stack.py` and `layout/uniform_flow.py` |
+| the item containers | the containers with a `builder()` or a `lazy()` that builds their children from items: such as `layout/row.py`, `layout/stack.py` and `layout/flow.py` |
 | the hiding containers | the containers that show only some of their children and keep the rest from the hit test and the walks: such as `layout/deck.py` and `layout/collapsible.py` |
 | the animated containers | the containers that animate their own size: `layout/collapsible.py` |
-| the editable containers | the containers whose order, cells, alignment or gap the layout edit mode rewrites: such as `layout/column.py`, `layout/grid.py` and `layout/stack.py` |
+| the editable containers | the containers whose order, cells, alignment or gap the layout edit mode rewrites: such as `layout/column.py`, `layout/grid.py` and `layout/container.py` |
 | the lazy containers | the containers a `lazy()` builds, which hold only the items near the view: such as `layout/row.py` and `layout/uniform_flow.py` |
 | `layout/for_each.py` | `ForEach`, a provider of a container's children, one widget per item, kept by its key |
 | the scrolling | the view onto part of a larger widget, and a long container's items built as they come into view: `layout/scrollable.py`, `widgets/scrollbar.py`, `layout/scroll_viewport.py`, `scrolling/controller.py` and `layout/lazy.py` (The Scrolling) |
 | the app's code | the app's own code: its entry point and its widgets |
 | the widget tree | the widgets a container holds and the base every widget shares: `widgeting/widget_kernel.py` and `widgeting/widget.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
-| the other anchors | the code that places a child, a picture or an overlay by the nine points: such as `widgets/box.py`, `modifiers/stick.py` and `overlay/overlay_position.py` ([BOX.md](BOX.md), [MODIFIER.md](MODIFIER.md), [OVERLAY.md](OVERLAY.md)) |
-| the window size and place | a window's size and its place on a screen: `runtime/window_sizing.py` and `backends/pyglet/window_placement.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
-| the dev modes | the layout edit mode, which moves, resizes and spaces a dragged widget: such as `dev/align.py`, `dev/reorder.py` and `dev/landing.py` ([DEV_MODES.md](DEV_MODES.md)) |
+| the layout edit mode | the dev mode that moves, resizes and spaces a dragged widget: such as `dev/align.py`, `dev/reorder.py` and `dev/landing.py` ([DEV_MODES.md](DEV_MODES.md)) |
 | the builder | the recompose scopes: `widgeting/widget_builder.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | the children store | a widget's children: `widgeting/children_store.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | `observable/` | the `State` a provider's items, a container's layout or a scrollable's bar follows, subscribed through `observable/protocols.py`, and the installed clock a bar's fade-out timer runs on, in `observable/runtime.py` ([OBSERVABLE.md](OBSERVABLE.md)) |

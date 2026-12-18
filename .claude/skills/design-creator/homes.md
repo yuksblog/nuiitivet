@@ -37,7 +37,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `backends/pyglet/text_commands_macos.py` | TEXT_EDITING |
 | `backends/pyglet/window_placement.py` | APP_WINDOW |
 | `backends/web/clock.py` | WEB_TARGET |
-| `backends/web/input.py` | WEB_TARGET |
+| `backends/web/input.py` | - |
 | `backends/web/runner.py` | WEB_TARGET |
 | `backends/web/skia.py` | WEB_TARGET |
 | `backends/web/static/boot.mjs` | WEB_TARGET |
@@ -97,7 +97,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `input/codes.py` | KEYBOARD_SHORTCUTS |
 | `input/pointer.py` | - |
 | `input/shortcut.py` | KEYBOARD_SHORTCUTS |
-| `layout/alignment.py` | LAYOUT |
+| `layout/alignment.py` | - |
 | `layout/collapsible.py` | LAYOUT |
 | `layout/column.py` | LAYOUT |
 | `layout/container.py` | LAYOUT |
@@ -243,7 +243,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `rendering/fonts.py` | TYPOGRAPHY |
 | `rendering/padding.py` | - |
 | `rendering/shadow.py` | BOX |
-| `rendering/sizing.py` | LAYOUT |
+| `rendering/sizing.py` | - |
 | `rendering/skia/` | - |
 | `rendering/skia/color.py` | - |
 | `rendering/skia/effects.py` | - |
@@ -251,7 +251,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `rendering/skia/geometry.py` | - |
 | `rendering/skia/paint_cache.py` | BOX |
 | `rendering/skia/skia_module.py` | - |
-| `rendering/visual_bounds.py` | WIDGET_ARCHITECTURE |
+| `rendering/visual_bounds.py` | - |
 | `runtime/app.py` | APP_WINDOW |
 | `runtime/app_events.py` | INTERACTION_ARCHITECTURE |
 | `runtime/chrome.py` | APP_WINDOW |
