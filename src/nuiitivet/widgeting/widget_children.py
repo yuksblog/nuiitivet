@@ -91,22 +91,12 @@ class ChildContainerMixin:
 
         Args:
             widget: The child to add.
+
+        Raises:
+            RuntimeError: If the children are at ``max_children`` and the
+                overflow policy is ``"error"``. The child is left unlinked.
         """
-        try:
-            self._children_store.add(widget)
-            return
-        except Exception:
-            exception_once(logger, "children_store_add_exc", "ChildrenStore.add failed")
-        try:
-            widget._parent = self
-        except Exception:
-            exception_once(logger, "children_store_set_parent_exc", "Failed to set widget._parent")
-        app = getattr(self, "_app", None)
-        if app is not None:
-            try:
-                widget.mount(app)
-            except Exception:
-                exception_once(logger, "children_store_mount_child_exc", "widget.mount failed in fallback add_child")
+        self._children_store.add(widget)
 
     def remove_child(self, widget_or_index) -> None:
         """Remove a child and clear its parent link. A child that has an app unmounts.
