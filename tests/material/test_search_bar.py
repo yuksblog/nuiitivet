@@ -517,7 +517,7 @@ class TestDockedSearchBar:
         assert docked._core._editable._handle_key("enter", 0) is False
 
     def test_popup_is_anchored_to_the_bar_not_the_pane(self):
-        """The anchor rect is re-resolved per layout, so it tracks the margin."""
+        """The popup follows its anchor, so anchoring to the bar tracks the margin."""
         docked = self._docked()
         pane = docked.build()
         # The pane's child is the popup wrapper, and PopupBox is coextensive
@@ -967,6 +967,41 @@ async def test_tab_still_reaches_the_icon_buttons(nuiitivet_app) -> None:
         reached.append(case.focused_owner())
     assert case.bar._core.leading_icon in reached
     assert case.bar._core.trailing_icon in reached
+
+
+async def test_the_container_follows_the_bar_through_its_focus_margin_animation(nuiitivet_app) -> None:
+    case = _Suggestions(nuiitivet_app)
+    core = case.bar._core
+    pane = core.parent.parent if core.parent is not None else None
+    assert isinstance(pane, _SearchPane)
+    before = core.global_visual_rect
+
+    case.app.click(key="docked")
+    await case.app.wait_for(lambda: pane._margin.value == pane._margin.target)
+    await case.app.idle()
+
+    bar = core.global_visual_rect
+    container = case.bar._container.global_visual_rect
+    assert before is not None and bar is not None and container is not None
+    assert bar[2] > before[2]
+    assert (container[0], container[2]) == (bar[0], bar[2])
+    assert container[1] == bar[1] + bar[3] + DockedSearchBarStyle().gap
+
+
+async def test_the_container_keeps_its_height_cap_when_the_window_is_resized(nuiitivet_app) -> None:
+    bar = DockedSearchBar(suggestions=[f"fruit {i}" for i in range(20)], key="docked")
+    app = nuiitivet_app(Column([bar]), size=(480, 600))
+    app.click(key="docked")
+    await app.idle()
+    ratio = DockedSearchBarStyle().max_height_ratio
+    rect = bar._container.global_layout_rect
+    assert rect is not None and rect[3] == int(600 * ratio)
+
+    app.resize(480, 450)
+    await app.idle()
+
+    rect = bar._container.global_layout_rect
+    assert rect is not None and rect[3] == int(450 * ratio)
 
 
 async def test_the_active_suggestion_shows_a_state_layer_and_no_focus_ring(nuiitivet_app) -> None:

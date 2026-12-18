@@ -93,17 +93,19 @@ flowchart LR
     pointer[the pointer events]
     alignment["layout/<br>alignment.py"]
     measure["layout/<br>measure.py"]
+    utils["layout/<br>layout_utils.py"]
 
     callers & dsoverlay -- "choose where the content sits" --> position
     overlay -- "hands the composer where the content sits" --> composer
     composer -- "places the content it paints" --> position
     position -- "reads an anchor's rect at each layout" --> callers
+    position -- "has its content placed again when the anchor's rect moves" --> utils
     position -- "reads where a pointer event happened" --> pointer
     position -- "reads an anchor in the nine points" --> alignment
     position -- "measures the content" --> measure
 
     classDef endpoint fill:none
-    class callers,dsoverlay,pointer,alignment,measure endpoint
+    class callers,dsoverlay,pointer,alignment,measure,utils endpoint
 ```
 
 #### The content stays off the obstacles
