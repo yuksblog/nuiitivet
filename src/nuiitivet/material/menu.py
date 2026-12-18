@@ -181,6 +181,13 @@ class MenuItem(InteractiveWidget):
         self._selected = bool(selected)
         self._apply_style(self._menu_style)
 
+    def _apply_disabled(self, value: bool) -> None:
+        super()._apply_disabled(value)
+        # Clickable.__init__ sets the first value before the content exists;
+        # __init__ applies the style itself once the content is built.
+        if self._label_widget is not None:
+            self._apply_style(self._menu_style)
+
     def _semantics(self) -> Semantics | None:
         return Semantics(
             role=SemanticsRole.MENU_ITEM,
@@ -309,17 +316,22 @@ class MenuItem(InteractiveWidget):
         if self._selected and self.disabled and style.selected_disabled_background_opacity is not None:
             self.bgcolor = with_opacity(style.selected_background, float(style.selected_disabled_background_opacity))
 
+        # Each recoloured child replays its last recording until it is invalidated itself.
         if self._leading_icon_widget is not None:
             self._leading_icon_widget._style = IconStyle(color=icon_color)
+            self._leading_icon_widget.invalidate()
 
         if self._label_widget is not None:
             self._label_widget._style = TextStyle(color=foreground)
+            self._label_widget.invalidate()
 
         if self._trailing_text_widget is not None:
             self._trailing_text_widget._style = TextStyle(color=trailing_text_color)
+            self._trailing_text_widget.invalidate()
 
         if self._trailing_icon_widget is not None:
             self._trailing_icon_widget._style = IconStyle(color=icon_color)
+            self._trailing_icon_widget.invalidate()
 
         self.invalidate()
 
