@@ -1114,7 +1114,6 @@ class Window:
             )
 
         app._register_window(self)
-        self._notify_visibility_changed()
         return self
 
     def close(self) -> None:
