@@ -96,6 +96,26 @@ def test_an_entry_carries_the_rect_the_widget_is_painted_at() -> None:
     assert entry.rect[1] > 0
 
 
+def test_an_active_descendant_the_tree_does_not_hold_is_dropped() -> None:
+    from nuiitivet.widgeting.widget import Widget
+    from nuiitivet.widgets.semantics import Semantics, SemanticsNode, attach_semantics
+
+    option = Button("apple", on_click=lambda: None)
+    pointing: list[Optional[int]] = [None]
+    field = Widget()
+    attach_semantics(
+        field, SemanticsNode(lambda: Semantics(role=SemanticsRole.COMBO_BOX, active_descendant=pointing[0]))
+    )
+    window = _mounted(Column([field, option]))
+    assert option.semantics_node is not None
+
+    pointing[0] = option.semantics_node.id
+    assert _only(window.semantics_tree(), SemanticsRole.COMBO_BOX).semantics.active_descendant == pointing[0]
+
+    pointing[0] = option.semantics_node.id + 1000
+    assert _only(window.semantics_tree(), SemanticsRole.COMBO_BOX).semantics.active_descendant is None
+
+
 def test_semantics_labels_a_control_that_has_no_text() -> None:
     close = IconButton("close", on_click=lambda: None).modifier(semantics(label="Close"))
 

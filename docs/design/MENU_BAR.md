@@ -168,8 +168,7 @@ flowchart LR
 
 #### A popup opens and closes
 
-The open popup, from the title that opens it to the overlay that dismisses
-it.
+The open popup, from the title that opens it to the focus it leaves behind.
 
 ```mermaid
 flowchart LR
@@ -177,14 +176,16 @@ flowchart LR
     bar["menubar/<br>bar.py"]
     overlay[the overlay]
     clickable[the clickable modifier]
+    window[the window]
 
     widgets -- "drive which popup is open" --> bar
     bar -- "shows and closes the popup under its title" --> overlay
     overlay -- "removes the popup it dismissed" --> bar
     clickable -- "a click on the bar that no title takes" --> bar
+    bar -- "gives the focus back to the title" --> window
 
     classDef endpoint fill:none
-    class widgets,overlay,clickable endpoint
+    class widgets,overlay,clickable,window endpoint
 ```
 
 #### The bar takes its colours
@@ -246,7 +247,7 @@ flowchart LR
 | `menubar/bar.py` | `MenuBarWidget`: the row of titles, the open popup and the shortcut bindings of a window's menu |
 | `menubar/style.py` | `MenuBarStyle`, held by the model's root: the bar's geometry and its per-instance colour overrides |
 | the palette | the colours of the bar and its popups, which each theme puts among its extensions: `menubar/theme_data.py` ([THEME.md](THEME.md)) |
-| the window | the window that inserts the default slot, and the lookup that finds it from a widget: `runtime/window.py` and `widgeting/context_lookup.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
+| the window | the window the bar renders in, and the lookup that finds it from a widget: `runtime/window.py` and `widgeting/context_lookup.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
 | `menubar/controller.py` | picks the active slot and runs the activation (Overview) |
 | The Model | the entries the bar shows (Overview) |
 | the design system's widgets | the widgets the bar builds its titles and its popups from: a design system's control base, text, symbols and menu, with their styles ([MATERIAL.md](MATERIAL.md)) |

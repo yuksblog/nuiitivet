@@ -39,6 +39,7 @@ _gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
 
 _WM_NULL = 0x0000
 _WM_DESTROY = 0x0002
+_WM_TIMER = 0x0113
 _WM_LBUTTONDBLCLK = 0x0203
 _WM_RBUTTONUP = 0x0205
 
@@ -58,6 +59,12 @@ _CLASS_NAME = "NuiitivetTrayWindow"
 _ICON_UID = 1
 _READY_TIMEOUT = 5.0
 _STOP_TIMEOUT = 2.0
+
+# After an Explorer restart the new taskbar can refuse the icon while it is still
+# starting. A few short tries ride that out; the next TaskbarCreated starts over.
+_READD_TIMER_ID = 1
+_READD_RETRIES = 3
+_READD_RETRY_INTERVAL_MS = 1000
 
 
 class _ICONINFO(ctypes.Structure):
@@ -79,6 +86,10 @@ _user32.DestroyWindow.restype = wintypes.BOOL
 _user32.DestroyWindow.argtypes = [wintypes.HWND]
 _user32.PostQuitMessage.restype = None
 _user32.PostQuitMessage.argtypes = [ctypes.c_int]
+_user32.SetTimer.restype = ctypes.c_size_t
+_user32.SetTimer.argtypes = [wintypes.HWND, ctypes.c_size_t, wintypes.UINT, ctypes.c_void_p]
+_user32.KillTimer.restype = wintypes.BOOL
+_user32.KillTimer.argtypes = [wintypes.HWND, ctypes.c_size_t]
 _user32.SetForegroundWindow.restype = wintypes.BOOL
 _user32.SetForegroundWindow.argtypes = [wintypes.HWND]
 _user32.GetCursorPos.restype = wintypes.BOOL
@@ -164,8 +175,10 @@ class TrayWin32Bridge:
         self._hicon: Optional[int] = None
         self._owns_icon = False
         self._taskbar_created = 0
+        self._readd_retries_left = 0
         self._error: Optional[Exception] = None
         self._ready = threading.Event()
+        self._stop_requested = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self._wndproc: Any = None
         self._subscription: Any = None
@@ -189,8 +202,9 @@ class TrayWin32Bridge:
         _active = self
 
     def uninstall(self) -> None:
-        """Remove the icon and stop the tray thread."""
+        """Remove the icon and stop the tray thread, also after a failed :meth:`install`."""
         global _active
+        self._stop_requested.set()
         if _active is self:
             _active = None
         subscription, self._subscription = self._subscription, None
@@ -253,6 +267,9 @@ class TrayWin32Bridge:
                 return
             finally:
                 self._ready.set()
+            if self._stop_requested.is_set():
+                # uninstall() ran before the window existed, so it posted no stop message.
+                self._remove(self._hwnd)
             _w.run_message_loop()
         finally:
             if self._owns_icon and self._hicon:
@@ -263,7 +280,7 @@ class TrayWin32Bridge:
 
     def _on_message(self, hwnd: int, message: int, wparam: int, lparam: int) -> int:
         try:
-            if self._handle(hwnd, message, lparam):
+            if self._handle(hwnd, message, wparam, lparam):
                 return 0
         except Exception:
             logger.exception("tray window procedure raised")
@@ -271,7 +288,7 @@ class TrayWin32Bridge:
         result: int = _user32.DefWindowProcW(hwnd, message, wparam, lparam)
         return result
 
-    def _handle(self, hwnd: int, message: int, lparam: int) -> bool:
+    def _handle(self, hwnd: int, message: int, wparam: int, lparam: int) -> bool:
         if message == _WM_ICON_EVENT:
             event = lparam & 0xFFFF
             if event == _WM_RBUTTONUP:
@@ -288,18 +305,46 @@ class TrayWin32Bridge:
             self._show_balloon()
             return True
         if message == _WM_STOP:
-            _w.shell32.Shell_NotifyIconW(_w.NIM_DELETE, ctypes.byref(self._icon_data(0)))
-            _user32.DestroyWindow(hwnd)
+            self._remove(hwnd)
             return True
         if message == _WM_DESTROY:
             self._hwnd = None
             _user32.PostQuitMessage(0)
             return True
+        if message == _WM_TIMER and wparam == _READD_TIMER_ID:
+            self._readd(hwnd, first=False)
+            return True
         if self._taskbar_created and message == self._taskbar_created:
-            # Explorer restarted and dropped every icon.
-            self._add_icon()
+            # Explorer restarted and dropped every icon, or the taskbar was rebuilt and kept it.
+            self._readd_retries_left = _READD_RETRIES
+            self._readd(hwnd, first=True)
             return True
         return False
+
+    def _readd(self, hwnd: int, first: bool) -> None:
+        """Put the icon back after a ``TaskbarCreated``; while refused, try again on a timer until the tries run out.
+
+        Reports the first try's outcome to the ``TrayIcon``, and a later try only when it succeeds.
+        """
+        showing = self._add_icon() or self._add_icon(_w.NIM_MODIFY)
+        if showing or self._readd_retries_left <= 0:
+            self._readd_retries_left = 0
+            _user32.KillTimer(hwnd, _READD_TIMER_ID)
+        else:
+            self._readd_retries_left -= 1
+            # One timer id: a TaskbarCreated during a retry replaces the timer instead of adding one.
+            _user32.SetTimer(hwnd, _READD_TIMER_ID, _READD_RETRY_INTERVAL_MS, None)
+        if showing or first:
+            tray = self._tray
+            self._hop(lambda: tray._set_showing(self, showing))
+
+    def _remove(self, hwnd: Optional[int]) -> None:
+        """Take the icon out of the notification area and destroy the window, ending the message loop.
+
+        Destroying the window also kills its re-add timer.
+        """
+        _w.shell32.Shell_NotifyIconW(_w.NIM_DELETE, ctypes.byref(self._icon_data(0)))
+        _user32.DestroyWindow(hwnd)
 
     def _icon_data(self, flags: int) -> Any:
         data = _w.NOTIFYICONDATAW()
@@ -312,12 +357,12 @@ class TrayWin32Bridge:
     def _tooltip_text(self) -> str:
         return str(read_value(self._tray.tooltip) or "")[:127]
 
-    def _add_icon(self) -> bool:
+    def _add_icon(self, op: int = _w.NIM_ADD) -> bool:
         data = self._icon_data(_w.NIF_MESSAGE | _w.NIF_ICON | _w.NIF_TIP)
         data.uCallbackMessage = _WM_ICON_EVENT
         data.hIcon = self._hicon
         data.szTip = self._tooltip_text()
-        return bool(_w.shell32.Shell_NotifyIconW(_w.NIM_ADD, ctypes.byref(data)))
+        return bool(_w.shell32.Shell_NotifyIconW(op, ctypes.byref(data)))
 
     def _load_icon(self) -> Tuple[Optional[int], bool]:
         """Return the ``HICON`` and whether this bridge must destroy it."""

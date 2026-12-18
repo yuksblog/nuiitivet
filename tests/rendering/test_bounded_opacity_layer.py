@@ -359,10 +359,11 @@ def test_a_rail_item_reaches_as_far_as_its_badge(nuiitivet_app: Any) -> None:
     assert button._badge_rect is not None
     bx, by, bw, bh = button._badge_rect
     button._badge_rect = (width - bw // 2, -6, bw, bh)
+    button._badge_widget.set_layout_rect(width - bw // 2, -6, bw, bh)
 
-    outsets = button._drawn_outsets()
+    bounds = subtree_paint_bounds(button, 0, 0, width, height)
 
-    assert outsets is not None and outsets[1] >= 6 and outsets[2] >= bw - bw // 2
+    assert bounds is not None and bounds[1] <= -6 and bounds[2] >= width - bw // 2 + bw
 
 
 def test_a_scrollbar_shorter_than_its_minimum_thumb_reaches_past_both_ends() -> None:

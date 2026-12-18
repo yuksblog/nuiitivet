@@ -19,10 +19,10 @@ from nuiitivet._interaction.perception import visible_rect
 
 from .comments import Comments
 from .gesture import (
-    accel_held,
     app_windows,
     child_toward,
     chord_held,
+    ctrl_or_cmd_held,
     invalidate,
     parent_of,
     pick,
@@ -211,7 +211,7 @@ class CommentMode:
 
         if key == _LAYOUT_KEY and chord and getattr(app, "_layout_edit_mode", None) is not None:
             return False
-        if key == "enter" and accel_held(modifier_keys):
+        if key == "enter" and ctrl_or_cmd_held(modifier_keys):
             # The send key of every chat box: from the field it keeps the text and sends in one press.
             self._write(app)
             self._send(app)
@@ -232,9 +232,9 @@ class CommentMode:
                 self._mark(app, self.hovered)
         elif key == "z" and chord:
             self._stepped(app, self._comments.redo())
-        elif key == "z" and accel_held(modifier_keys):
+        elif key == "z" and ctrl_or_cmd_held(modifier_keys):
             self._stepped(app, self._comments.undo())
-        elif key == "backspace" and accel_held(modifier_keys):
+        elif key == "backspace" and ctrl_or_cmd_held(modifier_keys):
             self._comments.clear()
             self._changed(app)
         elif key in _DELETE_KEYS:

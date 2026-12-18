@@ -311,6 +311,27 @@ async def test_the_arrows_move_and_enter_picks(nuiitivet_app) -> None:
     assert dropdown._field.should_show_focus_ring is True
 
 
+async def test_the_keyboard_picks_in_a_dropdown_inside_a_dialog(nuiitivet_app) -> None:
+    value: State[Rule | None] = State(Rule.LINEAR)
+    dropdown = DropdownField(OPTIONS, value=value, key="rule")
+    app = nuiitivet_app(Column([]), size=(600, 500))
+    app.window.overlay.show(Column([dropdown], padding=16), backdrop=True)
+    await app.idle()
+    assert _field_focused(dropdown)
+
+    app.key("enter")
+    await app.idle()
+    assert _focused_label(dropdown) == "Linear"
+    app.key("down")
+    await app.idle()
+    assert _focused_label(dropdown) == "Step"
+    app.key("enter")
+    await app.idle()
+
+    assert value.value is Rule.STEP
+    assert _field_focused(dropdown)
+
+
 async def test_escape_closes_with_no_change_and_returns_the_focus(nuiitivet_app) -> None:
     value: State[Rule | None] = State(Rule.LINEAR)
     changes: list[Rule] = []
@@ -341,6 +362,66 @@ async def test_escape_closes_a_menu_opened_by_the_pointer(nuiitivet_app) -> None
 
     assert not dropdown._is_open.value
     assert _field_focused(dropdown)
+
+
+async def test_an_outside_click_closing_a_keyboard_opened_menu_returns_the_focus(nuiitivet_app) -> None:
+    dropdown = DropdownField(OPTIONS, value=Rule.LINEAR, key="rule")
+    app = await _mount(nuiitivet_app, dropdown)
+    app.key("tab")
+    app.key("enter")
+    await app.idle()
+    assert _focused_label(dropdown) == "Linear"
+
+    app.click(x=500, y=400)
+    await app.wait_for(lambda: not dropdown._is_open.value)
+    assert _field_focused(dropdown)
+    # A pointer closed the menu: the field takes the focus with no ring.
+    assert dropdown._field.should_show_focus_ring is False
+
+
+async def test_an_outside_click_closing_a_pointer_opened_menu_leaves_no_focus(nuiitivet_app) -> None:
+    dropdown = DropdownField(OPTIONS, value=Rule.LINEAR, key="rule")
+    app = await _mount(nuiitivet_app, dropdown)
+    app.click(key="rule")
+    await app.idle()
+    assert _is_open(dropdown)
+
+    app.click(x=500, y=400)
+    await app.wait_for(lambda: not dropdown._is_open.value)
+    assert app.window._focused_node is None
+
+
+async def test_an_app_closing_a_keyboard_opened_menu_returns_the_focus(nuiitivet_app) -> None:
+    dropdown = DropdownField(OPTIONS, value=Rule.LINEAR, key="rule")
+    app = await _mount(nuiitivet_app, dropdown)
+    app.key("tab")
+    app.key("enter")
+    await app.idle()
+    assert _focused_label(dropdown) == "Linear"
+
+    dropdown._is_open.value = False
+    await app.idle()
+
+    assert not _is_open(dropdown)
+    assert _field_focused(dropdown)
+    assert dropdown._field.should_show_focus_ring is True
+
+
+async def test_disabling_a_dropdown_whose_menu_holds_the_focus_leaves_no_focus(nuiitivet_app) -> None:
+    disabled = State(False)
+    dropdown = DropdownField(OPTIONS, value=Rule.LINEAR, disabled=disabled, key="rule")
+    app = await _mount(nuiitivet_app, dropdown)
+    app.key("tab")
+    app.key("enter")
+    await app.idle()
+    assert _focused_label(dropdown) == "Linear"
+
+    disabled.value = True
+    await app.idle()
+
+    assert not _is_open(dropdown)
+    assert not _field_focused(dropdown)
+    assert app.window._focused_node is None
 
 
 async def test_typing_changes_nothing(nuiitivet_app) -> None:

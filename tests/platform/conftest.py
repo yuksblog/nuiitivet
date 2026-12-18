@@ -2,14 +2,33 @@
 
 from __future__ import annotations
 
+import importlib.util
 import shutil
 import subprocess
 import sys
-from typing import Iterator
+from typing import Any, Callable, Iterator
 
 import pytest
 
 _TIMEOUT = 5.0
+
+
+@pytest.fixture
+def load_module(monkeypatch: pytest.MonkeyPatch) -> Callable[[str], Any]:
+    """Run a fresh copy of a module, in ``sys.modules`` for this test only.
+
+    Loads a platform module under fakes of the platform it guards on.
+    """
+
+    def load(name: str) -> Any:
+        spec = importlib.util.find_spec(name)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        monkeypatch.setitem(sys.modules, name, module)
+        spec.loader.exec_module(module)
+        return module
+
+    return load
 
 
 @pytest.fixture

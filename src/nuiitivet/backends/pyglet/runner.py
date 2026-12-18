@@ -43,7 +43,8 @@ from .window_placement import apply_initial_position
 
 from nuiitivet.observable.runtime import set_clock
 from nuiitivet.runtime.threading import set_ui_thread
-from nuiitivet.common.logging_once import debug_once, exception_once, warning_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import debug_once, exception_once, exception_once_per_exc, warning_once
 from nuiitivet.runtime.renderer import RendererError, RendererMode
 from nuiitivet.runtime.ui_scale import resolve_ui_scale
 from nuiitivet.widgeting.callbacks import drop_pending_tasks
@@ -732,8 +733,11 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
         if gpu_enabled and gr_context is not None and GL is not None:
             try:
                 ok = bool(draw_gpu_frame(win, gr_context, GL, skia))
-            except Exception:
-                exception_once(logger, "pyglet_on_draw_gpu_frame_exc", "draw_gpu_frame raised")
+            except Exception as exc:
+                # The layout and the paint of the tree run inside, the app's widgets among it.
+                owner = type(win.root).__name__
+                exception_once_per_exc(logger, f"pyglet_on_draw_gpu_frame_exc:{owner}", "draw_gpu_frame raised")
+                report_contained(exc, owner=owner, site="frame")
                 ok = False
             if ok:
                 return

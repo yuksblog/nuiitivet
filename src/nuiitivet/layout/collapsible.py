@@ -36,7 +36,8 @@ from typing import TYPE_CHECKING, Literal, Optional, Tuple, Union
 from nuiitivet.rendering.padding import PaddingLike
 from nuiitivet.animation.animatable import Animatable
 from nuiitivet.animation.motion import BezierMotion, Motion
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
 from nuiitivet.layout.alignment import normalize_alignment
 from nuiitivet.layout.measure import preferred_size as measure_preferred_size
 from nuiitivet.observable.protocols import StateBase
@@ -421,12 +422,12 @@ class Collapsible(FocusTraversalBlocker, Widget):
         try:
             child.set_last_rect(cx, cy, cw, ch)
             child.paint(canvas, cx, cy, cw, ch)
-        except Exception:
-            exception_once(
-                logger,
-                "collapsible_child_paint_exc",
-                "Collapsible child paint raised",
+        except Exception as exc:
+            owner = type(child).__name__
+            exception_once_per_exc(
+                logger, f"collapsible_child_paint_exc:{owner}", "Collapsible child paint raised (child=%s)", owner
             )
+            report_contained(exc, owner=owner, site="paint()")
         finally:
             if clip_saved:
                 try:

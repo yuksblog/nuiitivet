@@ -170,15 +170,10 @@ class Clickable(InteractionHostMixin, FocusTraversalBlocker, Box):
             self.state.pointer_position = None
             self.state.press_position = None
 
-            # Best-effort blur.
-            self.state.focused = False
+            # The node writes `focused`, so its focus-change callbacks run.
             node = self.get_node(FocusNode)
-            if node is not None and isinstance(node, FocusNode):
-                try:
-                    node._set_focused(False)
-                except Exception:
-                    # Avoid hard failure on private API mismatch.
-                    pass
+            if isinstance(node, FocusNode):
+                node.release_focus()
 
         self._mouse_cursor_changed()
         self.invalidate()

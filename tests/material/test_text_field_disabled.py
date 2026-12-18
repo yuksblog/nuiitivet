@@ -1,4 +1,7 @@
-"""A disabled TextField, or one in error, paints the MD3 state colours, in both styles."""
+"""A disabled TextField, or one in error, paints the MD3 state colours, in both styles.
+
+A field disabled while it holds the focus gives the focus up and takes no more keys.
+"""
 
 from __future__ import annotations
 
@@ -229,3 +232,27 @@ def _holds(px: Any, rect: Tuple[int, int, int, int], rgba: Tuple[int, int, int, 
     x, y, w, h = rect
     region = px[y : y + h, x : x + w]
     return bool((region == rgba).all(axis=2).any())
+
+
+def test_a_field_disabled_while_focused_takes_no_more_keys(nuiitivet_app) -> None:
+    value = State("abc")
+    disabled = State(False)
+    focus_changes: list[bool] = []
+    field = TextField(
+        value,
+        disabled=disabled,
+        width=240,
+        key="field",
+        on_focus_change=lambda focused, _: focus_changes.append(focused),
+    )
+    app = _mount(nuiitivet_app, field)
+    app.type("x", key="field")
+    assert value.value == "abcx"
+
+    disabled.value = True
+    result = app.type("y", require_handled=False)
+
+    assert result["handled"] is False
+    assert value.value == "abcx"
+    assert app.window._focused_node is None
+    assert focus_changes[-1] is False

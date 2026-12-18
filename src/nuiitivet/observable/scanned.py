@@ -17,8 +17,10 @@ from __future__ import annotations
 import logging
 from typing import Callable, TypeVar
 
+from nuiitivet.common.contained import report_contained
 from nuiitivet.common.logging_once import exception_once_per_exc
 
+from .equality import qualified_name
 from .protocols import ReadOnlyStateProtocol
 from .wrapper import SourceSubscribingState, _untracked
 
@@ -78,12 +80,13 @@ class ScannedState(SourceSubscribingState[TIn, TAcc]):
     def _on_source_changed(self, value: TIn) -> None:
         try:
             accumulated = _untracked(lambda: self._fn(self._held_value, value))
-        except Exception:
+        except Exception as exc:
             exception_once_per_exc(
                 logger,
                 "scan_fn_raised",
                 "scan function raised; the accumulator was left unchanged",
             )
+            report_contained(exc, owner=qualified_name(self._fn), site="scan function")
             return
         # No equality check of our own: an accumulator that folds to the same
         # value twice is a legitimate emission -- the fold ran.

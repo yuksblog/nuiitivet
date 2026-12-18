@@ -5,7 +5,8 @@ import inspect
 import logging
 from typing import Optional, Tuple
 
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
 from nuiitivet.widgeting.unlaid_child import warn_child_without_rect
 
 from ..rendering.sizing import SizingLike
@@ -58,9 +59,16 @@ class WillPopScope(Widget):
                         result = await result
                     if not bool(result):
                         return False
-                except Exception:
+                except Exception as exc:
                     # Fail open to avoid trapping navigation.
-                    exception_once(_logger, "will_pop_child_handle_back_exc", "Child handle_back_event raised")
+                    owner = type(child).__name__
+                    exception_once_per_exc(
+                        _logger,
+                        f"will_pop_child_handle_back_exc:{owner}",
+                        "Child handle_back_event raised (child=%s)",
+                        owner,
+                    )
+                    report_contained(exc, owner=owner, site="handle_back_event")
                     return True
 
         if self._handling:
@@ -72,8 +80,9 @@ class WillPopScope(Widget):
             if inspect.isawaitable(result):
                 return bool(await result)
             return bool(result)
-        except Exception:
-            exception_once(_logger, "will_pop_callback_exc", "on_will_pop callback raised")
+        except Exception as exc:
+            exception_once_per_exc(_logger, "will_pop_callback_exc", "on_will_pop callback raised")
+            report_contained(exc, owner=type(self).__name__, site="on_will_pop")
             return True
         finally:
             self._handling = False
@@ -119,8 +128,10 @@ class WillPopScope(Widget):
             child.set_last_rect(x, y, width, height)
             self._pass_paint_hints(child)
             child.paint(canvas, x, y, width, height)
-        except Exception:
-            exception_once(_logger, "will_pop_child_paint_exc", "Child paint raised")
+        except Exception as exc:
+            owner = type(child).__name__
+            exception_once_per_exc(_logger, f"will_pop_child_paint_exc:{owner}", "Child paint raised (child=%s)", owner)
+            report_contained(exc, owner=owner, site="paint()")
 
     def hit_test(self, x: int, y: int):
         child = self._child()

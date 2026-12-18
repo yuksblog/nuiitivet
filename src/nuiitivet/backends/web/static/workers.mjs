@@ -45,6 +45,7 @@ export function startWorkers(config, pageUrl) {
       bundle,
       packages: config.packages,
       modules: config.workers,
+      entry: config.entry,
     });
     return handle;
   }

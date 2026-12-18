@@ -155,8 +155,9 @@ class OverlayPosition:
         """Place content relative to a widget's screen rect.
 
         ``content_anchor`` on the content is lined up with ``target_anchor`` on
-        the anchor widget. The rect is resolved lazily on every layout pass, so
-        the content follows the anchor as it moves.
+        the anchor widget. The content is placed again in any frame whose
+        layout moved the anchor or changed its size, so it follows an anchor
+        that animates.
 
         Args:
             rect_provider: Callable returning the anchor widget's absolute screen
@@ -434,7 +435,22 @@ class _AnchoredPositionedContent(Widget):
         self._offset = offset
         self._flip = flip
         self._shift = shift
+        # The anchor rect the last layout placed the child against.
+        self._anchor_read: Optional[Tuple[float, float, float, float]] = None
         self.add_child(child)
+
+    def on_mount(self) -> None:
+        super().on_mount()
+        watch_placement_inputs(self)
+
+    def on_unmount(self) -> None:
+        unwatch_placement_inputs(self)
+        super().on_unmount()
+
+    def placement_inputs_changed(self) -> bool:
+        """Whether the anchor has moved or changed size since the last layout; an anchor with no rect has not."""
+        rect = self._rect_provider()
+        return rect is not None and rect != self._anchor_read
 
     def preferred_size(
         self,
@@ -447,7 +463,7 @@ class _AnchoredPositionedContent(Widget):
         super().layout(width, height)
         child = self._child
         cw, ch = _measure_preferred_size(child)
-        rect = self._rect_provider()
+        rect = self._anchor_read = self._rect_provider()
         if rect is None:
             child.layout(cw, ch)
             child.set_layout_rect(0, 0, cw, ch)

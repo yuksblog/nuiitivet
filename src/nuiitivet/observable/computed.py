@@ -4,6 +4,7 @@ import logging
 import threading
 from typing import Any, Callable, List, Optional, Set, TypeVar, TYPE_CHECKING
 
+from nuiitivet.common.contained import report_contained
 from nuiitivet.common.logging_once import debug_once, exception_once_per_exc
 from nuiitivet.runtime.threading import is_ui_thread
 
@@ -104,7 +105,7 @@ class ComputedState(StateBase[T]):
         token = _tracking_context.set(self)
         try:
             new_value = self._compute()
-        except Exception:
+        except Exception as exc:
             # Keyed by the failure itself, so two broken derivations are
             # reported separately and one that keeps failing stays a single
             # line -- the compute function's name cannot do that job, since two
@@ -114,6 +115,7 @@ class ComputedState(StateBase[T]):
                 "computed_fn_raised",
                 "Computed function raised; keeping the previous value",
             )
+            report_contained(exc, owner=qualified_name(self._compute), site="computed function")
         finally:
             _tracking_context.reset(token)
 

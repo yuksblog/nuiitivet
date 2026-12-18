@@ -47,6 +47,7 @@ from nuiitivet.input.codes import (
     MOD_SHIFT,
     text_motion_for_key,
 )
+from nuiitivet.input.codes import resolve_modifiers as _resolve_accel
 from nuiitivet.input.shortcut import normalize_key_name
 
 logger = logging.getLogger(__name__)
@@ -143,10 +144,11 @@ class ActionObserver(Protocol):
 
 
 def resolve_modifiers(modifiers: Any) -> int:
-    """Coerce a modifier spec to an int mask.
+    """Coerce a modifier spec to the physical int mask a backend would send.
 
-    Accepts an int (returned as-is), or an iterable of names
-    (``["ctrl", "shift"]``) resolved via :data:`_MODIFIER_NAMES`.
+    Accepts an int mask, or an iterable of names (``["ctrl", "shift"]``)
+    resolved via :data:`_MODIFIER_NAMES`. ``MOD_ACCEL`` in either form becomes
+    the platform's accelerator, Cmd on macOS and Ctrl elsewhere.
 
     Raises:
         ValueError: If a name is not a recognized modifier.
@@ -154,19 +156,17 @@ def resolve_modifiers(modifiers: Any) -> int:
     if modifiers is None:
         return 0
     if isinstance(modifiers, int):
-        return modifiers
-    mask = 0
-    for name in modifiers:
-        try:
-            mask |= _MODIFIER_NAMES[str(name).strip().lower()]
-        except KeyError as exc:
-            known = ", ".join(sorted(_MODIFIER_NAMES))
-            raise ValueError(f"unknown modifier {name!r}; expected one of: {known}") from exc
+        mask = modifiers
+    else:
+        mask = 0
+        for name in modifiers:
+            try:
+                mask |= _MODIFIER_NAMES[str(name).strip().lower()]
+            except KeyError as exc:
+                known = ", ".join(sorted(_MODIFIER_NAMES))
+                raise ValueError(f"unknown modifier {name!r}; expected one of: {known}") from exc
     # Synthesized input stands in for a backend, and backends never emit the
-    # logical ``MOD_ACCEL`` bit — resolve it to the platform's physical mask so
-    # ``"accel"`` actually matches ``Shortcut`` bindings.
-    from nuiitivet.input.codes import resolve_modifiers as _resolve_accel
-
+    # logical ``MOD_ACCEL`` bit: unresolved, no ``Shortcut`` would match it.
     return _resolve_accel(mask)
 
 
@@ -411,9 +411,10 @@ def settle(
 
     An action mutates States; the visible effect (and any layout change)
     lands on the *next* frame. To make the immediately-following ``describe_tree``
-    / ``screenshot`` observe the settled state, run the frame-start queues, then
-    a layout pass so ``global_layout_rect`` is current. Runs on the UI thread;
-    never paints (perception needs geometry, not pixels).
+    / ``screenshot`` observe the settled state, run what a frame runs before its
+    paint: the frame-start queues, a layout pass so ``global_layout_rect`` is
+    current, then the window's focus upkeep. Runs on the UI thread; never paints
+    (perception needs geometry, not pixels).
 
     Args:
         app: The running app.
@@ -422,9 +423,11 @@ def settle(
             ``app.invalidate()``. Default off, because a long-lived session must
             survive a bad frame and re-settles on the next call; a test must fail
             on one, or it asserts against a stale tree and passes.
-        max_passes: Cap on the strict pass count, so a size callback that resizes
-            what it measures raises instead of looping forever. Ignored when
-            ``strict`` is off.
+        max_passes: Cap on the strict passes, so a size callback that resizes
+            what it measures, or a focus that keeps moving, raises instead of
+            looping forever. The rounds of size callbacks and the passes a
+            focus move forces each have this cap. Ignored when ``strict`` is
+            off.
         before_pass: Called in every pass, before the builds. The
             hook a driver needs to advance whatever *it* owns between passes --
             the test harness pumps its clock's zero-delay queue here, so a
@@ -444,15 +447,16 @@ def settle(
     from nuiitivet.layout.layout_utils import layout_frame
     from nuiitivet.widgeting.frame_start import run_frame_queues
 
-    def _layout(root: Any) -> None:
+    def _layout(root: Any) -> bool:
         try:
             layout_frame(root, int(app.width), int(app.height), root_pass=True)
         except Exception:
             logger.debug("settle: layout pass failed", exc_info=True)
         try:
-            _reveal_focus(app)
+            return _finish_layout(app, strict=False)
         except Exception:
-            logger.debug("settle: focus reveal failed", exc_info=True)
+            logger.debug("settle: focus upkeep failed", exc_info=True)
+            return False
 
     # Each pass stands in for the start of a frame.
     run_frame_queues(before=before_pass)
@@ -467,7 +471,8 @@ def settle(
     # following describe_tree observes the pre-callback tree.
     run_frame_queues(before=before_pass)
     root = getattr(app, "root", None)
-    if root is not None:
+    if root is not None and _layout(root):
+        run_frame_queues(before=before_pass)
         _layout(root)
 
     # Request a real repaint so the on-screen frame reflects the action too.
@@ -477,11 +482,18 @@ def settle(
         logger.debug("settle: invalidate failed", exc_info=True)
 
 
-def _reveal_focus(app: Any) -> None:
-    """Scroll the keyboard-focused widget on screen, as a frame does after its layout."""
-    reveal = getattr(app, "_reveal_focus", None)
-    if callable(reveal):
-        reveal()
+def _finish_layout(app: Any, *, strict: bool) -> bool:
+    """Run the window's focus upkeep, where a frame runs it: after the layout, before the paint.
+
+    Returns whether it moved the focus. What shows the focus then changes after
+    the layout, so the settle runs one more pass, as the next frame would.
+    """
+    finish = getattr(app, "_finish_layout", None)
+    if not callable(finish):
+        return False
+    before = getattr(app, "_focused_node", None)
+    finish(strict=strict)
+    return getattr(app, "_focused_node", None) is not before
 
 
 def _settle_strict(
@@ -498,7 +510,10 @@ def _settle_strict(
     from nuiitivet.layout.layout_utils import layout_frame
     from nuiitivet.widgeting.frame_start import run_frame_queues
 
+    refocused = False
+
     def run_pass(root: Any, *, only_if_resized: bool) -> bool:
+        nonlocal refocused
         # ``before_pass`` runs before the builds, not after: a hook that mutates
         # States (the harness pumping a cross-thread marshal) needs the same
         # pass to turn that into an updated tree, or the value lands one pass
@@ -507,20 +522,32 @@ def _settle_strict(
         if only_if_resized and not resized:
             return False
         layout_frame(root, int(app.width), int(app.height), root_pass=True)
-        _reveal_focus(app)
+        refocused = _finish_layout(app, strict=True)
         return True
 
     root = getattr(app, "root", None)
     if root is None:
         return
     run_pass(root, only_if_resized=False)
-    for _ in range(max_passes):
+    # A pass the focus upkeep forces is no round of size callbacks: each kind has its own cap.
+    resize_passes = focus_passes = 0
+    while True:
+        if refocused:
+            if focus_passes >= max_passes:
+                raise LayoutNotConvergedError(
+                    f"tree still changing after {max_passes} settle passes: the focus keeps moving"
+                )
+            focus_passes += 1
+            run_pass(root, only_if_resized=False)
+            continue
+        if resize_passes >= max_passes:
+            raise LayoutNotConvergedError(
+                f"tree still changing after {max_passes} settle passes: a size callback keeps "
+                "resizing what it measures"
+            )
+        resize_passes += 1
         if not run_pass(root, only_if_resized=True):
             return
-    raise LayoutNotConvergedError(
-        f"tree still changing after {max_passes} settle passes: a size callback keeps "
-        "resizing what it measures"
-    )
 
 
 def check_condition(

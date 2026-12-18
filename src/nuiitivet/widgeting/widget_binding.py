@@ -8,9 +8,9 @@ import weakref
 from types import MethodType
 from typing import Any, Callable, Dict, List, Optional, Protocol, Set, Tuple, TypeVar, cast
 
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
 from .binding_probe import notify_binding_probe
-from .callbacks import report_contained
 from .widget_builder import flush_scope_recompositions
 from nuiitivet.observable.protocols import DisposableProtocol, ReadOnlyStateProtocol, StateBase
 
@@ -21,6 +21,14 @@ T = TypeVar("T")
 _DEPENDENCY_ALL = object()
 _PendingEntry = Tuple[weakref.ReferenceType[Any], Set[object], Set[str]]
 _pending_invalidation: Dict[int, _PendingEntry] = {}
+
+
+def _contain(exc: Exception, widget: object, site: str) -> None:
+    """Log and report what ``widget``'s ``site`` raised, from inside the ``except`` block."""
+    owner = type(widget).__name__
+    key = f"widget_binding_contained_exc:{site}:{owner}"
+    exception_once_per_exc(_logger, key, "%s raised (widget=%s)", site, owner)
+    report_contained(exc, owner=owner, site=site)
 
 
 def _make_finalizer(key: int):
@@ -85,7 +93,7 @@ def flush_binding_invalidations(only: Optional[object] = None) -> None:
                 try:
                     result = handler(scope_id)
                 except Exception as exc:
-                    exception_once(
+                    exception_once_per_exc(
                         _logger,
                         f"widget_binding_handle_dependency_invalidation_scope_exc:{type(widget).__name__}",
                         "Exception in _handle_dependency_invalidation(scope_id=%s) for widget=%s",
@@ -106,7 +114,7 @@ def flush_binding_invalidations(only: Optional[object] = None) -> None:
                 try:
                     handler(None)
                 except Exception as exc:
-                    exception_once(
+                    exception_once_per_exc(
                         _logger,
                         f"widget_binding_handle_dependency_invalidation_all_exc:{type(widget).__name__}",
                         "Exception in _handle_dependency_invalidation(None) for widget=%s",
@@ -123,7 +131,7 @@ def flush_binding_invalidations(only: Optional[object] = None) -> None:
                         try:
                             handler(dep)
                         except Exception as exc:
-                            exception_once(
+                            exception_once_per_exc(
                                 _logger,
                                 f"widget_binding_handle_dependency_invalidation_dep_exc:{type(widget).__name__}",
                                 "Exception in _handle_dependency_invalidation(dep=%s) for widget=%s",
@@ -141,7 +149,7 @@ def flush_binding_invalidations(only: Optional[object] = None) -> None:
             try:
                 invalidate()
             except Exception as exc:
-                exception_once(
+                exception_once_per_exc(
                     _logger,
                     f"widget_binding_invalidate_exc:{type(widget).__name__}",
                     "Exception in widget.invalidate() during binding flush for widget=%s",
@@ -227,13 +235,8 @@ class BindingHostMixin:
         try:
             if hasattr(state, "value"):
                 callback(state.value)
-        except Exception:
-            exception_once(
-                _logger,
-                f"widget_binding_observe_initial_exc:{type(self).__name__}",
-                "Exception in observe initial callback for widget=%s",
-                type(self).__name__,
-            )
+        except Exception as exc:
+            _contain(exc, self, "observe callback")
         invalidates = dependency is not None or scope_id is not None
 
         if isinstance(state, StateBase) and type(callback) is MethodType and callback.__self__ is self:
@@ -257,13 +260,8 @@ class BindingHostMixin:
             notify_binding_probe(self)
             try:
                 callback(val)
-            except Exception:
-                exception_once(
-                    _logger,
-                    f"widget_binding_observe_callback_exc:{type(self).__name__}",
-                    "Exception in observe callback for widget=%s",
-                    type(self).__name__,
-                )
+            except Exception as exc:
+                _contain(exc, self, "observe callback")
             if invalidates:
                 self._invalidate_binding_dependency(dependency, scope_id)
 
@@ -328,13 +326,8 @@ class BindingHostMixin:
         if should_request_frame and callable(invalidate):
             try:
                 invalidate()
-            except Exception:
-                exception_once(
-                    _logger,
-                    f"widget_binding_request_frame_invalidate_exc:{type(self).__name__}",
-                    "Exception in invalidate() after binding change for widget=%s",
-                    type(self).__name__,
-                )
+            except Exception as exc:
+                _contain(exc, self, "invalidate() after a binding change")
         if getattr(self, "_app", None) is None:
             from .frame_start import run_frame_queues  # frame_start imports this module
 
@@ -344,13 +337,8 @@ class BindingHostMixin:
         for disposable in list(self._bindings):
             try:
                 disposable.dispose()
-            except Exception:
-                exception_once(
-                    _logger,
-                    f"widget_binding_dispose_exc:{type(self).__name__}",
-                    "Exception while disposing binding for widget=%s",
-                    type(self).__name__,
-                )
+            except Exception as exc:
+                _contain(exc, self, "a bound dispose()")
         self._bindings.clear()
 
     def on_unmount(self) -> None:
