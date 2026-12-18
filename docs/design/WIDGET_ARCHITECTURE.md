@@ -117,6 +117,7 @@ flowchart LR
     observable[observable/]
     window[the window]
     settle[the settle]
+    framestart["widgeting/<br>frame_start.py"]
     profiler[the dev profiler]
     engine["layout/<br>layout_engine.py"]
     report["common/<br>contained.py"]
@@ -135,16 +136,16 @@ flowchart LR
     widget -- "requests a frame" --> window
     widget -- "a dependency or a scope to recompose" --> builder
     builder -- "requests a frame" --> widget
-    window -- "flushes the invalidations at the frame's start" --> binding
-    window -- "flushes the recompositions at the frame's start" --> builder
-    settle -- "flushes the invalidations before its layout" --> binding
-    settle -- "flushes the recompositions before its layout" --> builder
+    window -- "runs a frame start at each frame" --> framestart
+    settle -- "runs a frame start before its layout" --> framestart
+    binding & builder -- "run a frame start of their own for a widget with no app" --> framestart
+    framestart -- "flushes the queues, or one widget's alone" --> binding & builder
     binding -- "flushes the recompositions after its own queue" --> builder
     builder -- "counts each recomposition" --> profiler
     binding & builder -- "report a failing invalidation or rebuild" --> report
 
     classDef endpoint fill:none
-    class subclass,observable,window,settle,profiler,engine,report endpoint
+    class subclass,observable,window,settle,framestart,profiler,engine,report endpoint
 ```
 
 #### A child joins its parent
@@ -293,6 +294,7 @@ flowchart LR
 | `common/contained.py` | the report of a contained failure to a test's harness ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
 | the dev profiler | the count of the updates delivered to each widget and of each recomposition: `widgeting/binding_probe.py` and `dev/profiling.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 | the settle | the pass a dev bridge action or a test runs to bring the tree up to date outside a frame: `_interaction/action.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| `widgeting/frame_start.py` | the frame start, which runs the frame-start queues in one order for a frame, a one-shot render, a settle and a widget with no app |
 | `layout/layout_engine.py` | the layout engine a container lays its children out with, and its cache ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
 | `layout/for_each.py` | `ForEach`, which reconciles its children with its items ([LAYOUT.md](LAYOUT.md)) |
 | the upward walks | the code that climbs the parent links, such as `widgeting/context_lookup.py`, `runtime/shortcut_dispatch.py` and a design system's menus ([APP_WINDOW.md](APP_WINDOW.md), [KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md), [MATERIAL.md](MATERIAL.md)) |
@@ -402,6 +404,7 @@ sequenceDiagram
     participant Wi as widgeting/<br>widget.py
     participant K as widgeting/<br>widget_kernel.py
     participant Win as the window
+    participant FS as widgeting/<br>frame_start.py
     participant B as widgeting/<br>widget_builder.py
 
     O->>H: a new value
@@ -410,7 +413,8 @@ sequenceDiagram
         H->>Bi: queues what the change invalidates
         Bi->>Wi: requests a frame, at the widget's first entry
         Wi->>Win: requests a frame
-        Win->>Bi: flushes the queue at the start of the frame
+        Win->>FS: runs the frame start
+        FS->>Bi: flushes the queue
         Bi->>Wi: the dependency or the scope the change names
         alt it names a scope, or a dependency a scope reads
             Wi->>B: queues the scopes that read it or that it names
@@ -473,6 +477,9 @@ sequenceDiagram
 - `widget_binding.py`, `widget_builder.py`, `widget_children.py`,
   `widget_input.py`, `widget_kernel.py` and `widget_lifecycle.py` import
   from `widget.py` only inside a function or under `TYPE_CHECKING`.
+- `widget_binding.py` and `widget_builder.py` import from `frame_start.py`
+  only inside a function.
+- `widget_builder.py` imports from `theme/` only inside a function.
 - `widgeting/` and `rendering/visual_bounds.py` import no design system's
   package.
 - Above `super().__init__()`, `_mounted` is `False`.
@@ -489,8 +496,8 @@ sequenceDiagram
   as a child's parent link, the store's owner and a held subscription's
   method, kept as the plain function.
 - A subtree its parent dropped is freed by reference counting.
-- The queues of pending invalidations and pending recompositions hold each
-  widget by a weak reference.
+- The queues of pending rebuilds, pending invalidations and pending
+  recompositions hold each widget by a weak reference.
 - `_paint_generation` is written by `WidgetKernel._mark_replay_dirty`
   alone.
 
@@ -556,10 +563,10 @@ flowchart LR
     code -- "rebuilds the whole subtree" --> host
     widget -- "a dependency or a scope a change names" --> host
     host -- "requests a frame" --> widget
-    flushes -- "flush the queued recompositions" --> host
+    flushes -- "flush the queued rebuilds and recompositions" --> host
     host -- "rebuilds the scope" --> fragment
     fragment -- "builds the scope's subtree" --> code
-    dependency -- "rebuilds a host that read the theme" --> host
+    dependency -- "queues a rebuild of a host that read the theme" --> host
 
     classDef endpoint fill:none
     class code,widget,flushes,dependency endpoint
@@ -579,7 +586,7 @@ flowchart LR
 | `widgeting/widget.py` | requests the frame and routes what a change names to the host (Overview) |
 | `widgeting/widget_kernel.py` | holds the parent link (Overview) |
 | `widgeting/widget_lifecycle.py` | mounts and unmounts a widget (Overview) |
-| the flushes | the code that flushes the queued recompositions: the window, the settle and `widgeting/widget_binding.py` (Overview) |
+| the flushes | the code that flushes the queued rebuilds and recompositions: `widgeting/frame_start.py` and `widgeting/widget_binding.py` (Overview) |
 | `theme/dependency.py` | the record of which host read the theme ([THEME.md](THEME.md)) |
 
 ### Sequence

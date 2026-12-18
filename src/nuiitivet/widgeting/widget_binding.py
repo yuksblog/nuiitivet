@@ -66,16 +66,23 @@ def _queue_binding_invalidation(widget: Any, dependency: Optional[str], scope_id
     return first_insert
 
 
-def flush_binding_invalidations() -> None:
+def flush_binding_invalidations(only: Optional[object] = None) -> None:
     """Hand each queued widget what its changes invalidated, then flush the queued recompositions.
 
     A widget gone since its change is skipped.
+
+    Args:
+        only: Flush this widget's queue entry and recompositions, and no other.
     """
-    if not _pending_invalidation:
+    if only is None:
+        pending = list(_pending_invalidation.values())
+        _pending_invalidation.clear()
+    else:
+        own = _pending_invalidation.pop(id(only), None)
+        pending = [] if own is None else [own]
+    if not pending:
         return
-    pending = list(_pending_invalidation.items())
-    _pending_invalidation.clear()
-    for _, (ref, deps, scopes) in pending:
+    for ref, deps, scopes in pending:
         widget = ref()
         if widget is None:
             continue
@@ -154,7 +161,7 @@ def flush_binding_invalidations() -> None:
                     site="invalidate() during a binding flush",
                 )
     try:
-        flush_scope_recompositions()
+        flush_scope_recompositions(only)
     except Exception:
         exception_once(
             _logger,
@@ -322,7 +329,9 @@ class BindingHostMixin:
             except Exception as exc:
                 _contain(exc, self, "invalidate() after a binding change")
         if getattr(self, "_app", None) is None:
-            flush_binding_invalidations()
+            from .frame_start import run_frame_queues  # frame_start imports this module
+
+            run_frame_queues(widget=self)
 
     def _dispose_bindings(self) -> None:
         for disposable in list(self._bindings):

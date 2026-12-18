@@ -23,9 +23,9 @@ _logger = logging.getLogger(__name__)
 _SCOPED_FRAGMENT_CLASS = None
 
 
-def _make_scope_queue_finalizer(key: int):
-    def _cleanup(_ref):
-        _pending_scope_recompositions.pop(key, None)
+def _make_queue_finalizer(queue: Dict[int, Any], key: int) -> Callable[[Any], None]:
+    def _cleanup(_ref: Any) -> None:
+        queue.pop(key, None)
 
     return _cleanup
 
@@ -315,7 +315,7 @@ def _queue_scope_recomposition(widget: "BuilderHostMixin", scope_id: str) -> boo
     key = id(widget)
     entry = _pending_scope_recompositions.get(key)
     if entry is None:
-        ref = weakref.ref(widget, _make_scope_queue_finalizer(key))
+        ref = weakref.ref(widget, _make_queue_finalizer(_pending_scope_recompositions, key))
         scopes: Set[str] = set()
         _pending_scope_recompositions[key] = (ref, scopes)
         first_insert = True
@@ -337,14 +337,22 @@ def set_recomposition_probe(probe: Optional[Callable[[Any, int], None]]) -> None
     _recomposition_probe = probe
 
 
-def flush_scope_recompositions() -> None:
-    """Rebuild the scopes queued on each host. A host gone since its queueing is skipped."""
-    if not _pending_scope_recompositions:
+def flush_scope_recompositions(only: Optional[object] = None) -> None:
+    """Rebuild the scopes queued on each host. A host gone since its queueing is skipped.
+
+    Args:
+        only: Rebuild the scopes queued on this host, and no other.
+    """
+    if only is None:
+        pending = list(_pending_scope_recompositions.values())
+        _pending_scope_recompositions.clear()
+    else:
+        own = _pending_scope_recompositions.pop(id(only), None)
+        pending = [] if own is None else [own]
+    if not pending:
         return
-    pending = list(_pending_scope_recompositions.items())
-    _pending_scope_recompositions.clear()
     probe = _recomposition_probe
-    for _, (ref, scopes) in pending:
+    for ref, scopes in pending:
         host = ref()
         if host is None or not scopes:
             continue
@@ -373,6 +381,71 @@ def flush_scope_recompositions() -> None:
                 owner=type(host).__name__,
                 site="_process_scope_recompositions",
             )
+
+
+_pending_rebuilds: Dict[int, weakref.ReferenceType["BuilderHostMixin"]] = {}
+
+
+def queue_rebuild(host: "BuilderHostMixin") -> None:
+    """Call ``host.rebuild()`` at the start of the next frame, once however often it is queued.
+
+    A host with no app rebuilds at once. A host unmounted before the frame
+    start is not rebuilt.
+
+    Args:
+        host: The host to rebuild.
+    """
+    key = id(host)
+    if key not in _pending_rebuilds:
+        _pending_rebuilds[key] = weakref.ref(host, _make_queue_finalizer(_pending_rebuilds, key))
+        invalidate = getattr(host, "invalidate", None)
+        if callable(invalidate):
+            try:
+                invalidate()
+            except Exception:
+                exception_once(
+                    _logger,
+                    "widget_builder_queue_rebuild_invalidate_exc",
+                    "invalidate() raised while queueing a rebuild",
+                )
+    if getattr(host, "_app", None) is None:
+        from .frame_start import run_frame_queues  # frame_start imports this module
+
+        run_frame_queues(widget=host)
+
+
+def flush_queued_rebuilds(only: Optional[object] = None) -> None:
+    """Rebuild each queued host.
+
+    A host gone since its queueing is skipped. So is a host unmounted since,
+    such as a reader that its parent's rebuild earlier in the flush discarded.
+
+    Args:
+        only: Rebuild this host, when it is queued, and no other. It may have
+            no app.
+    """
+    if only is None:
+        pending = list(_pending_rebuilds.values())
+        _pending_rebuilds.clear()
+    else:
+        own = _pending_rebuilds.pop(id(only), None)
+        pending = [] if own is None else [own]
+    for ref in pending:
+        host = ref()
+        if host is None:
+            continue
+        if only is None and getattr(host, "_app", None) is None:
+            continue
+        try:
+            host.rebuild()
+        except Exception as exc:
+            exception_once(
+                _logger,
+                f"widget_builder_queued_rebuild_exc:{type(host).__name__}",
+                "rebuild() raised at the start of a frame (host=%s)",
+                type(host).__name__,
+            )
+            report_contained(exc, owner=type(host).__name__, site="rebuild() queued for the frame start")
 
 
 class BuilderHostMixin:
@@ -456,7 +529,7 @@ class BuilderHostMixin:
         Raises:
             NotImplementedError: When the host defines no ``build()``.
         """
-        from nuiitivet.theme.dependency import pop_theme_reader, push_theme_reader
+        from nuiitivet.theme.dependency import pop_theme_reader, push_theme_reader  # theme imports this module
 
         from .widget import Widget
 
@@ -956,7 +1029,9 @@ class BuilderHostMixin:
         if first_insert:
             self._invalidate_contained()
         if getattr(self, "_app", None) is None:
-            flush_scope_recompositions()
+            from .frame_start import run_frame_queues  # frame_start imports this module
+
+            run_frame_queues(widget=self)
         return True
 
     def _process_scope_recompositions(self, scope_ids: Set[str]) -> None:
