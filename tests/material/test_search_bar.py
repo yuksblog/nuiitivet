@@ -909,7 +909,7 @@ async def test_a_click_on_an_icon_button_leaves_the_focus_in_the_bar(nuiitivet_a
     assert case.query.value == ("b" if slot == "trailing" else "anb")
 
 
-async def test_a_click_on_an_icon_button_of_an_unfocused_bar_leaves_the_focus_where_it_is(nuiitivet_app) -> None:
+async def test_a_click_on_an_icon_button_of_an_unfocused_bar_focuses_its_text_without_a_ring(nuiitivet_app) -> None:
     case = _WithIconButtons(nuiitivet_app)
     case.app.click(key="before")
     await case.app.idle()
@@ -920,8 +920,12 @@ async def test_a_click_on_an_icon_button_of_an_unfocused_bar_leaves_the_focus_wh
     await case.app.idle()
 
     assert case.taps == ["trailing"]
-    assert case.focused_owner() is before
-    assert not case.bar.is_open.value
+    assert case.focused_owner() is case.bar._core._editable
+    assert not case.bar._core.should_show_focus_ring
+    assert case.bar.is_open.value
+    case.app.type("b")
+    await case.app.idle()
+    assert case.query.value == "b"
 
 
 async def test_a_click_reaches_the_part_of_the_bar_drawn_under_it(nuiitivet_app) -> None:
