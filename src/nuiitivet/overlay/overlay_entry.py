@@ -5,7 +5,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Callable, Optional
 
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
 
 logger = logging.getLogger(__name__)
 
@@ -77,8 +78,8 @@ class OverlayEntry:
     def dispose(self) -> None:
         """Call ``on_dispose``, then unmount the widget this entry built.
 
-        The second call does nothing. An ``on_dispose`` that raises is logged,
-        and the widget still unmounts.
+        The second call does nothing. An ``on_dispose`` that raises is logged
+        and reported to a test harness, and the widget still unmounts.
         """
         if self._is_disposed:
             return
@@ -87,8 +88,11 @@ class OverlayEntry:
         if self._on_dispose is not None:
             try:
                 self._on_dispose()
-            except Exception:
-                exception_once(logger, "overlay_entry_on_dispose_exc", "OverlayEntry on_dispose callback raised")
+            except Exception as exc:
+                exception_once_per_exc(
+                    logger, "overlay_entry_on_dispose_exc", "OverlayEntry on_dispose callback raised"
+                )
+                report_contained(exc, owner=type(self).__name__, site="on_dispose")
         if self._widget is not None:
             if hasattr(self._widget, "unmount"):
                 try:

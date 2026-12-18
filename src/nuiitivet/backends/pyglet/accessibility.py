@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, Callable, Optional, Protocol
 
 import accesskit
 
-from nuiitivet.common.logging_once import exception_once, warning_once
+from nuiitivet.common.logging_once import exception_once, exception_once_per_exc, warning_once
 from nuiitivet.runtime.semantics_tree import ROOT_ID, SemanticsEntry, SemanticsTree
 from nuiitivet.runtime.threading import is_ui_thread
 from nuiitivet.widgets.semantics import Semantics, SemanticsAction, SemanticsRole, ToggleState
@@ -283,11 +283,19 @@ class AccessKitBridge:
         if adapter is None:
             return
         try:
-            events = adapter.update_if_active(self.build)
+            events = adapter.update_if_active(self._build_contained)
             if events is not None:
                 events.raise_events()
         except Exception:
             exception_once(logger, "accesskit_sync_exc", "Pushing the semantics tree raised")
+
+    def _build_contained(self) -> accesskit.TreeUpdate:
+        # The adapter calls this from native code, where an exception does not come back as one.
+        try:
+            return self.build()
+        except Exception:
+            exception_once_per_exc(logger, "accesskit_sync_build_exc", "Building the semantics tree raised")
+            return self._empty_tree()
 
     def set_view_focused(self, focused: bool) -> None:
         """Tell the adapter whether the OS window holds the keyboard focus."""

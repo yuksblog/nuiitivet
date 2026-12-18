@@ -208,6 +208,37 @@ def test_sync_pushes_the_tree_and_raises_its_events_only_while_active() -> None:
     assert len(adapter.updates) == 1
 
 
+class _NativeAdapter(_FakeAdapter):
+    """Calls the factory as AccessKit's native code does: an exception out of it is not handed back."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.escaped: list[BaseException] = []
+
+    def update_if_active(self, update_factory: Callable[[], Any]) -> Optional[_Events]:
+        try:
+            self.updates.append(update_factory())
+        except BaseException as exc:
+            self.escaped.append(exc)
+        return _Events(self.log)
+
+
+def test_sync_hands_a_factory_that_never_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    bridge, window, _, _ = _bridge(Column([Text("Hi")]))
+    adapter = _NativeAdapter()
+    bridge.attach(adapter)
+
+    def broken_tree() -> SemanticsTree:
+        raise RuntimeError("tree blew up")
+
+    monkeypatch.setattr(window, "semantics_tree", broken_tree)
+    bridge.sync()
+
+    assert adapter.escaped == []
+    ((node_id, node),) = adapter.updates[0].nodes
+    assert node_id == ROOT_ID
+
+
 def test_the_activation_handler_lays_out_a_window_that_never_drew() -> None:
     window = App(Window(content=Column([Button("Save", on_click=lambda: None)]), title="Demo")).main_window
     assert window.root is not None

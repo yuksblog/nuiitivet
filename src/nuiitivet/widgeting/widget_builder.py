@@ -13,9 +13,9 @@ from typing import Any, Callable, Dict, List, Optional, Protocol, Set, Tuple, TY
 
 from nuiitivet.common.back_reference import weak_method_call
 from nuiitivet.common.call_probe import call_probe
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
 from nuiitivet.layout.measure import preferred_size as measure_preferred_size
-from .callbacks import report_contained
 
 _logger = logging.getLogger(__name__)
 
@@ -355,7 +355,7 @@ def flush_scope_recompositions() -> None:
         try:
             handler(set(scopes))
         except Exception as exc:
-            exception_once(
+            exception_once_per_exc(
                 _logger,
                 "widget_builder_flush_scope_recompositions_exc",
                 "Scope recomposition handler raised",
@@ -434,18 +434,23 @@ class BuilderHostMixin:
         """The function that builds this host: the one a slow build is reported under."""
         return self.build
 
-    def evaluate_build(self) -> "Widget":
+    def evaluate_build(self) -> Optional["Widget"]:
         """Run ``build()`` once and return its subtree.
 
         The host neither holds nor links the result: the caller adopts it at
         once.
 
+        Returns:
+            The subtree, or ``None`` when ``build()`` raised or returned no
+            ``Widget``. That failure is logged and reported to a test harness
+            as the exception ``build()`` raised, or as a ``TypeError``.
+
         Raises:
             NotImplementedError: When the host defines no ``build()``.
-            TypeError: When ``build()`` raises, returns ``None`` or returns no
-                ``Widget``; the exception it raised is logged.
         """
         from nuiitivet.theme.dependency import pop_theme_reader, push_theme_reader
+
+        from .widget import Widget
 
         outer_ctx = self._build_ctx
         outer_active = set(self._active_scope_ids)
@@ -456,18 +461,22 @@ class BuilderHostMixin:
         push_theme_reader(self)
         build = self._build_function()
         probe = call_probe()
+        built: Optional[Widget] = None
         try:
             result = build() if probe is None else probe.call("build", build)
+            if not isinstance(result, Widget):
+                raise TypeError(f"{type(self).__name__}.build() must return a Widget, got {type(result).__name__}.")
+            built = result
         except NotImplementedError:
             raise
-        except Exception:
-            exception_once(
+        except Exception as exc:
+            exception_once_per_exc(
                 _logger,
                 f"widget_builder_evaluate_build_exc:{type(self).__name__}",
-                "Widget.build raised (widget=%s)",
+                "Widget.build raised or returned no Widget (widget=%s)",
                 type(self).__name__,
             )
-            result = None
+            report_contained(exc, owner=type(self).__name__, site="build()")
         finally:
             pop_theme_reader()
             # None after a top-level build: a context left behind would let
@@ -483,17 +492,7 @@ class BuilderHostMixin:
                     self._prune_unused_scopes()
                 finally:
                     self._active_scope_ids.clear()
-        if result is None:
-            raise TypeError(
-                f"{self.__class__.__name__}.build() must return a Widget (None is not allowed).",
-            )
-        from .widget import Widget
-
-        if isinstance(result, Widget):
-            return result
-        raise TypeError(
-            f"{self.__class__.__name__}.build() must return a Widget, got {type(result).__name__}.",
-        )
+        return built
 
     def _adopt_built(self, built: "Widget") -> None:
         """Make ``built`` point back at this host as its parent.
@@ -717,7 +716,15 @@ class BuilderHostMixin:
         # build once and measure the returned subtree directly.
         try:
             built = self.evaluate_build()
+        except NotImplementedError:
+            return super().preferred_size(max_width=max_width, max_height=max_height)  # type: ignore
         except Exception:
+            exception_once_per_exc(
+                _logger,
+                f"widget_builder_preferred_size_build_exc:{type(self).__name__}",
+                "Building an unmounted host to measure it raised (widget=%s)",
+                type(self).__name__,
+            )
             return super().preferred_size(max_width=max_width, max_height=max_height)  # type: ignore
 
         if built is not None and built is not self:
@@ -744,7 +751,10 @@ class BuilderHostMixin:
                 "_unmount_built raised in rebuild",
             )
         built = self.evaluate_build()
-        if built is self:
+        if built is None:
+            # build() failed, and evaluate_build reported it: the host holds no subtree.
+            pass
+        elif built is self:
             # A host that decorates itself and returns itself (Card) has no
             # separate subtree to hold. Storing it as ``_built`` would make
             # layout, paint and hit-testing recurse into this same widget

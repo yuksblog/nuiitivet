@@ -195,8 +195,8 @@ It arrives **as itself** — a `ValueError` stays a `ValueError` — with the
 traceback pointing at the line inside your callback, and a note naming the
 widget and the containment it came out of. An `async def` handler has behaved
 this way since `idle()` shipped; this is the same guarantee for the
-synchronous half, and it covers `on_click` and friends, `on_mount` / `on_unmount`,
-a rebuild triggered by a binding, a size-change callback and a dispose callback.
+synchronous half. It covers each callback the framework calls for you, such as
+`on_click`, `build()` and a `State` subscriber.
 
 Where it surfaces depends on when the callback runs. A synchronous handler has
 finished raising by the time the action returns, so `click()`, `hover()`,
