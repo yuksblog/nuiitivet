@@ -3,6 +3,7 @@
 import io
 import json
 import socket
+import sys
 import threading
 import urllib.error
 import urllib.request
@@ -13,6 +14,9 @@ from typing import Iterator
 import pytest
 
 from nuiitivet.common.target import is_web
+from nuiitivet.observable.switched import CancelToken
+from nuiitivet.remote import function as remote_function
+from nuiitivet.remote.function import lookup
 from nuiitivet.web import server
 from nuiitivet.web.__main__ import main
 from nuiitivet.web.assets import Asset
@@ -79,6 +83,16 @@ def test_bundle_is_read_again_at_every_request(app_path: Path, base_url: str) ->
         names = zipfile.ZipFile(io.BytesIO(response.read())).namelist()
 
     assert "app/added.py" in names
+
+
+def test_a_source_that_does_not_parse_is_named_in_the_answer(app_path: Path, base_url: str) -> None:
+    (app_path.parent / "half_edited.py").write_text("def broken(:\n")
+    for route in ("/config.json", "/bundle.zip"):
+        with pytest.raises(urllib.error.HTTPError) as error:
+            urllib.request.urlopen(base_url + route)
+
+        assert error.value.code == 500
+        assert "SyntaxError" in error.value.read().decode()
 
 
 def test_run_serves_the_page_and_loads_the_runtimes_from_a_cdn(base_url: str) -> None:
@@ -185,6 +199,7 @@ def test_run_names_a_port_in_use(app_path: Path, port_in_use: int, capsys: pytes
 
 def test_serve_names_a_port_in_use(tmp_path: Path, port_in_use: int, capsys: pytest.CaptureFixture[str]) -> None:
     (tmp_path / "dist" / "site").mkdir(parents=True)
+    (tmp_path / "dist" / "site" / "config.json").write_text(json.dumps({"entry": "app.py"}))
 
     assert main(["serve", str(tmp_path / "dist"), "--port", str(port_in_use)]) == 1
     assert capsys.readouterr().err == f"port {port_in_use} is already in use; pick another with --port\n"
@@ -197,7 +212,7 @@ def test_the_page_refers_to_its_files_by_relative_urls(app_path: Path, tmp_path:
     assert 'src="boot.mjs"' in (out / "index.html").read_text()
     boot = (out / "boot.mjs").read_text()
     assert 'from "./host.mjs"' in boot
-    assert 'fetch("config.json")' in boot
+    assert 'fetchOk("config.json")' in boot
 
 
 def test_a_missing_app_is_reported(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -278,3 +293,41 @@ def test_an_app_without_such_imports_reads_no_lock(app_path: Path, monkeypatch: 
     config = json.loads(server.read(site(app_path, bundle_runtime=True)["config.json"]))
 
     assert config["packages"] == []
+
+
+def test_an_import_added_while_serving_reaches_the_next_page_load(
+    app_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lock = {"packages": {"numpy": {"name": "numpy", "file_name": "numpy-wasm32.whl", "sha256": "ab", "depends": []}}}
+    monkeypatch.setattr(server, "_pyodide_lock", lambda: lock)
+    served = site(app_path, bundle_runtime=False)
+    app_path.write_text("import numpy\n")
+
+    assert json.loads(server.read(served["config.json"]))["packages"] == ["numpy"]
+
+
+_ENTRY_WITH_SERVER = """import nuiitivet.material as nv
+
+
+@nv.server
+def shout(text: str) -> str:
+    return text.upper()
+"""
+
+
+def test_a_server_function_in_the_entry_script_answers_to_the_name_the_page_calls(tmp_path: Path) -> None:
+    # The page runs the entry script as __main__; the server imports it by its file name.
+    entry = tmp_path / "entry_with_server_function.py"
+    entry.write_text(_ENTRY_WITH_SERVER)
+    try:
+        server.load_server_functions(tmp_path, entry.name)
+        function = lookup("__main__.shout")
+
+        assert function is not None
+        assert function.run({"text": "hi"}, {}, CancelToken()) == "HI"
+    finally:
+        sys.path.remove(str(tmp_path.resolve()))
+        sys.modules.pop(entry.stem, None)
+        for name, registered in list(remote_function._functions.items()):
+            if registered.fn.__module__ == entry.stem:
+                del remote_function._functions[name]

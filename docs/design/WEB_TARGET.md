@@ -94,7 +94,7 @@ flowchart LR
     app -- "hands over each window that opens while the loop runs" --> runner
     runner -- "installs a badge that shows nothing" --> app
     runner -- "realizes the main window" --> window
-    runner -- "sets the tab's title" --> browser
+    runner -- "keeps the tab's title in step with the window's title" --> browser
     runner -- "sets the favicon to the app's icon" --> host
 
     classDef endpoint fill:none
@@ -424,6 +424,8 @@ flowchart LR
   browser uses.
 - `host.mjs` is installed before `backends/web/runner.py` or
   `backends/web/skia.py` is imported.
+- A function of the entry script answers under `__main__` in a Web Worker
+  and on the server.
 
 ## The Web Tools
 

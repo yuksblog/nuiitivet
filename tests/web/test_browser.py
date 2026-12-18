@@ -30,7 +30,7 @@ import shutil
 import sys
 import threading
 from pathlib import Path
-from typing import Callable, Iterator
+from typing import Any, Callable, Iterator
 
 import pytest
 import skia
@@ -94,6 +94,14 @@ _SHOWN = '''import nuiitivet.material as nv
 shown = nv.State("hello")
 '''
 
+# A disabled field paints its icon in one colour over the icon's own.
+_TINT_SCREEN = '''import nuiitivet.material as nv
+
+
+def build_root() -> nv.Widget:
+    return nv.TextField(leading_icon="search", disabled=True, key="tinted")
+'''
+
 # A hidden screen stays mounted, paints nothing and takes no input.
 _APP = '''import nuiitivet.material as nv
 import parallel_jobs  # noqa: F401
@@ -101,6 +109,7 @@ from dialogs_screen import FileDialogApp
 from hello import ICON, Counter
 from server_screen import SearchScreen as ServerScreen
 from shown import shown
+from tint_screen import build_root as tint_screen
 from wheel_screen import build_root as wheel_screen
 from worker_screen import SearchScreen as WorkerScreen
 
@@ -111,7 +120,14 @@ SCREENS = {
     "server": ServerScreen,
     "dialogs": FileDialogApp,
     "wheel": wheel_screen,
+    "tint": tint_screen,
+    "scale": lambda: nv.RasterSurface(width=40, height=40, key="surface"),
 }
+
+
+@nv.worker
+def shout(text: str) -> str:
+    return text.upper()
 
 
 def build_root() -> nv.Widget:
@@ -128,7 +144,8 @@ def build_root() -> nv.Widget:
 
 
 def main() -> None:
-    nv.App(nv.Window(content=build_root, width=320, height=200), icon=ICON).run()
+    title = shown.map(lambda current: f"showing {current}")
+    nv.App(nv.Window(content=build_root, width=320, height=200, title=title), icon=ICON).run()
 
 
 if __name__ == "__main__":
@@ -160,9 +177,10 @@ def page_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     (root / "record.py").write_text(_WHEEL_RECORD)
     (root / "wheel_screen.py").write_text(_WHEEL_SCREEN)
     (root / "shown.py").write_text(_SHOWN)
+    (root / "tint_screen.py").write_text(_TINT_SCREEN)
     (root / "app.py").write_text(_APP)
 
-    modules = load_server_functions(root)
+    modules = load_server_functions(root, "app.py")
     httpd = make_server(site(root / "app.py", bundle_runtime=True), 0)
     threading.Thread(target=httpd.serve_forever, kwargs=_SHORT_POLL, daemon=True).start()
     yield f"http://127.0.0.1:{httpd.server_address[1]}/"
@@ -575,6 +593,123 @@ def _a_wheel_carries_its_modifier_keys_and_an_untaken_ctrl_wheel_stays_the_brows
     assert kept == [True, True, True, True, True, False, True]
 
 
+def _a_worker_function_in_the_entry_script_runs(app: _Page) -> None:
+    # The page ran the entry script as __main__, and calls the function by that name.
+    code = "from nuiitivet.remote.function import lookup\nawait lookup('__main__.shout').call('entry')"
+    assert app.run_async(code) == "ENTRY"
+
+
+def _a_state_title_follows_into_the_tab(app: _Page) -> None:
+    app.show("parallel", 320, 200)
+    app.page.wait_for_function("document.title === 'showing parallel'", timeout=5_000)
+
+
+_SPAWN = """
+import asyncio
+import js
+from pyodide.ffi import create_once_callable
+from nuiitivet.widgeting import callbacks
+
+ran = set()
+kinds = {}
+
+
+async def _record(where):
+    ran.add(where)
+
+
+def _spawn(where):
+    kinds[where] = isinstance(callbacks.spawn_task(_record(where), owner_name="browser test"), asyncio.Task)
+
+
+_spawn("evaluate")
+js.setTimeout(create_once_callable(lambda: _spawn("timer")), 0)
+"""
+
+
+def _a_task_spawned_from_a_browser_callback_runs_at_once(app: _Page) -> None:
+    # Pyodide's loop counts as running outside a coroutine, so the work never waits as pending.
+    app.run(_SPAWN)
+    app.page.wait_for_function("code => NV_PYODIDE.runPython(code)", arg="len(ran) == 2", timeout=10_000)
+    kinds, pending = json.loads(str(app.run("import json\njson.dumps([kinds, len(callbacks._pending)])")))
+
+    assert kinds == {"evaluate": True, "timer": True}
+    assert pending == 0
+
+
+def _darkest_pixel(path: Path, rect: list[float]) -> tuple[int, ...]:
+    pixels = skia.Image.open(str(path)).toarray(colorType=skia.kRGBA_8888_ColorType)
+    x, y, w, h = (int(round(v)) for v in rect)
+    region = pixels[y : y + h, x : x + w, :3].reshape(-1, 3).astype(int)
+    return tuple(int(v) for v in region[region.sum(axis=1).argmin()])
+
+
+def _a_disabled_field_tints_its_icon_as_the_desktop_does(app: _Page, tmp_path: Path) -> None:
+    import nuiitivet.material as nv
+    from nuiitivet._interaction.perception import find_targets
+
+    app.show("tint", WIDTH, HEIGHT)
+    icon_rect = "import json\njson.dumps(_widget('tinted').leading_icon.global_layout_rect)"
+    browser_rect = json.loads(str(app.run(icon_rect)))
+    app.page.screenshot(path=str(tmp_path / "tint-browser.png"))
+
+    namespace: dict[str, Any] = {}
+    exec(_TINT_SCREEN, namespace)
+    desktop = nv.App(nv.Window(content=namespace["build_root"], width=WIDTH, height=HEIGHT))
+    desktop.render_to_png(str(tmp_path / "tint-desktop.png"))
+    [field] = find_targets(desktop.main_window.root, key="tinted")
+    desktop_rect = list(field.leading_icon.global_layout_rect)
+
+    browser = _darkest_pixel(tmp_path / "tint-browser.png", browser_rect)
+    desktop_pixel = _darkest_pixel(tmp_path / "tint-desktop.png", desktop_rect)
+    assert max(abs(a - b) for a, b in zip(browser, desktop_pixel)) <= 24, (browser, desktop_pixel)
+
+
+def _a_new_device_pixel_ratio_at_the_same_size_lays_the_window_out_again(app: _Page) -> None:
+    app.show("scale", WIDTH, HEIGHT)
+    app.run(
+        "root_layouts = []\n"
+        "_root = _app.main_window.root\n"
+        "_root.layout = lambda w, h: (root_layouts.append((w, h)), type(_root).layout(_root, w, h))[1]"
+    )
+    ratio = "code => NV_PYODIDE.runPython(code)"
+    cdp = app.page.context.new_cdp_session(app.page)
+    metrics = {"width": WIDTH, "height": HEIGHT, "mobile": False}
+    try:
+        # A browser zoom or a window moved to a denser display: the ratio changes, the CSS size does not.
+        cdp.send("Emulation.setDeviceMetricsOverride", {**metrics, "deviceScaleFactor": 2})
+        app.page.wait_for_function(ratio, arg="_widget('surface').pixel_ratio == 2.0", timeout=10_000)
+        layouts = json.loads(str(app.run("import json\njson.dumps(root_layouts)")))
+    finally:
+        cdp.send("Emulation.setDeviceMetricsOverride", {**metrics, "deviceScaleFactor": 1})
+        app.run("del _root.layout")
+        cdp.detach()
+    app.page.wait_for_function(ratio, arg="_widget('surface').pixel_ratio == 1.0", timeout=10_000)
+
+    assert [WIDTH, HEIGHT] in layouts
+
+
+_STOP_DRAWING = """
+from nuiitivet.backends.web import runner
+
+drawn = []
+runner._loop._draw = drawn.append
+_app.main_window.close()
+"""
+
+
+def _a_closed_main_window_is_drawn_no_more(app: _Page) -> None:
+    app.run(_STOP_DRAWING)
+    app.page.set_viewport_size({"width": WIDTH + 40, "height": HEIGHT + 40})
+    app.page.evaluate(_AFTER_NEXT_PAINT)
+    app.page.mouse.click(10, 10)
+    app.page.evaluate(_AFTER_NEXT_PAINT)
+
+    assert app.run("len(drawn)") == 0
+
+
+# The desktop renders are single frames: an animation a widget starts at mount is never meant to run.
+@pytest.mark.nuiitivet(clock="real")
 def test_the_samples_run_in_a_browser_as_on_the_desktop(
     browser: playwright_api.Browser, page_url: str, tmp_path: Path, subtests: pytest.Subtests
 ) -> None:
@@ -601,7 +736,7 @@ def test_the_samples_run_in_a_browser_as_on_the_desktop(
                     raise
 
         # In this order: the first paint before any other screen, the warm workers before any other call,
-        # and the wheel last, since it leaves the page's wheel dispatch broken.
+        # the wheel next to last, since it leaves the page's wheel dispatch broken, and the closed window last.
         check("paint", lambda: _paints_the_hello_sample_as_the_desktop_does(app, tmp_path))
         check("warm workers", lambda: _a_warm_function_has_its_workers_at_start_and_runs_its_calls_on_them(app))
         check(
@@ -609,10 +744,19 @@ def test_the_samples_run_in_a_browser_as_on_the_desktop(
             lambda: _a_worker_function_answers_reports_and_cancels_while_the_page_keeps_answering(app),
         )
         check("server function", lambda: _a_server_function_in_a_plain_module_is_answered_by_the_server(app))
+        check("entry-script worker", lambda: _a_worker_function_in_the_entry_script_runs(app))
+        check("state title", lambda: _a_state_title_follows_into_the_tab(app))
+        check("spawned tasks", lambda: _a_task_spawned_from_a_browser_callback_runs_at_once(app))
+        check("tinted icon", lambda: _a_disabled_field_tints_its_icon_as_the_desktop_does(app, tmp_path))
+        check(
+            "device pixel ratio",
+            lambda: _a_new_device_pixel_ratio_at_the_same_size_lays_the_window_out_again(app),
+        )
         check("file dialogs", lambda: _file_dialogs_pick_cancel_and_download(app, tmp_path))
         check(
             "wheel modifiers",
             lambda: _a_wheel_carries_its_modifier_keys_and_an_untaken_ctrl_wheel_stays_the_browsers(app),
         )
+        check("closed window", lambda: _a_closed_main_window_is_drawn_no_more(app))
     finally:
         context.close()
