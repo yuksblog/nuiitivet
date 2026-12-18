@@ -50,7 +50,7 @@ import sys
 import traceback
 from typing import Any, Optional, Sequence
 
-from .bridge import DevBridge, dev_directory
+from .bridge import LOOPBACK_HOST, DevBridge, dev_directory
 from .client import BridgeClient, BridgeNotFoundError
 from .controller import HotReloadController
 from .interaction import InteractionJournal, InteractionRecorder, window_identity
@@ -586,7 +586,7 @@ def _run(args: argparse.Namespace) -> int:
         bridge.install()
         bridge.start()
         print(
-            f"[nuiitivet.dev] dev bridge listening on 127.0.0.1:{bridge.port} "
+            f"[nuiitivet.dev] dev bridge listening on {LOOPBACK_HOST}:{bridge.port} "
             "(status / describe-tree / describe-state / see-comments / answer-comments / wait-comments / screenshot / "
             "click / scroll / scroll-into-view / type / key / wait-for / interaction-log / runtime-log / "
             "snapshot / restart).",
