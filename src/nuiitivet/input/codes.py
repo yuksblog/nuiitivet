@@ -5,8 +5,9 @@ These codes are normalized by the active backend (e.g. pyglet).
 
 from __future__ import annotations
 
-import sys
 from typing import Optional
+
+from nuiitivet.common.target import is_macos
 
 # Modifier bit masks (backend-agnostic)
 MOD_SHIFT: int = 1 << 0
@@ -23,8 +24,21 @@ MOD_ACCEL: int = 1 << 4
 
 
 def accel_mask() -> int:
-    """Return the physical modifier mask that ``MOD_ACCEL`` stands for here."""
-    return MOD_META if sys.platform == "darwin" else MOD_CTRL
+    """Return the physical modifier mask that ``MOD_ACCEL`` stands for here.
+
+    ``MOD_META`` (Cmd) on macOS, a browser on a Mac included; ``MOD_CTRL``
+    elsewhere.
+    """
+    return MOD_META if is_macos() else MOD_CTRL
+
+
+def accel_held(modifier_keys: int) -> bool:
+    """Whether the physical mask ``modifier_keys`` holds the accelerator, other modifiers aside.
+
+    Only the key :func:`accel_mask` names counts: Ctrl on macOS is no
+    accelerator, nor is Meta elsewhere.
+    """
+    return bool(modifier_keys & accel_mask())
 
 
 def resolve_modifiers(modifiers: int) -> int:

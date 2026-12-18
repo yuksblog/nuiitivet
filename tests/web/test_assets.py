@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from nuiitivet.web import assets
-from nuiitivet.web.assets import Asset, cache_dir, fetch
+from nuiitivet.web.assets import LICENSES, SHARED_LIBRARY_LICENSES, Asset, cache_dir, fetch
 
 _BODY = b"font bytes"
 _ASSET = Asset("fonts/a.otf", "https://example.invalid/a.otf", hashlib.sha256(_BODY).hexdigest())
@@ -56,3 +56,15 @@ def test_a_failed_download_is_reported(monkeypatch: pytest.MonkeyPatch, download
 
     with pytest.raises(RuntimeError, match="could not download"):
         fetch(_ASSET)
+
+
+def test_every_licence_is_a_text_file_of_its_own() -> None:
+    every = list(LICENSES) + [asset for group in SHARED_LIBRARY_LICENSES.values() for asset in group]
+    downloads_by_path: dict[str, set[tuple[str, str]]] = {}
+    for asset in every:
+        downloads_by_path.setdefault(asset.path, set()).add((asset.url, asset.sha256))
+
+    # One path holding two downloads would have the second overwrite the first in a site.
+    assert {path: found for path, found in downloads_by_path.items() if len(found) > 1} == {}
+    # A .txt file is served as text, so a browser shows the licence instead of downloading it.
+    assert all(path.startswith("licenses/") and path.endswith(".txt") for path in downloads_by_path)

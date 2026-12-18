@@ -16,6 +16,7 @@ from nuiitivet.dev.action import (
     type_text,
 )
 from nuiitivet.input.codes import (
+    MOD_ACCEL,
     MOD_SHIFT,
     TEXT_MOTION_BACKSPACE,
     TEXT_MOTION_DELETE,
@@ -90,6 +91,7 @@ def test_resolve_modifiers_int_and_names() -> None:
     # Names stand in for backend input, and backends emit physical masks:
     # "accel" resolves to the platform's Ctrl/Cmd, never the logical bit.
     assert resolve_modifiers(["accel", "shift"]) == accel_mask() | MOD_SHIFT
+    assert resolve_modifiers(MOD_ACCEL | MOD_SHIFT) == accel_mask() | MOD_SHIFT
     assert resolve_modifiers(None) == 0
 
 

@@ -1,18 +1,24 @@
 """Tests for the Linux StatusNotifierItem tray backend.
 
 The menu plan and the icon encoding touch no bus and run on every platform.
-The bus tests at the bottom run on Linux against a private ``dbus-daemon``,
-with a fake StatusNotifierWatcher and a dbusmenu client inside the test; they
-skip where the daemon binary or jeepney is missing.
+So do the bridge's install and its watcher tracking, run against a fake
+jeepney. The bus tests at the bottom run on Linux against a private
+``dbus-daemon``, with a fake StatusNotifierWatcher and a dbusmenu client inside
+the test; they skip where the daemon binary or jeepney is missing.
 """
 
 from __future__ import annotations
 
+import enum
+import itertools
 import queue
 import socket
+import sys
 import threading
+import time
+import types
 from pathlib import Path
-from typing import Any, Callable, Iterator, List, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 import pytest
 import skia as _skia
@@ -299,8 +305,10 @@ def _install(tray: TrayIcon) -> Any:
 
 def test_without_watcher_install_fails_and_installed_stays_false(session_bus: str) -> None:
     tray = TrayIcon(menu=[MenuEntry.quit()])
+    bridge = tray._create_bridge()
     with pytest.raises(RuntimeError):
-        tray._create_bridge().install()
+        bridge.install()
+    bridge.uninstall()
 
     tray._install(_App())  # type: ignore[arg-type]
     assert tray.installed.value is False
@@ -411,6 +419,38 @@ def test_unknown_method_is_an_error_reply(session_bus: str, watcher: _FakeWatche
         bridge.uninstall()
 
 
+def _run_hops(clock: _RecordingClock) -> None:
+    """Wait until the receiver thread hops a callback to the UI thread, then run what it hopped."""
+    deadline = time.monotonic() + _TIMEOUT
+    while not clock.scheduled and time.monotonic() < deadline:
+        time.sleep(0.01)
+    clock.run()
+
+
+def test_installed_follows_the_watcher(session_bus: str, clock: _RecordingClock) -> None:
+    first = _FakeWatcher(session_bus)
+    tray = TrayIcon()
+    tray._install(_App())  # type: ignore[arg-type]
+    try:
+        item, _path = first.registrations.get(timeout=_TIMEOUT)
+        clock.run()
+        assert tray.installed.value is True
+
+        first.stop()
+        _run_hops(clock)
+        assert tray.installed.value is False
+
+        second = _FakeWatcher(session_bus)
+        try:
+            assert second.registrations.get(timeout=_TIMEOUT) == (item, _ITEM_PATH)
+            _run_hops(clock)
+            assert tray.installed.value is True
+        finally:
+            second.stop()
+    finally:
+        tray._uninstall()
+
+
 def test_registers_again_when_the_watcher_returns(session_bus: str) -> None:
     first = _FakeWatcher(session_bus)
     bridge = _install(TrayIcon())
@@ -425,3 +465,243 @@ def test_registers_again_when_the_watcher_returns(session_bus: str) -> None:
             second.stop()
     finally:
         bridge.uninstall()
+
+
+# ---- Bridge under a fake jeepney (every platform) ---------------------------
+
+
+class _MessageType(enum.Enum):
+    method_call = 1
+    method_return = 2
+    error = 3
+    signal = 4
+
+
+class _HeaderFields(enum.Enum):
+    path = 1
+    interface = 2
+    member = 3
+    error_name = 4
+    reply_serial = 5
+
+
+class _MessageFlag(enum.IntFlag):
+    no_reply_expected = 1
+
+
+class _Address:
+    def __init__(self, object_path: str, bus_name: Optional[str] = None, interface: Optional[str] = None) -> None:
+        self.object_path = object_path
+        self.bus_name = bus_name
+        self.interface = interface
+
+
+class _Header:
+    def __init__(self, message_type: _MessageType, fields: Dict[_HeaderFields, Any]) -> None:
+        self.message_type = message_type
+        self.fields = fields
+        self.flags = _MessageFlag(0)
+
+
+class _Message:
+    def __init__(
+        self, message_type: _MessageType, fields: Dict[_HeaderFields, Any], body: Tuple[Any, ...] = ()
+    ) -> None:
+        self.header = _Header(message_type, fields)
+        self.body = body
+
+
+def _new_method_call(address: _Address, method: str, signature: Optional[str] = None, body: Any = ()) -> _Message:
+    return _Message(_MessageType.method_call, {_HeaderFields.member: method}, body)
+
+
+def _new_signal(address: _Address, member: str, signature: Optional[str] = None, body: Any = ()) -> _Message:
+    return _Message(_MessageType.signal, {_HeaderFields.member: member}, body)
+
+
+class _MatchRule:
+    def __init__(self, **conditions: Any) -> None:
+        pass
+
+    def add_arg_condition(self, argno: int, value: str) -> None:
+        pass
+
+
+class _FakeConnection:
+    """A session-bus connection whose watcher answers each registration."""
+
+    def __init__(self, bus: "_FakeSessionBus") -> None:
+        self.bus = bus
+        self.sock = self
+        self.outgoing_serial = itertools.count(1)
+        self.closed = False
+        self._incoming: "queue.Queue[Optional[_Message]]" = queue.Queue()
+
+    def send(self, message: _Message, serial: Optional[int] = None) -> None:
+        if message.header.fields.get(_HeaderFields.member) != "RegisterStatusNotifierItem":
+            return
+        fields: Dict[_HeaderFields, Any] = {_HeaderFields.reply_serial: serial}
+        if self.bus.refuses:
+            fields[_HeaderFields.error_name] = "org.example.Refused"
+            self._incoming.put(_Message(_MessageType.error, fields))
+        else:
+            self._incoming.put(_Message(_MessageType.method_return, fields))
+
+    def receive(self) -> _Message:
+        message = self._incoming.get(timeout=_TIMEOUT)
+        if message is None:
+            raise OSError("connection shut down")
+        return message
+
+    def shutdown(self, how: int) -> None:
+        self._incoming.put(None)
+
+    def close(self) -> None:
+        self.closed = True
+
+    def watcher_owner_changed(self, new_owner: str) -> None:
+        body = (_WATCHER_NAME, ":1.1", new_owner)
+        self._incoming.put(_Message(_MessageType.signal, {_HeaderFields.member: "NameOwnerChanged"}, body))
+
+
+class _FakeSessionBus:
+    """The session bus: whether a watcher is on it and accepts items, and each connection opened."""
+
+    def __init__(self) -> None:
+        self.has_watcher = True
+        self.refuses = False
+        self.connections: List[_FakeConnection] = []
+
+    def open(self, bus: str = "SESSION") -> _FakeConnection:
+        connection = _FakeConnection(self)
+        self.connections.append(connection)
+        return connection
+
+
+class _Proxy:
+    def __init__(self, generator: Any, connection: _FakeConnection, timeout: Optional[float] = None) -> None:
+        self._connection = connection
+
+    def NameHasOwner(self, name: str) -> Tuple[bool]:
+        return (self._connection.bus.has_watcher,)
+
+    def AddMatch(self, rule: _MatchRule) -> Tuple[()]:
+        return ()
+
+
+class _ThreadSafeClock:
+    """Collects the callbacks the receiver thread hops to the UI thread."""
+
+    def __init__(self) -> None:
+        self.scheduled: "queue.Queue[Callable[[float], None]]" = queue.Queue()
+
+    def schedule_once(self, fn: Callable[[float], None], delay: float) -> None:
+        self.scheduled.put(fn)
+
+    def run_next(self) -> None:
+        self.scheduled.get(timeout=_TIMEOUT)(0.0)
+
+
+@pytest.fixture
+def fake_sni(
+    monkeypatch: pytest.MonkeyPatch, load_module: Callable[[str], Any]
+) -> Tuple[_FakeSessionBus, Any, _ThreadSafeClock]:
+    bus = _FakeSessionBus()
+    jeepney = types.ModuleType("jeepney")
+    vars(jeepney).update(
+        DBusAddress=_Address,
+        HeaderFields=_HeaderFields,
+        MatchRule=_MatchRule,
+        MessageFlag=_MessageFlag,
+        MessageType=_MessageType,
+        message_bus=_Address("/org/freedesktop/DBus"),
+        new_error=lambda parent, name, signature=None, body=(): _Message(_MessageType.error, {}),
+        new_method_call=_new_method_call,
+        new_method_return=lambda parent, signature=None, body=(): _Message(_MessageType.method_return, {}),
+        new_signal=_new_signal,
+    )
+    blocking = types.ModuleType("jeepney.io.blocking")
+    vars(blocking).update(Proxy=_Proxy, open_dbus_connection=bus.open)
+    monkeypatch.setitem(sys.modules, "jeepney", jeepney)
+    monkeypatch.setitem(sys.modules, "jeepney.io", types.ModuleType("jeepney.io"))
+    monkeypatch.setitem(sys.modules, "jeepney.io.blocking", blocking)
+    with monkeypatch.context() as patch:
+        patch.setattr(sys, "platform", "linux")
+        module = load_module("nuiitivet.platform.tray_sni")
+    clock = _ThreadSafeClock()
+    monkeypatch.setattr(runtime, "clock", clock)
+    return bus, module, clock
+
+
+def _sni_bridge(monkeypatch: pytest.MonkeyPatch, module: Any, tray: TrayIcon) -> Any:
+    bridge = module.TraySniBridge(tray)
+    monkeypatch.setattr(TrayIcon, "_create_bridge", lambda self: bridge)
+    return bridge
+
+
+def test_failed_install_closes_the_connection(
+    monkeypatch: pytest.MonkeyPatch, fake_sni: Tuple[_FakeSessionBus, Any, _ThreadSafeClock]
+) -> None:
+    bus, module, _clock = fake_sni
+
+    def plan_fails(menu: Any) -> Any:
+        raise ValueError("bad menu")
+
+    monkeypatch.setattr(module, "plan_menu", plan_fails)
+    tray = TrayIcon()
+    _sni_bridge(monkeypatch, module, tray)
+    tray._install(_App())  # type: ignore[arg-type]
+
+    assert tray.installed.value is False
+    assert [connection.closed for connection in bus.connections] == [True]
+
+
+def test_failed_install_stops_the_receiver_thread(
+    monkeypatch: pytest.MonkeyPatch, fake_sni: Tuple[_FakeSessionBus, Any, _ThreadSafeClock]
+) -> None:
+    bus, module, _clock = fake_sni
+    threads: List[threading.Thread] = []
+
+    def subscribe_fails(self: Any) -> None:
+        threads.append(self._thread)
+        raise RuntimeError("subscribe failed")
+
+    monkeypatch.setattr(module.TraySniBridge, "_subscribe", subscribe_fails)
+    tray = TrayIcon()
+    _sni_bridge(monkeypatch, module, tray)
+    tray._install(_App())  # type: ignore[arg-type]
+
+    assert tray.installed.value is False
+    (thread,) = threads
+    thread.join(timeout=_TIMEOUT)
+    assert not thread.is_alive()
+    assert [connection.closed for connection in bus.connections] == [True]
+
+
+def test_installed_follows_the_watcher_owner(
+    monkeypatch: pytest.MonkeyPatch, fake_sni: Tuple[_FakeSessionBus, Any, _ThreadSafeClock]
+) -> None:
+    bus, module, clock = fake_sni
+    tray = TrayIcon()
+    _sni_bridge(monkeypatch, module, tray)
+    tray._install(_App())  # type: ignore[arg-type]
+    try:
+        clock.run_next()  # the first registration's reply
+        assert tray.installed.value is True
+        (connection,) = bus.connections
+
+        connection.watcher_owner_changed("")
+        clock.run_next()
+        assert tray.installed.value is False
+
+        connection.watcher_owner_changed(":1.9")
+        clock.run_next()
+        assert tray.installed.value is True
+
+        bus.refuses = True
+        connection.watcher_owner_changed(":1.10")
+        clock.run_next()
+        assert tray.installed.value is False
+    finally:
+        tray._uninstall()
+    assert connection.closed

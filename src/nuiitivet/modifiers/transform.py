@@ -4,7 +4,8 @@ from dataclasses import dataclass
 import logging
 from typing import Optional, Tuple, Union
 
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
 from nuiitivet.layout.alignment import alignment_to_point, normalize_alignment
 from nuiitivet.observable import StateBase
 from nuiitivet.widgeting.unlaid_child import warn_child_without_rect
@@ -230,8 +231,8 @@ class TransformBox(Widget):
                 if hints:
                     child._give_paint_hints(hints)
                 child.paint(canvas, x, y, width, height)
-            except Exception:
-                exception_once(logger, "transform_box_paint_no_transform_exc", "Child paint raised")
+            except Exception as exc:
+                self._contain_child_paint(exc, child)
             return
 
         # Apply transforms
@@ -264,8 +265,8 @@ class TransformBox(Widget):
                 # Opacity alone leaves the child where it was laid out.
                 child._give_paint_hints(hints)
             child.paint(canvas, x, y, width, height)
-        except Exception:
-            exception_once(logger, "transform_box_paint_exc", "TransformBox paint raised")
+        except Exception as exc:
+            self._contain_child_paint(exc, child)
         finally:
             try:
                 if layer_saved:
@@ -273,6 +274,12 @@ class TransformBox(Widget):
                 canvas.restore()  # Restore geometric transforms
             except Exception:
                 exception_once(logger, "transform_box_restore_exc", "TransformBox canvas.restore failed")
+
+    @staticmethod
+    def _contain_child_paint(exc: Exception, child: Widget) -> None:
+        owner = type(child).__name__
+        exception_once_per_exc(logger, f"transform_box_paint_exc:{owner}", "Child paint raised (child=%s)", owner)
+        report_contained(exc, owner=owner, site="paint()")
 
     def hit_test(self, x: int, y: int):
         child = self._child()

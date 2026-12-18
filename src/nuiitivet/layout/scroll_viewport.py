@@ -425,8 +425,11 @@ def reveal_widget(widget: Widget) -> None:
     """Scroll each viewport around ``widget``, innermost first, until the widget is on screen.
 
     Each viewport moves the least distance that shows the part of the widget
-    its inner viewports show. A part longer than a viewport shows its start
-    edge, unless it already fills the viewport. The scroll is instant.
+    its inner viewports show, with what the widget paints past its rect
+    (:meth:`~nuiitivet.widgeting.widget.Widget.paint_outsets`, a focus ring
+    among it) as far as the viewport has room. A part longer than a viewport
+    shows its start edge, unless it already fills the viewport. The scroll is
+    instant.
 
     Args:
         widget: The widget to bring on screen.
@@ -434,10 +437,16 @@ def reveal_widget(widget: Widget) -> None:
     rect = widget.global_visual_rect
     if rect is None:
         return
-    reveal_rect(widget, rect)
+    left, top, right, bottom = widget.paint_outsets()
+    reveal_rect(widget, rect, outsets=(float(left), float(top), float(right), float(bottom)))
 
 
-def reveal_rect(inside: Widget, rect: Tuple[float, float, float, float]) -> None:
+def reveal_rect(
+    inside: Widget,
+    rect: Tuple[float, float, float, float],
+    *,
+    outsets: Tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0),
+) -> None:
     """Scroll each viewport around ``inside``, innermost first, until ``rect`` is on screen.
 
     The rect is one no widget stands for yet: the slot of a lazy item not
@@ -446,26 +455,53 @@ def reveal_rect(inside: Widget, rect: Tuple[float, float, float, float]) -> None
     Args:
         inside: The widget whose content holds the rect.
         rect: The rect to bring on screen, in the space of ``global_visual_rect``.
+        outsets: How far past ``rect`` to show as well, as ``(left, top,
+            right, bottom)``. A viewport with no room for all of it shows
+            less, never less of ``rect``.
     """
     x, y, w, h = (float(value) for value in rect)
+    left, top, right, bottom = outsets
     current = inside.parent
     while current is not None:
         if isinstance(current, ScrollViewport):
             box = current.global_visual_rect
             if box is None:
                 break
+            pad_l, pad_t, vp_w, vp_h = current.visual_clip_rect()
+            if current.direction is ScrollDirection.HORIZONTAL:
+                left, right = _fit_outsets(w, left, right, vp_w)
+            else:
+                top, bottom = _fit_outsets(h, top, bottom, vp_h)
             off_x, off_y = current.visual_offset()
-            delta = current.scroll_rect_into_view((x - box[0] - off_x, y - box[1] - off_y, w, h))
+            delta = current.scroll_rect_into_view(
+                (x - left - box[0] - off_x, y - top - box[1] - off_y, w + left + right, h + top + bottom)
+            )
             if current.direction is ScrollDirection.HORIZONTAL:
                 x -= delta
             else:
                 y -= delta
             # A viewport around this one can show only what this one shows.
-            pad_l, pad_t, vp_w, vp_h = current.visual_clip_rect()
-            x, y, w, h = _intersect((x, y, w, h), (box[0] + pad_l, box[1] + pad_t, vp_w, vp_h))
+            clip = (box[0] + pad_l, box[1] + pad_t, vp_w, vp_h)
+            wide = _intersect((x - left, y - top, w + left + right, h + top + bottom), clip)
+            x, y, w, h = _intersect((x, y, w, h), clip)
             if w < 0 or h < 0:
                 break
+            left, top = x - wide[0], y - wide[1]
+            right, bottom = wide[0] + wide[2] - x - w, wide[1] + wide[3] - y - h
         current = current.parent
+
+
+def _fit_outsets(extent: float, before: float, after: float, room: float) -> Tuple[float, float]:
+    """Shrink the outsets on one axis so that they and ``extent`` fit in ``room``.
+
+    An extent longer than ``room`` keeps them: it lands on its start edge
+    either way.
+    """
+    spare = room - extent
+    if before + after <= spare or spare < 0:
+        return (before, after)
+    scale = spare / (before + after)
+    return (before * scale, after * scale)
 
 
 def _intersect(

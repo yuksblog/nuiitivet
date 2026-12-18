@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import errno
+import json
 import sys
 import webbrowser
 from http.server import ThreadingHTTPServer
@@ -56,7 +57,7 @@ def _serve_forever(server: ThreadingHTTPServer) -> None:
 
 
 def _run(args: argparse.Namespace) -> int:
-    load_server_functions(args.app.parent)
+    load_server_functions(args.app.parent, args.app.name)
     server = make_server(site(args.app, bundle_runtime=False), args.port)
     url = f"http://localhost:{args.port}/"
     print(f"Serving {args.app} at {url} (Ctrl+C to stop)")
@@ -74,7 +75,8 @@ def _build(args: argparse.Namespace) -> int:
 
 
 def _serve(args: argparse.Namespace) -> int:
-    load_server_functions(args.dist / "server")
+    entry = json.loads((args.dist / "site" / "config.json").read_text(encoding="utf-8"))["entry"]
+    load_server_functions(args.dist / "server", entry)
     server = make_server(site_files(args.dist / "site"), args.port, host=args.host)
     print(f"Serving {args.dist} at http://{args.host}:{args.port}/ (Ctrl+C to stop)")
     _serve_forever(server)
@@ -87,7 +89,7 @@ _COMMANDS = {"run": _run, "build": _build, "serve": _serve}
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = _build_parser().parse_args(argv)
     if args.command == "serve":
-        if not (args.dist / "site").is_dir():
+        if not (args.dist / "site" / "config.json").is_file():
             print(f"not a built app: {args.dist}", file=sys.stderr)
             return 2
     elif not args.app.is_file():

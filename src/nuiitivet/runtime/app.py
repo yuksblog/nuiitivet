@@ -199,10 +199,10 @@ class App:
         return tuple(self._windows)
 
     def _register_window(self, window: Window) -> None:
-        """Track an opened window.
+        """Track an opened window and report the change of visible windows.
 
         Call once the window's root is mounted and its size resolved: a running
-        loop realizes it at once.
+        loop realizes it at once, after the report.
         """
         if window not in self._windows:
             self._windows.append(window)
@@ -212,6 +212,11 @@ class App:
                     instrument(window)
                 except Exception:
                     exception_once(logger, "app_instrument_window_exc", "Window instrumentation raised")
+        # Before the OS window appears, so a dock_visibility="auto" tray restores the Dock icon first.
+        try:
+            self._window_visibility_changed()
+        except Exception:
+            exception_once(logger, "app_register_visibility_exc", "visibility change notify raised")
         hook = self._realize_window_hook
         if hook is not None:
             try:

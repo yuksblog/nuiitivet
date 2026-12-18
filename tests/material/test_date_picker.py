@@ -31,10 +31,12 @@ from nuiitivet.material.styles.date_picker_style import (
     ModalDateRangePickerStyle,
     ModalDateInputStyle,
 )
+from nuiitivet.layout.column import Column
 from nuiitivet.modifiers.popup import PopupBox
 from nuiitivet.observable import State
 from nuiitivet.runtime.app import App
 from nuiitivet.runtime.window import Window
+from nuiitivet.testing import mount
 from nuiitivet.widgets.box import Box
 from nuiitivet.widgets.text import TextBase
 
@@ -1070,6 +1072,23 @@ def test_month_list_renders_the_given_month_names():
         style=DatePickerStyle(),
     )
     assert _menu_item_labels(month_list.build())[:3] == ["Januar", "Februar", "März"]
+
+
+def test_selected_menu_item_check_icon_is_a_mounted_child_in_its_leading_slot():
+    """The selected row's check icon is its child, laid out where it is painted."""
+    style = DatePickerStyle()
+    selected = _MenuListItem("August", is_selected=True, on_tap=lambda: None, item_width=200.0, style=style)
+    plain = _MenuListItem("July", is_selected=False, on_tap=lambda: None, item_width=200.0, style=style)
+
+    with mount(Column([plain, selected])) as host:
+        host.layout(200, 200)
+        icon = selected._check_icon
+        assert icon is not None
+        assert selected.children == (icon,)
+        assert icon._parent is selected and icon._app is not None
+        height = int(style.menu_list_item_height)
+        assert icon.layout_rect == (16, (height - 24) // 2, 24, 24)
+        assert plain.children == ()
 
 
 def test_calendar_grid_renders_the_weekday_columns():

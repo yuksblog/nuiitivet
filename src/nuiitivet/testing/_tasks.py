@@ -19,7 +19,9 @@ from __future__ import annotations
 import asyncio
 from typing import Any, List, Optional, Set
 
-from nuiitivet.widgeting.callbacks import ContainedError
+from nuiitivet.common.contained import ContainedError
+
+from ._contained import claim
 
 
 class TaskRegistry:
@@ -37,6 +39,8 @@ class TaskRegistry:
         self._observed: Set["asyncio.Task[Any]"] = set()
         self._errors: List[ContainedError] = []
         self._moves = 0
+        #: Whether a failed task is claimed and queued; ``False`` for a harness at ``callback_errors="off"`` or closed.
+        self.claims_failures = True
 
     # -- recording ---------------------------------------------------------
 
@@ -58,7 +62,7 @@ class TaskRegistry:
         # re-raises rather than containing, so this is where a failing handler
         # is caught and held for the next idle()/wait_for()/close().
         error = task.exception()
-        if error is not None:
+        if error is not None and self.claims_failures and claim(task):
             self.record_error(error, owner=describe_task(task), site="async handler")
 
     def record_error(self, exc: BaseException, *, owner: str, site: str) -> None:

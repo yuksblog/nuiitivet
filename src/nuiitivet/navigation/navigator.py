@@ -6,7 +6,8 @@ import inspect
 import logging
 from typing import Any, Callable, Literal, Mapping, Optional, Tuple, TypeVar, Union
 
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
 from nuiitivet.widgeting.callbacks import spawn_task
 from nuiitivet.widgeting.context_lookup import find_provider, find_window, raise_if_premature_lookup
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
@@ -554,9 +555,16 @@ class Navigator(ComposableWidget):
                 if not bool(result):
                     self._pending_pop_requests = 0
                     return False
-            except Exception:
+            except Exception as exc:
                 # Fail open to avoid trapping navigation.
-                exception_once(_logger, "navigator_back_handler_exc", "Route handle_back_event raised")
+                owner = type(outgoing_widget).__name__
+                exception_once_per_exc(
+                    _logger,
+                    f"navigator_back_handler_exc:{owner}",
+                    "Route handle_back_event raised (screen=%s)",
+                    owner,
+                )
+                report_contained(exc, owner=owner, site="handle_back_event")
 
         app = getattr(self, "_app", None)
         if not skip_animation and self._is_animated_transition(outgoing) and app is not None:

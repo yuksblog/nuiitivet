@@ -37,19 +37,21 @@ the result::
             return SearchOutcome(error=str(exc))
 
 An exception that escapes ``fn`` is therefore a bug, and is treated as one:
-logged through ``exception_once`` and delivered to nobody, exactly as a raising
-``map`` function is.
+logged, reported to a test harness and delivered to no subscriber, exactly as
+a raising ``map`` function is.
 """
 
 from __future__ import annotations
 
 import asyncio
+import functools
 import inspect
 import logging
 import threading
 from typing import TYPE_CHECKING, Any, Awaitable, Callable, Optional, Sequence, TypeVar, Union
 
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import boundary, listening, report_contained
+from nuiitivet.common.logging_once import exception_once_per_exc
 
 if TYPE_CHECKING:
     from nuiitivet.widgeting.callbacks import PendingTask
@@ -199,7 +201,7 @@ class SwitchMappedState(SourceSubscribingState[TIn, TOut]):
 
         thread = threading.Thread(
             target=self._run,
-            args=(value, token),
+            args=(value, token, runtime.clock, boundary()),
             name=f"switch_map:{self._fn_name()}",
             daemon=True,
         )
@@ -208,22 +210,31 @@ class SwitchMappedState(SourceSubscribingState[TIn, TOut]):
     def _fn_name(self) -> str:
         return getattr(self._fn, "__qualname__", None) or type(self._fn).__name__
 
-    def _run(self, value: TIn, token: CancelToken) -> None:
+    def _run(self, value: TIn, token: CancelToken, started_under: runtime.Clock, since: int) -> None:
         """The body of one run, on its own thread."""
         try:
             result = self._fn(value, token)
-        except Exception:
+        except Exception as exc:
             # A failure the UI should render is a value ``fn`` returns, so
             # reaching here means ``fn`` itself is broken: a bug to log, not a
             # result to publish. Keyed by the function so two different
             # switch_maps cannot de-duplicate each other's bug into silence.
-            exception_once(
+            exception_once_per_exc(
                 logger,
                 f"switch_map_fn_raised:{self._fn_name()}",
                 f"switch_map function {self._fn_name()!r} raised; no value was published",
             )
+            # On the clock the run started under, and only to the test it started in.
+            if listening():
+                started_under.schedule_once(functools.partial(self._report_on_clock, exc, since), 0)
             return
         self._deliver(result, token)
+
+    def _report(self, exc: BaseException, since: Optional[int] = None) -> None:
+        report_contained(exc, owner=self._fn_name(), site="switch_map function", since=since)
+
+    def _report_on_clock(self, exc: BaseException, since: int, _dt: float) -> None:
+        self._report(exc, since)
 
     async def _run_task(self, value: TIn, token: CancelToken) -> None:
         """The body of one run, as a task on the event loop."""
@@ -231,12 +242,13 @@ class SwitchMappedState(SourceSubscribingState[TIn, TOut]):
             result = await self._fn(value)
         except asyncio.CancelledError:
             return
-        except Exception:
-            exception_once(
+        except Exception as exc:
+            exception_once_per_exc(
                 logger,
                 f"switch_map_fn_raised:{self._fn_name()}",
                 f"switch_map function {self._fn_name()!r} raised; no value was published",
             )
+            self._report(exc)
             return
         self._deliver(result, token)
 

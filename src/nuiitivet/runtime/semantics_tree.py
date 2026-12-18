@@ -88,16 +88,24 @@ class _Builder:
     def build(self) -> SemanticsTree:
         window = self._window
         top: list[int] = []
-        root = window._focus_traversal_root()
-        if root is not None:
+        roots = window._focus_traversal_roots()
+        for root in roots:
             self._walk(root, top, None)
         self.entries[ROOT_ID] = SemanticsEntry(
             id=ROOT_ID,
             semantics=Semantics(role=SemanticsRole.GROUP, label=window.title),
-            rect=_rect_of(root),
+            rect=_rect_of(roots[0] if roots else None),
             children=tuple(top),
         )
+        self._drop_unknown_active_descendants()
         return SemanticsTree(entries=self.entries, focus=self._focused_entry())
+
+    def _drop_unknown_active_descendants(self) -> None:
+        """Clear each ``active_descendant`` that names no entry of this tree, such as a closed list's option."""
+        for entry_id, entry in list(self.entries.items()):
+            active = entry.semantics.active_descendant
+            if active is not None and active not in self.entries:
+                self.entries[entry_id] = replace(entry, semantics=replace(entry.semantics, active_descendant=None))
 
     def _walk(self, widget: Widget, siblings: list[int], folded: Optional[list[str]]) -> None:
         """Add ``widget``'s subtree beneath ``siblings``.

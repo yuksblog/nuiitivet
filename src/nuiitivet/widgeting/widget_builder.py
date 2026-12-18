@@ -13,9 +13,9 @@ from typing import Any, Callable, Dict, List, Optional, Protocol, Set, Tuple, TY
 
 from nuiitivet.common.back_reference import weak_method_call
 from nuiitivet.common.call_probe import call_probe
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
 from nuiitivet.layout.measure import preferred_size as measure_preferred_size
-from .callbacks import report_contained
 
 _logger = logging.getLogger(__name__)
 
@@ -123,6 +123,14 @@ def _require_widget_instance(widget):
     if not isinstance(widget, Widget):
         raise TypeError("render_scope() factory must return a Widget instance.")
     return widget
+
+
+def _contain_failure(exc: Exception, widget: object, site: str) -> None:
+    """Log and report what ``widget``'s ``site`` raised, from inside the ``except`` block."""
+    owner = type(widget).__name__
+    key = f"widget_builder_contained_exc:{site}:{owner}"
+    exception_once_per_exc(_logger, key, "%s raised (widget=%s)", site, owner)
+    report_contained(exc, owner=owner, site=site)
 
 
 @dataclass
@@ -355,7 +363,7 @@ def flush_scope_recompositions() -> None:
         try:
             handler(set(scopes))
         except Exception as exc:
-            exception_once(
+            exception_once_per_exc(
                 _logger,
                 "widget_builder_flush_scope_recompositions_exc",
                 "Scope recomposition handler raised",
@@ -434,18 +442,23 @@ class BuilderHostMixin:
         """The function that builds this host: the one a slow build is reported under."""
         return self.build
 
-    def evaluate_build(self) -> "Widget":
+    def evaluate_build(self) -> Optional["Widget"]:
         """Run ``build()`` once and return its subtree.
 
         The host neither holds nor links the result: the caller adopts it at
         once.
 
+        Returns:
+            The subtree, or ``None`` when ``build()`` raised or returned no
+            ``Widget``. That failure is logged and reported to a test harness
+            as the exception ``build()`` raised, or as a ``TypeError``.
+
         Raises:
             NotImplementedError: When the host defines no ``build()``.
-            TypeError: When ``build()`` raises, returns ``None`` or returns no
-                ``Widget``; the exception it raised is logged.
         """
         from nuiitivet.theme.dependency import pop_theme_reader, push_theme_reader
+
+        from .widget import Widget
 
         outer_ctx = self._build_ctx
         outer_active = set(self._active_scope_ids)
@@ -456,18 +469,22 @@ class BuilderHostMixin:
         push_theme_reader(self)
         build = self._build_function()
         probe = call_probe()
+        built: Optional[Widget] = None
         try:
             result = build() if probe is None else probe.call("build", build)
+            if not isinstance(result, Widget):
+                raise TypeError(f"{type(self).__name__}.build() must return a Widget, got {type(result).__name__}.")
+            built = result
         except NotImplementedError:
             raise
-        except Exception:
-            exception_once(
+        except Exception as exc:
+            exception_once_per_exc(
                 _logger,
                 f"widget_builder_evaluate_build_exc:{type(self).__name__}",
-                "Widget.build raised (widget=%s)",
+                "Widget.build raised or returned no Widget (widget=%s)",
                 type(self).__name__,
             )
-            result = None
+            report_contained(exc, owner=type(self).__name__, site="build()")
         finally:
             pop_theme_reader()
             # None after a top-level build: a context left behind would let
@@ -483,17 +500,7 @@ class BuilderHostMixin:
                     self._prune_unused_scopes()
                 finally:
                     self._active_scope_ids.clear()
-        if result is None:
-            raise TypeError(
-                f"{self.__class__.__name__}.build() must return a Widget (None is not allowed).",
-            )
-        from .widget import Widget
-
-        if isinstance(result, Widget):
-            return result
-        raise TypeError(
-            f"{self.__class__.__name__}.build() must return a Widget, got {type(result).__name__}.",
-        )
+        return built
 
     def _adopt_built(self, built: "Widget") -> None:
         """Make ``built`` point back at this host as its parent.
@@ -557,12 +564,8 @@ class BuilderHostMixin:
             self._built = built
             try:
                 built.mount(getattr(self, "_app", None))
-            except Exception:
-                exception_once(
-                    _logger,
-                    "widget_builder_mount_built_mount_exc",
-                    "built.mount raised in _mount_built",
-                )
+            except Exception as exc:
+                _contain_failure(exc, built, "mount")
 
     def _unmount_built(self) -> None:
         built = getattr(self, "_built", None)
@@ -570,12 +573,8 @@ class BuilderHostMixin:
             return
         try:
             built.unmount()
-        except Exception:
-            exception_once(
-                _logger,
-                "widget_builder_unmount_built_exc",
-                "built.unmount raised in _unmount_built",
-            )
+        except Exception as exc:
+            _contain_failure(exc, built, "unmount")
         self._release_built(built)
         self._built = None
         self._build_ctx = None
@@ -662,19 +661,15 @@ class BuilderHostMixin:
         if self._built is not None:
             handler = getattr(self._built, "handle_back_event", None)
             if callable(handler):
+                built = self._built
                 try:
                     result = handler()
                     if inspect.isawaitable(result):
                         return bool(await result)
                     return bool(result)
-                except Exception:
+                except Exception as exc:
                     # Fail open to avoid trapping navigation.
-                    exception_once(
-                        _logger,
-                        "widget_builder_handle_back_event_exc",
-                        "handle_back_event raised (child=%s)",
-                        type(self._built).__name__,
-                    )
+                    _contain_failure(exc, built, "handle_back_event")
                     return True
         return True
 
@@ -717,7 +712,15 @@ class BuilderHostMixin:
         # build once and measure the returned subtree directly.
         try:
             built = self.evaluate_build()
+        except NotImplementedError:
+            return super().preferred_size(max_width=max_width, max_height=max_height)  # type: ignore
         except Exception:
+            exception_once_per_exc(
+                _logger,
+                f"widget_builder_preferred_size_build_exc:{type(self).__name__}",
+                "Building an unmounted host to measure it raised (widget=%s)",
+                type(self).__name__,
+            )
             return super().preferred_size(max_width=max_width, max_height=max_height)  # type: ignore
 
         if built is not None and built is not self:
@@ -744,7 +747,10 @@ class BuilderHostMixin:
                 "_unmount_built raised in rebuild",
             )
         built = self.evaluate_build()
-        if built is self:
+        if built is None:
+            # build() failed, and evaluate_build reported it: the host holds no subtree.
+            pass
+        elif built is self:
             # A host that decorates itself and returns itself (Card) has no
             # separate subtree to hold. Storing it as ``_built`` would make
             # layout, paint and hit-testing recurse into this same widget
@@ -914,16 +920,15 @@ class BuilderHostMixin:
         self._register_scope(scope)
         if self._schedule_scope_recomposition(scope.identifier):
             return
+        self._invalidate_contained()
+
+    def _invalidate_contained(self) -> None:
         invalidate = getattr(self, "invalidate", None)
         if callable(invalidate):
             try:
                 invalidate()
-            except Exception:
-                exception_once(
-                    _logger,
-                    "widget_builder_invalidate_scope_invalidate_exc",
-                    "invalidate() raised during scope invalidation",
-                )
+            except Exception as exc:
+                _contain_failure(exc, self, "invalidate() for a scope")
 
     def invalidate_scope_id(self, scope_id: str) -> None:
         """Rebuild the scope ``scope_id`` names at the start of the next frame.
@@ -936,16 +941,7 @@ class BuilderHostMixin:
         """
         if self._schedule_scope_recomposition(scope_id):
             return
-        invalidate = getattr(self, "invalidate", None)
-        if callable(invalidate):
-            try:
-                invalidate()
-            except Exception:
-                exception_once(
-                    _logger,
-                    "widget_builder_invalidate_scope_id_invalidate_exc",
-                    "invalidate() raised during scope_id invalidation",
-                )
+        self._invalidate_contained()
 
     def _handle_scope_invalidation(self, scope_id: str) -> bool:
         return self._schedule_scope_recomposition(scope_id)
@@ -958,16 +954,7 @@ class BuilderHostMixin:
         self._dirty_scopes.add(scope_id)
         first_insert = _queue_scope_recomposition(self, scope_id)
         if first_insert:
-            invalidate = getattr(self, "invalidate", None)
-            if callable(invalidate):
-                try:
-                    invalidate()
-                except Exception:
-                    exception_once(
-                        _logger,
-                        "widget_builder_schedule_scope_recomposition_invalidate_exc",
-                        "invalidate() raised while scheduling scope recomposition",
-                    )
+            self._invalidate_contained()
         if getattr(self, "_app", None) is None:
             flush_scope_recompositions()
         return True

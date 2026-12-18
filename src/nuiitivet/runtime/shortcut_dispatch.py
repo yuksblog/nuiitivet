@@ -37,8 +37,8 @@ def is_foreground(widget: Widget) -> bool:
     is hidden by ``visible(False)``, when it sits inside something that is
     currently closed or disabled, when a container keeps it mounted while showing
     other content (a ``Deck`` on another page, a covered navigation route), or
-    when a blocking overlay entry is open above it. Each of those means the user
-    cannot act on the widget, so its shortcuts must not fire.
+    when an overlay entry that traps the keyboard is open above it. Each of those
+    means the user cannot act on the widget, so its shortcuts must not fire.
 
     This is deliberately the same set of questions the Tab sequence asks, so a
     shortcut buried in hidden content and a Tab stop buried in hidden content
@@ -60,10 +60,10 @@ def _is_occluded_by_overlay(widget: Widget) -> bool:
         # No App-installed overlay (e.g. a bare widget tree in a test).
         return False
 
-    blocking = overlay.occluding_content_widget()
-    if blocking is None:
+    reachable = overlay.keyboard_reachable_content_widgets()
+    if reachable is None:
         return False
-    return not is_self_or_descendant(widget, blocking)
+    return not any(is_self_or_descendant(widget, content) for content in reachable)
 
 
 def _is_displayed(widget: Widget) -> bool:
@@ -115,24 +115,13 @@ def _keeps_offstage(parent: Widget, widget: Widget) -> bool:
 
 
 def _covers(parent: Widget, widget: Widget) -> bool:
-    """Return True if ``parent`` stacks layers and a layer above ``widget`` hides it.
+    """Return True if ``parent`` is the overlay and an entry above ``widget`` hides it.
 
-    The overlay paints every entry. Only an entry shown with
-    ``passthrough=False`` covers the entries below it. A ``Navigator`` keeps
-    every route in the tree and paints only the top, so the top route covers
-    every route below. The test is descendant-of-the-top-route rather than
-    identity, because a navigator wraps each route's widget in transition
-    layers before parenting it.
+    The overlay paints every entry. Only an entry that traps the keyboard
+    covers the entries below it. A ``Navigator`` needs no case here: it names
+    only its top route in ``focus_traversal_children()``, so
+    :func:`_keeps_offstage` already hides every route below.
     """
     if isinstance(parent, _LayerStack):
         return parent.is_blocked_above(widget)
-    stack = getattr(parent, "_stack", None)
-    top = getattr(stack, "top", None)
-    if not callable(top):
-        return False
-
-    top_route = top()
-    top_widget = getattr(top_route, "_widget", None)
-    if top_widget is None:
-        return False
-    return not is_self_or_descendant(widget, top_widget)
+    return False

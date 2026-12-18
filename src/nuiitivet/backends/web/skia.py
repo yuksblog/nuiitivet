@@ -239,6 +239,26 @@ class DashPathEffect:
         return PathEffect(H.dash(to_js([float(v) for v in intervals]), float(phase)))
 
 
+class BlendMode:
+    """The blend modes, by their names in CanvasKit's ``BlendMode``."""
+
+    kSrcIn = "SrcIn"
+
+
+class ColorFilter:
+    def __init__(self, handle: Any) -> None:
+        self._h = handle
+
+    def __del__(self) -> None:
+        H.release(self._h)
+
+
+class ColorFilters:
+    @staticmethod
+    def Blend(color: Any, mode: str) -> ColorFilter:
+        return ColorFilter(H.blendFilter(_argb(color), mode))
+
+
 class Paint:
     kFill_Style = 0
     kStroke_Style = 1
@@ -246,7 +266,18 @@ class Paint:
     kRound_Cap = 1
     kSquare_Cap = 2
 
-    __slots__ = ("_p", "_dirty", "color", "aa", "style", "stroke_width", "cap", "mask_filter", "path_effect")
+    __slots__ = (
+        "_p",
+        "_dirty",
+        "color",
+        "aa",
+        "style",
+        "stroke_width",
+        "cap",
+        "mask_filter",
+        "path_effect",
+        "color_filter",
+    )
 
     def __init__(self, **kwargs: Any) -> None:
         self._p = None
@@ -258,6 +289,7 @@ class Paint:
         self.cap = 0
         self.mask_filter: Optional[MaskFilter] = None
         self.path_effect: Optional[PathEffect] = None
+        self.color_filter: Optional[ColorFilter] = None
         for key, value in kwargs.items():
             getattr(self, "set" + key)(value)
 
@@ -311,6 +343,10 @@ class Paint:
         self.path_effect = path_effect
         self._dirty = True
 
+    def setColorFilter(self, color_filter: Optional[ColorFilter]) -> None:
+        self.color_filter = color_filter
+        self._dirty = True
+
     def js(self) -> Any:
         """The CanvasKit paint, synced in one crossing when state changed."""
         if self._dirty:
@@ -323,6 +359,7 @@ class Paint:
                 self.cap,
                 self.mask_filter._h if self.mask_filter is not None else None,
                 self.path_effect._h if self.path_effect is not None else None,
+                self.color_filter._h if self.color_filter is not None else None,
             )
             self._dirty = False
         return self._p

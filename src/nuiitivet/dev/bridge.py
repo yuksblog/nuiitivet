@@ -68,6 +68,9 @@ logger = logging.getLogger(__name__)
 DISCOVERY_DIRNAME = ".nuiitivet"
 DISCOVERY_FILENAME = "dev-bridge.json"
 
+# The one address the bridge binds and the client calls: any other would let the network drive the app.
+LOOPBACK_HOST = "127.0.0.1"
+
 
 def dev_directory(project_root: Path) -> Path:
     """Return the dev runner's directory under ``project_root``, created with a ``.gitignore`` that ignores it all.
@@ -849,7 +852,6 @@ class DevBridge:
         app: "App",
         project_root: Path,
         *,
-        host: str = "127.0.0.1",
         journal: Optional[ReloadJournal] = None,
         interaction_journal: Optional[InteractionJournal] = None,
         runtime_journal: Optional[RuntimeJournal] = None,
@@ -862,7 +864,6 @@ class DevBridge:
         # Serves ``/snapshot`` and ``/restart``; a restart's new process tells itself apart by ``run``.
         self._restarter = restarter
         self._run = uuid.uuid4().hex
-        self._host = host
         # Shared with the hot-reload controller, which records reload outcomes
         # into it; the bridge serves them at ``/reload_log``.
         self._journal = journal
@@ -914,7 +915,7 @@ class DevBridge:
             self._comments,
             self._restarter,
         )
-        self._server = ThreadingHTTPServer((self._host, 0), handler)
+        self._server = ThreadingHTTPServer((LOOPBACK_HOST, 0), handler)
         self._thread = threading.Thread(
             target=self._server.serve_forever,
             kwargs={"poll_interval": _SERVER_POLL_INTERVAL},
@@ -934,7 +935,7 @@ class DevBridge:
             path = directory / DISCOVERY_FILENAME
             # ``pid`` lets clients detect a stale file left by a crashed app
             # (abnormal exit skips :meth:`shutdown`, so the file survives).
-            payload = {"host": self._host, "port": port, "pid": os.getpid(), "run": self._run}
+            payload = {"port": port, "pid": os.getpid(), "run": self._run}
             path.write_text(json.dumps(payload), encoding="utf-8")
             self._discovery_path = path
         except OSError:

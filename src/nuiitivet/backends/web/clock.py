@@ -6,7 +6,8 @@ import logging
 import time
 from typing import Any, Callable, List, Optional
 
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import callback_owner, report_contained
+from nuiitivet.common.logging_once import exception_once_per_exc
 from nuiitivet.observable.runtime import ClockCallback, _same_callback
 
 _logger = logging.getLogger(__name__)
@@ -89,8 +90,9 @@ class BrowserClock:
                 self._entries.remove(entry)
             try:
                 entry.fn(elapsed)
-            except Exception:
-                exception_once(_logger, "browser_clock_callback_exc", "Scheduled callback failed")
+            except Exception as exc:
+                exception_once_per_exc(_logger, "browser_clock_callback_exc", "Scheduled callback failed")
+                report_contained(exc, owner=callback_owner(entry.fn), site="clock callback")
         self._wake()
 
     def _wake(self) -> None:

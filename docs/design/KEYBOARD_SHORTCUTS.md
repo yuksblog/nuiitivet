@@ -19,18 +19,20 @@ flowchart LR
     keysc["modifiers/<br>key_shortcut.py"]
     shortcut["input/<br>shortcut.py"]
     nodes[the interaction nodes]
+    apptarget["common/<br>target.py"]
 
     app -- "binds a command to a gesture on a widget" --> keysc
     app -- "builds a gesture" --> shortcut
     app -- "gives a menu entry a gesture" --> menus
     menus -- "turns each entry's gesture into a binding" --> shortcut
     menus -- "the label of an entry's gesture" --> shortcut
+    shortcut -- "asks whether the host is macOS" --> apptarget
     menus -- "puts each binding on the bar" --> keysc
     keysc -- "parses the gesture into a binding" --> shortcut
     keysc -- "adds the binding to the widget's shortcut node" --> nodes
 
     classDef endpoint fill:none
-    class app,menus,nodes endpoint
+    class app,menus,nodes,apptarget endpoint
 ```
 
 #### A key press fires a binding
@@ -82,7 +84,7 @@ flowchart LR
     containers[the hiding containers]
 
     window -- "whether a binding's widget is in the foreground" --> dispatch
-    dispatch -- "whether a blocking entry hides the widget" --> overlay
+    dispatch -- "whether an entry that traps the keyboard hides the widget" --> overlay
     dispatch -- "climbs the parent links and lists each ancestor's children" --> base
     dispatch -- "whether an ancestor hides its subtree from Tab" --> blockers
     dispatch -- "whether an ancestor lets every point through" --> hitpart
@@ -105,15 +107,17 @@ flowchart LR
     readers[the code readers]
     shortcut["input/<br>shortcut.py"]
     codes["input/<br>codes.py"]
+    apptarget["common/<br>target.py"]
 
     backend -- "names an OS event in the codes" --> codes
     bridge -- "names a synthesized event's codes" --> codes
     shortcut -- "resolves the primary modifier" --> codes
     menus -- "resolves the primary modifier of a key equivalent" --> codes
     readers -- "read an event's codes" --> codes
+    codes -- "asks whether the host is macOS" --> apptarget
 
     classDef endpoint fill:none
-    class backend,bridge,menus,readers endpoint
+    class backend,bridge,menus,readers,apptarget endpoint
 ```
 
 #### The participants
@@ -136,12 +140,13 @@ flowchart LR
 | `widgeting/hit_participation.py` | `HitParticipationBox`, which may let every point through the subtree it wraps ([HIT_TESTING.md](HIT_TESTING.md)) |
 | the hiding containers | the containers that show only some of their children and name the ones they show, such as `layout/deck.py` and `navigation/navigator.py` ([LAYOUT.md](LAYOUT.md), [NAVIGATION.md](NAVIGATION.md)) |
 | the code readers | the code that reads an event's codes, such as `widgets/interaction.py`, `runtime/app_events.py`, `widgets/text_editing.py`, `layout/scrollable.py`, a design system's slider and the dev modes ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md), [TEXT_EDITING.md](TEXT_EDITING.md), [LAYOUT.md](LAYOUT.md), [MATERIAL.md](MATERIAL.md), [DEV_MODES.md](DEV_MODES.md)) |
+| `common/target.py` | the one answer to whether the host is macOS, a browser's host included ([WEB_TARGET.md](WEB_TARGET.md)) |
 
 ### Rules
 
 - A binding fires only from the `ShortcutNode` of a widget in the window's
   tree.
 - `is_foreground` is false for a `ShortcutNode`'s owner that
-  `_iter_focus_traversal` from `_focus_traversal_root()` does not reach.
+  `_iter_focus_traversal` from `_focus_traversal_roots()` does not reach.
 - `input/shortcut.py` and `input/codes.py` import nothing from `widgets/`,
   `modifiers/`, `runtime/` or `backends/`.

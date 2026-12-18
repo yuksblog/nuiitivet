@@ -54,6 +54,15 @@ class InputHubMixin:
     def on_pointer_event(self, event: PointerEvent) -> bool:  # pragma: no cover - default no-op
         return False
 
+    def keeps_focus_on_press(self) -> bool:
+        """Whether a press on this widget or inside it leaves the focus where it is.
+
+        The window's press dispatch asks the pressed widget and each of its
+        ancestors. A press that focuses nothing clears the focus elsewhere; in
+        here it does not. A node the press focuses still takes the focus.
+        """
+        return False
+
     def _hit_is_interactive(self) -> bool:
         """Whether this widget handles pointer/scroll input, so hit-testing catches it.
 

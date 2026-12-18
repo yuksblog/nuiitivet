@@ -1,3 +1,5 @@
+import pytest
+
 from nuiitivet.widgeting.widget import Widget
 
 
@@ -82,3 +84,18 @@ def test_a_child_that_arrives_in_a_reconcile_is_at_its_place_as_it_mounts():
     assert arrival.seen == [arrival, survivor]
     assert arrival._app == "app"
     assert owner.children == (arrival, survivor)
+
+
+def test_a_child_the_store_refuses_raises_and_is_neither_linked_nor_mounted():
+    owner = Dummy(max_children=1, overflow_policy="error")
+    owner.mount("app")
+    kept = Dummy()
+    owner.add_child(kept)
+    refused = Dummy()
+
+    with pytest.raises(RuntimeError):
+        owner.add_child(refused)
+
+    assert refused._parent is None
+    assert refused._app is None
+    assert owner.children == (kept,)
