@@ -1709,8 +1709,8 @@ def test_the_accelerator_shortcuts_select_all_and_reach_the_clipboard(
     editor = mode.editor
     assert editor is not None and editor.value.text == "" and clipboard.text == "AAA"
 
-    mode.on_key_press(app, "v", MOD_META)
-    mode.on_key_press(app, "v", MOD_META)
+    mode.on_key_press(app, "v", accel_mask())
+    mode.on_key_press(app, "v", accel_mask())
     editor = mode.editor
     assert editor is not None and editor.value == TextEditingValue("AAAAAA", TextRange(6, 6))
 

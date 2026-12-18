@@ -120,7 +120,10 @@ class TrayIcon:
         """Whether the icon is actually showing in the system tray.
 
         ``False`` until the backend installs it, and again after removal or
-        when the platform cannot host one (no tray area). Apps
+        when the platform cannot host one (no tray area). It is also
+        ``False`` while the tray host has dropped the icon: Windows Explorer
+        restarted and refused it, or the Linux desktop's tray host went away.
+        It turns ``True`` again when the host shows the icon again. Apps
         adapt through this — e.g. bind a window's ``close_action`` to it, or
         exit when a tray they depend on is unavailable.
         """
@@ -133,6 +136,7 @@ class TrayIcon:
         if self._bridge is not None:
             return
         self._app_ref = weakref.ref(app)
+        bridge: Any = None
         try:
             bridge = self._create_bridge()
             bridge.install()
@@ -140,6 +144,8 @@ class TrayIcon:
             exception_once(
                 logger, "tray_install_exc", "Tray icon install failed; continuing without one"
             )
+            if bridge is not None:
+                self._release(bridge)
             return
         self._bridge = bridge
         self._installed.value = True
@@ -167,10 +173,22 @@ class TrayIcon:
         if bridge is None:
             return
         self._installed.value = False
+        self._release(bridge)
+
+    def _release(self, bridge: Any) -> None:
         try:
             bridge.uninstall()
         except Exception:
             exception_once(logger, "tray_uninstall_exc", "Tray icon uninstall raised")
+
+    def _set_showing(self, bridge: Any, showing: bool) -> None:
+        """Record that the host dropped the icon or shows it again; the bridges call this on the UI thread.
+
+        Ignored unless ``bridge`` is the installed one: a report can arrive after the
+        bridge was removed.
+        """
+        if bridge is self._bridge:
+            self._installed.value = showing
 
     def _refresh_dock(self, visible_windows: int) -> None:
         """Apply the ``"auto"`` Dock policy for the current visible-window count.

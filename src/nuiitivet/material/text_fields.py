@@ -336,12 +336,6 @@ class TextField(InteractiveWidget):
         self._on_submit = on_submit
         self._on_focus_change = on_focus_change
 
-        # Children
-        if self.leading_icon is not None:
-            self.add_child(self.leading_icon)
-        if self.trailing_icon is not None:
-            self.add_child(self.trailing_icon)
-
         # EditableText
         style = self._dense
         self._editable = self._EDITABLE_TYPE(
@@ -367,7 +361,13 @@ class TextField(InteractiveWidget):
             obscure_text=bool(obscure_text),
         )
         self._editable.semantics_label = self.label
+
+        # Tab follows child order: leading icon, then the text, then trailing icon.
+        if self.leading_icon is not None:
+            self.add_child(self.leading_icon)
         self.add_child(self._editable)
+        if self.trailing_icon is not None:
+            self.add_child(self.trailing_icon)
 
         # Animation state
         has_text = bool(self._editable.value)

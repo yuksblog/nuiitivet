@@ -16,6 +16,7 @@ from nuiitivet.input.codes import (
     MOD_CTRL,
     MOD_META,
     MOD_SHIFT,
+    accel_held,
     accel_mask,
     resolve_modifiers,
 )
@@ -27,6 +28,7 @@ from nuiitivet.input.shortcut import (
     produces_text,
     to_shortcut,
 )
+from tests.helpers.browser_host import in_browser
 
 
 def test_exported_from_root() -> None:
@@ -79,6 +81,31 @@ def test_accel_resolves_at_match_time_not_construction(monkeypatch: pytest.Monke
     assert resolve_modifiers(MOD_ACCEL) == MOD_CTRL
     assert save.matches("s", MOD_CTRL)
     assert not save.matches("s", MOD_META)
+
+
+@pytest.mark.parametrize("host, accel, other", [("MacIntel", MOD_META, MOD_CTRL), ("Win32", MOD_CTRL, MOD_META)])
+def test_accel_in_a_browser_follows_the_host_os(
+    monkeypatch: pytest.MonkeyPatch, host: str, accel: int, other: int
+) -> None:
+    in_browser(monkeypatch, host)
+    save = Shortcut.parse("Accel+S")
+
+    assert accel_mask() == accel
+    assert save.matches("s", accel)
+    assert not save.matches("s", other)
+
+
+@pytest.mark.parametrize("platform, accel, other", [("darwin", MOD_META, MOD_CTRL), ("linux", MOD_CTRL, MOD_META)])
+def test_accel_held_takes_only_the_platform_accelerator(
+    monkeypatch: pytest.MonkeyPatch, platform: str, accel: int, other: int
+) -> None:
+    monkeypatch.setattr("sys.platform", platform)
+
+    assert accel_held(accel) is True
+    assert accel_held(accel | MOD_SHIFT) is True
+    assert accel_held(other) is False
+    assert accel_held(MOD_SHIFT | MOD_ALT) is False
+    assert accel_held(0) is False
 
 
 def test_resolve_modifiers_preserves_other_bits(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -23,7 +23,7 @@ from nuiitivet._interaction.perception import (
     match_condition,
 )
 from nuiitivet.widgeting import callbacks as _callbacks
-from nuiitivet.widgeting.callbacks import ContainedError
+from nuiitivet.common.contained import ContainedError
 from nuiitivet.widgeting.view_model import flush_view_model_stops
 
 from ._tasks import TaskRegistry, describe_task, untracked_tasks
@@ -338,6 +338,7 @@ class _HarnessBase:
         self._callback_errors_level = resolved
         if resolved == "off":
             self._error_sink = None
+            self._tasks.claims_failures = False
             return
         self._error_sink = self._record_contained_error
         install_sink(self._error_sink)
@@ -907,6 +908,8 @@ class _HarnessBase:
         # has run on_unmount and the dispose callbacks, which are the last user
         # code this harness is answerable for.
         _callbacks._task_observers.discard(self._tasks.record)
+        # A task that fails after this is left to an open harness that recorded it.
+        self._tasks.claims_failures = False
         try:
             self._teardown()
             # Before the hooks: the leak check judges what the stops release.

@@ -8,9 +8,9 @@ import weakref
 from types import MethodType
 from typing import Any, Callable, Dict, List, Optional, Protocol, Set, Tuple, TypeVar, cast
 
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
 from .binding_probe import notify_binding_probe
-from .callbacks import report_contained
 from .widget_builder import flush_scope_recompositions
 from nuiitivet.observable.protocols import DisposableProtocol, ReadOnlyStateProtocol, StateBase
 
@@ -78,7 +78,7 @@ def flush_binding_invalidations() -> None:
                 try:
                     result = handler(scope_id)
                 except Exception as exc:
-                    exception_once(
+                    exception_once_per_exc(
                         _logger,
                         f"widget_binding_handle_dependency_invalidation_scope_exc:{type(widget).__name__}",
                         "Exception in _handle_dependency_invalidation(scope_id=%s) for widget=%s",
@@ -99,7 +99,7 @@ def flush_binding_invalidations() -> None:
                 try:
                     handler(None)
                 except Exception as exc:
-                    exception_once(
+                    exception_once_per_exc(
                         _logger,
                         f"widget_binding_handle_dependency_invalidation_all_exc:{type(widget).__name__}",
                         "Exception in _handle_dependency_invalidation(None) for widget=%s",
@@ -116,7 +116,7 @@ def flush_binding_invalidations() -> None:
                         try:
                             handler(dep)
                         except Exception as exc:
-                            exception_once(
+                            exception_once_per_exc(
                                 _logger,
                                 f"widget_binding_handle_dependency_invalidation_dep_exc:{type(widget).__name__}",
                                 "Exception in _handle_dependency_invalidation(dep=%s) for widget=%s",
@@ -134,7 +134,7 @@ def flush_binding_invalidations() -> None:
             try:
                 invalidate()
             except Exception as exc:
-                exception_once(
+                exception_once_per_exc(
                     _logger,
                     f"widget_binding_invalidate_exc:{type(widget).__name__}",
                     "Exception in widget.invalidate() during binding flush for widget=%s",

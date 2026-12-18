@@ -44,7 +44,8 @@ from typing import TYPE_CHECKING, Optional, Tuple, Union
 from nuiitivet.animation.animatable import Animatable
 from nuiitivet.animation.transition_definition import TransitionDefinition
 from nuiitivet.animation.transition_pattern import TransitionVisuals
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
 from nuiitivet.observable import StateBase
 from nuiitivet.observable.computed import ComputedState
 from nuiitivet.rendering.skia.color import save_opacity_layer
@@ -270,12 +271,8 @@ class _AnimatedVisibleBox(Widget):
                 if hints:
                     child._give_paint_hints(hints)
                 child.paint(canvas, x, y, width, height)
-            except Exception:
-                exception_once(
-                    logger,
-                    "visible_paint_no_visuals_exc",
-                    "Child paint raised in _AnimatedVisibleBox",
-                )
+            except Exception as exc:
+                _contain_child_paint(exc, child)
             return
 
         op = _clamp_unit(visuals.opacity) if visuals.opacity is not None else 1.0
@@ -309,12 +306,8 @@ class _AnimatedVisibleBox(Widget):
 
             child.set_last_rect(x, y, width, height)
             child.paint(canvas, x, y, width, height)
-        except Exception:
-            exception_once(
-                logger,
-                "visible_paint_exc",
-                "_AnimatedVisibleBox paint raised",
-            )
+        except Exception as exc:
+            _contain_child_paint(exc, child)
         finally:
             try:
                 if layer_saved:
@@ -326,6 +319,12 @@ class _AnimatedVisibleBox(Widget):
                     "visible_restore_exc",
                     "_AnimatedVisibleBox canvas.restore failed",
                 )
+
+
+def _contain_child_paint(exc: Exception, child: Widget) -> None:
+    owner = type(child).__name__
+    exception_once_per_exc(logger, f"visible_paint_exc:{owner}", "Child paint raised (child=%s)", owner)
+    report_contained(exc, owner=owner, site="paint()")
 
 
 def _clamp_unit(value: float) -> float:

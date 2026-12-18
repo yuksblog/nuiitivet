@@ -626,14 +626,8 @@ class MaterialButtonBase(InteractiveWidget):
             self._corner_anim.target = float(target)
 
     def _get_state_layer_target_opacity(self) -> float:
-        state = self.state
-        if state.dragging:
-            return float(self._DRAG_OPACITY)
-        if state.pressed:
-            return float(self._PRESS_OPACITY)
-        if state.hovered:
-            return float(self._HOVER_OPACITY)
-        return 0.0
+        """Return the opacity the state layer animates toward."""
+        return float(super()._get_active_state_layer_opacity())
 
     def _get_active_state_layer_opacity(self) -> float:
         target = self._get_state_layer_target_opacity()
@@ -1357,7 +1351,7 @@ class _FabBase(MaterialButtonBase):
             return int(getattr(style, "pressed_elevation", style.elevation) or 0)
         if self.state.hovered:
             return int(getattr(style, "hovered_elevation", style.elevation) or 0)
-        if self.state.focused:
+        if self.should_show_focus_ring:
             return int(getattr(style, "focused_elevation", style.elevation) or 0)
         return int(getattr(style, "elevation", 0) or 0)
 
@@ -1384,16 +1378,11 @@ class _FabBase(MaterialButtonBase):
             self.shadows = shadows
 
     def _get_state_layer_target_opacity(self) -> float:
-        state = self.state
-        if state.dragging:
-            return float(self._DRAG_OPACITY)
-        if state.pressed:
-            return float(self._PRESS_OPACITY)
-        if state.hovered:
-            return float(self._HOVER_OPACITY)
-        if state.focused:
+        """Return the base target, else the focus opacity while the focus ring shows."""
+        opacity = super()._get_state_layer_target_opacity()
+        if opacity <= 0.0 and self.should_show_focus_ring:
             return float(self._FOCUS_OPACITY)
-        return 0.0
+        return opacity
 
     def _expressive_press_scale(self) -> tuple[float, float]:
         target = (0.94, 0.9) if self.state.pressed and not self.disabled else (1.0, 1.0)

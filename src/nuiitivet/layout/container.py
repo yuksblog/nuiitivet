@@ -2,7 +2,8 @@ from nuiitivet.widgeting.paint_replay import replay_safe
 import logging
 from typing import Optional, Tuple, Union
 
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once_per_exc
 from nuiitivet.widgeting.unlaid_child import warn_child_without_rect
 from ..widgeting.widget import Widget
 from ..widgeting.widget_children import ChildContainerMixin
@@ -164,5 +165,9 @@ class Container(Widget):
             child.set_last_rect(cx, cy, child_w, child_h)
             self._pass_paint_hints(child)
             child.paint(canvas, cx, cy, child_w, child_h)
-        except Exception:
-            exception_once(_logger, "container_child_paint_exc", "Container child paint failed")
+        except Exception as exc:
+            owner = type(child).__name__
+            exception_once_per_exc(
+                _logger, f"container_child_paint_exc:{owner}", "Container child paint failed (child=%s)", owner
+            )
+            report_contained(exc, owner=owner, site="paint()")

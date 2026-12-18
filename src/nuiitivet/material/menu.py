@@ -284,7 +284,7 @@ class MenuItem(InteractiveWidget):
             not self._selected
             and not self.disabled
             and style.interactive_icon_color is not None
-            and (self.state.hovered or self.state.focused or self.state.pressed)
+            and (self.state.hovered or self.should_show_focus_ring or self.state.pressed)
         ):
             icon_color = style.interactive_icon_color
 
