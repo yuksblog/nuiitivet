@@ -21,7 +21,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Mapping, Optional, Union
 
 from nuiitivet._interaction.perception import ancestors, global_visual_rect
-from nuiitivet.input.codes import MOD_ALT, resolve_modifiers
+from nuiitivet.input.codes import MOD_ALT
 from nuiitivet.layout.cross_aligned import CrossAligned
 from nuiitivet.layout.grid import Grid
 from nuiitivet.layout.stack import Stack
@@ -29,10 +29,10 @@ from nuiitivet.widgets.text_editing import TextEditingValue
 
 from . import align, landing, reorder, spacing, toolbar
 from .gesture import (
-    accel_held,
     app_windows,
     child_toward,
     chord_held,
+    ctrl_or_cmd_held,
     invalidate,
     parent_of,
     pick,
@@ -527,7 +527,7 @@ class LayoutEditMode:
     def on_key_press(self, app: Any, name: str, modifier_keys: int) -> bool:
         """Handle a key. Returns ``True`` when the mode consumed it."""
         key = str(name).strip().lower()
-        accel = accel_held(modifier_keys)
+        accel = ctrl_or_cmd_held(modifier_keys)
         chord = chord_held(modifier_keys)
 
         if not self._active:
@@ -944,7 +944,7 @@ class LayoutEditMode:
         else:
             width = max(1.0, ow + dx) if "width" in drag.axes else ow
             height = max(1.0, oh + dy) if "height" in drag.axes else oh
-        drag.snap = not (resolve_modifiers(int(mods)) & MOD_ALT)
+        drag.snap = not (int(mods) & MOD_ALT)
         drag.proposed = (width, height)
         # A key moves one pixel at a time, so the bands would swallow its
         # steps: once nudged, ``auto`` and ``wt`` are hit only exactly.
@@ -1578,7 +1578,7 @@ class LayoutEditMode:
             x, y = drag.pointer
         else:
             drag.pointer = (x, y)
-        drag.snap = not (resolve_modifiers(int(mods)) & MOD_ALT) and not drag.nudged
+        drag.snap = not (int(mods) & MOD_ALT) and not drag.nudged
         base = drag.gap if drag.handle.keyword == "gap" else drag.sides[spacing.SIDES.index(drag.handle.side)]
         drag.value = spacing.landing(drag.handle, base, x - drag.start[0], y - drag.start[1], snap=drag.snap)
         invalidate(app)

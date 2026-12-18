@@ -47,6 +47,7 @@ from nuiitivet.input.codes import (
     MOD_SHIFT,
     text_motion_for_key,
 )
+from nuiitivet.input.codes import resolve_modifiers as _resolve_accel
 from nuiitivet.input.shortcut import normalize_key_name
 
 logger = logging.getLogger(__name__)
@@ -143,10 +144,11 @@ class ActionObserver(Protocol):
 
 
 def resolve_modifiers(modifiers: Any) -> int:
-    """Coerce a modifier spec to an int mask.
+    """Coerce a modifier spec to the physical int mask a backend would send.
 
-    Accepts an int (returned as-is), or an iterable of names
-    (``["ctrl", "shift"]``) resolved via :data:`_MODIFIER_NAMES`.
+    Accepts an int mask, or an iterable of names (``["ctrl", "shift"]``)
+    resolved via :data:`_MODIFIER_NAMES`. ``MOD_ACCEL`` in either form becomes
+    the platform's accelerator, Cmd on macOS and Ctrl elsewhere.
 
     Raises:
         ValueError: If a name is not a recognized modifier.
@@ -154,19 +156,17 @@ def resolve_modifiers(modifiers: Any) -> int:
     if modifiers is None:
         return 0
     if isinstance(modifiers, int):
-        return modifiers
-    mask = 0
-    for name in modifiers:
-        try:
-            mask |= _MODIFIER_NAMES[str(name).strip().lower()]
-        except KeyError as exc:
-            known = ", ".join(sorted(_MODIFIER_NAMES))
-            raise ValueError(f"unknown modifier {name!r}; expected one of: {known}") from exc
+        mask = modifiers
+    else:
+        mask = 0
+        for name in modifiers:
+            try:
+                mask |= _MODIFIER_NAMES[str(name).strip().lower()]
+            except KeyError as exc:
+                known = ", ".join(sorted(_MODIFIER_NAMES))
+                raise ValueError(f"unknown modifier {name!r}; expected one of: {known}") from exc
     # Synthesized input stands in for a backend, and backends never emit the
-    # logical ``MOD_ACCEL`` bit — resolve it to the platform's physical mask so
-    # ``"accel"`` actually matches ``Shortcut`` bindings.
-    from nuiitivet.input.codes import resolve_modifiers as _resolve_accel
-
+    # logical ``MOD_ACCEL`` bit: unresolved, no ``Shortcut`` would match it.
     return _resolve_accel(mask)
 
 

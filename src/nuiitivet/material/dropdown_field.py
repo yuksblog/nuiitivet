@@ -7,6 +7,7 @@ from functools import partial
 from typing import Any, Callable, Generic, Optional, Sequence, TypeVar, cast
 
 from nuiitivet.common.back_reference import back_reference, weak_method_call
+from nuiitivet.input.codes import accel_held
 from nuiitivet.input.cursor import MouseCursor
 from nuiitivet.input.pointer import PointerEvent
 from nuiitivet.material.menu import Menu, MenuDivider, MenuItem, SubMenuItem
@@ -24,7 +25,6 @@ from nuiitivet.widgeting.widget import ComposableWidget, Widget
 from nuiitivet.widgets.editable_text import EditableText
 from nuiitivet.widgets.interaction import FocusNode, FocusSource
 from nuiitivet.widgets.semantics import Semantics, SemanticsNode, SemanticsRole
-from nuiitivet.widgets.text_editing import shortcut_held
 
 T = TypeVar("T")
 
@@ -104,7 +104,7 @@ class _ChoiceText(EditableText):
 
     def _handle_choice_key(self, key: str, modifier_keys: int) -> bool:
         field = self._field()
-        if field is None or shortcut_held(modifier_keys):
+        if field is None or accel_held(modifier_keys):
             return False
         return field._key(str(key).lower())
 
