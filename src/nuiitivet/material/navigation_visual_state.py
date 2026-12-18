@@ -104,11 +104,21 @@ def _paint_widget_with_visual_params(
 
 @dataclass(frozen=True, slots=True)
 class NavigationVisualState:
-    """Material visual parameters for one navigation transition frame."""
+    """Material visual parameters for one navigation transition frame.
+
+    Attributes:
+        content_opacity: Opacity of the page, from 0.0 to 1.0.
+        content_scale: Horizontal and vertical scale about the page's centre.
+        content_translation: Horizontal and vertical offset in pixels.
+        content_translation_fraction: Horizontal and vertical offset as a
+            fraction of the page's width and height, added to
+            ``content_translation``.
+    """
 
     content_opacity: float
     content_scale: tuple[float, float]
     content_translation: tuple[float, float]
+    content_translation_fraction: tuple[float, float]
 
 
 class MaterialNavigationVisualMapper:
@@ -133,6 +143,7 @@ class MaterialNavigationVisualMapper:
             content_opacity=float(visual.content_opacity),
             content_scale=visual.content_scale,
             content_translation=visual.content_translation,
+            content_translation_fraction=visual.content_translation_fraction,
         )
 
 
@@ -188,6 +199,8 @@ class MaterialNavigationLayerComposer(NavigationLayerComposer):
         *,
         state: NavigationVisualState,
     ) -> None:
+        tx, ty = state.content_translation
+        fx, fy = state.content_translation_fraction
         _paint_widget_with_visual_params(
             canvas,
             widget,
@@ -197,7 +210,7 @@ class MaterialNavigationLayerComposer(NavigationLayerComposer):
             height,
             opacity=state.content_opacity,
             scale=state.content_scale,
-            translation=state.content_translation,
+            translation=(tx + fx * float(width), ty + fy * float(height)),
         )
 
 

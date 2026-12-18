@@ -53,6 +53,7 @@ from nuiitivet.observable import (
 from nuiitivet.overlay import OverlayAware
 from nuiitivet.widgeting.callbacks import StrCallback, ValueCallback, invoke_event_handler
 from nuiitivet.widgeting.paint_reach import DrawnReach, KeptReach, drawn_outsets
+from nuiitivet.widgeting.paint_replay import replay_safe
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
 from nuiitivet.widgets.box import Box
 from nuiitivet.widgets.interaction import FocusChangeCallback, VoidCallback
@@ -351,23 +352,15 @@ class _DayCell(InteractiveWidget):
 
         # 5. Focus ring (circular)
         if not self.disabled and self.should_show_focus_ring:
-            try:
-                from nuiitivet.theme.resolver import resolve_color_to_rgba as _resolve
+            self.draw_focus_indicator(canvas, x, y, width, height)
 
-                focus_c = _resolve(self._FOCUS_RING_COLOR, theme=theme)
-                if focus_c:
-                    thickness = self._FOCUS_RING_THICKNESS
-                    offset = self._FOCUS_RING_OFFSET
-                    ring_r = state_r + offset + thickness / 2.0
-                    fr_paint = make_paint(color=focus_c, style="stroke", stroke_width=thickness, aa=True)
-                    if fr_paint:
-                        draw_oval(
-                            canvas,
-                            make_rect(cx - ring_r, cy - ring_r, ring_r * 2.0, ring_r * 2.0),
-                            fr_paint,
-                        )
-            except Exception:
-                exception_once(_logger, "day_cell_focus_ring_exc", "Failed to draw focus ring")
+    @replay_safe
+    def draw_focus_indicator(self, canvas, x: int, y: int, width: int, height: int) -> None:
+        """Draw the standard focus ring around the state-layer circle."""
+        state_r = float(self._style.state_layer_size) / 2.0
+        cx = float(x) + width / 2.0
+        cy = float(y) + height / 2.0
+        self.draw_focus_ring(canvas, cx - state_r, cy - state_r, state_r * 2.0, state_r * 2.0, [state_r] * 4)
 
 
 # ---------------------------------------------------------------------------
@@ -532,6 +525,14 @@ class _YearChip(InteractiveWidget):
                 except Exception:
                     exception_once(_logger, "year_chip_sl_exc", "Failed to draw year chip state layer")
 
+        if not self.disabled and self.should_show_focus_ring:
+            self.draw_focus_indicator(canvas, x, y, width, height)
+
+    @replay_safe
+    def draw_focus_indicator(self, canvas, x: int, y: int, width: int, height: int) -> None:
+        """Draw the standard focus ring around the pill."""
+        self.draw_focus_ring(canvas, x, y, width, height, [float(self._style.year_chip_radius)] * 4)
+
 
 # ---------------------------------------------------------------------------
 # Internal: _YearChipGrid (modal year-selection chip grid, 5 columns)
@@ -647,6 +648,9 @@ class _MenuListItem(InteractiveWidget):
     _PADDING_LEADING: int = 16
     _CHECK_ICON_SIZE: int = 24
     _PADDING_BETWEEN: int = 16
+    # The ring is drawn inside the row: the list's viewport clips at the row's edges,
+    # and the next row starts where this one ends.
+    _FOCUS_RING_OFFSET = -InteractiveWidget._FOCUS_RING_THICKNESS
 
     def __init__(
         self,

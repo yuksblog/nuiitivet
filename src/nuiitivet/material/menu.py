@@ -271,7 +271,7 @@ class MenuItem(InteractiveWidget):
             not self._selected
             and not self.disabled
             and style.interactive_icon_color is not None
-            and (self.state.hovered or self.state.focused or self.state.pressed)
+            and (self.state.hovered or self.should_show_focus_ring or self.state.pressed)
         ):
             icon_color = style.interactive_icon_color
 
@@ -305,15 +305,19 @@ class MenuItem(InteractiveWidget):
 
         if self._leading_icon_widget is not None:
             self._leading_icon_widget._style = IconStyle(color=icon_color)
+            self._leading_icon_widget.invalidate()
 
         if self._label_widget is not None:
             self._label_widget._style = TextStyle(color=foreground)
+            self._label_widget.invalidate()
 
         if self._trailing_text_widget is not None:
             self._trailing_text_widget._style = TextStyle(color=trailing_text_color)
+            self._trailing_text_widget.invalidate()
 
         if self._trailing_icon_widget is not None:
             self._trailing_icon_widget._style = IconStyle(color=icon_color)
+            self._trailing_icon_widget.invalidate()
 
         self.invalidate()
 

@@ -15,6 +15,8 @@ from nuiitivet.widgets.text_field import TextFieldBase
 
 VIEWPORT = 100
 COUNT = 10
+# Room around the content for the first and last widget's focus ring.
+PAD = 20
 
 
 def _checkboxes() -> list[Checkbox]:
@@ -32,10 +34,23 @@ def _rect(widget: Widget) -> tuple[float, float, float, float]:
     return (float(x), float(y), float(w), float(h))
 
 
+def _painted_rect(widget: Widget) -> tuple[float, float, float, float]:
+    """The widget's rect widened by its paint outsets: what it draws, its focus ring included."""
+    x, y, w, h = _rect(widget)
+    left, top, right, bottom = widget.paint_outsets()
+    return (x - left, y - top, w + left + right, h + top + bottom)
+
+
 def _inside(widget: Widget, region: Widget) -> bool:
     x, y, w, h = _rect(widget)
     rx, ry, rw, rh = _rect(region)
     return rx <= x and x + w <= rx + rw and ry <= y and y + h <= ry + rh
+
+
+def _painted_inside_vertically(widget: Widget, region: Widget) -> bool:
+    _x, y, _w, h = _painted_rect(widget)
+    _rx, ry, _rw, rh = _rect(region)
+    return ry <= y and y + h <= ry + rh
 
 
 def _focus(widget: InteractionHostMixin) -> FocusNode:
@@ -59,8 +74,40 @@ def test_tab_onto_a_widget_below_the_view_scrolls_it_in_by_the_least_distance(nu
 
     assert first_hidden.state.focused
     assert _inside(first_hidden, scroller)
-    # The least distance: the widget's bottom edge lands on the viewport's.
-    assert _rect(first_hidden)[1] + _rect(first_hidden)[3] == _rect(scroller)[1] + VIEWPORT
+    # The least distance: the bottom edge of what the widget paints lands on the viewport's.
+    painted = _painted_rect(first_hidden)
+    assert painted[1] + painted[3] == _rect(scroller)[1] + VIEWPORT
+
+
+def test_tab_onto_a_widget_below_the_view_keeps_its_focus_ring_in_view(nuiitivet_app: Any) -> None:
+    boxes = _checkboxes()
+    scroller = _scroller(Column(boxes, padding=PAD))
+    app = nuiitivet_app(scroller, size=(VIEWPORT, VIEWPORT))
+    first_hidden = next(box for box in boxes if not _inside(box, scroller))
+    assert first_hidden.paint_outsets()[3] > 0
+
+    for _ in range(boxes.index(first_hidden) + 1):
+        app.key("tab")
+
+    assert first_hidden.should_show_focus_ring
+    assert _painted_inside_vertically(first_hidden, scroller)
+
+
+def test_shift_tab_onto_a_widget_above_the_view_keeps_its_focus_ring_in_view(nuiitivet_app: Any) -> None:
+    boxes = _checkboxes()
+    scroller = _scroller(Column(boxes, padding=PAD))
+    app = nuiitivet_app(scroller, size=(VIEWPORT, VIEWPORT))
+    app.key("tab")
+    app.key("tab")
+    scroller.scroll_to_end()
+    app.settle()
+    assert not _inside(boxes[0], scroller)
+    assert boxes[0].paint_outsets()[1] > 0
+
+    app.key("tab", ["shift"])
+
+    assert boxes[0].should_show_focus_ring
+    assert _painted_inside_vertically(boxes[0], scroller)
 
 
 def test_tab_onto_a_visible_widget_moves_nothing(nuiitivet_app: Any) -> None:
@@ -179,7 +226,21 @@ def test_a_widget_longer_than_the_viewport_shows_its_start_edge(nuiitivet_app: A
     _focus(tall).request_focus()
     app.settle()
 
-    assert _rect(tall)[1] == _rect(scroller)[1]
+    assert _painted_rect(tall)[1] == _rect(scroller)[1]
+
+
+def test_a_widget_that_fits_but_whose_focus_ring_does_not_stays_whole(nuiitivet_app: Any) -> None:
+    near = Checkbox(key="near", padding=(0, 28))
+    scroller = _scroller(Column([Container(width=VIEWPORT, height=VIEWPORT), near]))
+    app = nuiitivet_app(scroller, size=(VIEWPORT, VIEWPORT))
+    _x, _y, _w, height = _rect(near)
+    _x, _y, _w, painted_height = _painted_rect(near)
+    assert height <= VIEWPORT < painted_height
+
+    _focus(near).request_focus()
+    app.settle()
+
+    assert _inside(near, scroller)
 
 
 def test_a_press_on_a_text_field_padding_is_a_pointer_focus(nuiitivet_app: Any) -> None:
