@@ -11,7 +11,9 @@ from nuiitivet.input.codes import is_primary_button
 from nuiitivet.input.cursor import MouseCursor
 from nuiitivet.input.events import FileDropEvent
 from nuiitivet.input.pointer import PointerEvent, PointerEventType
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
+from nuiitivet.widgeting.widget_input import InputHubMixin
 
 logger = logging.getLogger(__name__)
 
@@ -37,13 +39,15 @@ def _bubble_pointer_event(target: Any, event: PointerEvent) -> Optional[Any]:
         if callable(dispatcher):
             try:
                 handled = bool(dispatcher(event))
-            except Exception:
-                exception_once(
+            except Exception as exc:
+                owner = type(current).__name__
+                exception_once_per_exc(
                     logger,
-                    "app_events_dispatch_pointer_event_exc",
+                    f"app_events_dispatch_pointer_event_exc:{owner}",
                     "dispatch_pointer_event raised (target=%s)",
-                    type(current).__name__,
+                    owner,
                 )
+                report_contained(exc, owner=owner, site="pointer event")
                 handled = False
         if handled:
             return current
@@ -249,6 +253,18 @@ def _handler_hosts_focused_node(handler: Any, focused_node: Any) -> bool:
     return False
 
 
+def _press_keeps_focus(target: Any) -> bool:
+    """Return True if ``target`` or an ancestor keeps the focus on a press inside it."""
+    current = target
+    visited: set[int] = set()
+    while current is not None and id(current) not in visited:
+        visited.add(id(current))
+        if isinstance(current, InputHubMixin) and current.keeps_focus_on_press():
+            return True
+        current = getattr(current, "_parent", None)
+    return False
+
+
 def dispatch_mouse_press(app: Any, x: int, y: int, *, button: Optional[int] = None, modifier_keys: int = 0):
     """Deliver a press to the widget under the pointer, then up its parents until one takes it.
 
@@ -321,6 +337,7 @@ def _dispatch_mouse_press(app: Any, x: int, y: int, *, button: Optional[int] = N
         and focused_after is focused_before
         and not _press_target_contains_focused_node(target, focused_before)
         and not _handler_hosts_focused_node(handler, focused_before)
+        and not _press_keeps_focus(target)
     ):
         try:
             app.request_focus(None)
@@ -442,13 +459,15 @@ def dispatch_file_drop(app: Any, x: int, y: int, paths: Sequence[str]) -> Option
         if callable(dispatcher):
             try:
                 handled = bool(dispatcher(event))
-            except Exception:
-                exception_once(
+            except Exception as exc:
+                owner = type(current).__name__
+                exception_once_per_exc(
                     logger,
-                    "app_events_dispatch_file_drop_exc",
+                    f"app_events_dispatch_file_drop_exc:{owner}",
                     "dispatch_file_drop_event raised (target=%s)",
-                    type(current).__name__,
+                    owner,
                 )
+                report_contained(exc, owner=owner, site="file drop")
         if handled:
             # As for a pointer event: the handler may have changed what it draws.
             mark = getattr(current, "_mark_replay_dirty", None)

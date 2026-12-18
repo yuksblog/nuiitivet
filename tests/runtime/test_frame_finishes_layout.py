@@ -14,8 +14,14 @@ import pytest
 
 from nuiitivet.backends.pyglet.gpu_frame import draw_gpu_frame
 from nuiitivet.layout.column import Column
+from nuiitivet.layout.container import Container
 from nuiitivet.layout.scrollable import VerticalScrollable
+from nuiitivet.material.menu import Menu, MenuItem
+from nuiitivet.material.search import DockedSearchBar
 from nuiitivet.material.selection_controls import Checkbox
+from nuiitivet.material.text import Text
+from nuiitivet.modifiers.popup import popup
+from nuiitivet.observable.value import State
 from nuiitivet.rendering.skia import make_raster_surface
 from nuiitivet.widgets.clickable import Clickable
 from nuiitivet.widgets.interaction import FocusNode, FocusSource, InteractionHostMixin
@@ -88,3 +94,43 @@ async def test_a_frame_moves_the_focus_into_a_modal_that_opened(
     draw_frame(app.window)
 
     assert dialog.state.focused
+
+
+@FRAMES
+def test_a_frame_leaves_a_popup_menu_the_focus_it_took_as_it_opened(
+    nuiitivet_app: Any, draw_frame: Callable[[Any], None]
+) -> None:
+    # The menu focuses itself as it mounts and has no Tab stop: the modal trap
+    # used to move the focus to the first stop, and with none there, drop it.
+    is_open: State[bool] = State(False)
+    new, open_ = MenuItem("New"), MenuItem("Open")
+    menu = Menu(items=[new, open_])
+    anchor = Container(width=120, height=40, child=Text("File")).modifier(popup(menu, is_open=is_open))
+    app = nuiitivet_app(Container(padding=16, child=anchor), size=(400, 300))
+
+    is_open.value = True
+    app.settle()
+    draw_frame(app.window)
+
+    focused = app.window._focused_node
+    assert focused is not None and focused.owner in (menu, new, open_)
+    app.key("down", require_handled=True)
+
+
+@FRAMES
+def test_a_frame_leaves_the_focus_on_a_docked_search_bar_while_its_container_is_open(
+    nuiitivet_app: Any, draw_frame: Callable[[Any], None]
+) -> None:
+    # The container is a blocking entry that lets the bar through: the bar
+    # stays usable, so the focus stays on it.
+    is_open: State[bool] = State(False)
+    bar = DockedSearchBar(content=Text("results"), is_open=is_open, key="docked")
+    app = nuiitivet_app(Column([bar]), size=(480, 400))
+
+    app.click(key="docked")
+    draw_frame(app.window)
+
+    assert is_open.value
+    assert bar._core.focused.value
+    app.type("q", require_handled=True)
+    assert bar.value == "q"

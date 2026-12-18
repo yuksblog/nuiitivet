@@ -222,7 +222,6 @@ flowchart LR
     a11y[the accessibility bridge]
     action["_interaction/<br>action.py"]
     queues[the frame-start queues]
-    probe["common/<br>call_probe.py"]
     pass[the layout pass]
     window[the window]
 
@@ -230,9 +229,8 @@ flowchart LR
     harnesses -- "settle the tree" --> action
     a11y -- "lays out a window never laid out" --> action
     action -- "runs the frame-start queues in each pass" --> queues
-    queues -- "run each frame start through the probe" --> probe
     action -- "lays the tree out" --> pass
-    action -- "scrolls the keyboard focus on screen after each layout" --> window
+    action -- "settles the focus after each layout, as a frame does" --> window
     action -- "asks for a frame" --> window
 
     classDef endpoint fill:none
@@ -567,6 +565,8 @@ sequenceDiagram
 - A verb aimed at a widget checks that its point reaches the widget before it
   dispatches.
 - Every verb settles the tree before it returns.
+- Each pass of the settle that lays the tree out runs the window's focus
+  upkeep, `_finish_layout()`, right after that layout.
 - Perception and the verbs read a widget's rect from its layout, never from
   `last_rect`.
 - The bridge listens on the loopback address only.

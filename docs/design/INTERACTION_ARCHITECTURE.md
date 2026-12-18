@@ -43,6 +43,7 @@ flowchart LR
     capture["runtime/<br>pointer.py"]
     lifecycle["widgeting/<br>widget_lifecycle.py"]
     scrollable[the scrollable]
+    keepers[the widgets that keep the focus on a press]
     batching[observable/]
 
     backend -- "pointer input" --> window
@@ -57,6 +58,7 @@ flowchart LR
     events -- "the owner of the pointer" --> capture
     events -- "records the widget under the pointer" --> window
     events -- "clears the focus a press left" --> window
+    events -- "whether a press keeps the focus" --> keepers
     events -- "asks for a frame" --> window
     input -- "hands the event to the host's nodes" --> interaction
     interaction -- "captures the pointer" --> input
@@ -69,7 +71,7 @@ flowchart LR
     window -- "a cancel event to the owner" --> input
 
     classDef endpoint fill:none
-    class backend,window,hit,lifecycle,scrollable,batching endpoint
+    class backend,window,hit,lifecycle,scrollable,keepers,batching endpoint
 ```
 
 #### The cursor follows the pointer
@@ -145,11 +147,11 @@ flowchart LR
     viewport[the scroll viewports]
 
     backend -- "key events" --> window
-    window -- "the open input-blocking entry" --> overlay
+    window -- "the open entries the keyboard reaches" --> overlay
     window -- "whether a subtree is hidden" --> blockers
     window -- "the children the walk descends into" --> containers
-    window -- "moves the focus among the stops" --> interaction
-    interaction -- "requests the focus" --> window
+    window -- "moves the focus" --> interaction
+    interaction -- "requests or gives up the focus" --> window
     interaction -- "the members of a stop group" --> window
     events -- "clears the focus a press left" --> window
     roving -- "how its parts share one stop" --> interaction
@@ -164,9 +166,9 @@ flowchart LR
     class backend,window,overlay,blockers,containers,roving,assistive,viewport endpoint
 ```
 
-#### The focus settles each frame
+#### The focus settles after a layout
 
-The focus, kept on a widget the user can reach.
+The focus, kept on a widget the user can reach, after each layout.
 
 ```mermaid
 flowchart LR
@@ -177,16 +179,20 @@ flowchart LR
     blockers[the blockers]
     containers[the containers]
     viewport[the scroll viewports]
+    settle[the settle]
+    roving[the roving widgets]
 
     backend -- "settles the focus after the layout" --> window
-    window -- "the open input-blocking entry" --> overlay
+    settle -- "settles the focus after its layout, as a frame does" --> window
+    window -- "the open entries the keyboard reaches" --> overlay
     window -- "whether a subtree is hidden" --> blockers
     window -- "the children the walk descends into" --> containers
-    window -- "moves the focus among the stops" --> interaction
+    window -- "the nodes of a scope's members" --> roving
+    window -- "moves the focus" --> interaction
     window -- "scrolls a focus the keyboard gave on screen" --> viewport
 
     classDef endpoint fill:none
-    class backend,window,overlay,blockers,containers,viewport endpoint
+    class backend,window,overlay,blockers,containers,viewport,settle,roving endpoint
 ```
 
 #### The participants
@@ -202,19 +208,21 @@ flowchart LR
 | the hit test | the widget under a point: `widgeting/widget_kernel.py` and `widgeting/hit_participation.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [HIT_TESTING.md](HIT_TESTING.md)) |
 | `widgeting/widget_lifecycle.py` | the unmount of a widget ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | the scrollable | the widget that takes its pointer events in its own handler, without nodes: `layout/scrollable.py` ([LAYOUT.md](LAYOUT.md)) |
+| the widgets that keep the focus on a press | the widgets that answer that a press inside them leaves the focus where it is: a design system's search container ([MATERIAL.md](MATERIAL.md)) |
 | `observable/` | the batch that holds back the derivations a State write reaches until it ends: `observable/batching.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
 | the interaction modifiers | the modifiers that give a widget input, such as `modifiers/clickable.py`, `modifiers/focus.py` and `modifiers/pointer_input.py` ([MODIFIER.md](MODIFIER.md), [KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
 | the host widgets | the widgets that inherit `InteractionHostMixin` directly, such as `widgets/clickable.py`, `widgets/editable_text.py`, `widgets/scrollbar.py` and a design system's widgets ([TEXT_EDITING.md](TEXT_EDITING.md), [LAYOUT.md](LAYOUT.md), [MATERIAL.md](MATERIAL.md)) |
 | `modifiers/cursor.py` | the `cursor()` modifier, which sets the cursor a widget shows ([MODIFIER.md](MODIFIER.md)) |
 | the hosts with a cursor of their own | the hosts that answer a cursor of their own when no `cursor()` is set, such as `widgets/clickable.py`, `widgets/editable_text.py` and a design system's text fields ([TEXT_EDITING.md](TEXT_EDITING.md), [MATERIAL.md](MATERIAL.md)) |
 | `runtime/shortcut_dispatch.py` | the test that says whether a widget is in the foreground, for a shortcut binding ([KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
-| the overlay | the entries a window shows above its content, the topmost input-blocking one among them: `overlay/overlay.py` and its plain dialogs in `overlay/dialogs.py` ([OVERLAY.md](OVERLAY.md)) |
+| the overlay | the entries a window shows above its content, and those among them the keyboard reaches: `overlay/overlay.py` and its plain dialogs in `overlay/dialogs.py` ([OVERLAY.md](OVERLAY.md)) |
 | the navigator | the routes of a window: `navigation/navigator.py` ([NAVIGATION.md](NAVIGATION.md)) |
 | the blockers | the `FocusTraversalBlocker`s, which hide their subtree from Tab at times: `Clickable` in `widgets/clickable.py`, `Collapsible` in `layout/collapsible.py`, and `modifiers/block_focus_traversal.py`, which `modifiers/visible.py` uses ([LAYOUT.md](LAYOUT.md), [MODIFIER.md](MODIFIER.md)) |
 | the containers | the children a walk descends into, narrowed by a container that keeps children mounted off screen: `widgeting/widget_children.py`, `layout/deck.py` and `navigation/navigator.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [LAYOUT.md](LAYOUT.md), [NAVIGATION.md](NAVIGATION.md)) |
 | the roving widgets | a design system's widgets that move the focus among their parts, such as a menu, a slider and a list ([MATERIAL.md](MATERIAL.md)) |
 | the semantics tree | the bridge that carries an action of assistive technology to a widget: `runtime/semantics_tree.py` ([ACCESSIBILITY.md](ACCESSIBILITY.md)) |
 | the scroll viewports | the viewports that scroll a widget or a rect on screen: `layout/scroll_viewport.py` ([LAYOUT.md](LAYOUT.md)) |
+| the settle | the passes a driver runs to bring the tree up to date outside a frame: `_interaction/action.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 
 ### Sequence
 
@@ -240,7 +248,7 @@ sequenceDiagram
     alt the scope moved, or its policy took the Tab at the boundary
         W-->>B: consumed
     else the Tab leaves the scope, or no scope encloses the focused node
-        W->>O: the open input-blocking entry, where the walk starts
+        W->>O: the open entries the keyboard reaches, where the walk goes
         W->>K: whether each subtree is hidden
         W->>C: the children to descend into
         W->>I: focuses the next stop in the Tab's direction, as the keyboard
@@ -256,13 +264,14 @@ sequenceDiagram
 - No pointer capture outlives the mount of its widget.
 - The OS cursor changes only through the window's `_mouse_cursor_sink`. Only
   `_apply_mouse_cursor` calls it.
-- Only `Window.request_focus` gives a `FocusNode` the focus while its owner
-  is in a window.
+- Only `Window.request_focus` gives a `FocusNode` the focus, or takes it,
+  while its owner is in a window.
+- Only `FocusNode._set_focused` writes `InteractionState.focused`.
 - `_last_input_source` is written by the window's pointer press dispatch,
   its key press dispatch and an action of assistive technology only.
 - The Tab stops, the members of a `stop_group` and whether `_focused_node`
-  is reachable all come from one walk: `_iter_focus_traversal` from
-  `_focus_traversal_root()`.
+  is reachable all come from one walk: `_iter_focus_traversal` from each of
+  `_focus_traversal_roots()`.
 - A Tab press reaches the innermost `FocusScope` around `_focused_node`
   before the Tab stops are collected.
 - Every backend hands every input event to the window's dispatch methods,

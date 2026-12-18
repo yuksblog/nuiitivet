@@ -19,18 +19,24 @@ flowchart LR
     tests[the app's tests]
     plugin["testing/<br>plugin.py"]
     globals[the process-global state]
+    callbacks["widgeting/<br>callbacks.py"]
+    report["common/<br>contained.py"]
     aio[the asyncio loop]
     harnesses[the harnesses]
 
     pytest -- "runs each test" --> plugin
     tests -- "ask for a harness or the clock through a fixture" --> plugin
+    plugin -- "marks each test's start" --> report
     plugin -- "resets at both ends of a test" --> globals
+    plugin -- "drops the observers and the waiting work a test left, at both ends of a test" --> callbacks
+    plugin -- "gives the handler task listener back after a test" --> callbacks
+    plugin -- "drops the sinks a test left, at both ends of a test" --> report
     plugin -- "runs an async test on a fresh loop" --> aio
     plugin -- "hands the harnesses the test's configuration" --> harnesses
     plugin -- "scopes each harness to the test" --> harnesses
 
     classDef endpoint fill:none
-    class pytest,tests,globals,aio endpoint
+    class pytest,tests,globals,callbacks,report,aio endpoint
 ```
 
 #### A test runs on a clock it pumps
@@ -176,10 +182,9 @@ flowchart LR
     class tests,core,callbacks,aio endpoint
 ```
 
-#### A callback's error reaches the harness
+#### A contained failure reaches the harness
 
-An error out of the app's callback, from the callback that raised to the
-failure a harness raises.
+A contained failure, from its report to the failure a harness raises.
 
 ```mermaid
 flowchart LR
@@ -187,22 +192,25 @@ flowchart LR
     plugin["testing/<br>plugin.py"]
     harnesses[the harnesses]
     contained["testing/<br>_contained.py"]
+    report["common/<br>contained.py"]
     callbacks["widgeting/<br>callbacks.py"]
     aio[the asyncio loop]
     tasks["testing/<br>_tasks.py"]
 
     harnesses -- "install their error sink" --> contained
-    contained -- "adds and removes the sink" --> callbacks
-    callbacks -- "hands each contained error to the sinks" --> harnesses
-    harnesses -- "claim each error, and note its owner and site on it" --> contained
-    callbacks -- "lets a handler's error end its task" --> aio
+    contained -- "adds and removes the sink" --> report
+    report -- "hands each contained failure to the sinks" --> harnesses
+    harnesses -- "claim each failure" --> contained
+    harnesses -- "note the owner and the site on the failure they raise" --> contained
+    callbacks -- "lets a handler's failure end its task" --> aio
     aio -- "reports each task's end" --> tasks
+    tasks -- "claims each failed task" --> contained
     harnesses -- "hold each failure until the test settles, waits or closes" --> tasks
     plugin -- "tells whether the test already failed" --> harnesses
     harnesses -- "raise the first failure at a settle, a wait or the close" --> tests
 
     classDef endpoint fill:none
-    class tests,callbacks,aio endpoint
+    class tests,report,callbacks,aio endpoint
 ```
 
 #### A subscription left open is reported
@@ -245,7 +253,7 @@ flowchart LR
 | `testing/node.py` | `Node`, a match of a query as it was when the query ran |
 | `testing/clock.py` | `HarnessClock`, the clock that runs its callbacks only when the test pumps it |
 | `testing/_tasks.py` | `TaskRegistry`, the tasks a harness saw created and the failures it holds for the test |
-| `testing/_contained.py` | the path from an error the framework contains to the harness that reports it |
+| `testing/_contained.py` | the path from a failure the framework contains to the harness that reports it |
 | `testing/_leaks.py` | the leak check, which reports a subscription left open after its widget unmounted |
 | pytest | the test runner |
 | the app's tests | the app's own tests: the test functions and their fixtures |
@@ -257,7 +265,8 @@ flowchart LR
 | the interaction core | the verbs, the settle and the queries a harness shares with the dev bridge: `_interaction/action.py` and `_interaction/perception.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 | the widget tree | the widget under test and the tree it is mounted in: `widgeting/widget.py`, `widgeting/widget_lifecycle.py`, `widgeting/widget_binding.py` and `layout/geometry.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [GEOMETRY.md](GEOMETRY.md)) |
 | the theme | the theme a host serves: `theme/manager.py`, `theme/plain_theme.py` and `theme/dependency.py` ([THEME.md](THEME.md)) |
-| `widgeting/callbacks.py` | where the framework's tasks are born and its contained errors reported, with the observers and the sinks a harness registers ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
+| `widgeting/callbacks.py` | where the framework's tasks are born, with the observers a harness registers ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
+| `common/contained.py` | where the framework's contained failures are reported, with the sinks a harness registers ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
 | `widgeting/view_model.py` | the ViewModel stops a harness flushes before the leak check ([VIEW_MODEL.md](VIEW_MODEL.md)) |
 
 ### Sequence
@@ -270,6 +279,7 @@ One test, from the plugin's setup to the checks after the test.
 sequenceDiagram
     participant P as pytest
     participant Pl as testing/<br>plugin.py
+    participant R as common/<br>contained.py
     participant O as observable/
     participant G as the process-global state
     participant L as testing/<br>_leaks.py
@@ -279,6 +289,7 @@ sequenceDiagram
     participant C as testing/<br>clock.py
 
     P->>Pl: sets up the test
+    Pl->>R: marks the test's start
     Pl->>O: drops what the previous clock armed
     Pl->>O: installs an empty clock
     Pl->>G: resets the state
@@ -308,27 +319,29 @@ sequenceDiagram
     Pl->>C: drops what the test left armed, and reports it
 ```
 
-#### A callback raises
+#### A contained failure raises
 
-One error of the app's callback, from its raise to the test's failure.
+One contained failure, from its report to the test's failure.
 
 ```mermaid
 sequenceDiagram
     participant T as the app's tests
     participant H as the harnesses
+    participant R as common/<br>contained.py
     participant Cb as widgeting/<br>callbacks.py
     participant A as the asyncio loop
     participant Tk as testing/<br>_tasks.py
     participant Ct as testing/<br>_contained.py
 
     T->>H: acts, settles or waits
-    alt a sync callback's error, contained by the framework
-        Cb->>H: hands the error to the sink
-        H->>Ct: claims the error
-        H->>Tk: queues the error
-    else an async handler's error, in its task
-        Cb->>A: lets the error end the task
-        A->>Tk: reports the task's end, with its error
+    alt a sync callback's failure, contained by the framework
+        R->>H: hands the failure to the sink
+        H->>Ct: claims the failure
+        H->>Tk: queues the failure
+    else an async handler's failure, in its task
+        Cb->>A: lets the failure end the task
+        A->>Tk: reports the task's end, with its failure
+        Tk->>Ct: claims the task
     end
     H->>Tk: takes the first failure
     H->>Ct: notes the owner and the site on it
@@ -337,8 +350,13 @@ sequenceDiagram
 
 ### Rules
 
-- Only `testing/` adds to `_task_observers` and `_error_sinks` in
-  `widgeting/callbacks.py`.
-- Each queue a framework module keeps at module level is cleared by
-  `testing/plugin.py` at both ends of a test.
+- Only `testing/` adds to `_task_observers` in `widgeting/callbacks.py`.
+- Only `testing/` adds to `_error_sinks` in `common/contained.py`.
+- Each container a framework module keeps at module level, where a test can
+  leave a widget, a window or a callback that a later test would reach, is
+  cleared by `testing/plugin.py` at both ends of a test without
+  `isolate=False`.
+- Each hook or switch a framework module keeps at module level, the clock
+  aside, and a test can set, is saved by `testing/plugin.py` before a test
+  without `isolate=False`, and restored after it.
 - No module of `nuiitivet` outside `testing/` imports from `testing/`.

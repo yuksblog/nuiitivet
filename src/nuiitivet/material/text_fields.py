@@ -46,6 +46,7 @@ from nuiitivet.widgeting.paint_reach import DrawnReach, KeptReach, drawn_outsets
 from nuiitivet.widgeting.paint_replay import replay_safe
 
 if TYPE_CHECKING:
+    from nuiitivet.material.buttons import IconButton
     from nuiitivet.material.symbols import Symbol
     from nuiitivet.theme.theme import Theme
 
@@ -70,6 +71,7 @@ def _build_text_field_icon(
     *,
     arg_name: str,
     on_tap: Optional[Callable[[], None]] = None,
+    button_type: Optional[Type["IconButton"]] = None,
 ) -> Optional[Widget]:
     """Build the widget rendered for a leading / trailing text-field icon.
 
@@ -78,10 +80,11 @@ def _build_text_field_icon(
     text-field icon tokens which only model a tinted, non-interactive glyph.
 
     A *tappable* icon (``on_tap`` supplied) is upgraded to a standard
-    :class:`IconButton`. MD3 has no icon state-layer token in the text-field
-    set; per the Flutter / Compose implementations an interactive text-field
-    icon is a standard icon button, so it brings its own hover (8%), focus
-    (10%), and pressed state layers plus keyboard focusability.
+    :class:`IconButton`, or to ``button_type`` when given. MD3 has no icon
+    state-layer token in the text-field set; per the Flutter / Compose
+    implementations an interactive text-field icon is a standard icon button,
+    so it brings its own hover (8%), focus (10%), and pressed state layers plus
+    keyboard focusability.
     """
     if icon is None:
         return None
@@ -102,7 +105,7 @@ def _build_text_field_icon(
     if on_tap is not None:
         from nuiitivet.material.buttons import IconButton
 
-        button = IconButton(icon, on_click=on_tap)
+        button = (button_type or IconButton)(icon, on_click=on_tap)
         # A disabled field tints its icons, so the button must not dim itself on top.
         button.disabled_opacity = 1.0
         return button
@@ -333,12 +336,6 @@ class TextField(InteractiveWidget):
         self._on_submit = on_submit
         self._on_focus_change = on_focus_change
 
-        # Children
-        if self.leading_icon is not None:
-            self.add_child(self.leading_icon)
-        if self.trailing_icon is not None:
-            self.add_child(self.trailing_icon)
-
         # EditableText
         style = self._dense
         self._editable = self._EDITABLE_TYPE(
@@ -364,7 +361,13 @@ class TextField(InteractiveWidget):
             obscure_text=bool(obscure_text),
         )
         self._editable.semantics_label = self.label
+
+        # Tab follows child order: leading icon, then the text, then trailing icon.
+        if self.leading_icon is not None:
+            self.add_child(self.leading_icon)
         self.add_child(self._editable)
+        if self.trailing_icon is not None:
+            self.add_child(self.trailing_icon)
 
         # Animation state
         has_text = bool(self._editable.value)
@@ -556,15 +559,10 @@ class TextField(InteractiveWidget):
             self.state.pressed = False
             self.state.pointer_position = None
             self.state.press_position = None
-            self.state.focused = False
 
-            try:
-                node = self._editable.get_node(FocusNode)
-                if node is not None and isinstance(node, FocusNode):
-                    node._set_focused(False)
-            except Exception:
-                pass
-            self._editable.state.focused = False
+            node = self._editable.get_node(FocusNode)
+            if isinstance(node, FocusNode):
+                node.release_focus()
 
         self._sync_editable_colors()
         self._update_label_state()

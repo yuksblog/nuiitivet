@@ -23,7 +23,7 @@ flowchart LR
     widgets -- "takes its input through the core's nodes and scopes" --> interaction
     widgets -- "routes a field's typing into its editable text" --> editable
     editable -- "asks for the nodes of a text that takes no typing" --> widgets
-    widgets -- "reads how the user last acted" --> window
+    widgets -- "reads the window's focus state" --> window
     widgets -- "clears the focus it holds" --> window
     window -- "offers Escape as a back action" --> widgets
 
@@ -514,9 +514,8 @@ flowchart LR
 - Outside `TextBase.__init__` and `Icon.__init__` in `material/icon.py`, the
   `_style` of a `TextBase` or of a Material `Icon` is written only by the
   Material widget that built it.
-- `Menu._width_source`, `Menu._open_item` and `MenuItem._set_selected` are
-  called or written from outside `material/menu.py` by
-  `material/dropdown_field.py` only.
+- Code outside `material/menu.py` reaches a `Menu` and its items only
+  through their public members and the calls `Menu` keeps for its owner.
 
 ## The Material Theme
 

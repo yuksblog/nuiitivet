@@ -28,7 +28,7 @@ self.onmessage = async ({ data }) => {
       py.unpackArchive(bundle, "zip", { extractDir: "/nuiitivet" });
       py.runPython(`import sys\nsys.path[:0] = ["/nuiitivet/app", "/nuiitivet/lib"]`);
       const side = py.pyimport("nuiitivet.backends.web.worker");
-      side.prepare(data.modules);
+      side.prepare(data.modules, data.entry);
       handle = side.handle;
       self.postMessage({ type: "ready" });
     } catch (error) {

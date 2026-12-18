@@ -115,8 +115,11 @@ flowchart LR
 - `tray.py` imports `runtime/app.py` for type checking only.
 - Every bridge hands what the user activates, an entry or the icon, to
   `TrayIcon`.
-- A bridge whose `install()` raises leaves no icon and no thread behind.
-- A bridge's `uninstall()` removes the icon and ends any thread of its own.
+- `TrayIcon` calls `uninstall()` on a bridge whose `install()` raised.
+- A bridge's `uninstall()` removes the icon and ends any thread of its own,
+  after a partial `install()` too.
+- A bridge whose host can drop its icon tells `TrayIcon`, on the UI thread,
+  each time it learns that the host dropped the icon or shows it again.
 - `tray_win32.py`, `tray_sni.py`, `tray_cocoa.py` and
   `notification_win32.py` are imported only on their own platform.
 
@@ -144,6 +147,7 @@ flowchart LR
     plan -- "decodes the icon file" --> skia
     win32 -- "shows the icon" --> shell
     shell -- "tells it Explorer restarted" --> win32
+    win32 -- "tells whether the icon shows again, on the UI thread" --> tray
 
     classDef endpoint fill:none
     class tray,skia,shell endpoint
@@ -238,6 +242,7 @@ flowchart LR
     plan -- "decodes the icon file" --> skia
     sni -- "registers the icon with the watcher" --> bus
     bus -- "the watcher's name changes owner" --> sni
+    sni -- "tells whether the desktop shows the icon, on the UI thread" --> tray
 
     classDef endpoint fill:none
     class tray,skia,bus endpoint

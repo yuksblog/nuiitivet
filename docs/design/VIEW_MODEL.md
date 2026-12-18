@@ -131,14 +131,16 @@ flowchart LR
     viewmodel["widgeting/<br>view_model.py"]
     code[the app's code]
     once["common/<br>logging_once.py"]
+    report["common/<br>contained.py"]
     callbacks["widgeting/<br>callbacks.py"]
 
     viewmodel -- "runs a start function or an undo" --> code
     viewmodel -- "logs the failure once" --> once
-    viewmodel -- "reports the failure" --> callbacks
+    viewmodel -- "reports the failure" --> report
+    viewmodel -- "hands over an async start function, whose failure it contains" --> callbacks
 
     classDef endpoint fill:none
-    class code,once,callbacks endpoint
+    class code,once,report,callbacks endpoint
 ```
 
 #### A reload's snapshot lists a widget's ViewModels
@@ -182,11 +184,12 @@ flowchart LR
 | the widget base | the mount and the unmount every widget shares, which run its pre-mount and unmount hooks, with the rebuilds a frame start runs: `widgeting/widget_lifecycle.py`, `widgeting/widget_builder.py` and `widgeting/widget_binding.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | `observable/` | the States and the `Topic` the app subscribes to, with the mark of the ViewModel being constructed: `observable/protocols.py`, `observable/contexts.py`, `observable/topic.py` and `observable/_notify.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
 | `widgeting/held_subscription.py` | `HeldSubscription`, a subscription its owner attaches while it listens ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
-| `widgeting/callbacks.py` | where the framework's tasks are born and its contained failures reported ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
+| `widgeting/callbacks.py` | the run of a callback, an async one as a task, and the containment of its failure ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
+| `common/contained.py` | the report of a contained failure to a test's harness ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
 | `common/logging_once.py` | logs a record once per key its call site names ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
 | the window | the window, which draws each frame and a one-shot render, and unmounts its root: `runtime/window.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
 | the settle | the pass a dev bridge action or a test runs to bring the tree up to date outside a frame: `_interaction/action.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
-| `widgeting/frame_start.py` | the frame start, which runs the frame-start queues in one order for a frame, a one-shot render and a settle |
+| `widgeting/frame_start.py` | the frame start, which runs the frame-start queues in one order for a frame, a one-shot render, a settle and a widget with no app |
 | the harnesses | what a test queries, settles and waits on, around the tree each one hosts: `testing/mount.py`, `testing/harness.py` and `testing/_support.py` ([TESTING.md](TESTING.md)) |
 | `common/call_probe.py` | the slot a dev session's slow-call reporter sits in, `None` in production ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 | `dev/snapshot.py` | the snapshot that carries the `State` values of a widget and its ViewModels across a reload ([HOT_RELOAD.md](HOT_RELOAD.md)) |
@@ -220,7 +223,8 @@ sequenceDiagram
 ### Rules
 
 - Each pass that rebuilds the tree, a frame, a one-shot render or a settle,
-  runs its rebuilds inside `run_frame_queues()`.
+  runs its rebuilds inside `run_frame_queues()`, which runs the pending stops
+  after its last rebuild.
 - Code that unmounts the root a window or a harness mounted runs
   `flush_view_model_stops()` before it returns.
 - `_ViewModelMeta` adds nothing to a class beyond what `ABCMeta` adds.

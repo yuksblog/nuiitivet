@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Literal, Optional
 
-from nuiitivet.input.codes import MOD_SHIFT, TEXT_MOTION_DOWN, TEXT_MOTION_UP, resolve_modifiers
+from nuiitivet.input.codes import MOD_SHIFT, TEXT_MOTION_DOWN, TEXT_MOTION_UP, accel_held
 from nuiitivet.platform import get_system_clipboard
 from nuiitivet.widgets.text_editing import (
     TextEditingValue,
@@ -23,7 +23,6 @@ from nuiitivet.widgets.text_editing import (
     apply_shortcut,
     compose_text,
     insert_text,
-    shortcut_held,
 )
 from nuiitivet.widgets.text_lines import break_lines, caret_x, line_of, move_lines
 
@@ -170,7 +169,7 @@ class InlineField:
         An editing key does nothing here: it edits through ``motion``.
         """
         just_committed, self.ime_just_committed = self.ime_just_committed, False
-        held = resolve_modifiers(int(modifier_keys))
+        held = int(modifier_keys)
         shift = bool(held & MOD_SHIFT)
         if key == "escape":
             return "cancel"
@@ -183,7 +182,7 @@ class InlineField:
             if broken is not None:
                 self._adopt(broken)
             return None
-        if shortcut_held(held):
+        if accel_held(held):
             changed = apply_shortcut(self.value, key, get_system_clipboard(), line_breaks=True)
             if changed is not None:
                 self._adopt(changed)

@@ -11,7 +11,7 @@ harness, the failure also fails the test.
 #### A handler raises
 
 An exception out of an app's handler, from the code that hands the handler
-over to the log.
+over to the log and the report.
 
 ```mermaid
 flowchart LR
@@ -19,10 +19,12 @@ flowchart LR
     callbacks["widgeting/<br>callbacks.py"]
     code[the app's code]
     once["common/<br>logging_once.py"]
+    report["common/<br>contained.py"]
 
     callers -- "hand over an app's handler" --> callbacks
     callbacks -- "calls the handler" --> code
     callbacks -- "logs each distinct failure once" --> once
+    callbacks -- "reports the failure" --> report
 
     classDef endpoint fill:none
     class callers,code endpoint
@@ -61,11 +63,11 @@ flowchart LR
     sites[the containment sites]
     code[the app's code]
     once["common/<br>logging_once.py"]
-    callbacks["widgeting/<br>callbacks.py"]
+    report["common/<br>contained.py"]
 
     sites -- "call the app's hooks and callbacks directly" --> code
     sites -- "log each distinct failure once" --> once
-    sites -- "report the failure" --> callbacks
+    sites -- "report the failure" --> report
 
     classDef endpoint fill:none
     class sites,code endpoint
@@ -82,13 +84,18 @@ flowchart LR
     plugin["testing/<br>plugin.py"]
     sites[the containment sites]
     callbacks["widgeting/<br>callbacks.py"]
+    report["common/<br>contained.py"]
     aio[the asyncio loop]
     tests[the app's tests]
 
-    support -- "adds and removes its error sink and its task observer" --> callbacks
-    plugin -- "drops what a test left observing or pending" --> callbacks
-    sites -- "report the failure" --> callbacks
-    callbacks -- "hands each report to the sinks" --> support
+    support -- "adds and removes its error sink" --> report
+    support -- "adds and removes its task observer" --> callbacks
+    plugin -- "drops the observers and the waiting work a test left" --> callbacks
+    plugin -- "drops the sinks a test left" --> report
+    plugin -- "marks each test's start" --> report
+    sites -- "report the failure" --> report
+    callbacks -- "reports the failure" --> report
+    report -- "hands each report to the sinks" --> support
     callbacks -- "reports each task it creates" --> support
     callbacks -- "lets an async handler's failure end its task" --> aio
     aio -- "reports the task's end, with its failure" --> support
@@ -159,11 +166,12 @@ flowchart LR
 | Module | Role |
 | --- | --- |
 | `widgeting/callbacks.py` | containment's own code: the call of an app's handler, an async one as a task, and the birth of every task the framework runs |
+| `common/contained.py` | the report of a contained failure to the sinks a test's harness adds |
 | `common/logging_once.py` | the log of a failure or a fallback once per key its site names, unless a dev session turns the de-duplication off |
 | the handler callers | the code that hands an app's handler over to run, such as `widgets/interaction.py`, `menubar/controller.py` and a design system's widgets ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md), [MENU_BAR.md](MENU_BAR.md), [MATERIAL.md](MATERIAL.md)) |
 | the app's code | the app's own code: its handlers, its hooks and its callbacks |
 | the asyncio loop | asyncio's event loop on the UI thread, or a test's own loop, where an async handler runs as a task ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
-| the containment sites | the code of `widgeting/` that calls the app's hooks and callbacks itself and catches what they raise: `widgeting/widget_lifecycle.py`, `widgeting/widget_binding.py`, `widgeting/widget_builder.py`, `widgeting/view_model.py` and `widgeting/widget_size_change.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [VIEW_MODEL.md](VIEW_MODEL.md), [GEOMETRY.md](GEOMETRY.md)) |
+| the containment sites | the code that calls the app's hooks and callbacks itself and catches what they raise, such as `widgeting/widget_builder.py`, `observable/_notify.py` and `layout/for_each.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [OBSERVABLE.md](OBSERVABLE.md), [LAYOUT.md](LAYOUT.md)) |
 | the harness's sink and registry | the harness of a test, with the error sink and the task registry it installs: `testing/_support.py`, `testing/_contained.py` and `testing/_tasks.py` ([TESTING.md](TESTING.md)) |
 | the app's tests | the app's own tests: the test functions and their fixtures |
 | the log sites | the framework's code that logs a failure or a fallback it carries on past, such as `backends/pyglet/runner.py`, `runtime/app_events.py` and `layout/layout_engine.py` ([APP_WINDOW.md](APP_WINDOW.md), [INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md), [RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
@@ -174,6 +182,8 @@ flowchart LR
 
 ### Rules
 
+- A containment site logs each exception it catches out of the app's code
+  through `exception_once_per_exc()`.
 - A containment site hands each exception it catches out of the app's code to
   `report_contained()`.
 - No `except` between a call of `spawn_task()` and the test's action catches

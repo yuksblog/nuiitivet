@@ -6,7 +6,8 @@ import time
 from typing import Any, Callable, List, Optional, Protocol
 
 from nuiitivet.common.call_probe import call_probe
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import boundary, callback_owner, report_contained
+from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
 
 
 _logger = logging.getLogger(__name__)
@@ -60,13 +61,15 @@ def _same_callback(a: ClockCallback, b: ClockCallback) -> bool:
 class _Entry:
     """One armed callback on the fallback clock."""
 
-    __slots__ = ("fn", "delay", "deadline", "is_interval")
+    __slots__ = ("fn", "delay", "deadline", "is_interval", "since")
 
     def __init__(self, fn: ClockCallback, delay: float, deadline: float, is_interval: bool) -> None:
         self.fn = fn
         self.delay = delay
         self.deadline = deadline
         self.is_interval = is_interval
+        # The test this entry was armed in: its failure reports to no later one.
+        self.since = boundary()
 
 
 class _ThreadClock:
@@ -151,8 +154,9 @@ class _ThreadClock:
                     self._entries.remove(entry)
             try:
                 entry.fn(entry.delay)
-            except Exception:
-                exception_once(_logger, "thread_clock_callback_exc", "Scheduled callback failed")
+            except Exception as exc:
+                exception_once_per_exc(_logger, "thread_clock_callback_exc", "Scheduled callback failed")
+                report_contained(exc, owner=callback_owner(entry.fn), site="clock callback", since=entry.since)
 
     # -- teardown ----------------------------------------------------------
 

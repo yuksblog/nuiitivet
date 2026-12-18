@@ -396,7 +396,7 @@ flowchart LR
     window -- "scrolls the keyboard focus on screen" --> viewport
     bridge -- "scrolls each viewport around a target" --> viewport
     lists -- "scrolls an unbuilt item's slot on screen" --> viewport
-    viewport -- "reads where the widget is on screen" --> tree
+    viewport -- "reads where the widget is on screen and how far it paints past its rect" --> tree
     viewport -- "scrolls to the offset that shows the rect" --> controller
 
     classDef endpoint fill:none

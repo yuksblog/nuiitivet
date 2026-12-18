@@ -1043,8 +1043,14 @@ class FocusNode(InteractionNode):
         self._on_text_motion = on_text_motion
         self._on_ime_composition = on_ime_composition
         self._on_ime_commit = on_ime_commit
+        self._focus_source = FocusSource.KEYBOARD
         self._children: list["FocusNode"] = []
         self._parent: Optional["FocusNode"] = None
+
+    @property
+    def focus_source(self) -> FocusSource:
+        """The source this node was last focused, or told, under."""
+        return self._focus_source
 
     def request_focus(self, source: FocusSource = FocusSource.KEYBOARD) -> None:
         """Focus this node. Does nothing while the owner is disabled."""
@@ -1054,6 +1060,20 @@ class FocusNode(InteractionNode):
             self.region._app.request_focus(self, source)
         else:
             self._set_focused(True, source)
+
+    def release_focus(self) -> None:
+        """Take the focus from this node, if it holds it.
+
+        In a window the window drops its focus, so no key reaches the node
+        afterwards. A disabled member of a :class:`FocusScope` has its focus
+        handed to another member after the next layout (see
+        ``Window.release_focus``).
+        """
+        window = getattr(self.region, "_app", None) if self.region is not None else None
+        if window is not None and getattr(window, "_focused_node", None) is self:
+            window.release_focus(self)
+        else:
+            self._set_focused(False)
 
     @property
     def stop_preferred(self) -> bool:
@@ -1153,6 +1173,8 @@ class FocusNode(InteractionNode):
             if value:
                 self.notify_focus_source(source)
             return
+        if value:
+            self._focus_source = source
         self.state.focused = value
         if self.region:
             cast(Widget, self.region).invalidate()
@@ -1176,7 +1198,10 @@ class FocusNode(InteractionNode):
         that (see ``InteractiveWidget.should_show_focus_ring``), so the source has
         to reach them even when the focused node stays the same.
         """
-        if not self.state.focused or self._on_focus_change is None:
+        if not self.state.focused:
+            return
+        self._focus_source = source
+        if self._on_focus_change is None:
             return
 
         owner_name = type(self.owner).__name__ if self.owner is not None else "<none>"
@@ -1275,6 +1300,23 @@ class FocusTraversalPolicy:
     def members(self) -> Sequence[Any]:
         """Return the scope's members in traversal order."""
         raise NotImplementedError
+
+    def member_focus_nodes(self) -> list["FocusNode"]:
+        """Return the focus nodes of the members, in traversal order.
+
+        A member that is a :class:`FocusNode` is its own node, and a host widget
+        gives its ``FocusNode``. A virtual stop or an index has no node. The
+        window hands a disabled member's focus to one of these nodes.
+        """
+        nodes: list[FocusNode] = []
+        for member in self.members():
+            if isinstance(member, FocusNode):
+                nodes.append(member)
+            elif isinstance(member, InteractionHostMixin):
+                node = member.get_node(FocusNode)
+                if isinstance(node, FocusNode):
+                    nodes.append(node)
+        return nodes
 
     def current_index(self) -> int:
         """Return the index of the current member, or -1 if the scope has none."""

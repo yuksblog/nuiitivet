@@ -115,7 +115,7 @@ snackbar this way: see [Material Overlay](../design-system/material_overlay.md#p
 
 ### Relative to a widget
 
-`anchored()` lines up `content_anchor` on the content with `target_anchor` on the anchor widget. The rect is resolved on every layout pass, so the content follows the anchor as it moves. This is what the [`popup` modifier](../modifiers/popup.md) builds for you.
+`anchored()` lines up `content_anchor` on the content with `target_anchor` on the anchor widget. The content is placed again in any frame that moves the anchor, so it follows an anchor that animates. This is what the [`popup` modifier](../modifiers/popup.md) builds for you.
 
 ### Relative to a point
 

@@ -11,6 +11,7 @@ from typing import Optional
 from nuiitivet.layout.row import Row
 from nuiitivet.material.buttons import IconButton
 from nuiitivet.material.text import Text
+from nuiitivet.material.tooltip_widgets import Tooltip
 from nuiitivet.modifiers.tooltip import tooltip
 from nuiitivet.observable import State
 from nuiitivet.observable.value import _StateValue
@@ -101,3 +102,36 @@ def test_disabled_button_takes_no_focus(nuiitivet_app) -> None:
     node.request_focus(FocusSource.KEYBOARD)
     assert _focused_owner(app) is not later
     assert not later.state.focused
+
+
+def test_a_button_disabled_while_focused_gives_the_window_focus_up(nuiitivet_app) -> None:
+    enabled = State(True)
+    clicks: list[str] = []
+    app = nuiitivet_app(_build(enabled, clicks), size=(400, 200))
+    later = app.get(key="later").widget
+    app.key("tab")
+    app.key("tab")
+    assert _focused_owner(app) is later
+
+    enabled.value = False
+
+    assert app.window._focused_node is None
+    assert not later.state.focused
+    app.key("space", require_handled=False)
+    assert clicks == []
+
+
+async def test_a_button_disabled_while_focused_closes_its_focus_tooltip(nuiitivet_app) -> None:
+    # The blur reaches the button's focus-change callbacks, the tooltip's among them.
+    enabled = State(True)
+    button = IconButton("add", disabled=enabled.map(lambda e: not e), key="button").modifier(
+        tooltip(Tooltip("Add item"), show_delay=0.0)
+    )
+    app = nuiitivet_app(Row([button], padding=40), size=(400, 200))
+    app.key("tab")
+    assert [type(o) for o in app.open_overlays] == [Tooltip]
+
+    enabled.value = False
+    await app.idle()
+
+    assert app.open_overlays == ()

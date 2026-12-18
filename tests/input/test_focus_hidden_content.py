@@ -17,10 +17,15 @@ import pytest
 from nuiitivet.layout.column import Column
 from nuiitivet.layout.deck import Deck
 from nuiitivet.layout.for_each import ForEach
+from nuiitivet.material.text import Text
+from nuiitivet.modifiers.focus import focusable
 from nuiitivet.navigation import Navigator
 from nuiitivet.observable import State
 from nuiitivet.observable.value import _StateValue
+from nuiitivet.rendering.sizing import Sizing
+from nuiitivet.runtime.shortcut_dispatch import is_foreground
 from nuiitivet.testing import AppHarness
+from nuiitivet.widgets.box import Box
 from nuiitivet.widgets.clickable import Clickable
 from nuiitivet.widgets.interaction import FocusNode, FocusSource
 
@@ -86,7 +91,7 @@ def test_switching_deck_page_releases_the_focus_it_held(mounted_app) -> None:
 
     app.window.request_focus(_focus_node(page0), FocusSource.KEYBOARD)
     index.value = 1
-    app.window._release_focus_if_blocked()
+    app.settle()
 
     assert not page0.state.focused
     assert app.window._focused_node is None
@@ -151,7 +156,7 @@ def test_pushing_a_route_releases_the_focus_the_covered_one_held(mounted_app) ->
 
     app.window.request_focus(_focus_node(home), FocusSource.KEYBOARD)
     navigator.push(Column([pushed]))
-    app.window._release_focus_if_blocked()
+    app.settle()
 
     assert not home.state.focused
     assert app.window._focused_node is None
@@ -199,7 +204,6 @@ async def test_opening_a_modal_moves_focus_into_it(mounted_app) -> None:
 
     app.window.overlay.show(Column([dialog]), backdrop=True)
     await app.idle()
-    app.window._release_focus_if_blocked()
 
     assert not background.state.focused
     assert dialog.state.focused
@@ -213,11 +217,9 @@ async def test_closing_a_modal_restores_focus_to_the_invoker(mounted_app) -> Non
 
     handle = app.window.overlay.show(Column([dialog]), backdrop=True)
     await app.idle()
-    app.window._release_focus_if_blocked()
 
     handle.close()
     await app.idle()
-    app.window._release_focus_if_blocked()
 
     assert not dialog._mounted
     assert background.state.focused
@@ -232,12 +234,10 @@ async def test_closing_a_modal_clears_focus_when_the_invoker_is_gone(mounted_app
 
     handle = app.window.overlay.show(Column([dialog]), backdrop=True)
     await app.idle()
-    app.window._release_focus_if_blocked()
 
     root.remove_child(background)
     handle.close()
     await app.idle()
-    app.window._release_focus_if_blocked()
 
     assert app.window._focused_node is None
     assert not background.state.focused
@@ -251,10 +251,81 @@ async def test_a_passthrough_entry_does_not_trap_focus(mounted_app) -> None:
 
     app.window.overlay.show(Column([toast]), passthrough=True)
     await app.idle()
-    app.window._release_focus_if_blocked()
 
     assert background.state.focused
     assert _owners(app) == [background, toast]
+
+
+async def test_an_entry_that_lets_its_anchor_through_does_not_trap_focus(mounted_app) -> None:
+    anchor, suggestion = Clickable(), Clickable()
+    root = Column([anchor])
+    app = mounted_app(root)
+    app.window.request_focus(_focus_node(anchor), FocusSource.KEYBOARD)
+
+    app.window.overlay.show(Column([suggestion]), passthrough_rect=lambda: anchor.global_layout_rect)
+    await app.idle()
+
+    assert anchor.state.focused
+    assert _owners(app) == [anchor, suggestion]
+
+
+async def test_an_entry_above_a_modal_keeps_the_focus(mounted_app) -> None:
+    background, anchor, suggestion = Clickable(), Clickable(), Clickable()
+    app = mounted_app(Column([background]))
+    app.window.overlay.show(Column([anchor]), backdrop=True)
+    await app.idle()
+    assert anchor.state.focused
+
+    app.window.overlay.show(Column([suggestion]), passthrough_rect=lambda: anchor.global_layout_rect)
+    app.window.request_focus(_focus_node(suggestion), FocusSource.KEYBOARD)
+    await app.idle()
+
+    assert suggestion.state.focused
+    # Tab reaches the modal and the entry above it, never the content behind.
+    assert _owners(app) == [anchor, suggestion]
+
+
+async def test_an_entry_above_a_modal_is_in_the_foreground(mounted_app) -> None:
+    background, anchor, suggestion = Clickable(), Clickable(), Clickable()
+    app = mounted_app(Column([background]))
+    app.window.overlay.show(Column([anchor]), backdrop=True)
+    app.window.overlay.show(Column([suggestion]), passthrough_rect=lambda: anchor.global_layout_rect)
+    await app.idle()
+
+    assert is_foreground(suggestion)
+    assert is_foreground(anchor)
+    assert not is_foreground(background)
+
+
+async def test_a_modal_keeps_the_focus_its_content_took_as_it_opened(mounted_app) -> None:
+    background, first, second = Clickable(), Clickable(), Clickable()
+    root = Column([background])
+    app = mounted_app(root)
+    app.window.request_focus(_focus_node(background), FocusSource.KEYBOARD)
+
+    app.window.overlay.show(Column([first, second]), backdrop=True)
+    app.window.request_focus(_focus_node(second), FocusSource.KEYBOARD)
+    await app.idle()
+
+    assert second.state.focused
+    assert not first.state.focused
+
+
+def test_a_settle_lays_out_what_the_focus_it_moved_changed(mounted_app) -> None:
+    focused = State(False)
+    field = Box(width=Sizing.fixed(100), height=Sizing.fixed(40)).modifier(
+        focusable(on_focus_change=lambda value, _source: setattr(focused, "value", value))
+    )
+    label = Text(focused.map(lambda value: "focused" if value else "idle"), key="label")
+    app = mounted_app(Column([Clickable()]))
+
+    app.window.overlay.show(Column([field, label]), backdrop=True)
+    app.settle()
+    moved = app.get(key="label").rect
+
+    app.settle()
+    assert focused.value
+    assert app.get(key="label").rect == moved
 
 
 async def test_nested_modals_hand_focus_back_one_layer_at_a_time(mounted_app) -> None:
@@ -265,21 +336,17 @@ async def test_nested_modals_hand_focus_back_one_layer_at_a_time(mounted_app) ->
 
     outer_handle = app.window.overlay.show(Column([outer]), backdrop=True)
     await app.idle()
-    app.window._release_focus_if_blocked()
     assert outer.state.focused
 
     inner_handle = app.window.overlay.show(Column([inner]), backdrop=True)
     await app.idle()
-    app.window._release_focus_if_blocked()
     assert inner.state.focused
     assert _owners(app) == [inner]
 
     inner_handle.close()
     await app.idle()
-    app.window._release_focus_if_blocked()
     assert outer.state.focused
 
     outer_handle.close()
     await app.idle()
-    app.window._release_focus_if_blocked()
     assert background.state.focused

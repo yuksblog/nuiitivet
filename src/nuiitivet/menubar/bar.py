@@ -16,14 +16,14 @@ from nuiitivet.input.shortcut import ShortcutBinding, ShortcutScope
 from nuiitivet.layout.container import Container
 from nuiitivet.layout.row import Row
 from nuiitivet.material.interactive_widget import InteractiveWidget
-from nuiitivet.material.menu import Menu, MenuDivider, MenuItem, SubMenuItem
+from nuiitivet.material.menu import Menu, MenuDivider, MenuItem, SubMenuItem, return_focus_to_opener
 from nuiitivet.material.styles.menu_style import MenuStyle
 from nuiitivet.material.styles.text_style import TextStyle
 from nuiitivet.material.symbols import Symbols
 from nuiitivet.material.text import Text
 from nuiitivet.modifiers.clickable import ClickableModifier
 from nuiitivet.modifiers.key_shortcut import KeyShortcutModifier
-from nuiitivet.observable import ComputedState, StateBase
+from nuiitivet.observable import StateBase
 from nuiitivet.overlay.overlay import Overlay
 from nuiitivet.overlay.overlay_position import OverlayPosition
 from nuiitivet.rendering.sizing import Sizing
@@ -31,6 +31,7 @@ from nuiitivet.theme.theme import Theme
 from nuiitivet.theme.type_scale import TypeScaleToken
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
 from nuiitivet.widgets.box import Box
+from nuiitivet.widgets.interaction import FocusSource
 
 from .controller import MenuBarController
 from nuiitivet.menus import MenuEntry
@@ -43,13 +44,6 @@ if TYPE_CHECKING:
     from nuiitivet.overlay.overlay_handle import OverlayHandle
 
 logger = logging.getLogger(__name__)
-
-
-def _inverted(enabled: "bool | StateBase[bool]") -> "bool | StateBase[bool]":
-    """``disabled`` from ``enabled``: negate a bool or derive from a State."""
-    if isinstance(enabled, StateBase):
-        return ComputedState(lambda: not bool(enabled.value))
-    return not bool(enabled)
 
 
 class MenuBarWidget(ComposableWidget):
@@ -68,6 +62,7 @@ class MenuBarWidget(ComposableWidget):
         self._palette = MenuBarThemeData()
         self._top_widgets: Dict[int, "_MenuBarTopItem"] = {}
         self._open_index: Optional[int] = None
+        self._opened_from_keyboard = False
         self._handle: Optional["OverlayHandle[object]"] = None
         self._popup: Optional[Widget] = None
         self._open_subscriptions: List[object] = []
@@ -138,7 +133,7 @@ class MenuBarWidget(ComposableWidget):
         return fire
 
     def on_unmount(self) -> None:
-        self.close_menu()
+        self._close(return_focus=False)
         super().on_unmount()
 
     # ---- Activation ----------------------------------------------------------
@@ -170,6 +165,28 @@ class MenuBarWidget(ComposableWidget):
 
     def open_menu(self, index: int, *, via_keyboard: bool = False) -> None:
         """Open the popup for a top-level item (or activate an action item)."""
+        self._open(index, from_keyboard=via_keyboard, focus_first=via_keyboard)
+
+    def _open(
+        self,
+        index: int,
+        *,
+        from_keyboard: bool,
+        focus_first: bool = False,
+        rebuilt_from: Optional[int] = None,
+        rebuilt_source: FocusSource = FocusSource.KEYBOARD,
+        autofocus: bool = True,
+    ) -> None:
+        """Open the popup for ``index``.
+
+        ``focus_first`` focuses the first enabled item. ``rebuilt_from`` is the
+        position of the item that held the focus in the popup this one
+        replaces; the new popup focuses the item at that position, or the
+        enabled item nearest after it, else before it, under
+        ``rebuilt_source``, the source the replaced item was focused under.
+        ``autofocus=False`` leaves the focus where it is, for a popup that
+        replaces one that held no focus.
+        """
         item = self._model.items[index]
         if item.is_separator or not item.resolved_enabled():
             return
@@ -177,7 +194,8 @@ class MenuBarWidget(ComposableWidget):
             self.activate(item)
             return
 
-        self.close_menu()
+        # The menu opening next takes the focus.
+        self._close(return_focus=False)
 
         try:
             overlay = Overlay.of(self, root=True)
@@ -188,7 +206,8 @@ class MenuBarWidget(ComposableWidget):
         if top is None or top.global_visual_rect is None:
             return
 
-        popup = _MenuBarPopup(self, self._build_popup_entries(item.submenu))
+        popup = _MenuBarPopup(self, self._build_popup_entries(item.submenu), autofocus=autofocus)
+        popup._open_near(rebuilt_from)
         position = OverlayPosition.anchored(
             lambda: top.global_visual_rect,
             target_anchor="bottom-left",
@@ -205,20 +224,36 @@ class MenuBarWidget(ComposableWidget):
         )
         self._popup = popup
         self._open_index = index
+        self._opened_from_keyboard = from_keyboard
         top.set_open(True)
-        if via_keyboard:
+        if focus_first:
             popup.focus_first_item()
+        elif rebuilt_from is not None:
+            # Shown on a mounted overlay, the item is mounted already.
+            popup._focus_open_item(rebuilt_source)
         self._subscribe_open_items(item.submenu)
 
     def close_menu(self) -> None:
-        """Close the open popup, if any, and clear the bar's open state."""
+        """Close the open popup, if any, and clear the bar's open state.
+
+        The focus goes back to the menu's title, as in the WAI-ARIA menubar
+        pattern, when the menu was opened from the keyboard or is closed by a
+        key. A menu the pointer opened and closed leaves no focus behind.
+        """
+        self._close(return_focus=True)
+
+    def _close(self, *, return_focus: bool) -> None:
         handle, self._handle = self._handle, None
-        self._popup = None
-        if self._open_index is not None:
-            top = self._top_widgets.get(self._open_index)
+        popup, self._popup = self._popup, None
+        index, self._open_index = self._open_index, None
+        from_keyboard, self._opened_from_keyboard = self._opened_from_keyboard, False
+        if index is not None:
+            top = self._top_widgets.get(index)
             if top is not None:
                 top.set_open(False)
-            self._open_index = None
+                if return_focus:
+                    menu = popup if isinstance(popup, Menu) else None
+                    return_focus_to_opener(top, menu, opened_from_keyboard=from_keyboard)
         self._dispose_open_subscriptions()
         if handle is not None:
             handle.close()
@@ -276,8 +311,23 @@ class MenuBarWidget(ComposableWidget):
                 dispose()
 
     def _refresh_open_menu(self) -> None:
-        if self._open_index is not None:
-            self.open_menu(self._open_index)
+        if self._open_index is None:
+            return
+        popup = self._popup
+        rebuilt_from: Optional[int] = None
+        rebuilt_source = FocusSource.KEYBOARD
+        held_focus = False
+        if isinstance(popup, Menu) and popup._holds_focus():
+            held_focus = True
+            rebuilt_from = popup._focused_position()
+            rebuilt_source = popup._focused_source()
+        self._open(
+            self._open_index,
+            from_keyboard=self._opened_from_keyboard,
+            rebuilt_from=rebuilt_from,
+            rebuilt_source=rebuilt_source,
+            autofocus=held_focus,
+        )
 
     # ---- Popup adapter ----------------------------------------------------------
 
@@ -370,11 +420,17 @@ class _MenuBarTopItem(InteractiveWidget):
             ),
             on_click=lambda: bar.toggle_menu(index),
             on_hover=self._handle_hover,
-            disabled=_inverted(item.enabled),
+            disabled=not item.resolved_enabled(),
             state_layer_color=palette.bar_state_layer,
             height=Sizing.weight(),
             corner_radius=style.item_corner_radius,
         )
+        if isinstance(item.enabled, StateBase):
+            # Held by this widget, so no subscription outlives its mount.
+            self._observe(item.enabled, self._apply_enabled)
+
+    def _apply_enabled(self, enabled: bool) -> None:
+        self.disabled = not bool(enabled)
 
     def _handle_hover(self, hovered: bool) -> None:
         if hovered:
@@ -405,9 +461,9 @@ class _MenuBarPopup(Menu):
     leaving a submenu.
     """
 
-    def __init__(self, bar: MenuBarWidget, entries: list) -> None:
+    def __init__(self, bar: MenuBarWidget, entries: list, *, autofocus: bool = True) -> None:
         self._bar = bar
-        super().__init__(entries, on_dismiss=bar.close_menu, style=bar.popup_style())
+        super().__init__(entries, on_dismiss=bar.close_menu, style=bar.popup_style(), autofocus=autofocus)
 
     def on_key_event(self, key: str, modifier_keys: int = 0) -> bool:
         if super().on_key_event(key, modifier_keys):

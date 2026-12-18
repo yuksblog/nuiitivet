@@ -99,6 +99,44 @@ def test_push_transition_pixels_vary_with_progress() -> None:
     assert len(set(hashes.values())) == 3, f"transition did not animate: {hashes}"
 
 
+@pytest.mark.skipif(not _HAS_SKIA, reason="skia backend not available")
+def test_a_fractional_slide_moves_the_page_by_a_fraction_of_its_size() -> None:
+    import skia
+
+    from nuiitivet.animation.transition_definition import TransitionDefinition
+    from nuiitivet.animation.transition_pattern import FractionalSlidePattern
+    from nuiitivet.material.motion import EXPRESSIVE_DEFAULT_SPATIAL
+    from nuiitivet.material.transition_spec import MaterialTransitions
+    from nuiitivet.rendering.skia import make_raster_surface
+
+    width, height = 200, 160
+    nav = MaterialNavigator(_Screen(depth=0))
+    nav.mount(_DummyApp())
+    nav.layout(width, height)
+    slide_in = TransitionDefinition(
+        motion=EXPRESSIVE_DEFAULT_SPATIAL, pattern=FractionalSlidePattern(start_x=1.0, end_x=0.0)
+    )
+    stay = TransitionDefinition(motion=EXPRESSIVE_DEFAULT_SPATIAL, pattern=FractionalSlidePattern())
+    nav.push(_Screen(depth=1), transition=MaterialTransitions.page(enter=slide_in, exit_=stay))
+    nav.layout(width, height)
+    assert nav._transition is not None  # type: ignore[attr-defined]
+
+    nav._transition.progress = 0.5  # type: ignore[attr-defined]
+    surface = make_raster_surface(width, height)
+    canvas = surface.getCanvas()
+    canvas.clear(0xFFFFFFFF)
+    nav.paint(canvas, 0, 0, width, height)
+    pixels = surface.makeImageSnapshot().toarray(colorType=skia.kRGBA_8888_ColorType)
+
+    def rgb(x: int, y: int) -> tuple[int, int, int]:
+        r, g, b = (int(v) for v in pixels[y, x, :3])
+        return (r, g, b)
+
+    # Half-way in, the pushed blue page covers only the right half.
+    assert rgb(width // 4, height - 10) != (0, 0, 255)
+    assert rgb(width * 3 // 4, height - 10) == (0, 0, 255)
+
+
 class _CountingPage(nv.Widget):
     """A page that counts its paints and can fail during one."""
 

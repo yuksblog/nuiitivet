@@ -39,8 +39,6 @@ class _DialogScreen(ComposableWidget):
 
 async def _show_dialog(app: AppHarness, screen: _DialogScreen) -> TextField:
     await app.idle()
-    # The window runs the modal focus trap when it paints, and the harness never paints.
-    app.window._release_focus_if_blocked()
     field = screen.field
     assert field is not None
     assert field._editable.state.focused

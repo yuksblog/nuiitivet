@@ -91,15 +91,17 @@ flowchart LR
     position["overlay/<br>overlay_position.py"]
     pointer[the pointer events]
     measure["layout/<br>measure.py"]
+    utils["layout/<br>layout_utils.py"]
 
     callers & dsoverlay -- "choose where the content sits" --> position
     overlay -- "places the content where it sits, the center by default" --> position
     position -- "reads an anchor's rect at each layout" --> callers
+    position -- "has its content placed again when the anchor's rect moves" --> utils
     position -- "reads where a pointer event happened" --> pointer
     position -- "measures the content" --> measure
 
     classDef endpoint fill:none
-    class callers,dsoverlay,pointer,measure endpoint
+    class callers,dsoverlay,pointer,measure,utils endpoint
 ```
 
 #### The content stays off the obstacles
@@ -213,9 +215,9 @@ flowchart LR
     shortcuts["runtime/<br>shortcut_dispatch.py"]
     overlay["overlay/<br>overlay.py"]
 
-    window -- "asks for the blocking entry, which the keys do not pass" --> overlay
+    window -- "asks for the entries the keys reach, from the one that traps them up" --> overlay
     window -- "asks which entry a back action reaches first" --> overlay
-    shortcuts -- "asks whether a blocking entry is above a widget" --> overlay
+    shortcuts -- "asks whether the keys reach a widget" --> overlay
 
     classDef endpoint fill:none
     class window,shortcuts endpoint

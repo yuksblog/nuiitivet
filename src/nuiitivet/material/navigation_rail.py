@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import math
 from typing import Any, Callable, Optional, Sequence, Tuple, Union, cast
 import logging
 
@@ -33,7 +32,6 @@ from nuiitivet.material.badge import LargeBadge, SmallBadge
 from nuiitivet.material.motion import EXPRESSIVE_DEFAULT_SPATIAL, EXPRESSIVE_DEFAULT_EFFECTS
 from nuiitivet.modifiers.transform import rotate
 from nuiitivet.widgeting.callbacks import ValueCallback, invoke_event_handler
-from nuiitivet.widgeting.paint_reach import subtree_paint_bounds
 from nuiitivet.widgeting.paint_replay import replay_safe
 
 logger = logging.getLogger(__name__)
@@ -332,6 +330,8 @@ class _RailItemButton(InteractiveWidget):
 
     def _refresh_badge_widget(self) -> None:
         """Compute current badge widget. large_badge takes precedence over small_badge."""
+        if self._badge_widget is not None:
+            self.remove_child(self._badge_widget)
         if self._large_badge_value:
             self._badge_widget = LargeBadge(self._large_badge_value)
         elif self._small_badge_value:
@@ -339,14 +339,9 @@ class _RailItemButton(InteractiveWidget):
         else:
             self._badge_widget = None
         self._badge_rect = None
-
-        # The badge is drawn by this widget rather than added as a child, so it
-        # never gets mounted; give it the upward link itself, which is all
-        # Theme.of() needs to reach the AppScope and resolve ColorRole.ERROR.
-        # Nothing further is required: the badge's paint-time read registers it
-        # as a theme reader on its own.
+        # The last child, so it is hit and painted above the icon.
         if self._badge_widget is not None:
-            self._badge_widget._parent = self
+            self.add_child(self._badge_widget)
 
     def _apply_colors(self, *, selected: bool, rail_style: Optional[NavigationRailStyle] = None) -> None:
         eff_style = self._eff_style or rail_style or NavigationRailStyle()
@@ -593,32 +588,17 @@ class _RailItemButton(InteractiveWidget):
 
         draw_round_rect(canvas, rect, radii, paint)
 
-    def _drawn_outsets(self) -> Optional[Tuple[int, int, int, int]]:
-        # The badge is painted without being a child, so a walk over the children misses it.
-        own = super()._drawn_outsets()
-        badge, rect, mine = self._badge_widget, self._badge_rect, self.layout_rect
-        if own is None or badge is None or rect is None or mine is None:
-            return own
-        reach = subtree_paint_bounds(badge, *rect)
-        if reach is None:
-            return None
-        left, top, right, bottom = reach
-        return (
-            max(own[0], math.ceil(-left)),
-            max(own[1], math.ceil(-top)),
-            max(own[2], math.ceil(right - mine[2])),
-            max(own[3], math.ceil(bottom - mine[3])),
-        )
-
     @replay_safe
     def draw_children(self, canvas, x: int, y: int, width: int, height: int):
-        if not self.children:
+        badge = self._badge_widget
+        parts = [child for child in self.children_snapshot() if child is not badge]
+        if not parts:
             return
 
-        if any(child.layout_rect is None for child in self.children):
+        if any(child.layout_rect is None for child in parts):
             return
 
-        for child in self.children_snapshot():
+        for child in parts:
             rect = child.layout_rect
             if rect is None:
                 continue

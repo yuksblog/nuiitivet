@@ -31,7 +31,8 @@ from nuiitivet.transition.spec import (
 )
 from nuiitivet.transition.stack import StackRuntime
 from nuiitivet.transition.state import TransitionState
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
 from .overlay_aware import OverlayAware
 from .overlay_entry import OverlayEntry
 from .overlay_handle import OverlayHandle, _Outcome
@@ -58,6 +59,15 @@ class _ShowRecord:
     intent: Any
     replay: Callable[[Any, Any], OverlayHandle[Any]]
     handle: OverlayHandle[Any]
+
+
+def _contain_back_failure(exc: Exception, widget: Widget) -> None:
+    """Log and report what the content's ``handle_back_event`` raised; the dismiss still goes ahead."""
+    owner = type(widget).__name__
+    exception_once_per_exc(
+        logger, f"overlay_consult_will_pop_exc:{owner}", "handle_back_event raised (content=%s)", owner
+    )
+    report_contained(exc, owner=owner, site="handle_back_event")
 
 
 def _find_overlay_aware(widget: Widget) -> OverlayAware[Any] | None:
@@ -179,9 +189,10 @@ class _LayerStack(ComposableWidget):
         return self._layers
 
     def is_blocked_above(self, widget: Widget) -> bool:
-        """Return True if an entry shown with ``passthrough=False`` is above the layer holding ``widget``.
+        """Return True if an entry that traps the keyboard is above the layer holding ``widget``.
 
-        A widget in no layer counts as below every layer.
+        Such an entry is shown with ``passthrough=False`` and no
+        ``passthrough_rect``. A widget in no layer counts as below every layer.
         """
         blocked = False
         for layer in reversed(self.layers):
@@ -191,7 +202,7 @@ class _LayerStack(ComposableWidget):
                 if current is layer_widget:
                     return blocked
                 current = current.parent
-            blocked = blocked or not layer._passthrough
+            blocked = blocked or not (layer._passthrough or layer._lets_anchor_through)
         return blocked
 
     # No hit_test override: a miss on every layer passes through under the auto default.
@@ -217,6 +228,8 @@ class _OverlayLayer:
         self._widget: Widget | None = None
         # The keyboard half of show(passthrough=...).
         self._passthrough: bool = True
+        # show(passthrough_rect=...) was given: the anchor stays usable, so the keyboard is not trapped.
+        self._lets_anchor_through: bool = False
 
     def build_widget(self) -> Widget:
         if self._widget is not None and getattr(self._widget, "_unmounted", False):
@@ -424,14 +437,51 @@ class Overlay(ComposableWidget):
     def occluding_content_widget(self) -> Widget | None:
         """Return the content of the topmost entry shown with ``passthrough=False``.
 
-        ``None`` means nothing blocks, and the content behind the overlay is
-        still reachable from the keyboard. An entry counts until its exit
+        ``None`` means no such entry is open. An entry counts until its exit
         motion ends.
+
+        It is not what the keyboard reaches: an entry with a
+        ``passthrough_rect`` counts here but traps no key. Ask
+        :meth:`keyboard_reachable_content_widgets` for that.
         """
         for layer in reversed(self._layer_stack.layers):
             if layer._passthrough:
                 continue
             return layer._content_widget or layer._widget
+        return None
+
+    def focus_trapping_content_widget(self) -> Widget | None:
+        """Return the content of the topmost entry that keeps the keyboard inside it.
+
+        That is an entry shown with ``passthrough=False`` and no
+        ``passthrough_rect``. An entry with a ``passthrough_rect``, such as a
+        docked search container, leaves its anchor usable, so the focus may stay
+        on the anchor. ``None`` means the keyboard reaches the content behind
+        the overlay.
+        """
+        for layer in reversed(self._layer_stack.layers):
+            if layer._passthrough or layer._lets_anchor_through:
+                continue
+            return layer._content_widget or layer._widget
+        return None
+
+    def keyboard_reachable_content_widgets(self) -> list[Widget] | None:
+        """Return the contents the keyboard reaches while an entry traps it.
+
+        They are the content of the entry :meth:`focus_trapping_content_widget`
+        names, then the content of each entry above it, bottom to top: a
+        suggestion popup opened above a dialog stays usable. ``None`` means
+        nothing traps the keyboard, and the content behind the overlay is
+        reachable too.
+        """
+        reachable: list[Widget] = []
+        for layer in reversed(self._layer_stack.layers):
+            content = layer._content_widget or layer._widget
+            if content is not None:
+                reachable.append(content)
+            if not (layer._passthrough or layer._lets_anchor_through):
+                reachable.reverse()
+                return reachable
         return None
 
     async def _consult_will_pop(self, widget: Widget | None) -> bool:
@@ -446,8 +496,8 @@ class Overlay(ComposableWidget):
             if inspect.isawaitable(result):
                 result = await result
             return bool(result)
-        except Exception:
-            exception_once(logger, "overlay_consult_will_pop_exc", "handle_back_event raised")
+        except Exception as exc:
+            _contain_back_failure(exc, widget)
             return True
 
     def _will_pop_proceed_sync(self, widget: Widget | None) -> bool | None:
@@ -459,8 +509,8 @@ class Overlay(ComposableWidget):
             return True
         try:
             result = handler()
-        except Exception:
-            exception_once(logger, "overlay_consult_will_pop_sync_exc", "handle_back_event raised")
+        except Exception as exc:
+            _contain_back_failure(exc, widget)
             return True
         if inspect.isawaitable(result):
             # The caller re-invokes and awaits; close this one to avoid a "never awaited" warning.
@@ -558,6 +608,8 @@ class Overlay(ComposableWidget):
             passthrough_rect: Returns a window-coordinate rect the blocking layer
                 leaves alone. A tap inside it reaches the content behind and does
                 not dismiss. Read on every hit, so it can follow a moving anchor.
+                Given, the entry does not trap the keyboard: the focus may stay
+                on the anchor, and Tab reaches the content behind.
             backdrop: Whether a backdrop is painted behind the content. Visual
                 only; ``passthrough`` decides input.
             timeout: Seconds after which the entry auto-dismisses, or ``None``.
@@ -660,6 +712,7 @@ class Overlay(ComposableWidget):
         layer_holder["layer"] = layer
         layer._content_widget = content_widget
         layer._passthrough = passthrough
+        layer._lets_anchor_through = passthrough_rect is not None
 
         # Before insertion, so OverlayAware content has its handle by first build.
         handle: OverlayHandle[Any] = OverlayHandle(overlay=self, entry=entry)

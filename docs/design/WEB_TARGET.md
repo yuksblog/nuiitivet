@@ -95,7 +95,7 @@ flowchart LR
     app -- "hands over each window that opens while the loop runs" --> runner
     runner -- "installs a badge that shows nothing" --> app
     runner -- "realizes the main window" --> window
-    runner -- "sets the tab's title" --> browser
+    runner -- "keeps the tab's title in step with the window's title" --> browser
     runner -- "sets the favicon to the app's icon" --> host
 
     classDef endpoint fill:none
@@ -356,6 +356,26 @@ flowchart LR
     class remote,observable endpoint
 ```
 
+#### The code asks which target it runs on
+
+The target and its host OS, from the code that asks for them to the
+browser that reports the host.
+
+```mermaid
+flowchart LR
+    forks[the per-target code]
+    keys[the keyboard shortcuts]
+    apptarget["common/<br>target.py"]
+    browser[the browser]
+
+    forks -- "asks whether the app runs in a browser" --> apptarget
+    keys -- "ask whether the host is macOS" --> apptarget
+    apptarget -- "reads the host's platform, once a page" --> browser
+
+    classDef endpoint fill:none
+    class forks,keys,browser endpoint
+```
+
 #### The participants
 
 | Module | Role |
@@ -368,6 +388,7 @@ flowchart LR
 | `backends/web/input.py` | the translation between the browser's input codes and the framework's: buttons, wheel deltas and keys in, cursors out as CSS |
 | `backends/web/skia.py` | the `skia` module in a browser, with skia-python's shape over CanvasKit |
 | `platform/file_dialog_browser.py` | `BrowserFileDialogBackend`, the file dialogs in a browser: the page's file picker, and a download in place of a save dialog |
+| `common/target.py` | the one answer to whether the app runs in a browser, and whether macOS hosts it |
 | The Page's Web Workers | the Web Workers the page runs the worker functions' calls in, each with a Pyodide of its own: `backends/web/static/workers.mjs`, `backends/web/static/worker.mjs` and `backends/web/worker.py` (The Page's Web Workers) |
 | the app's code | the app's own code: its entry script and the other sources in its directory |
 | the browser | the browser the page runs in, and the APIs it gives the page |
@@ -392,6 +413,8 @@ flowchart LR
 | `platform/file_dialog.py` | `FileDialog`, the file dialogs the app opens ([PUBLIC_ROOT.md](PUBLIC_ROOT.md)) |
 | the calling task | the asyncio task the dialog was awaited in, such as an async handler's: `widgeting/callbacks.py` ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
 | the worker and server functions | the functions the app awaits that run away from the UI thread: `remote/function.py`, `remote/worker.py` and `remote/pool.py` ([WORKER_AND_SERVER_FUNCTIONS.md](WORKER_AND_SERVER_FUNCTIONS.md)) |
+| the per-target code | the code that takes another path in a browser, such as `runtime/app.py`, `platform/clipboard.py` and `remote/function.py` ([APP_WINDOW.md](APP_WINDOW.md), [WORKER_AND_SERVER_FUNCTIONS.md](WORKER_AND_SERVER_FUNCTIONS.md)) |
+| the keyboard shortcuts | the primary modifier and a gesture's label, which differ on macOS: `input/codes.py` and `input/shortcut.py` ([KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
 
 ### Rules
 
@@ -399,9 +422,14 @@ flowchart LR
 - The page asks its server for the site's files and the call route only.
 - The modifier bits `host.mjs` sends are the values of `MOD_SHIFT`,
   `MOD_CTRL`, `MOD_ALT` and `MOD_META` in `input/codes.py`.
+- Only `common/target.py` reads whether the app runs in a browser, and
+  which OS hosts that browser.
 - `backends/web/skia.py` has every `skia` name that code drawing in a
   browser uses.
-- `NV_HOST` is installed before `backends/web/skia.py` is imported.
+- `NV_HOST` is installed before `backends/web/runner.py` or
+  `backends/web/skia.py` is imported.
+- A function of the entry script answers under `__main__` in a Web Worker
+  and on the server.
 
 ## The Web Tools
 

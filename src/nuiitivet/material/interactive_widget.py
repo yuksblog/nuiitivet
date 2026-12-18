@@ -32,7 +32,8 @@ class InteractiveWidget(Clickable):
 
     Adds the MD3 state layer, the focus ring and activation by Space and
     Enter to a ``Clickable``. The state layer lies over the container and
-    under the content. The focus ring lies outside the content rect.
+    under the content. The focus ring lies ``_FOCUS_RING_OFFSET`` outside the
+    content rect; ``-_FOCUS_RING_THICKNESS`` draws it inside.
     """
 
     # MD3 State Layer Opacity Standard
@@ -121,10 +122,11 @@ class InteractiveWidget(Clickable):
         return self.state.focused and not self._focus_from_pointer
 
     def paint_outsets(self) -> Tuple[int, int, int, int]:
-        """Return the base outsets, each side widened to the focus ring's reach.
+        """Return the base outsets, each side widened to the focus ring's reach past the bounds.
 
         The ring's reach counts while the widget is unfocused too. It does
-        not count while the widget is disabled.
+        not count while the widget is disabled. A ring drawn inside the
+        bounds reaches nothing past them.
         """
         # Get base outsets (e.g. from Box shadow)
         base = super().paint_outsets()
@@ -134,10 +136,10 @@ class InteractiveWidget(Clickable):
         # surface resizing/jank during interaction.
         ring_outset = 0
         if not self.disabled:
-            # MD3 Focus Ring extends outside the bounds by (offset + thickness)
+            # The ring's outer edge lies (offset + thickness) past the bounds; inside them for -thickness.
             import math
 
-            val = self._FOCUS_RING_THICKNESS + max(0, self._FOCUS_RING_OFFSET)
+            val = max(0.0, self._FOCUS_RING_THICKNESS + self._FOCUS_RING_OFFSET)
             ring_outset = int(math.ceil(val))
 
         # Combine by taking max of each side
@@ -244,7 +246,7 @@ class InteractiveWidget(Clickable):
         self.draw_focus_ring(canvas, x, y, width, height, list(self.corner_radii_pixels(width, height)))
 
     def draw_focus_ring(self, canvas, x: float, y: float, width: float, height: float, radii: list[float]):
-        """Draw the standard focus ring just outside the given rect.
+        """Draw the standard focus ring ``_FOCUS_RING_OFFSET`` outside the given rect.
 
         ``radii`` are the corner radii of the rect the ring hugs; pass
         ``[d / 2.0] * 4`` for a circular ring around a circle of diameter
@@ -266,7 +268,7 @@ class InteractiveWidget(Clickable):
             thickness = self._FOCUS_RING_THICKNESS
             offset = self._FOCUS_RING_OFFSET
 
-            # Draw outside the container
+            # The stroke's centre line, past the container (inside it when negative)
             inflate = offset + (thickness / 2)
 
             paint = make_paint(color=color, style="stroke", stroke_width=thickness)
@@ -275,7 +277,7 @@ class InteractiveWidget(Clickable):
             rect = make_rect(x - inflate, y - inflate, width + (inflate * 2), height + (inflate * 2))
 
             # Adjust corner radii for the outer ring
-            out_radii = [r + inflate for r in radii]
+            out_radii = [max(0.0, r + inflate) for r in radii]
 
             draw_round_rect(canvas, rect, out_radii, paint)
 

@@ -16,7 +16,7 @@ from typing import Any, Callable, Optional
 
 from nuiitivet._interaction.perception import _visible_children as visible_children
 from nuiitivet._interaction.perception import ancestors, pick_at
-from nuiitivet.input.codes import MOD_CTRL, MOD_META, MOD_SHIFT, resolve_modifiers
+from nuiitivet.input.codes import MOD_CTRL, MOD_META, MOD_SHIFT
 
 logger = logging.getLogger(__name__)
 
@@ -30,15 +30,14 @@ def travelled(press: tuple[float, float], x: float, y: float) -> bool:
     return abs(float(x) - press[0]) > DRAG_THRESHOLD or abs(float(y) - press[1]) > DRAG_THRESHOLD
 
 
-def accel_held(modifier_keys: int) -> bool:
-    """Whether the platform accelerator is down: Ctrl, or Cmd on macOS."""
-    return bool(resolve_modifiers(int(modifier_keys)) & (MOD_CTRL | MOD_META))
+def ctrl_or_cmd_held(modifier_keys: int) -> bool:
+    """Whether Ctrl or Cmd is down, on every platform: a dev mode takes either as its accelerator."""
+    return bool(int(modifier_keys) & (MOD_CTRL | MOD_META))
 
 
 def chord_held(modifier_keys: int) -> bool:
-    """Whether the dev runner's prefix, ``Ctrl+Shift`` (``Cmd+Shift``), is down."""
-    physical = resolve_modifiers(int(modifier_keys))
-    return bool(physical & (MOD_CTRL | MOD_META)) and bool(physical & MOD_SHIFT)
+    """Whether the dev runner's prefix, ``Ctrl+Shift`` or ``Cmd+Shift``, is down."""
+    return ctrl_or_cmd_held(modifier_keys) and bool(int(modifier_keys) & MOD_SHIFT)
 
 
 def pick(app: Any, x: float, y: float) -> Optional[Any]:
@@ -131,10 +130,10 @@ def weak(obj: Any) -> Optional[Callable[[], Any]]:
 
 __all__ = [
     "DRAG_THRESHOLD",
-    "accel_held",
     "app_windows",
     "child_toward",
     "chord_held",
+    "ctrl_or_cmd_held",
     "invalidate",
     "parent_of",
     "pick",

@@ -8,15 +8,17 @@ has to deregister.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import List
+from typing import Any, Callable, List
 
 import pytest
 
+from nuiitivet.common.call_probe import CallKind, set_call_probe
 from nuiitivet.layout.container import Container
 from nuiitivet.runtime.app import AppScope
 from nuiitivet.theme.dependency import theme_generation
 from nuiitivet.theme.manager import ThemeManager
 from nuiitivet.theme.theme import Theme
+from nuiitivet.widgeting.frame_start import run_frame_queues
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
 
 
@@ -26,6 +28,9 @@ class _StubApp:
 
     def __init__(self, manager: ThemeManager) -> None:
         self._theme_manager = manager
+
+    def invalidate(self, immediate: bool = False) -> None:
+        pass
 
 
 def _scope(root: Widget, theme: Theme | None = None) -> ThemeManager:
@@ -119,8 +124,71 @@ def test_a_theme_change_rebuilds_a_composable_reader() -> None:
     assert host.modes[-1] == "light"
 
     manager.set_theme(Theme(mode="dark", extensions=[]))
+    run_frame_queues()
 
     assert host.modes[-1] == "dark"
+
+
+class _FrameStartProbe:
+    """Records, for each build, whether a frame start was running."""
+
+    def __init__(self) -> None:
+        self.depth = 0
+        self.builds: List[bool] = []
+
+    def call(self, kind: CallKind, fn: Callable[..., Any], *args: Any) -> Any:
+        if kind == "build":
+            self.builds.append(self.depth > 0)
+        return fn(*args)
+
+    def begin_frame_start(self) -> None:
+        self.depth += 1
+
+    def end_frame_start(self) -> None:
+        self.depth -= 1
+
+
+def test_a_theme_change_rebuilds_a_composable_reader_inside_a_frame_start() -> None:
+    host = _Composable()
+    manager = _scope(host)
+    probe = _FrameStartProbe()
+    set_call_probe(probe)
+    try:
+        manager.set_theme(Theme(mode="dark", extensions=[]))
+        assert host.modes[-1] == "light"
+        run_frame_queues()
+    finally:
+        set_call_probe(None)
+
+    assert host.modes[-1] == "dark"
+    assert probe.builds == [True]
+
+
+class _Parent(ComposableWidget):
+    """A reader whose every build makes a new reader child."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.children_built: List[_Composable] = []
+
+    def build(self) -> Widget:
+        Theme.of(self)
+        child = _Composable()
+        self.children_built.append(child)
+        return child
+
+
+def test_a_reader_its_parents_queued_rebuild_discards_is_not_rebuilt() -> None:
+    parent = _Parent()
+    manager = _scope(parent)
+    old_child = parent.children_built[-1]
+    assert old_child.modes == ["light"]
+
+    manager.set_theme(Theme(mode="dark", extensions=[]))
+    run_frame_queues()
+
+    assert old_child.modes == ["light"]
+    assert parent.children_built[-1].modes == ["dark"]
 
 
 def test_a_theme_change_rebuilds_a_reader_of_a_custom_extension() -> None:
@@ -153,6 +221,7 @@ def test_a_theme_change_rebuilds_a_reader_of_a_custom_extension() -> None:
     assert card.surfaces[-1] == "#E8F5E9"
 
     manager.set_theme(Theme(mode="dark", extensions=[_Brand("#1B3A2A")]))
+    run_frame_queues()
 
     assert card.surfaces[-1] == "#1B3A2A"
 
