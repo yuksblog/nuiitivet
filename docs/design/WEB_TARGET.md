@@ -365,15 +365,17 @@ browser that reports the host.
 flowchart LR
     forks[the per-target code]
     keys[the keyboard shortcuts]
+    menus[the menu model]
     apptarget["common/<br>target.py"]
     browser[the browser]
 
     forks -- "asks whether the app runs in a browser" --> apptarget
     keys -- "ask whether the host is macOS" --> apptarget
+    menus -- "asks for the target and its host OS" --> apptarget
     apptarget -- "reads the host's platform, once a page" --> browser
 
     classDef endpoint fill:none
-    class forks,keys,browser endpoint
+    class forks,keys,menus,browser endpoint
 ```
 
 #### The participants
@@ -415,6 +417,7 @@ flowchart LR
 | the worker and server functions | the functions the app awaits that run away from the UI thread: `remote/function.py`, `remote/worker.py` and `remote/pool.py` ([WORKER_AND_SERVER_FUNCTIONS.md](WORKER_AND_SERVER_FUNCTIONS.md)) |
 | the per-target code | the code that takes another path in a browser, such as `runtime/app.py`, `platform/clipboard.py` and `remote/function.py` ([APP_WINDOW.md](APP_WINDOW.md), [WORKER_AND_SERVER_FUNCTIONS.md](WORKER_AND_SERVER_FUNCTIONS.md)) |
 | the keyboard shortcuts | the primary modifier and a gesture's label, which differ on macOS: `input/codes.py` and `input/shortcut.py` ([KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
+| the menu model | the standard menu items, whose labels and gestures follow the target and its host OS: `menus/model.py` ([MENU_BAR.md](MENU_BAR.md)) |
 
 ### Rules
 

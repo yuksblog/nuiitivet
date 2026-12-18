@@ -11,10 +11,10 @@ every platform.
 
 from __future__ import annotations
 
-import sys
 from enum import Enum
 from typing import Any, Optional, Sequence, Tuple, TypeVar, Union
 
+from nuiitivet.common.target import is_macos, is_web
 from nuiitivet.input.shortcut import Shortcut, ShortcutLike, to_shortcut
 from nuiitivet.observable import MutableStateBase, ReadOnlyStateProtocol, StateBase
 from nuiitivet.widgeting.callbacks import VoidCallback
@@ -268,12 +268,13 @@ class MenuEntry:
 
         Args:
             label: Entry label. Defaults to "Quit" on macOS, "Exit" elsewhere.
-            shortcut: Accelerator gesture. Defaults to ``"Accel+Q"`` on macOS, none elsewhere.
+            shortcut: Accelerator gesture. Defaults to ``"Accel+Q"`` on the macOS
+                desktop, none elsewhere: a browser keeps Cmd+Q for itself.
             enabled: Whether the entry can be activated; a bool or a State.
         """
         if label is None:
-            label = "Quit" if sys.platform == "darwin" else "Exit"
-        if shortcut is None and sys.platform == "darwin":
+            label = "Quit" if is_macos() else "Exit"
+        if shortcut is None and is_macos() and not is_web():
             shortcut = "Accel+Q"
         return cls(label, shortcut=shortcut, enabled=enabled, _role=MenuRole.QUIT)
 
@@ -306,10 +307,11 @@ class MenuEntry:
 
         Args:
             label: Entry label. Defaults to "Minimize".
-            shortcut: Accelerator gesture. Defaults to ``"Accel+M"`` on macOS, none elsewhere.
+            shortcut: Accelerator gesture. Defaults to ``"Accel+M"`` on the macOS
+                desktop, none elsewhere: a browser keeps Cmd+M for itself.
             enabled: Whether the entry can be activated; a bool or a State.
         """
-        if shortcut is None and sys.platform == "darwin":
+        if shortcut is None and is_macos() and not is_web():
             shortcut = "Accel+M"
         return cls(label, shortcut=shortcut, enabled=enabled, _role=MenuRole.MINIMIZE)
 
@@ -329,7 +331,7 @@ class MenuEntry:
             enabled: Whether the entry can be activated; a bool or a State.
         """
         if label is None:
-            label = "Zoom" if sys.platform == "darwin" else "Maximize"
+            label = "Zoom" if is_macos() else "Maximize"
         return cls(label, shortcut=shortcut, enabled=enabled, _role=MenuRole.MAXIMIZE)
 
     @classmethod

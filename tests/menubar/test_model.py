@@ -11,6 +11,7 @@ from nuiitivet.menubar.model import MenuBar
 from nuiitivet.menus import MenuEntry, MenuRole
 from nuiitivet.menubar.style import MenuBarStyle
 from nuiitivet.observable import State
+from tests.helpers.browser_host import in_browser
 
 
 def test_action_item_normalizes_shortcut() -> None:
@@ -62,6 +63,34 @@ def test_quit_factory_is_platform_aware(monkeypatch: pytest.MonkeyPatch) -> None
     quit_win = MenuEntry.quit()
     assert quit_win.resolved_label() == "Exit"
     assert quit_win.shortcut is None
+
+
+@pytest.mark.parametrize(
+    ("platform", "quit_label", "maximize_label"),
+    [("MacIntel", "Quit", "Zoom"), ("Win32", "Exit", "Maximize")],
+)
+def test_standard_item_labels_in_a_browser_follow_the_host_os(
+    monkeypatch: pytest.MonkeyPatch, platform: str, quit_label: str, maximize_label: str
+) -> None:
+    in_browser(monkeypatch, platform)
+
+    assert MenuEntry.quit().resolved_label() == quit_label
+    assert MenuEntry.maximize().resolved_label() == maximize_label
+
+
+def test_a_browser_on_a_mac_gets_no_gesture_the_browser_keeps(monkeypatch: pytest.MonkeyPatch) -> None:
+    in_browser(monkeypatch, "MacIntel")
+
+    assert MenuEntry.quit().shortcut is None
+    assert MenuEntry.minimize().shortcut is None
+
+
+def test_the_macos_desktop_gets_the_minimize_gesture(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "platform", "darwin")
+
+    minimize_entry = MenuEntry.minimize()
+
+    assert minimize_entry.shortcut is not None and minimize_entry.shortcut.key == "m"
 
 
 def test_standard_factories_set_roles() -> None:
