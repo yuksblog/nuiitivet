@@ -53,7 +53,7 @@ flowchart LR
     clock["testing/<br>clock.py"]
     callers[the clock's callers]
 
-    plugin -- "swaps in an empty clock for each test, and gives the previous one back" --> observable
+    plugin -- "installs an empty clock for the test" --> observable
     harnesses -- "install a clock where no plugin did" --> observable
     observable -- "hands over what the fallback clock armed" --> clock
     observable -- "defers each timer and each cross-thread write" --> clock
@@ -143,8 +143,7 @@ flowchart LR
 
     tests -- "query the tree" --> harnesses
     harnesses -- "find the targets a query names" --> core
-    harnesses -- "hand each match as a node" --> node
-    harnesses -- "name the last action, for a stale node" --> node
+    harnesses -- "hand each match as a node, with the last action" --> node
     tests -- "read a match" --> node
     node -- "asks whether its widget is reachable" --> core
     node -- "asks whether its widget is still mounted" --> tree
@@ -173,7 +172,6 @@ flowchart LR
     harnesses -- "settle the tree" --> core
     harnesses -- "pump the callbacks that are due" --> clock
     harnesses -- "register a task observer" --> callbacks
-    callbacks -- "refuses async work while a harness observes and no loop runs" --> tests
     callbacks -- "reports each task it creates" --> tasks
     aio -- "reports each task's end" --> tasks
     harnesses -- "let the loop run the tasks in flight" --> aio
@@ -263,7 +261,7 @@ flowchart LR
 | the asyncio loop | asyncio's event loop, a fresh one for each async test ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
 | `observable/` | the whole package, whose States defer their work on the installed clock of `observable/runtime.py`, and whose `observable/protocols.py` and `observable/topic.py` make the subscription handles ([OBSERVABLE.md](OBSERVABLE.md)) |
 | the clock's callers | the code outside `observable/` that schedules a callback on the installed clock, such as `animation/animatable.py`, `modifiers/tooltip.py` and `remote/writer.py` ([ANIMATION_SYSTEM.md](ANIMATION_SYSTEM.md), [MODIFIER.md](MODIFIER.md), [WORKER_AND_SERVER_FUNCTIONS.md](WORKER_AND_SERVER_FUNCTIONS.md)) |
-| the app | the app a harness builds, with its window, its navigator and its overlay, and the scope a host wraps one widget in: `runtime/app.py`, `runtime/window.py`, `navigation/navigator.py`, `overlay/overlay.py` and a design system's app ([APP_WINDOW.md](APP_WINDOW.md), [NAVIGATION.md](NAVIGATION.md), [OVERLAY.md](OVERLAY.md), [MATERIAL.md](MATERIAL.md)) |
+| the app | the app a harness builds, with its window, its navigator and its overlay, and the scope a host wraps one widget in: `runtime/app.py`, `runtime/window.py`, `navigation/navigator.py`, `overlay/overlay.py`, `material/app.py` and `material/window.py` ([APP_WINDOW.md](APP_WINDOW.md), [NAVIGATION.md](NAVIGATION.md), [OVERLAY.md](OVERLAY.md), [MATERIAL.md](MATERIAL.md)) |
 | the interaction core | the verbs, the settle and the queries a harness shares with the dev bridge: `_interaction/action.py` and `_interaction/perception.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 | the widget tree | the widget under test and the tree it is mounted in: `widgeting/widget.py`, `widgeting/widget_lifecycle.py`, `widgeting/widget_binding.py` and `layout/geometry.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [GEOMETRY.md](GEOMETRY.md)) |
 | the theme | the theme a host serves: `theme/manager.py`, `theme/plain_theme.py` and `theme/dependency.py` ([THEME.md](THEME.md)) |

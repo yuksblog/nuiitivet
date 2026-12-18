@@ -62,6 +62,7 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
   `inside_padding=True` where its padding is an empty margin; an obstacle it
   holds inside is cleared with `set_overlay_obstacle(inner, False)`
 - `paint(self, canvas, x, y, width, height)` when needed, side-effect free
+  - Painted only with `skia` names `backends/web/skia.py` has
   - What it draws beyond its rect is reported by `paint_outsets()`
   - `paint_outsets()` changed without a layout: `self._paint_outsets_changed()`
   - What it draws beyond its rect by an amount known only once painted,
@@ -213,6 +214,10 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
   - An override of `_create_focus_node` wires
     `on_focus_change=self._handle_focus_change` and
     `on_key=self.on_key_event`
+- A Material widget's style is a frozen dataclass in `material/styles/`
+- The `_style` of a `TextBase` or of a Material `Icon` is written only by
+  the Material widget that built it, outside `TextBase.__init__` and
+  `Icon.__init__` in `material/icon.py`
 
 ### 3. Registration
 

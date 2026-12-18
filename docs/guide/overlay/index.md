@@ -72,4 +72,4 @@ See [Primitives](primitives.md) for full documentation and usage examples.
 
 ## Material Design
 
-`MaterialOverlay` is a subclass that adds Material Design 3-specific shortcuts — `dialog()`, `snackbar()`, `bottom_sheet()`, `side_sheet()`, and `loading()`. For Material Design-specific usage, see [Material Overlay](../design-system/material_overlay.md).
+`MaterialOverlay` is a subclass that adds Material Design 3-specific show methods — `dialog()`, `snackbar()`, `bottom_sheet()`, `side_sheet()`, `loading()`, and `while_loading()`. For Material Design-specific usage, see [Material Overlay](../design-system/material_overlay.md).

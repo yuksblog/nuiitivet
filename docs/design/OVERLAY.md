@@ -88,30 +88,26 @@ flowchart LR
     callers[the callers]
     dsoverlay[the design system's overlay]
     overlay["overlay/<br>overlay.py"]
-    composer["overlay/<br>layer_composer.py"]
     position["overlay/<br>overlay_position.py"]
     pointer[the pointer events]
-    alignment["layout/<br>alignment.py"]
     measure["layout/<br>measure.py"]
     utils["layout/<br>layout_utils.py"]
 
     callers & dsoverlay -- "choose where the content sits" --> position
-    overlay -- "hands the composer where the content sits" --> composer
-    composer -- "places the content it paints" --> position
+    overlay -- "places the content where it sits, the center by default" --> position
     position -- "reads an anchor's rect at each layout" --> callers
     position -- "has its content placed again when the anchor's rect moves" --> utils
     position -- "reads where a pointer event happened" --> pointer
-    position -- "reads an anchor in the nine points" --> alignment
     position -- "measures the content" --> measure
 
     classDef endpoint fill:none
-    class callers,dsoverlay,pointer,alignment,measure,utils endpoint
+    class callers,dsoverlay,pointer,measure,utils endpoint
 ```
 
 #### The content stays off the obstacles
 
-The widgets an entry's content placed to avoid them moves off, from their
-marks to the rects the content reads.
+An obstacle, from the mark that makes a widget one to the rect that content
+placed with `avoid_obstacles` moves off.
 
 ```mermaid
 flowchart LR
@@ -137,8 +133,8 @@ flowchart LR
 
 #### A layer is composed
 
-One entry's layer, from its content to the backdrop, the blocking layer and
-the content stacked, each with the hits it takes.
+One entry's layer, from what a composer paints to the widget the overlay
+stacks.
 
 ```mermaid
 flowchart LR
@@ -152,7 +148,8 @@ flowchart LR
     lstack["layout/<br>stack.py"]
 
     dsoverlay -- "gives the overlay its composer" --> overlay
-    overlay -- "has each layer painted, with its content and its motion" --> composer
+    overlay -- "has each layer painted" --> dsoverlay
+    dsoverlay -- "paints a layer to the composer's facts and paint" --> composer
     overlay -- "paints the backdrop when it was given no composer" --> boxw
     overlay -- "wraps the backdrop and the blocking layer, each with whether it takes a hit" --> hitpart
     overlay -- "turns a tap on the blocking layer into an outside tap" --> nodes
@@ -170,6 +167,7 @@ An entry, from a close or a dismissal to the result its handle hands back.
 ```mermaid
 flowchart LR
     callers[the callers]
+    dsoverlay[the design system's overlay]
     window[the window]
     nodes["widgets/<br>interaction.py"]
     clock[the clock]
@@ -185,7 +183,9 @@ flowchart LR
 
     callers -- "close an entry, or ask to, through its handle" --> handle
     callers -- "learn how their entry ended" --> handle
-    callers -- "close the topmost entry, or the one holding a widget" --> overlay
+    callers -- "close an entry, or ask to close the topmost one" --> overlay
+    dsoverlay -- "closes the entry of a widget it built from an intent" --> overlay
+    dsoverlay -- "closes the loading indicator as its block ends" --> handle
     handle -- "closes its entry, or asks to" --> overlay
     window -- "asks to close the topmost entry for a back action" --> overlay
     nodes -- "reports an outside tap" --> overlay
@@ -202,7 +202,7 @@ flowchart LR
     overlay -- "removes the layer's widget" --> lstack
 
     classDef endpoint fill:none
-    class callers,window,nodes,clock,tree,backhandlers,tasks,kernel,lstack endpoint
+    class callers,dsoverlay,window,nodes,clock,tree,backhandlers,tasks,kernel,lstack endpoint
 ```
 
 #### The keyboard stops at an entry
@@ -216,7 +216,7 @@ flowchart LR
     overlay["overlay/<br>overlay.py"]
 
     window -- "asks for the entries the keys reach, from the one that traps them up" --> overlay
-    window -- "asks for the topmost entry, which takes a back action first" --> overlay
+    window -- "asks which entry a back action reaches first" --> overlay
     shortcuts -- "asks whether the keys reach a widget" --> overlay
 
     classDef endpoint fill:none
@@ -293,21 +293,21 @@ flowchart LR
 
 | Module | Role |
 | --- | --- |
-| `overlay/overlay.py` | `Overlay`, the entries one window shows above its content, each with its layer, its input and how it ended, the class a design system's overlay subclasses |
+| `overlay/overlay.py` | `Overlay`, the entries one window shows above its content, each with its layer, its input and how it ended |
 | `overlay/overlay_entry.py` | `OverlayEntry`, which builds an entry's layer on demand and unmounts it at its disposal |
-| `overlay/overlay_handle.py` | `OverlayHandle`, which closes its entry and is awaited for how it ended; `disposed_handle()`, a handle already ended |
+| `overlay/overlay_handle.py` | `OverlayHandle`, which closes its entry and is awaited for how it ended |
 | `overlay/result.py` | `OverlayResult`, the value an entry ended with, and `OverlayDismissReason`, how it ended |
 | `overlay/overlay_aware.py` | `OverlayAware`, the mixin of a content widget that holds its own handle |
 | `overlay/layer_composer.py` | `OverlayLayerComposer`, the contract a design system paints a layer to, with the facts it gets and the paint it returns |
 | `overlay/overlay_position.py` | `OverlayPosition`, where an entry's content sits: aligned in the window, anchored to a rect, or at a point |
-| `overlay/obstacles.py` | the obstacles an entry's content placed to avoid them moves off, each registered with its overlay while mounted |
+| `overlay/obstacles.py` | the widgets that content placed with `avoid_obstacles` moves off, each registered with its overlay while it is mounted |
 | `overlay/proxy.py` | `OverlayProxy`, the stand-in `Overlay.proxy` makes from a widget, which a design system's stand-in extends |
 | `overlay/protocols.py` | `OverlayProtocol`, the core surface a ViewModel is typed against, which a design system's surface extends |
 | `overlay/intent_resolver.py` | `IntentResolver` and `MappingIntentResolver`, which turn an intent into the widget that shows it |
 | the lookups | the code that resolves the overlay from a widget, such as the app's code, `modifiers/popup.py`, `menubar/bar.py` and `runtime/shortcut_dispatch.py` ([MODIFIER.md](MODIFIER.md), [MENU_BAR.md](MENU_BAR.md), [KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
 | the app's code | the app's own code: its widgets, its handlers and its ViewModels |
-| the callers | the code that shows content on the overlay or ends an entry, such as the app's code, `modifiers/popup.py` with the tooltip and the context menu built on it, `menubar/bar.py`, the reload error banner in `dev/error_overlay.py`, and a design system's overlay, submenus and widgets ([MODIFIER.md](MODIFIER.md), [MENU_BAR.md](MENU_BAR.md), [HOT_RELOAD.md](HOT_RELOAD.md), [MATERIAL.md](MATERIAL.md)) |
-| the design system's overlay | the `Overlay` subclass a design system adds, with its shortcuts, its composer and its intents: [MATERIAL.md](MATERIAL.md) |
+| the callers | the code that shows content on the overlay or ends an entry, such as the app's code, `modifiers/popup.py` with the tooltip and the context menu built on it, `menubar/bar.py`, the reload error banner in `dev/error_overlay.py`, and a design system's submenus and widgets ([MODIFIER.md](MODIFIER.md), [MENU_BAR.md](MENU_BAR.md), [HOT_RELOAD.md](HOT_RELOAD.md), [MATERIAL.md](MATERIAL.md)) |
+| the design system's overlay | the `Overlay` subclass a design system adds, with its show methods, its composer and its intents: [MATERIAL.md](MATERIAL.md) |
 | the window | the holder of a window's overlay, which asks it what holds the keyboard back: `runtime/window.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
 | the context lookup | the walk up from a widget behind `Overlay.of`: `widgeting/context_lookup.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
 | the transition kernel | which layers enter, stay and exit, and the motion of each: `transition/stack.py`, `transition/engine.py`, `transition/state.py` and `transition/spec.py` ([ANIMATION_SYSTEM.md](ANIMATION_SYSTEM.md)) |
@@ -315,7 +315,6 @@ flowchart LR
 | the clock | the installed clock every timer runs on: `observable/runtime.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
 | `widgets/box.py` | `Box`, which paints the backdrop of the overlay's own composer ([BOX.md](BOX.md)) |
 | the pointer events | the event a pointer callback receives: `input/pointer.py` |
-| `layout/alignment.py` | the nine-point vocabulary an anchor is read in ([LAYOUT.md](LAYOUT.md)) |
 | `layout/measure.py` | the measure of a widget's preferred size ([RENDERING_PIPELINE.md](RENDERING_PIPELINE.md)) |
 | `widgeting/hit_participation.py` | `HitParticipationBox`, which fixes whether a hit descends to its child and whether the box takes it ([HIT_TESTING.md](HIT_TESTING.md)) |
 | `widgets/interaction.py` | the region that turns a press into a click ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
@@ -351,12 +350,14 @@ sequenceDiagram
         C->>H: closes the entry
         H->>O: closes its entry
     else a close through the overlay
-        C->>O: closes the topmost entry, or the one holding a widget
+        C->>O: closes the topmost entry, or the one holding a widget, without asking
     else the timeout
         T->>O: fires the timeout
     else a request to close
         C->>H: asks to close the entry
         H->>O: asks to close its entry
+    else a request through the overlay
+        C->>O: asks to close the topmost entry
     else an outside tap
         I->>O: reports an outside tap
     else a back action
@@ -390,8 +391,8 @@ sequenceDiagram
 - `overlay/obstacles.py` holds every widget weakly: the keys of `_MARKS`,
   the overlays and the obstacles of `_REGISTRY`, and the widget and the
   overlay of each mark.
-- A shortcut an `Overlay` subclass adds, which shows a modal entry from an
-  intent, records the entry with `_record_for_restore`.
+- A method an `Overlay` subclass adds to show a modal entry from an intent
+  records the entry with `_record_for_restore`.
 - The framework holds the handle of an entry recorded with
   `_record_for_restore` only in the entry's `_ShowRecord` and in its
   content's `_overlay_handle`.

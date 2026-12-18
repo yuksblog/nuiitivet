@@ -106,9 +106,9 @@ flowchart LR
 
     base -- "tells it of each mount and unmount of the owner" --> viewmodel
     viewmodel -- "asks whether the owner is mounted to a window or a harness" --> base
-    viewmodel -- "asks the owner's window for a frame, outside a frame start" --> window
+    viewmodel -- "asks for a frame, outside a frame start" --> window
+    viewmodel -- "asks for a frame, outside a frame start" --> harnesses
     window -- "runs a frame start at each frame and in a one-shot render" --> framestart
-    harnesses -- "settle the tree they host" --> settle
     settle -- "runs a frame start in each pass" --> framestart
     framestart -- "runs the pending stops after the last rebuild" --> viewmodel
     window -- "runs the pending stops after each unmount of its root" --> viewmodel
@@ -181,7 +181,7 @@ flowchart LR
 | --- | --- |
 | `widgeting/view_model.py` | `ViewModel`, a `SubscriptionOwner` that listens while it is active, with the pending stops its owners' unmounts left |
 | the app's code | the app's own code: its widgets, its ViewModels, their start functions and the callbacks they subscribe |
-| the widget base | the base every widget shares, which rebuilds a subtree and runs a widget's pre-mount and unmount hooks: `widgeting/widget_builder.py` and `widgeting/widget_lifecycle.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
+| the widget base | the mount and the unmount every widget shares, which run its pre-mount and unmount hooks, with the rebuilds a frame start runs: `widgeting/widget_lifecycle.py`, `widgeting/widget_builder.py` and `widgeting/widget_binding.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | `observable/` | the States and the `Topic` the app subscribes to, with the mark of the ViewModel being constructed: `observable/protocols.py`, `observable/contexts.py`, `observable/topic.py` and `observable/_notify.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
 | `widgeting/held_subscription.py` | `HeldSubscription`, a subscription its owner attaches while it listens ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | `widgeting/callbacks.py` | the run of a callback, an async one as a task, and the containment of its failure ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
@@ -222,9 +222,9 @@ sequenceDiagram
 
 ### Rules
 
-- Each pass that rebuilds the tree runs the frame start,
-  `run_frame_queues()`, which runs the pending stops after its last
-  rebuild.
+- Each pass that rebuilds the tree, a frame, a one-shot render or a settle,
+  runs its rebuilds inside `run_frame_queues()`, which runs the pending stops
+  after its last rebuild.
 - Code that unmounts the root a window or a harness mounted runs
   `flush_view_model_stops()` before it returns.
 - `_ViewModelMeta` adds nothing to a class beyond what `ABCMeta` adds.
