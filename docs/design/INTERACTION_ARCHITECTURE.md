@@ -212,7 +212,7 @@ flowchart LR
 | the hit test | the widget under a point: `widgeting/widget_kernel.py` and `widgeting/hit_participation.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [HIT_TESTING.md](HIT_TESTING.md)) |
 | `widgeting/widget_lifecycle.py` | the unmount of a widget ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
 | the scrollable | the widget that takes its pointer events in its own handler, without nodes: `layout/scrollable.py` ([LAYOUT.md](LAYOUT.md)) |
-| the widgets that keep the focus on a press | the widgets that answer that a press inside them leaves the focus where it is: a design system's search container ([MATERIAL.md](MATERIAL.md)) |
+| the widgets that keep the focus on a press | the widgets that answer that a press inside them leaves the focus where it is: a design system's search container, and the icon buttons in its text fields and search bars, which give the focus to their field's text ([MATERIAL.md](MATERIAL.md)) |
 | `observable/` | the batch that holds back the derivations a State write reaches until it ends: `observable/batching.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
 | the interaction modifiers | the modifiers that give a widget input, such as `modifiers/clickable.py`, `modifiers/focus.py` and `modifiers/pointer_input.py` ([MODIFIER.md](MODIFIER.md), [KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
 | the host widgets | the widgets that inherit `InteractionHostMixin` directly, such as `widgets/clickable.py`, `widgets/editable_text.py`, `widgets/scrollbar.py` and a design system's widgets ([TEXT_EDITING.md](TEXT_EDITING.md), [LAYOUT.md](LAYOUT.md), [MATERIAL.md](MATERIAL.md)) |

@@ -35,7 +35,9 @@ from nuiitivet.rendering.skia import (
 from nuiitivet.theme.resolver import resolve_color_to_rgba
 from nuiitivet.theme.types import ColorSpec
 from nuiitivet.widgets.editable_text import EditableText
+from nuiitivet.common.back_reference import back_reference
 from nuiitivet.common.logging_once import exception_once
+from nuiitivet.material.buttons import IconButton
 from nuiitivet.material.interactive_widget import InteractiveWidget
 from nuiitivet.material.theme.color_role import ColorRole
 from nuiitivet.material.theme.form_factor import default_form_factor, density_shrink, form_factor_of
@@ -45,7 +47,6 @@ from nuiitivet.widgeting.paint_reach import DrawnReach, KeptReach, drawn_outsets
 from nuiitivet.widgeting.paint_replay import replay_safe
 
 if TYPE_CHECKING:
-    from nuiitivet.material.buttons import IconButton
     from nuiitivet.material.symbols import Symbol
     from nuiitivet.theme.theme import Theme
 
@@ -65,12 +66,49 @@ except Exception:
     _Symbol = None
 
 
+class _FieldIconButton(IconButton):
+    """A tappable icon in a text field or a search bar: Tab reaches it, and a press focuses the field's text.
+
+    A click on a clear or a show-password icon would otherwise take the focus
+    from the field's text, and the user's next keystroke would go nowhere.
+    """
+
+    _text: Optional[Callable[[], Optional[EditableText]]] = None
+
+    def focus_text_on_press(self, text: EditableText) -> None:
+        """Make a press focus *text*, the field's own text, when it does not hold the focus."""
+        self._text = back_reference(text)
+
+    def request_focus_from_pointer(self) -> None:
+        """Focus the field's text, as a pointer focus, unless it or this icon holds the focus.
+
+        A focus Tab gave this icon becomes a pointer focus, which hides the ring.
+        """
+        node = self.get_node(FocusNode)
+        if isinstance(node, FocusNode) and node.state.focused:
+            node.request_focus(FocusSource.POINTER)
+            return
+        text = self._text() if self._text is not None else None
+        if text is not None and not text.state.focused:
+            text.request_focus_from_pointer()
+
+    def keeps_focus_on_press(self) -> bool:
+        """A press here leaves the focus in the field's text."""
+        return True
+
+
+def _focus_text_on_icon_press(text: EditableText, *icons: Optional[Widget]) -> None:
+    """Make a press on each tappable icon of *icons* focus *text*."""
+    for icon in icons:
+        if isinstance(icon, _FieldIconButton):
+            icon.focus_text_on_press(text)
+
+
 def _build_text_field_icon(
     icon: Any,
     *,
     arg_name: str,
     on_tap: Optional[Callable[[], None]] = None,
-    button_type: Optional[Type["IconButton"]] = None,
 ) -> Optional[Widget]:
     """Build the widget rendered for a leading / trailing text-field icon.
 
@@ -79,7 +117,8 @@ def _build_text_field_icon(
     text-field icon tokens which only model a tinted, non-interactive glyph.
 
     A *tappable* icon (``on_tap`` supplied) is upgraded to a standard
-    :class:`IconButton`, or to ``button_type`` when given. MD3 has no icon
+    :class:`IconButton` that a press does not focus; the press focuses the
+    field's text instead (``_focus_text_on_icon_press``). MD3 has no icon
     state-layer token in the text-field set; per the Flutter / Compose
     implementations an interactive text-field icon is a standard icon button,
     so it brings its own hover (8%), focus (10%), and pressed state layers plus
@@ -102,9 +141,7 @@ def _build_text_field_icon(
         raise TypeError(f"{arg_name} must be a Symbol/str (or a State of them). " f"Got: {type(icon)!r}")
 
     if on_tap is not None:
-        from nuiitivet.material.buttons import IconButton
-
-        button = (button_type or IconButton)(icon, on_click=on_tap)
+        button = _FieldIconButton(icon, on_click=on_tap)
         # A disabled field tints its icons, so the button must not dim itself on top.
         button.disabled_opacity = 1.0
         return button
@@ -215,8 +252,9 @@ class TextField(InteractiveWidget):
             leading_icon: Icon displayed before the text.
             on_tap_leading_icon: Callback invoked when the leading icon is
                 tapped. With it the icon is a standard icon button -- hover,
-                focus and pressed feedback, keyboard focusable; without it
-                the icon is a plain glyph.
+                focus and pressed feedback, a Tab stop -- and a click on it
+                focuses the field's text, without a focus ring, so typing
+                goes on in the field; without it the icon is a plain glyph.
             trailing_icon: Icon displayed after the text.
             on_tap_trailing_icon: Callback invoked when the trailing icon is
                 tapped; the icon changes as for *on_tap_leading_icon*.
@@ -360,6 +398,7 @@ class TextField(InteractiveWidget):
             obscure_text=bool(obscure_text),
         )
         self._editable.semantics_label = self.label
+        _focus_text_on_icon_press(self._editable, self.leading_icon, self.trailing_icon)
 
         # Tab follows child order: leading icon, then the text, then trailing icon.
         if self.leading_icon is not None:
@@ -955,8 +994,7 @@ class TextField(InteractiveWidget):
     def _handle_press(self, event: PointerEvent) -> None:
         # Reached only when the press was not consumed by a child (i.e. it
         # landed on the field body, padding, or a decorative icon). A tappable
-        # icon is a real ``IconButton`` child that handles its own press,
-        # hover, focus, and tap callback via the framework's hit testing, so
+        # icon is a ``_FieldIconButton`` child that handles its own press, so
         # it never bubbles here.
         if self.disabled:
             return

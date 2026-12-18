@@ -56,7 +56,6 @@ from nuiitivet.layout.scroll_viewport import reveal_widget
 from nuiitivet.layout.scrollable import VerticalScrollable
 from nuiitivet.rendering.padding import PaddingLike
 from nuiitivet.animation import Animatable
-from nuiitivet.material.buttons import IconButton
 from nuiitivet.material.interactive_widget import InteractiveWidget
 from nuiitivet.material.styles.search_bar_style import (
     SEARCH_BAR_FOCUS_MARGIN,
@@ -83,16 +82,11 @@ from nuiitivet.theme.type_scale import TypeScale
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
 from nuiitivet.widgeting.callbacks import StrCallback, invoke_event_handler
 from nuiitivet.widgets.editable_text import EditableText
-from nuiitivet.widgets.interaction import FocusChangeCallback, FocusNode, FocusSource
+from nuiitivet.widgets.interaction import FocusChangeCallback, FocusSource
 from nuiitivet.widgets.input_filter import InputFilterLike
 from nuiitivet.widgets.semantics import Semantics, SemanticsNode, SemanticsRole, attach_semantics
 from nuiitivet.widgets.text_editing import TextEditingValue, TextRange
-
-# The "decorative Icon vs tappable IconButton" rule is identical for a search
-# bar and a text field, so the helper is shared rather than restated. Importing
-# it leaves TextField untouched; moving it to a shared module would be a
-# refactor of text_fields.py, which is out of scope here.
-from nuiitivet.material.text_fields import _build_text_field_icon
+from nuiitivet.material.text_fields import _build_text_field_icon, _focus_text_on_icon_press
 from nuiitivet.material.theme.form_factor import default_form_factor, density_shrink, form_factor_of
 from nuiitivet.widgeting.paint_reach import DrawnReach, KeptReach, drawn_outsets
 from nuiitivet.widgeting.paint_replay import replay_safe
@@ -174,24 +168,6 @@ class _SearchText(EditableText):
         return replace(said, role=SemanticsRole.COMBO_BOX, expanded=expanded, active_descendant=active)
 
 
-class _BarIconButton(IconButton):
-    """A tappable icon in the bar: Tab reaches it, and a press leaves the focus where it is.
-
-    A click on the clear icon would otherwise take the focus from the bar's
-    text and close the docked container under the user's next keystroke.
-    """
-
-    def request_focus_from_pointer(self) -> None:
-        """Take no focus from a press; a focus Tab gave becomes a pointer focus, which hides the ring."""
-        node = self.get_node(FocusNode)
-        if isinstance(node, FocusNode) and node.state.focused:
-            node.request_focus(FocusSource.POINTER)
-
-    def keeps_focus_on_press(self) -> bool:
-        """A press here leaves the focus in the bar's text."""
-        return True
-
-
 class _SearchBarCore(InteractiveWidget):
     """The search bar container itself: fully rounded, no elevation.
 
@@ -247,11 +223,9 @@ class _SearchBarCore(InteractiveWidget):
         if on_tap_trailing_icon is not None and trailing_icon is None:
             raise ValueError("on_tap_trailing_icon requires trailing_icon to be provided")
 
-        self.leading_icon = _build_text_field_icon(
-            leading_icon, arg_name="leading_icon", on_tap=on_tap_leading_icon, button_type=_BarIconButton
-        )
+        self.leading_icon = _build_text_field_icon(leading_icon, arg_name="leading_icon", on_tap=on_tap_leading_icon)
         self.trailing_icon = _build_text_field_icon(
-            trailing_icon, arg_name="trailing_icon", on_tap=on_tap_trailing_icon, button_type=_BarIconButton
+            trailing_icon, arg_name="trailing_icon", on_tap=on_tap_trailing_icon
         )
         self._editable = _SearchText(
             on_key=on_key,
@@ -274,6 +248,7 @@ class _SearchBarCore(InteractiveWidget):
         )
         # The placeholder is painted here, not by a Text; it names the field.
         self._editable.semantics_label = placeholder
+        _focus_text_on_icon_press(self._editable, self.leading_icon, self.trailing_icon)
 
         # Tab follows child order: leading icon, then the text, then trailing icon.
         if self.leading_icon is not None:
@@ -374,7 +349,7 @@ class _SearchBarCore(InteractiveWidget):
 
     def _handle_press(self, event) -> None:
         # Route focus through the editable's pointer entry point so the ring is
-        # suppressed for clicks, per MD3. Tappable icons are _BarIconButton
+        # suppressed for clicks, per MD3. Tappable icons are _FieldIconButton
         # children handling their own press, so they never reach here.
         self._editable.request_focus_from_pointer()
 
@@ -940,8 +915,11 @@ class SearchBar(ComposableWidget):
             placeholder: Supporting text shown inside the bar while it is empty.
             leading_icon: Icon source (Symbol/str, or a State of them).
             on_tap_leading_icon: Makes the leading icon a tappable icon button.
+                A click on it focuses the bar's text, without a focus ring, so
+                typing goes on in the bar.
             trailing_icon: Icon source for the trailing slot.
-            on_tap_trailing_icon: Makes the trailing icon a tappable icon button.
+            on_tap_trailing_icon: Makes the trailing icon a tappable icon button,
+                as for *on_tap_leading_icon*.
                 The slot is generic — clearing the query is one use of it, not a
                 built-in behaviour.
             on_change: Callback invoked with the query as it changes, by the
@@ -1114,8 +1092,11 @@ class DockedSearchBar(ComposableWidget):
             placeholder: Supporting text shown inside the bar while it is empty.
             leading_icon: Icon source for the leading slot.
             on_tap_leading_icon: Makes the leading icon a tappable icon button.
+                A click on it focuses the bar's text, without a focus ring, so
+                typing goes on in the bar.
             trailing_icon: Icon source for the trailing slot.
-            on_tap_trailing_icon: Makes the trailing icon a tappable icon button.
+            on_tap_trailing_icon: Makes the trailing icon a tappable icon button,
+                as for *on_tap_leading_icon*.
             on_change: Callback invoked with the query as it changes, by the
                 user or by code assigning the bound State, for a side effect of
                 the change. The State bound to *value* carries the same signal
