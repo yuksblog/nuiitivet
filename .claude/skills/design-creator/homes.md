@@ -122,11 +122,12 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `material/` | MATERIAL |
 | `material/calendar_labels.py` | - |
 | `material/date_format.py` | - |
+| `material/motion.py` | - |
 | `material/shapes.py` | - |
 | `material/styles/` | MATERIAL |
 | `material/symbols/` | - |
 | `material/theme/color_role.py` | MATERIAL |
-| `material/theme/elevation.py` | MATERIAL |
+| `material/theme/elevation.py` | - |
 | `material/theme/form_factor.py` | MATERIAL |
 | `material/theme/material_theme.py` | MATERIAL |
 | `material/theme/palette.py` | MATERIAL |
