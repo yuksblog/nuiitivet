@@ -58,12 +58,14 @@ def test_frame_queues_are_cleared_between_tests(pytester: pytest.Pytester):
             view_model._pending_stops.append(lambda: None)
             widget_size_change._pending_publishes[1] = (lambda: None, False)
             layout_utils._pending.append(weakref.ref(KEPT))
+            layout_utils.watch_placement_inputs(KEPT)
             idle_work._tasks.append(lambda deadline: False)
 
         def test_next_starts_clean():
             assert view_model._pending_stops == []
             assert widget_size_change._pending_publishes == {}
             assert list(layout_utils._pending) == []
+            assert list(layout_utils._placed_from_others) == []
             assert idle_work._tasks == []
         """
     )
@@ -123,6 +125,63 @@ def test_rebound_slots_are_restored_after_a_test(pytester: pytest.Pytester):
             assert widget_lifecycle._mount_listener is None
             assert binding_probe._binding_probe is None
             assert widget_builder._recomposition_probe is None
+        """
+    )
+    result = pytester.runpytest_inprocess("-p", "no:asyncio")
+    result.assert_outcomes(passed=2)
+
+
+def test_switches_set_through_their_functions_are_restored_after_a_test(pytester: pytest.Pytester):
+    pytester.makepyfile(
+        """
+        import weakref
+
+        from nuiitivet.dev import editor
+        from nuiitivet.layout import layout_engine
+        from nuiitivet.rendering import sizing
+        from nuiitivet.rendering.skia import font
+        from nuiitivet.runtime import app
+        from nuiitivet.runtime import threading as nv_threading
+        from nuiitivet.widgeting import frame_clock
+
+        class _App:
+            pass
+
+        KEPT = _App()
+        BEFORE = (
+            nv_threading._ui_thread_ident,
+            app.current_app(),
+            frame_clock.frame_interval(),
+            frame_clock.frame_started_at(),
+            layout_engine._CACHE_PROFILE_ENABLED,
+            sizing._SIZING_CACHE_PROFILE_ENABLED,
+            font._USER_DEFAULT_FONT_FAMILY,
+            editor._template,
+        )
+
+        def test_sets_them():
+            nv_threading.set_ui_thread(-1)
+            app._current_app_ref = weakref.ref(KEPT)
+            frame_clock.set_frame_interval(0.5)
+            frame_clock.begin_frame(1.0)
+            layout_engine.enable_layout_cache_profiling(True)
+            sizing.enable_sizing_cache_profiling(True)
+            font.set_default_font_family("Left Behind")
+            font.get_default_font_fallbacks()
+            editor.configure("vscode")
+
+        def test_next_sees_them_as_before():
+            assert (
+                nv_threading._ui_thread_ident,
+                app.current_app(),
+                frame_clock.frame_interval(),
+                frame_clock.frame_started_at(),
+                layout_engine._CACHE_PROFILE_ENABLED,
+                sizing._SIZING_CACHE_PROFILE_ENABLED,
+                font._USER_DEFAULT_FONT_FAMILY,
+                editor._template,
+            ) == BEFORE
+            assert "Left Behind" not in font.get_default_font_fallbacks()
         """
     )
     result = pytester.runpytest_inprocess("-p", "no:asyncio")

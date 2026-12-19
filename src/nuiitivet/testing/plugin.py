@@ -214,6 +214,7 @@ def _clear_mutable_globals() -> None:
     # A stop, a layout or an idle task left here would run the previous test's widgets in this one.
     view_model._pending_stops.clear()
     layout_utils._pending.clear()
+    layout_utils._placed_from_others.clear()
     idle_work._tasks.clear()
     # Keyed by an id or a view pointer a later window can reuse, and holding the previous test's windows.
     error_overlay._active_banner.clear()
@@ -236,6 +237,16 @@ _REBINDABLE = (
     ("nuiitivet.widgeting.widget_lifecycle", "_mount_listener"),
     ("nuiitivet.widgeting.binding_probe", "_binding_probe"),
     ("nuiitivet.widgeting.widget_builder", "_recomposition_probe"),
+    ("nuiitivet.runtime.threading", "_ui_thread_ident"),
+    ("nuiitivet.runtime.app", "_current_app_ref"),
+    ("nuiitivet.widgeting.frame_clock", "_interval"),
+    ("nuiitivet.widgeting.frame_clock", "_started_at"),
+    ("nuiitivet.layout.layout_engine", "_CACHE_PROFILE_ENABLED"),
+    ("nuiitivet.rendering.sizing", "_SIZING_CACHE_PROFILE_ENABLED"),
+    # A pair: the fallback list is built from the default family.
+    ("nuiitivet.rendering.skia.font", "_USER_DEFAULT_FONT_FAMILY"),
+    ("nuiitivet.rendering.skia.font", "_DEFAULT_FALLBACKS_CACHE"),
+    ("nuiitivet.dev.editor", "_template"),
 )
 
 
