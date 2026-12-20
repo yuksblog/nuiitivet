@@ -72,6 +72,12 @@ def _size_basis(style: Any, context: Any, box: int) -> int:
     return int(round(box / style.state_layer_ratio))
 
 
+def _land(*anims: Animatable[float]) -> None:
+    """Jump each animation to its target: a running one stays on the clock's frame ticker until it lands."""
+    for anim in anims:
+        anim.snap_to(anim.target)
+
+
 class _CheckboxLook(NamedTuple):
     """What the theme, the style, the disabled flag and the size decide for a Checkbox."""
 
@@ -229,6 +235,10 @@ class Checkbox(Toggleable, InteractiveWidget):
             self._observe(self._indeterminate_external, lambda _v: self._sync_from_external())
 
         self._sync_from_external()
+
+    def on_unmount(self) -> None:
+        _land(self._state_layer_anim, self._selection_anim)
+        super().on_unmount()
 
     def _get_active_state_layer_opacity(self) -> float:
         target = super()._get_active_state_layer_opacity()
@@ -598,6 +608,10 @@ class RadioButton(Toggleable, InteractiveWidget, Generic[_T]):
         # A radio that appears selected shows its dot at once; only a change animates.
         self._selection_anim.snap_to(1.0 if self.value else 0.0)
 
+    def on_unmount(self) -> None:
+        _land(self._state_layer_anim, self._selection_anim)
+        super().on_unmount()
+
     def _on_group_change(self, _value: object) -> None:
         self._sync_selected_state()
 
@@ -835,6 +849,10 @@ class Switch(Toggleable, InteractiveWidget):
         self._selection_anim: Animatable[float] = Animatable(initial_selection, motion=EXPRESSIVE_DEFAULT_SPATIAL)
         self._selection_anim.subscribe(self._invalidate_on_value)
         self._look: ThemeKept[_SwitchLook] = ThemeKept()
+
+    def on_unmount(self) -> None:
+        _land(self._state_layer_anim, self._selection_anim)
+        super().on_unmount()
 
     @property
     def style(self) -> "SwitchStyle":

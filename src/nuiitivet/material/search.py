@@ -563,6 +563,11 @@ class _SearchPane(Widget):
         self.bind(self._margin.subscribe(lambda _v: self.mark_needs_layout()))
         self._observe(self._core.focused, self._on_focus_changed)
 
+    def on_unmount(self) -> None:
+        """Land the margin: a running animation stays on the clock's frame ticker until it lands."""
+        self._margin.snap_to(self._margin.target)
+        super().on_unmount()
+
     def _on_focus_changed(self, focused: bool) -> None:
         style = self._core._dense
         self._margin.target = style.focused_margin if focused else style.margin

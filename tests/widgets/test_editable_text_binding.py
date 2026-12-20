@@ -61,6 +61,21 @@ def test_an_external_write_still_reaches_the_widget():
     assert w.value == "xy"
 
 
+def test_a_write_made_while_the_widget_was_away_shows_when_it_comes_back():
+    obs = State("ab")
+    changes: list[str] = []
+    w = _mounted(value=obs, on_change=changes.append)
+    w.unmount()
+
+    obs.value = "xy"
+    w.mount(MagicMock())
+
+    assert w.value == "xy"
+    assert changes == ["xy"]
+    obs.value = "xyz"
+    assert w.value == "xyz"
+
+
 def test_the_write_back_loop_terminates():
     obs = State("")
     seen: list[str] = []

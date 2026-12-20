@@ -1020,8 +1020,6 @@ class NavigationRail(InteractionHostMixin, Widget):
             expanded.subscribe(self._on_expanded_changed)
         # else: _is_expanded already set above
 
-        self.on_dispose(self.dispose)
-
         # Build UI.
         self._rebuild_ui()
 
@@ -1291,9 +1289,9 @@ class NavigationRail(InteractionHostMixin, Widget):
         child.set_last_rect(abs_x, abs_y, w, h)
         child.paint(canvas, abs_x, abs_y, w, h)
 
-    def dispose(self) -> None:
-        """Stop the rail's animations."""
-        logger.debug("NavigationRail dispose id=%s", self._log_instance_id)
-        self._expand_animation.stop()  # Ensure ticker stopped
-        self._label_animation.stop()
-        self._menu_rotation_anim.stop()
+    def on_unmount(self) -> None:
+        # A running animation stays on the clock's frame ticker until it lands.
+        # A rail that leaves mid-expand lands at once, and comes back settled.
+        for anim in (self._expand_animation, self._label_animation, self._menu_rotation_anim):
+            anim.snap_to(anim.target)
+        super().on_unmount()

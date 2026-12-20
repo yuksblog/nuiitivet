@@ -381,6 +381,8 @@ class EditableText(InteractionHostMixin, Widget):
         super().on_mount()
         if self._external_str_obs:
             self._external_sub = self._external_str_obs.subscribe(self._on_external_change)
+            # A write made while the field was out of the tree reached no one.
+            self._on_external_change(self._external_str_obs.value)
         if self._on_commit is not None:
             # A hot reload restores the internal State, a stale draft included.
             # Outside a draft the field always shows its source.

@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Callable, List, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Callable, List, Optional, Tuple, Union
 
 from nuiitivet.rendering.padding import PaddingLike
 from nuiitivet.animation import Animatable
@@ -224,6 +224,9 @@ def _build_item_row_class() -> type:
                 disabled=item.disabled,
                 **params,
             )
+            # The row never squashes, so the scale stays 1. _FabBase still reads it
+            # for the reach of its paint, and lands it at the unmount.
+            self._setup_press_scale()
             self._sync_state_tokens(style)
 
         def _expressive_press_scale(self) -> Tuple[float, float]:
@@ -293,6 +296,9 @@ def _build_morph_fab_class() -> type:
             self._on_morph_tick(self._morph_anim.value)
             self._observe(self._is_open_ref, self._retarget)
             self._retarget(bool(self._is_open_ref.value))
+
+        def _animations(self) -> List[Animatable[Any]]:
+            return [*super()._animations(), self._morph_anim]
 
         def _retarget(self, is_open_value: bool) -> None:
             self._morph_anim.target = 1.0 if is_open_value else 0.0

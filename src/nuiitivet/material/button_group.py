@@ -356,6 +356,12 @@ class _GroupButtonBase(InteractiveWidget):
         # group recomputes all widths in a single coordinated pass.
         self.bind(self._press_progress.subscribe(self._on_progress_changed))
 
+    def on_unmount(self) -> None:
+        """Land the corner morph and the width change: a running one stays on the clock until it lands."""
+        self._corner_anim.snap_to(self._corner_anim.target)
+        self._press_progress.snap_to(self._press_progress.target)
+        super().on_unmount()
+
     # ------------------------------------------------------------------
     # Interaction handlers (pointer events)
     # ------------------------------------------------------------------

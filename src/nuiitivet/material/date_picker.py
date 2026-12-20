@@ -1372,6 +1372,12 @@ class DatePicker(ComposableWidget):
         self._synced_value = getattr(self._value_obs, "value", None)
         self._observe(self._value_obs, self._on_value_changed)
 
+    def on_unmount(self) -> None:
+        # A running arrow turn stays on the clock's frame ticker until it lands: land it now.
+        for rotation in (self._month_rotation, self._year_rotation):
+            rotation.snap_to(rotation.target)
+        super().on_unmount()
+
     def _on_value_changed(self, new_value: Any) -> None:
         """Rebuild only when an external write actually changes the value.
 

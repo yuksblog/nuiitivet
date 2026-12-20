@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from nuiitivet.widgeting.paint_replay import replay_safe
 import logging
-from typing import Any, Optional, Tuple, Type, Union, TYPE_CHECKING, cast
+from typing import Any, List, Optional, Tuple, Type, Union, TYPE_CHECKING, cast
 
 from nuiitivet.common.logging_once import debug_once, exception_once
 from nuiitivet.overlay.obstacles import set_overlay_obstacle
@@ -447,10 +447,20 @@ class MaterialButtonBase(InteractiveWidget):
         )
 
     def on_unmount(self) -> None:
+        # A running animation stays on the clock's frame ticker until it lands.
+        # A button that leaves mid-animation lands at once, and comes back settled.
+        for anim in self._animations():
+            anim.snap_to(anim.target)
         self._dispose_color_animations()
-        if self._corner_anim is not None:
-            self._corner_anim.stop()
         super().on_unmount()
+
+    def _animations(self) -> List[Animatable[Any]]:
+        """The animations the button runs: the state layer, the corner and the colours."""
+        anims: List[Animatable[Any]] = [self._state_layer_anim]
+        for anim in (self._corner_anim, self._bg_color_anim, self._border_color_anim, self._foreground_color_anim):
+            if anim is not None:
+                anims.append(anim)
+        return anims
 
     def _sync_theme_style(self) -> None:
         """Re-derive the colour targets from the theme if it has moved.
@@ -1335,6 +1345,9 @@ class _FabBase(MaterialButtonBase):
         self._press_scale_x_anim.subscribe(self._invalidate_on_value)
         self._press_scale_y_anim.subscribe(self._invalidate_on_value)
 
+    def _animations(self) -> List[Animatable[Any]]:
+        return [*super()._animations(), self._press_scale_x_anim, self._press_scale_y_anim]
+
     def _on_theme_change(self, theme) -> None:
         params = resolve_button_style_params(
             self.style,
@@ -1660,6 +1673,9 @@ class ExtendedFab(_FabBase):
             self._morph_anim.target = target
         self.mark_needs_layout()
         self.invalidate()
+
+    def _animations(self) -> List[Animatable[Any]]:
+        return [*super()._animations(), self._morph_anim]
 
     def _on_morph_tick(self, _t: float) -> None:
         self._apply_morph_label_alpha()

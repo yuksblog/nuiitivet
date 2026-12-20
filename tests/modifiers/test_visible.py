@@ -337,3 +337,35 @@ def test_visible_paint_outsets_follow_the_slide() -> None:
     # Halfway in: still half its height below its rect.
     paint_box._progress = 0.5
     assert paint_box.paint_outsets() == (0, 0, 0, 25)
+
+
+def test_visible_unmounted_mid_transition_lands_and_animates_again_once_back() -> None:
+    prev_clock = observable_runtime.clock
+    fake_clock = _FakeClock()
+    observable_runtime.set_clock(fake_clock)
+    try:
+        cond = _StateValue(True)
+        transition = TransitionDefinition(
+            motion=LinearMotion(1.0),
+            pattern=FadePattern(start_alpha=0.0, end_alpha=1.0),
+        )
+        wrapped = _make_child().modifier(visible(cond, transition=transition))
+        paint_box = _inner(wrapped)
+        assert isinstance(paint_box, _AnimatedVisibleBox)
+        wrapped.mount(_DummyApp())
+        cond.value = False
+        fake_clock.advance(0.5)
+
+        wrapped.unmount()
+
+        assert fake_clock._intervals == []
+        assert paint_box._progress == 0.0
+
+        wrapped.mount(_DummyApp())
+        cond.value = True
+        fake_clock.advance(0.5)
+        assert 0.4 <= paint_box._progress <= 0.6
+        fake_clock.advance(0.5)
+        assert paint_box._progress == 1.0
+    finally:
+        observable_runtime.set_clock(prev_clock)
