@@ -45,7 +45,9 @@ design system. An import of one design system's package into them would make
 the others depend on it.
 
 The animated values and the transitions sit below every widget that moves:
-``ONLY`` lists the one framework package each may import besides itself.
+``ONLY`` lists the framework packages each may import besides itself.
+The edits of a text are plain functions over a string and its selection:
+``ONLY`` keeps them to the key codes, ``common`` and one another.
 """
 
 from __future__ import annotations
@@ -89,6 +91,11 @@ FORBIDDEN: list[tuple[str, str]] = [
     ("theme", "material"),
     ("matplotlib", "material"),
     ("navigation", "material"),
+    ("runtime/app.py", "material"),
+    ("runtime/window.py", "material"),
+    ("runtime/title_bar.py", "material"),
+    ("runtime/proxy.py", "material"),
+    ("widgets/editable_text.py", "material"),
     ("layout", "material"),
     ("layout", "backends"),
     ("scrolling", "material"),
@@ -118,10 +125,20 @@ FORBIDDEN: list[tuple[str, str]] = [
 ]
 
 # (importing package, the framework packages it may import besides itself)
+_EDITS = frozenset({"input/codes.py", "common"})
+
+# (importing package or module, the packages and modules it may import besides itself)
 ONLY: list[tuple[str, frozenset[str]]] = [
     ("animation", frozenset({"observable"})),
     ("transition", frozenset({"animation", "observable"})),
+    ("widgets/text_editing.py", _EDITS | {"widgets/text_lines.py", "widgets/input_filter.py"}),
+    ("widgets/text_lines.py", _EDITS | {"widgets/text_editing.py", "widgets/input_filter.py"}),
+    ("widgets/input_filter.py", _EDITS | {"widgets/text_editing.py", "widgets/text_lines.py"}),
 ]
+
+
+def _dotted(path: str) -> str:
+    return "nuiitivet." + path.removesuffix(".py").replace("/", ".")
 
 
 def _sources(importer: str) -> list[Path]:
@@ -159,12 +176,13 @@ def test_package_does_not_import(importer: str, imported: str) -> None:
 
 @pytest.mark.parametrize(("importer", "allowed"), ONLY, ids=lambda v: v if isinstance(v, str) else "")
 def test_package_imports_only(importer: str, allowed: frozenset[str]) -> None:
-    permitted = {importer, *allowed}
+    permitted = [_dotted(p) for p in (importer, *allowed)]
     violations = [
         f"{path.relative_to(SRC)}:{lineno}: {module}"
         for path in _sources(importer)
         for lineno, module in _imported_modules(path)
-        if module.startswith("nuiitivet.") and module.split(".")[1] not in permitted
+        if module.startswith("nuiitivet.")
+        and not any(module == p or module.startswith(p + ".") for p in permitted)
     ]
     assert not violations, f"nuiitivet.{importer} may import only {sorted(allowed)}:\n" + "\n".join(violations)
 
