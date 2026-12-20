@@ -137,6 +137,8 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
   `mark_needs_layout()`
 - A value that moves over time is an `Animatable`; the widget never steps
   it on the clock itself
+- An `Animatable` the widget runs in a loop is stopped in `on_unmount`: the
+  clock's ticker holds a running one, and through it the widget
 - A `State` or an animation the widget follows is subscribed in `__init__`,
   with a method of the widget. The widget holds it: called while mounted,
   attached again after a re-mount, never passed to `bind()`.
@@ -318,5 +320,6 @@ class MyWidget(Widget):
 - [ ] Interactive: state layer and focus indicator drawn
 - [ ] A user-set value is published as `value`; a composite `value`'s shape was reviewed
 - [ ] Every `State` and animation the widget follows is subscribed with its own method; a test mounts, unmounts and mounts the widget, then changes the `State`
+- [ ] Each `Animatable` run in a loop is stopped in `on_unmount`
 - [ ] Exported in the right `__init__.py`
 - [ ] Test file created and passing (`uv run pytest tests/...`)

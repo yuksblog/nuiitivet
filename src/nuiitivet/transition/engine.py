@@ -62,7 +62,11 @@ class _TransitionAnimHandle(TransitionHandle):
 
 
 class TransitionEngine:
-    """Animatable-backed transition driver with deterministic completion."""
+    """Animatable-backed transition driver with deterministic completion.
+
+    Its owner disposes it: until a running motion ends or is cancelled, the
+    installed clock holds it, and the callbacks it was given.
+    """
 
     def __init__(self, *, preset: TransitionMotionPreset | None = None, epsilon: float = 1e-4) -> None:
         self._preset = preset or TransitionMotions.navigation_default()

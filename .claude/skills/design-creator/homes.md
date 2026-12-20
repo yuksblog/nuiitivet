@@ -20,8 +20,8 @@ The concept pages, whose diagrams need not draw a module homed on them:
 | `animation/converter.py` | ANIMATION_SYSTEM |
 | `animation/interpolate.py` | - |
 | `animation/motion.py` | ANIMATION_SYSTEM |
-| `animation/transition_definition.py` | ANIMATION_SYSTEM |
-| `animation/transition_pattern.py` | ANIMATION_SYSTEM |
+| `animation/transition_definition.py` | - |
+| `animation/transition_pattern.py` | - |
 | `backends/pyglet/accessibility.py` | ACCESSIBILITY |
 | `backends/pyglet/accessibility_linux.py` | ACCESSIBILITY |
 | `backends/pyglet/accessibility_macos.py` | ACCESSIBILITY |
