@@ -60,6 +60,8 @@ flowchart LR
 - `widget_binding.py` and `widget_builder.py` import from `frame_start.py`
   only inside a function.
 - `widget_builder.py` imports from `theme/` only inside a function.
+- `widgeting/` and `rendering/visual_bounds.py` import no design system's
+  package.
 - After construction, `_layout_rect`, `_last_rect` and `_needs_layout` are
   written through `set_layout_rect`, `set_last_rect`, `clear_last_rect`,
   `mark_needs_layout` and `clear_needs_layout` only.

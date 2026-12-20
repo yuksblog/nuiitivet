@@ -15,8 +15,9 @@ A Topic asks a widget whether it is mounted through ``Listener``, which the
 observable package defines and the widget inherits. An import of widgeting into
 the modules that deliver would turn that question into a dependency.
 
-The widget base and the visual bounds serve every design system. An import of
-one design system's package into them would make the others depend on it.
+The widget base, the visual bounds and the overlay serve every design
+system. An import of one design system's package into them would make the
+others depend on it.
 """
 
 from __future__ import annotations
@@ -41,6 +42,7 @@ FORBIDDEN: list[tuple[str, str]] = [
     ("observable/protocols.py", "widgeting"),
     ("widgeting", "material"),
     ("rendering/visual_bounds.py", "material"),
+    ("overlay", "material"),
 ]
 
 
