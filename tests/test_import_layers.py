@@ -12,7 +12,12 @@ imports the widget base, so an import of a modifier into it closes the same
 cycle.
 
 The input package holds the values every backend and widget names input
-in; an import of either into it closes a cycle.
+in; an import of either, or of the widget base, into it closes a cycle. The
+interaction nodes are widgets the window drives; an import of the runtime
+into them would close the same cycle.
+
+The test harness drives the framework from outside: a module outside it that
+imports it would load pytest's harness into every app.
 
 The remote package is the app's API for server functions and runs on both
 targets; the web package is the tooling that serves and builds the page. An
@@ -59,6 +64,8 @@ FORBIDDEN: list[tuple[str, str]] = [
     ("input", "modifiers"),
     ("input", "runtime"),
     ("input", "backends"),
+    ("input", "widgeting"),
+    ("widgets/interaction.py", "runtime"),
     ("widgets/text.py", "material"),
     ("widgets/text_style.py", "material"),
     ("rendering/fonts.py", "material"),
@@ -122,3 +129,15 @@ def test_package_imports_only(importer: str, allowed: frozenset[str]) -> None:
         if module.startswith("nuiitivet.") and module.split(".")[1] not in permitted
     ]
     assert not violations, f"nuiitivet.{importer} may import only {sorted(allowed)}:\n" + "\n".join(violations)
+
+
+def test_nothing_outside_testing_imports_testing() -> None:
+    target = "nuiitivet.testing"
+    violations = [
+        f"{path.relative_to(SRC)}:{lineno}: {module}"
+        for path in sorted(SRC.rglob("*.py"))
+        if path.relative_to(SRC).parts[0] != "testing"
+        for lineno, module in _imported_modules(path)
+        if module == target or module.startswith(target + ".")
+    ]
+    assert not violations, f"only nuiitivet.testing may import {target}:\n" + "\n".join(violations)
