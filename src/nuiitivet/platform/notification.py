@@ -209,7 +209,11 @@ def _create_backend() -> NotificationBackend:
 
 
 def get_system_notification_backend() -> NotificationBackend:
-    """Return the notification backend for the current platform (one per process)."""
+    """Return the notification backend for the current platform (one per process).
+
+    Call it only through :func:`notify`, which logs a failure once in place
+    of raising it.
+    """
     global _backend
     with _backend_lock:
         if _backend is None:

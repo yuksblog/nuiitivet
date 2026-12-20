@@ -67,6 +67,8 @@ An input modifier:
 - `src/nuiitivet/modifiers/__init__.py`, import and `__all__`
 - `src/nuiitivet/__init__.py`, the public function's import and `__all__`;
   never the element class or the wrapper class
+- Each class the public function takes is public, or a subclass of it is
+  (`tests/test_public_imports.py`)
 
 ### 4. Testing
 

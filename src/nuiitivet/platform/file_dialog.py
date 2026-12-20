@@ -502,6 +502,9 @@ def _create_backend() -> FileDialogBackend:
 def get_system_file_dialog_backend() -> FileDialogBackend:
     """Return the dialog backend for the current platform (one per process).
 
+    Call its methods only through :class:`FileDialog`. ``FileDialog`` shows
+    one dialog at a time, and runs a helper backend off the UI thread.
+
     The instance is cached: in-process backends keep their native panels —
     and the panels' remote-view sessions — alive between calls, which is what
     makes dialogs after the first appear instantly.

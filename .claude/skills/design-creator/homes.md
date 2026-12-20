@@ -181,7 +181,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `navigation/proxy.py` | NAVIGATION |
 | `navigation/route.py` | NAVIGATION |
 | `nuiitivet/__init__.py` | PUBLIC_ROOT |
-| `nuiitivet/material/__init__.py` | - |
+| `nuiitivet/material/__init__.py` | PUBLIC_ROOT |
 | `observable/__init__.py` | - |
 | `observable/_notify.py` | OBSERVABLE |
 | `observable/_sentinel.py` | - |
@@ -281,7 +281,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `testing/mount.py` | TESTING |
 | `testing/node.py` | TESTING |
 | `testing/plugin.py` | TESTING |
-| `tests/test_public_imports.py` | PUBLIC_ROOT |
+| `tests/test_public_imports.py` | - |
 | `theme/dependency.py` | THEME |
 | `theme/manager.py` | THEME |
 | `theme/plain_theme.py` | THEME |
