@@ -20,6 +20,14 @@ The containers, the item providers and the scrolling sit below the window
 and every design system, which import them: an import of the runtime, a
 backend or a design system into them would close a cycle.
 
+The modifiers wrap widgets and serve every design system: a package below
+them that imports them, or a design system's package they import, closes a
+cycle.
+
+The menu model is shared by the menu bar, the tray and the design systems'
+menus: an import of any of them into it would tie it to that one. Under the
+menu bar only the in-app bar draws with a design system's widgets.
+
 The test harness drives the framework from outside: a module outside it that
 imports it would load pytest's harness into every app.
 
@@ -89,6 +97,24 @@ FORBIDDEN: list[tuple[str, str]] = [
     ("widgets/scrollbar.py", "material"),
     ("widgets/scrollbar.py", "runtime"),
     ("widgets/scrollbar.py", "backends"),
+    ("modifiers", "material"),
+    ("widgets", "modifiers"),
+    ("layout", "modifiers"),
+    ("rendering", "modifiers"),
+    ("observable", "modifiers"),
+    ("theme", "modifiers"),
+    ("common", "modifiers"),
+    ("menus", "menubar"),
+    ("menus", "platform"),
+    ("menus", "material"),
+    ("menubar/__init__.py", "material"),
+    ("menubar/controller.py", "material"),
+    ("menubar/focus.py", "material"),
+    ("menubar/model.py", "material"),
+    ("menubar/nsmenu.py", "material"),
+    ("menubar/slots.py", "material"),
+    ("menubar/style.py", "material"),
+    ("menubar/theme_data.py", "material"),
 ]
 
 # (importing package, the framework packages it may import besides itself)
