@@ -105,6 +105,7 @@ class LifecycleHostMixin(SubscriptionOwner):
         """Hold ``callback`` on ``state``: attached while mounted, dropped at the unmount when made by a mount.
 
         ``after_deliver`` is called with the widget after each value delivered.
+        A hold made above ``super().__init__()`` is kept.
         """
         holds = self._held_subscriptions
         if holds is None:
@@ -285,7 +286,7 @@ class LifecycleHostMixin(SubscriptionOwner):
 
         ``on_mount`` runs ``build()``, so what the hook resolves from the
         ancestors is there for the first build. On a mounted widget the hook
-        also runs at once.
+        also runs at once. A hook added above ``super().__init__()`` is kept.
         """
         self._pre_mount_hooks = (*self._pre_mount_hooks, hook)
         if self._mounted:
@@ -294,7 +295,8 @@ class LifecycleHostMixin(SubscriptionOwner):
     def _add_unmount_hook(self, hook: Callable[[], None]) -> None:
         """Run ``hook`` at each unmount, once the children have unmounted.
 
-        The widget still has its app while the hook runs.
+        The widget still has its app while the hook runs. A hook added above
+        ``super().__init__()`` is kept.
         """
         self._unmount_hooks = (*self._unmount_hooks, hook)
 
