@@ -456,6 +456,10 @@ subject of the page holds it is said under The Overview and the Zooms.
 **A rule names the boxes of its subject or the code's own names**, private
 ones included (`_parent`).
 
+A rule on a private member that only its owner class writes is not written;
+the leading `_` says it. A rule on who writes a member is kept only where
+code outside its owner writes it.
+
 **A rule is a constraint, not a decision.** "The tree is never mutated." is
 complete. "The tree is never mutated, since a mutated tree would drift from
 the code" carries the reason into the doc. An outcome the design guarantees

@@ -6,7 +6,7 @@ endpoint. `-` is a module decided to have none. A package row homes every
 module under it that has no row of its own. A static file of the page
 (`.mjs`, `.html`) has a row as a module does.
 
-The concept pages, whose diagrams may draw no module homed on them:
+The concept pages, whose diagrams need not draw a module homed on them:
 
 - CONCURRENCY_MODEL
 - ERROR_HANDLING
