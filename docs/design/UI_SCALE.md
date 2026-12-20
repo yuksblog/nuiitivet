@@ -51,7 +51,8 @@ flowchart LR
   whatever `App.ui_scale` asks.
 - Only `backends/pyglet/runner.py` and `backends/web/runner.py` call
   `Window._set_scale()`.
-- Only `backends/pyglet/runner.py` writes `Window._window_unit_ratio`.
+- Outside `Window`, only `backends/pyglet/runner.py` writes
+  `Window._window_unit_ratio`.
 - Code that draws a window's frame lays its root out at the window's
   `width` and `height`, on a canvas scaled by `Window.pixel_ratio`.
 - On the desktop, every size and position handed to the OS window or to the
