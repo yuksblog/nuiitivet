@@ -245,6 +245,7 @@ _REBINDABLE = (
     ("nuiitivet.widgeting.frame_clock", "_interval"),
     ("nuiitivet.widgeting.frame_clock", "_started_at"),
     ("nuiitivet.layout.layout_engine", "_CACHE_PROFILE_ENABLED"),
+    ("nuiitivet.layout.layout_utils", "_REPLAY"),
     ("nuiitivet.rendering.sizing", "_SIZING_CACHE_PROFILE_ENABLED"),
     # A pair: the fallback list is built from the default family.
     ("nuiitivet.rendering.skia.font", "_USER_DEFAULT_FONT_FAMILY"),
@@ -260,6 +261,23 @@ def _save_rebindable_globals() -> Tuple[Any, ...]:
 def _restore_rebindable_globals(saved: Tuple[Any, ...]) -> None:
     for (module, name), value in zip(_REBINDABLE, saved):
         setattr(importlib.import_module(module), name, value)
+
+
+# The registries an app fills at import or startup: neither cleared, which would
+# erase what the app registered, nor rebound, so each is saved and put back in place.
+
+
+def _save_registries() -> Dict[str, str]:
+    from nuiitivet.rendering.skia import font
+
+    return font._save_font_registry_for_tests()
+
+
+def _restore_registries(saved: Dict[str, str]) -> None:
+    from nuiitivet.rendering.skia import font
+
+    # Clears the typeface caches too when a test registered a font.
+    font._restore_font_registry_for_tests(saved)
 
 
 # -- the per-test fixture --------------------------------------------------
@@ -353,6 +371,7 @@ def _nuiitivet_test_env(request: pytest.FixtureRequest) -> Iterator[Optional[Har
         set_clock(harness)
 
     saved = _save_rebindable_globals() if isolate else None
+    saved_registries = _save_registries() if isolate else None
     if isolate:
         _clear_mutable_globals()
 
@@ -384,6 +403,8 @@ def _nuiitivet_test_env(request: pytest.FixtureRequest) -> Iterator[Optional[Har
         _support._set_callback_errors(None)
         if isolate and saved is not None:
             _clear_mutable_globals()
+            if saved_registries is not None:
+                _restore_registries(saved_registries)
             _restore_rebindable_globals(saved)
         if harness is not None:
             set_clock(previous)

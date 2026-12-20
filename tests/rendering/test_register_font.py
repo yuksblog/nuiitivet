@@ -34,30 +34,14 @@ def _minimal_ttf_bytes() -> bytes:
 
 
 # ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
-def _reset_state() -> None:
-    import nuiitivet.rendering.skia.font as skia_font
-    from nuiitivet.common.logging_once import _clear_log_once_keys_for_tests
-
-    skia_font._clear_typeface_caches_for_tests()
-    _clear_log_once_keys_for_tests()
-
-
-# ---------------------------------------------------------------------------
 # Tests for register_font() — registry storage (no real font file needed)
+#
+# No reset here: the nuiitivet pytest plugin puts the registry back after each
+# test, with the typeface caches loaded from what the test registered.
 # ---------------------------------------------------------------------------
 
 
 class TestRegisterFontRegistry:
-    def setup_method(self) -> None:
-        _reset_state()
-
-    def teardown_method(self) -> None:
-        _reset_state()
-
     def test_register_stores_mapping(self) -> None:
         from nuiitivet.rendering.skia.font import register_font, _FONT_REGISTRY
 
@@ -119,12 +103,6 @@ class TestRegisterFontRegistry:
 
 
 class TestGetTypefaceWithRegistry:
-    def setup_method(self) -> None:
-        _reset_state()
-
-    def teardown_method(self) -> None:
-        _reset_state()
-
     def test_registered_family_resolves_typeface(self, tmp_path: Path) -> None:
         font_path = tmp_path / "TestFont.ttf"
         font_path.write_bytes(_minimal_ttf_bytes())
@@ -135,9 +113,8 @@ class TestGetTypefaceWithRegistry:
 
         tf = get_typeface(family_candidates=("TestFont",))
 
-        # May be None when skia is not installed in the test environment,
-        # but should never raise.
-        assert tf is None or tf is not None  # resolves without error
+        assert tf is not None
+        assert tf.getFamilyName() == "TestFont"
 
     def test_unregistered_family_falls_through(self, tmp_path: Path) -> None:
         from nuiitivet.rendering.skia.font import get_typeface
@@ -184,3 +161,55 @@ class TestGetTypefaceWithRegistry:
         skia_font.get_typeface(family_candidates=("SpyFont",))
 
         assert str(font_path) in calls
+
+
+# ---------------------------------------------------------------------------
+# Tests for _clear_typeface_caches_for_tests() and the measures keyed by id
+# ---------------------------------------------------------------------------
+
+
+def test_clearing_the_caches_drops_the_measures_of_the_cleared_typefaces(tmp_path: Path) -> None:
+    import nuiitivet.rendering.skia.font as skia_font
+
+    font_path = tmp_path / "TestFont.ttf"
+    font_path.write_bytes(_minimal_ttf_bytes())
+    typeface = skia_font.typeface_from_file(str(font_path))
+    assert typeface is not None
+    skia_font.measure_text_width(typeface, 16.0, "A")
+    skia_font.measure_text_ink_bounds(typeface, 16.0, "A")
+
+    skia_font._clear_typeface_caches_for_tests()
+
+    # A typeface born later at the freed address would otherwise read these.
+    assert skia_font._measure_text_width_cached.cache_info().currsize == 0
+    assert skia_font._measure_text_ink_bounds_cached.cache_info().currsize == 0
+
+
+def test_putting_back_an_unchanged_registry_keeps_the_typefaces() -> None:
+    import nuiitivet.rendering.skia.font as skia_font
+
+    saved = skia_font._save_font_registry_for_tests()
+    fallbacks = skia_font.get_default_font_fallbacks()
+    typeface = skia_font.get_typeface(family_candidates=fallbacks)
+
+    skia_font._restore_font_registry_for_tests(saved)
+
+    assert skia_font.get_typeface(family_candidates=fallbacks) is typeface
+
+
+def test_putting_back_a_changed_registry_drops_the_typeface_of_the_new_font(tmp_path: Path) -> None:
+    import nuiitivet.rendering.skia.font as skia_font
+
+    font_path = tmp_path / "TestFont.ttf"
+    font_path.write_bytes(_minimal_ttf_bytes())
+    skia_font.register_font("/registered/at/startup.ttf", "Startup")
+    saved = skia_font._save_font_registry_for_tests()
+    skia_font.register_font(str(font_path), "Brand")
+    loaded = skia_font.get_typeface(family_candidates=("Brand",), fallback_to_default=False)
+    assert loaded is not None
+
+    skia_font._restore_font_registry_for_tests(saved)
+
+    assert skia_font._FONT_REGISTRY == saved
+    assert skia_font._FONT_REGISTRY["Startup"] == "/registered/at/startup.ttf"
+    assert skia_font.get_typeface(family_candidates=("Brand",), fallback_to_default=False) is not loaded
