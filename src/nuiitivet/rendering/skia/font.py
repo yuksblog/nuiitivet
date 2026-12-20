@@ -782,14 +782,20 @@ def register_typeface_cache_clearer(fn) -> None:
     """Register a callback invoked by :func:`_clear_typeface_caches_for_tests`.
 
     Lets higher layers (e.g. ``material.icon``) hook their own typeface caches
-    into the shared test-reset path without this module importing them.
+    into the shared test-reset path without this module importing them. The
+    nuiitivet pytest plugin runs that path after each test that changed the
+    registered fonts.
     """
 
     _EXTRA_CACHE_CLEARERS.append(fn)
 
 
 def _clear_typeface_caches_for_tests() -> None:
-    """Clear internal typeface caches (tests only)."""
+    """Clear internal typeface caches and the font registry (tests only).
+
+    The measures cached by typeface id go too: a typeface dropped here can die,
+    and a later one at the same address would otherwise read its widths.
+    """
 
     global _DEFAULT_FALLBACKS_CACHE
     try:
@@ -797,10 +803,33 @@ def _clear_typeface_caches_for_tests() -> None:
         _TYPEFACE_DIRECT_CACHE.clear()
         _FONT_REGISTRY.clear()
         _DEFAULT_FALLBACKS_CACHE = None
+        _measure_text_width_cached.cache_clear()
+        _measure_text_ink_bounds_cached.cache_clear()
         for clearer in _EXTRA_CACHE_CLEARERS:
             clearer()
     except Exception:
         exception_once(logger, "clear_typeface_caches_exc", "Failed to clear typeface caches")
+
+
+def _save_font_registry_for_tests() -> dict[str, str]:
+    """A copy of the registered fonts, for :func:`_restore_font_registry_for_tests` (tests only)."""
+
+    return dict(_FONT_REGISTRY)
+
+
+def _restore_font_registry_for_tests(saved: dict[str, str]) -> None:
+    """Put back the registered fonts ``saved`` holds (tests only).
+
+    When the registry differs from ``saved``, the typeface caches are cleared
+    with it: a typeface loaded from a file registered since would otherwise
+    keep answering for its family. A registry written and then put back to
+    ``saved`` by hand compares equal and keeps its caches.
+    """
+
+    if _FONT_REGISTRY == saved:
+        return
+    _clear_typeface_caches_for_tests()
+    _FONT_REGISTRY.update(saved)
 
 
 __all__ = [

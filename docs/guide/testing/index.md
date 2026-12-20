@@ -137,7 +137,10 @@ inheriting the fallback, see [Testing outside the harness](clock.md).
 **`isolate=True` (the default).** Around the test, the plugin resets the
 framework's process-global state — pending invalidations, the theme reader
 stack, the log-once registry, and so on — so the test neither inherits an
-earlier test's leftovers nor leaks its own.
+earlier test's leftovers nor leaks its own. A font the test registers with
+`nv.Fonts.register()` is dropped after it. A default family it sets with
+`nv.Fonts.set_default_family()` is put back after it. A font registered before
+the test starts, such as at your app's import, stays.
 
 **`isolate=False`.** Those resets are skipped: the test sees whatever state
 earlier tests left behind, and whatever it corrupts stays corrupted for every

@@ -82,10 +82,13 @@ sequenceDiagram
   leave a widget, a window or a callback that a later test would reach, is
   cleared by `testing/plugin.py` at both ends of a test without
   `isolate=False`.
-- Each hook or switch a framework module keeps at module level, the clock
-  and the subscription tracker aside, and a test can set, is saved by
+- Each hook or switch that a framework module keeps at module level and a
+  test can set, the clock and the subscription tracker aside, is saved by
   `testing/plugin.py` before a test without `isolate=False`, and restored
   after it.
+- `_FONT_REGISTRY` of `rendering/skia/font.py`, which an app fills at
+  import or at startup, is copied by `testing/plugin.py` before a test
+  without `isolate=False`, and put back in place after it.
 - `testing/plugin.py` starts tracking a test's subscriptions before the
   test's own fixtures run, and stops after every harness of the test has
   run its leak check.

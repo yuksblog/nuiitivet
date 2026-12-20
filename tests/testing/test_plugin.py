@@ -125,6 +125,7 @@ def test_rebound_slots_are_restored_after_a_test(pytester: pytest.Pytester):
         """
         from nuiitivet.common import call_probe
         from nuiitivet.dev import profiling
+        from nuiitivet.layout import layout_utils
         from nuiitivet.observable import value
         from nuiitivet.widgeting import binding_probe, callbacks, widget_builder, widget_lifecycle
 
@@ -136,6 +137,7 @@ def test_rebound_slots_are_restored_after_a_test(pytester: pytest.Pytester):
             widget_lifecycle._mount_listener = lambda widget: None
             binding_probe._binding_probe = lambda widget: None
             widget_builder._recomposition_probe = lambda widget, count: None
+            layout_utils._REPLAY = False
 
         def test_next_sees_the_defaults():
             assert callbacks._handler_task_listener is None
@@ -145,6 +147,7 @@ def test_rebound_slots_are_restored_after_a_test(pytester: pytest.Pytester):
             assert widget_lifecycle._mount_listener is None
             assert binding_probe._binding_probe is None
             assert widget_builder._recomposition_probe is None
+            assert layout_utils._REPLAY is True
         """
     )
     result = pytester.runpytest_inprocess("-p", "no:asyncio")
@@ -202,6 +205,40 @@ def test_switches_set_through_their_functions_are_restored_after_a_test(pytester
                 editor._template,
             ) == BEFORE
             assert "Left Behind" not in font.get_default_font_fallbacks()
+        """
+    )
+    result = pytester.runpytest_inprocess("-p", "no:asyncio")
+    result.assert_outcomes(passed=2)
+
+
+def test_fonts_registered_in_a_test_are_dropped_after_it(pytester: pytest.Pytester):
+    pytester.makepyfile(
+        """
+        from pathlib import Path
+
+        from nuiitivet.material import icon
+        from nuiitivet.rendering.fonts import Fonts
+        from nuiitivet.rendering.skia import font
+
+        SYMBOLS = Path(icon.__file__).parent / "symbols"
+        AT_IMPORT = str(SYMBOLS / "MaterialIcons-Regular.ttf")
+        Fonts.register(AT_IMPORT, "Registered At Import")
+
+        LOADED = []
+
+        def test_registers_fonts():
+            Fonts.register(str(SYMBOLS / "MaterialIcons-Regular.ttf"), "Brand")
+            Fonts.register(str(SYMBOLS / "MaterialIconsRound-Regular.otf"), "Registered At Import")
+            typeface = font.get_typeface(family_candidates=("Brand",), fallback_to_default=False)
+            assert typeface is not None
+            LOADED.append(typeface)
+            icon._RESOURCE_TYPEFACE_CACHE["left by the test"] = None
+
+        def test_next_sees_the_fonts_registered_at_import_only():
+            assert font._FONT_REGISTRY.get("Registered At Import") == AT_IMPORT
+            assert "Brand" not in font._FONT_REGISTRY
+            assert font.get_typeface(family_candidates=("Brand",), fallback_to_default=False) is not LOADED[0]
+            assert "left by the test" not in icon._RESOURCE_TYPEFACE_CACHE
         """
     )
     result = pytester.runpytest_inprocess("-p", "no:asyncio")
