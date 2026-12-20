@@ -45,29 +45,6 @@ class BackgroundRenderer:
         """The widget drawn, while it lives."""
         return self._owner_ref()
 
-    def corner_radius_pixels(self, width: int, height: int) -> float:
-        # Backwards-compatible scalar radius: return the maximum of per-corner radii
-        try:
-            radii = self.corner_radii_pixels(width, height)
-            if not radii:
-                return 0.0
-            return float(max(radii))
-        except Exception:
-            exception_once(logger, "background_renderer_corner_radius_pixels_exc", "corner_radius_pixels failed")
-            # fallback to legacy single value
-            cr = getattr(self.owner, "corner_radius", 0)
-            if cr is None:
-                return 0.0
-            try:
-                return float(cr)
-            except Exception:
-                exception_once(
-                    logger,
-                    "background_renderer_corner_radius_float_exc",
-                    "Failed to coerce owner.corner_radius to float",
-                )
-                return 0.0
-
     def corner_radii_pixels(self, width: int, height: int) -> Radii:
         """Return per-corner radii in pixels as a 4-tuple (tl, tr, br, bl).
 
@@ -433,8 +410,3 @@ class BackgroundRenderer:
             exception_once(logger, "background_renderer_clip_rect_exc", "Failed to clip to the rect")
             return False
         return True
-
-    def paint_background(self, canvas, x, y, width, height):
-        """Draw the shadows, the background and the border, in that order."""
-        self.paint_shadow_and_background(canvas, x, y, width, height)
-        self.paint_border(canvas, x, y, width, height)

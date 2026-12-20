@@ -243,7 +243,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `rendering/fit.py` | - |
 | `rendering/fonts.py` | TYPOGRAPHY |
 | `rendering/padding.py` | - |
-| `rendering/shadow.py` | BOX |
+| `rendering/shadow.py` | - |
 | `rendering/sizing.py` | - |
 | `rendering/skia/` | - |
 | `rendering/skia/color.py` | - |

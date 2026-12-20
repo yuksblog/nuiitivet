@@ -17,7 +17,6 @@ from ..rendering.sizing import SizingLike
 from ..layout.layout_engine import LayoutEngine
 from ..layout.alignment import normalize_alignment
 from ..layout.measure import preferred_size as measure_preferred_size
-from ..widgeting.modifier import Modifier
 from nuiitivet.observable.protocols import StateBase
 
 _logger = logging.getLogger(__name__)
@@ -426,9 +425,8 @@ class ModifierBox(Box):
     ``cross_align`` when it is made.
     """
 
-    def __init__(self, *args, modifier: Optional[Modifier] = None, **kwargs):
+    def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self._modifier_chain = modifier or Modifier()
 
         # Preserve cross-axis alignment override across modifier wrapping.
         child = self.children[0] if self.children else None

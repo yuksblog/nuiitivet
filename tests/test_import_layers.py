@@ -22,8 +22,8 @@ A Topic asks a widget whether it is mounted through ``Listener``, which the
 observable package defines and the widget inherits. An import of widgeting into
 the modules that deliver would turn that question into a dependency.
 
-The widget base, the visual bounds, the overlay and the text with its fonts
-serve every design system. An import of one design system's package into
+The widget base, the visual bounds, the overlay, the text with its fonts and
+the box with its painter serve every design system. An import of one design system's package into
 them would make the others depend on it.
 """
 
@@ -59,6 +59,10 @@ FORBIDDEN: list[tuple[str, str]] = [
     ("widgets/text_style.py", "material"),
     ("rendering/fonts.py", "material"),
     ("rendering/skia/font.py", "material"),
+    ("widgets/box.py", "material"),
+    ("rendering/background_renderer.py", "material"),
+    ("rendering/shadow.py", "material"),
+    ("rendering/skia/paint_cache.py", "material"),
 ]
 
 

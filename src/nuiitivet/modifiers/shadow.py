@@ -16,23 +16,6 @@ class ShadowModifier(ModifierElement):
             widget.shadows = self.layers
             return widget
 
-        if isinstance(widget, ModifierBox):
-            box = ModifierBox(
-                child=widget.children[0] if widget.children else None,
-                width=widget.width_sizing,
-                height=widget.height_sizing,
-                padding=widget.padding,
-                modifier=widget._modifier_chain,
-                background_color=widget.bgcolor,
-                border_width=widget.border_width,
-                border_color=widget.border_color,
-                corner_radius=widget.corner_radius,
-                shadows=self.layers,
-                alignment=widget.alignment,
-            )
-            box.clip_content = widget.clip_content
-            return box
-
         return ModifierBox(
             child=widget,
             shadows=self.layers,
