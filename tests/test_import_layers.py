@@ -16,6 +16,10 @@ in; an import of either, or of the widget base, into it closes a cycle. The
 interaction nodes are widgets the window drives; an import of the runtime
 into them would close the same cycle.
 
+The containers, the item providers and the scrolling sit below the window
+and every design system, which import them: an import of the runtime, a
+backend or a design system into them would close a cycle.
+
 The test harness drives the framework from outside: a module outside it that
 imports it would load pytest's harness into every app.
 
@@ -77,6 +81,14 @@ FORBIDDEN: list[tuple[str, str]] = [
     ("theme", "material"),
     ("matplotlib", "material"),
     ("navigation", "material"),
+    ("layout", "material"),
+    ("layout", "backends"),
+    ("scrolling", "material"),
+    ("scrolling", "runtime"),
+    ("scrolling", "backends"),
+    ("widgets/scrollbar.py", "material"),
+    ("widgets/scrollbar.py", "runtime"),
+    ("widgets/scrollbar.py", "backends"),
 ]
 
 # (importing package, the framework packages it may import besides itself)
