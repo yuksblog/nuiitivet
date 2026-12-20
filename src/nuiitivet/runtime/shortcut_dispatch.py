@@ -40,9 +40,10 @@ def is_foreground(widget: Widget) -> bool:
     when an overlay entry that traps the keyboard is open above it. Each of those
     means the user cannot act on the widget, so its shortcuts must not fire.
 
-    This is deliberately the same set of questions the Tab sequence asks, so a
-    shortcut buried in hidden content and a Tab stop buried in hidden content
-    agree about being out of reach.
+    It asks every question the Tab sequence asks, so a widget Tab cannot reach
+    is never in the foreground: a shortcut buried in hidden content and a Tab
+    stop buried in hidden content agree about being out of reach. It also
+    rejects a subtree that takes no pointer hit, which Tab still walks.
     """
     try:
         if _is_occluded_by_overlay(widget):
@@ -102,10 +103,15 @@ def _keeps_offstage(parent: Widget, widget: Widget) -> bool:
     """
     try:
         mounted = parent.children_snapshot()
+    except Exception:
+        exception_once(logger, "shortcut_children_snapshot_exc", "children_snapshot raised")
+        return False
+    try:
         shown = parent.focus_traversal_children()
     except Exception:
+        # Tab descends into no child of a container whose narrowing raised.
         exception_once(logger, "shortcut_traversal_children_exc", "focus_traversal_children raised")
-        return False
+        shown = []
 
     if len(shown) == len(mounted) and all(a is b for a, b in zip(shown, mounted)):
         return False  # Shows everything it owns; it hides nothing.
