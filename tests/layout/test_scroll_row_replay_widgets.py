@@ -31,6 +31,7 @@ from nuiitivet.material.progress_indicators import (
 )
 from nuiitivet.material.selection_controls import RadioButton
 from nuiitivet.material.text import Text
+from nuiitivet.material.text_fields import TextField
 from nuiitivet.material.theme.material_theme import MaterialThemeFactory
 from nuiitivet.modifiers.context_menu import context_menu
 from nuiitivet.modifiers.stick import stick
@@ -44,7 +45,6 @@ from nuiitivet.scrolling import ScrollController, ScrollDirection
 from nuiitivet.testing import mount
 from nuiitivet.widgeting.widget import Widget
 from nuiitivet.widgets.image import Image
-from nuiitivet.widgets.text_field import TextFieldBase
 
 WIDTH = 300
 HEIGHT = 200
@@ -152,9 +152,9 @@ def _collapsible() -> _Case:
     return _Case(Collapsible(Text("folds"), opened=opened), (_set(opened, False),))
 
 
-def _text_field_base() -> _Case:
+def _text_field() -> _Case:
     text = State("typed")
-    return _Case(TextFieldBase(text), (_set(text, "changed"),))
+    return _Case(TextField(text), (_set(text, "changed"),))
 
 
 CASES: Dict[str, Callable[[], _Case]] = {
@@ -181,7 +181,7 @@ CASES: Dict[str, Callable[[], _Case]] = {
     "context menu": _context_menu,
     "stick": _stick,
     "collapsible": _collapsible,
-    "text field base": _text_field_base,
+    "text field": _text_field,
 }
 
 # These draw a new frame of their animation on every tick, so their row is never still.

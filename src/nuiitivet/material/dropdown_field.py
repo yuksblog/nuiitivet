@@ -82,10 +82,6 @@ class _ChoiceText(EditableText):
     def _default_mouse_cursor(self) -> Optional[MouseCursor]:
         return MouseCursor.DEFAULT
 
-    def _publish_ime_caret(self) -> None:
-        # Nothing is composed here, so no IME asks for a caret.
-        return
-
     def _activate(self) -> None:
         field = self._field()
         if field is not None:

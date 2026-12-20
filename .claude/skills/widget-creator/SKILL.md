@@ -195,6 +195,10 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
     the OS cursor is never set directly
   - An app's handler is called through `invoke_event_handler()`, never
     directly
+  - A host that takes text is its window's caret source while it holds
+    the focus: `window.ime.set_cursor_source` as the focus arrives,
+    `clear_cursor_source` as it leaves and at the unmount. `EditableText`
+    does both
 - What the widget says to assistive technology is one `SemanticsNode`,
   attached through `attach_semantics`, never by writing `_semantics_node`
   - A widget that answers with a descendant's node returns it from

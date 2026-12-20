@@ -8,10 +8,10 @@ from nuiitivet.layout.column import Column
 from nuiitivet.layout.container import Container
 from nuiitivet.layout.scrollable import VerticalScrollable
 from nuiitivet.material.selection_controls import Checkbox, RadioButton
+from nuiitivet.material.text_fields import TextField
 from nuiitivet.observable import State
 from nuiitivet.widgeting.widget import Widget
 from nuiitivet.widgets.interaction import FocusNode, InteractionHostMixin
-from nuiitivet.widgets.text_field import TextFieldBase
 
 VIEWPORT = 100
 COUNT = 10
@@ -243,13 +243,16 @@ def test_a_widget_that_fits_but_whose_focus_ring_does_not_stays_whole(nuiitivet_
     assert _inside(near, scroller)
 
 
-def test_a_press_on_a_text_field_padding_is_a_pointer_focus(nuiitivet_app: Any) -> None:
-    field = TextFieldBase(value="x", width=VIEWPORT, height=60, padding=12)
+async def test_a_press_on_a_text_field_beside_its_text_is_a_pointer_focus(nuiitivet_app: Any) -> None:
+    field = TextField(value="x", width=VIEWPORT)
     scroller = _scroller(Column([Container(width=VIEWPORT, height=VIEWPORT - 20), field]))
     app = nuiitivet_app(scroller, size=(VIEWPORT, VIEWPORT))
     x, y, _w, _h = _rect(field)
+    text_x, _y, _w, _h = _rect(field._editable)
+    assert x + 4 < text_x
 
     app.click(x=x + 4, y=y + 4)
+    await app.idle()
 
     assert field._editable.state.focused
     assert field._editable.is_focus_from_pointer

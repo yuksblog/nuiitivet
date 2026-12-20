@@ -82,8 +82,9 @@ class EditableText(InteractionHostMixin, Widget):
 
     _state_internal = State(TextEditingValue())
 
-    # Whether the focused field draws its caret. A subclass that takes no text
-    # input, as a dropdown's field does, has no insertion point to show.
+    # Whether the focused field draws its caret and registers it as its window's
+    # caret source. A subclass that takes no text input, as a dropdown's field
+    # does, has no insertion point to show or to hand the IME.
     _DRAWS_CARET = True
 
     def __init__(
@@ -1026,6 +1027,8 @@ class EditableText(InteractionHostMixin, Widget):
 
     def _publish_ime_caret(self) -> None:
         """Make this field the one its window's IME asks for the caret."""
+        if not self._DRAWS_CARET:
+            return
         # A bare tree (offscreen measurement, tests) has no window.
         window = find_window(self)
         if window is not None:

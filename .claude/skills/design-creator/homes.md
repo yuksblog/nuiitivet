@@ -307,7 +307,6 @@ The concept pages, whose diagrams need not draw a module homed on them:
 | `widgets/semantics.py` | ACCESSIBILITY |
 | `widgets/text.py` | TYPOGRAPHY |
 | `widgets/text_editing.py` | TEXT_EDITING |
-| `widgets/text_field.py` | TEXT_EDITING |
 | `widgets/text_lines.py` | TEXT_EDITING |
 | `widgets/text_style.py` | - |
 | `widgets/toggleable.py` | - |
