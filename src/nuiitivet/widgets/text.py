@@ -375,9 +375,11 @@ class TextBase(Widget):
     def preferred_size(self, max_width: Optional[int] = None, max_height: Optional[int] = None) -> tuple[int, int]:
         """Return the preferred (width, height), padding included.
 
-        A fixed ``width`` or ``height`` is returned as given. A measured
-        height is the type scale's line height times the number of lines,
-        rounded up. The glyphs do not change it.
+        A fixed ``width`` or ``height`` is returned as given. Lines break as
+        :meth:`paint` breaks them: by the advance width in the typeface, the
+        size and the tracking its blobs are drawn with. A measured height is
+        the type scale's line height times the number of lines, rounded up.
+        The glyphs do not change it.
         """
         # Check for explicit sizing first
         w_dim = self.width_sizing

@@ -287,7 +287,7 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `theme/plain_theme.py` | THEME |
 | `theme/resolver.py` | THEME |
 | `theme/theme.py` | THEME |
-| `theme/type_scale.py` | TYPOGRAPHY |
+| `theme/type_scale.py` | - |
 | `theme/types.py` | THEME |
 | `transition/engine.py` | ANIMATION_SYSTEM |
 | `transition/spec.py` | ANIMATION_SYSTEM |
@@ -335,5 +335,5 @@ The concept pages, whose diagrams may draw no module homed on them:
 | `widgets/text_editing.py` | TEXT_EDITING |
 | `widgets/text_field.py` | TEXT_EDITING |
 | `widgets/text_lines.py` | TEXT_EDITING |
-| `widgets/text_style.py` | TYPOGRAPHY |
+| `widgets/text_style.py` | - |
 | `widgets/toggleable.py` | - |

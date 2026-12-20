@@ -359,6 +359,10 @@ def get_typeface(
     differ only in weight resolve to distinct faces. When the requested weight
     is unavailable the platform font manager selects the nearest available one.
     File-loaded typefaces are static faces and are returned as-is.
+
+    The typeface returned stays alive until the process ends: the measures
+    key it by its id. A caller that keeps it in a cache of its own registers
+    the cache's clearer with :func:`register_typeface_cache_clearer`.
     """
     skia = get_skia(raise_if_missing=False)
     if skia is None:
@@ -559,6 +563,10 @@ def typeface_from_bytes(data: bytes) -> Optional[object]:
 
     - Returns None on load failure.
     - Raises RuntimeError when skia is not installed (fail fast).
+
+    The typeface returned stays alive until the process ends. A caller that
+    keeps it in a cache of its own registers the cache's clearer with
+    :func:`register_typeface_cache_clearer`.
     """
 
     key = _cache_key_for_bytes(data)
@@ -605,6 +613,10 @@ def typeface_from_file(path: str) -> Optional[object]:
 
     - Returns None on load failure.
     - Raises RuntimeError when skia is not installed (fail fast).
+
+    The typeface returned stays alive until the process ends. A caller that
+    keeps it in a cache of its own registers the cache's clearer with
+    :func:`register_typeface_cache_clearer`.
     """
 
     key = _cache_key_for_file(path)

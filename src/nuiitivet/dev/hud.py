@@ -14,6 +14,7 @@ import time
 from typing import Any, Optional
 
 from nuiitivet.observable import runtime
+from nuiitivet.rendering.skia.font import register_typeface_cache_clearer
 
 logger = logging.getLogger(__name__)
 
@@ -175,6 +176,15 @@ def hud_font(skia: Any) -> tuple[Any, Any]:
 
 # The Material Symbols typeface, read from the package once; ``False`` once a read failed.
 _symbols: Any = None
+
+
+def _clear_symbols_for_tests() -> None:
+    """Forget the Material Symbols typeface (tests only)."""
+    global _symbols
+    _symbols = None
+
+
+register_typeface_cache_clearer(_clear_symbols_for_tests)
 
 
 def symbol_font(size: float) -> tuple[Any, Any]:
