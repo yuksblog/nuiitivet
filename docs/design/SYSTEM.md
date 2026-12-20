@@ -47,3 +47,11 @@ flowchart LR
 | the browser | the browser that loads a page and runs it, with its canvas and its input |
 | the download hosts | the hosts that Pyodide, CanvasKit, the app's packages and the fonts are downloaded from |
 | a file server | any server that serves a page written as a site |
+
+### Rules
+
+- In a browser, the app's process and the workers ask the server of their
+  page, the web tools or a file server, for nothing but the site's files
+  and the call route.
+- The app's process and the workers name each file of a site, and the call
+  route, by a URL relative to the page.
