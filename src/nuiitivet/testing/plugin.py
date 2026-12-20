@@ -181,6 +181,7 @@ def _refuse_thread_parallel() -> None:
 
 
 def _clear_mutable_globals() -> None:
+    from nuiitivet.animation import animatable
     from nuiitivet.backends.pyglet.ime import macos as macos_ime
     from nuiitivet.common import contained
     from nuiitivet.common.logging_once import _clear_log_once_keys_for_tests
@@ -216,6 +217,8 @@ def _clear_mutable_globals() -> None:
     layout_utils._pending.clear()
     layout_utils._placed_from_others.clear()
     idle_work._tasks.clear()
+    # Its running set holds the previous test's animations, and a clock="real" test reuses it.
+    animatable._current_ticker = None
     # Keyed by an id or a view pointer a later window can reuse, and holding the previous test's windows.
     error_overlay._active_banner.clear()
     action_overlay._registries.clear()

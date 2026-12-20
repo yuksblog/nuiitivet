@@ -340,6 +340,8 @@ def set_recomposition_probe(probe: Optional[Callable[[Any, int], None]]) -> None
 def flush_scope_recompositions(only: Optional[object] = None) -> None:
     """Rebuild the scopes queued on each host. A host gone since its queueing is skipped.
 
+    In the framework it runs only inside ``run_frame_queues()``.
+
     Args:
         only: Rebuild the scopes queued on this host, and no other.
     """
@@ -419,6 +421,7 @@ def flush_queued_rebuilds(only: Optional[object] = None) -> None:
 
     A host gone since its queueing is skipped. So is a host unmounted since,
     such as a reader that its parent's rebuild earlier in the flush discarded.
+    In the framework it runs only inside ``run_frame_queues()``.
 
     Args:
         only: Rebuild this host, when it is queued, and no other. It may have
