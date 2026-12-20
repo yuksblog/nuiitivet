@@ -380,14 +380,22 @@ class CachedPaintMixin:
         width: int,
         height: int,
     ) -> Tuple[int, int, int, int, Tuple[int, int, int, int]]:
-        # The mixin sits on a Widget, which defines paint_outsets.
-        outsets = self._coerce_paint_outsets(cast(Any, self).paint_outsets())
+        outsets = self._coerce_paint_outsets(self._paint_cache_outsets())
         left, top, right, bottom = outsets
         extended_w = max(0, width + left + right)
         extended_h = max(0, height + top + bottom)
         origin_x = x - left
         origin_y = y - top
         return origin_x, origin_y, extended_w, extended_h, outsets
+
+    def _paint_cache_outsets(self) -> Tuple[int, int, int, int]:
+        """Return how far what the recording holds reaches past the rect, by default ``paint_outsets()``.
+
+        A widget whose ``paint_outsets()`` also counts drawing kept out of the
+        recording, such as its child's, answers the recording's reach here.
+        """
+        # The mixin sits on a Widget, which defines paint_outsets.
+        return cast(Any, self).paint_outsets()
 
     @staticmethod
     def _coerce_paint_outsets(value: Tuple[int, int, int, int]) -> Tuple[int, int, int, int]:

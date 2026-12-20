@@ -40,6 +40,7 @@ class Box(CachedPaintMixin, Widget):
     _corner_radius: Union[float, Tuple[float, float, float, float]] = 0
     _border_width = 0.0
     _align_raw: Union[str, Tuple[str, str]] = "center"
+    _clip_content = False
 
     def __init__(
         self,
@@ -156,6 +157,21 @@ class Box(CachedPaintMixin, Widget):
         except Exception:
             exception_once(_logger, "box_corner_radii_exc", "Failed to normalize corner radii")
             return (0.0, 0.0, 0.0, 0.0)
+
+    @property
+    def clip_content(self) -> bool:
+        """Whether the box clips its child to its rounded rect."""
+        return self._clip_content
+
+    @clip_content.setter
+    def clip_content(self, value: bool) -> None:
+        value = bool(value)
+        if value == self._clip_content:
+            return
+        self._clip_content = value
+        # The child's reach past the rect counts only while it is not clipped.
+        self._paint_outsets_changed()
+        self.invalidate()
 
     @property
     def alignment(self) -> Union[str, Tuple[str, str]]:
@@ -388,6 +404,29 @@ class Box(CachedPaintMixin, Widget):
         return self._renderer.corner_radii_pixels(width, height)
 
     def paint_outsets(self) -> Tuple[int, int, int, int]:
+        """How far this box and its child draw past the box's rect, as ``(left, top, right, bottom)``.
+
+        Each side is the larger of the shadows' reach and the child's
+        ``paint_outsets()``, taken as the child reports it: the padding and
+        the border do not reduce it. A box that clips its content counts its
+        shadows alone.
+        """
+        own = self._own_paint_outsets()
+        if self.clip_content or not self.children:
+            return own
+        try:
+            inner = self.children[0].paint_outsets()
+        except Exception:
+            exception_once(_logger, "box_child_paint_outsets_exc", "Box child paint_outsets failed")
+            return own
+        return (max(own[0], inner[0]), max(own[1], inner[1]), max(own[2], inner[2]), max(own[3], inner[3]))
+
+    def _paint_cache_outsets(self) -> Tuple[int, int, int, int]:
+        # The recording holds the shadows and the background, never the child.
+        return self._own_paint_outsets()
+
+    def _own_paint_outsets(self) -> Tuple[int, int, int, int]:
+        """Return how far this box's own drawing, its shadows, reaches past its rect."""
         if not self._shadows:
             return super().paint_outsets()
         base_left, base_top, base_right, base_bottom = super().paint_outsets()

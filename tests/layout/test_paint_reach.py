@@ -147,6 +147,22 @@ def test_a_child_whose_shadow_grows_into_view_is_painted() -> None:
     assert leaves[9].painted == 1
 
 
+def test_a_box_that_stops_clipping_a_child_reaching_into_view_is_painted() -> None:
+    reaching = _Leaf()
+    reaching.shadows = Shadow(color="#000000", offset=(0.0, -400.0))
+    box = Box(reaching, width=Sizing.fixed(100), height=Sizing.fixed(50))
+    box.clip_content = True
+    column = Column(children=[*[_Leaf() for _ in range(9)], box])
+    column.layout(100, 500)
+    column.paint(_canvas(), 0, 0, 100, 500)
+    assert reaching.painted == 0
+
+    box.clip_content = False
+    column.paint(_canvas(), 0, 0, 100, 500)
+
+    assert reaching.painted == 1
+
+
 def test_a_child_scrolled_out_of_reach_gives_up_its_last_rect() -> None:
     leaves = [_Leaf() for _ in range(20)]
     controller = ScrollController()
