@@ -367,18 +367,43 @@ def test_tooltip_modifier_binds_directly_to_interactive_anchor(nuiitivet_clock) 
     assert result._is_open.value is False
 
 
-def test_tooltip_modifier_restores_focus_callback_on_unmount() -> None:
+def test_tooltip_modifier_stops_hearing_focus_after_unmount() -> None:
+    heard: list[bool] = []
     anchor = Clickable(child=_FixedWidget(10, 10))
     focus_node = anchor.get_node(FocusNode)
     assert isinstance(focus_node, FocusNode)
-    before_callback = focus_node._on_focus_change
+    focus_node.add_focus_change_listener(lambda focused, _source: heard.append(focused))
 
     result = tooltip(_FixedWidget(20, 20)).apply(anchor)
     assert isinstance(result, TooltipBox)
-    assert focus_node._on_focus_change is not before_callback
+    focus_node._set_focused(True, FocusSource.KEYBOARD)
+    assert result._is_focused is True
 
     result.on_unmount()
-    assert focus_node._on_focus_change is before_callback
+    focus_node._set_focused(False)
+    focus_node._set_focused(True, FocusSource.KEYBOARD)
+
+    assert result._is_focused is False
+    # The anchor's other listeners keep hearing the focus.
+    assert heard == [True, False, True]
+
+
+def test_tooltip_on_an_anchor_with_its_own_focus_handler_runs_both() -> None:
+    owned: list[bool] = []
+
+    class _Anchor(Clickable):
+        def _create_focus_node(self) -> FocusNode:
+            return FocusNode(on_focus_change=lambda focused, _source: owned.append(focused))
+
+    anchor = _Anchor(child=_FixedWidget(10, 10))
+    box = tooltip(_FixedWidget(20, 20)).apply(anchor)
+    assert isinstance(box, TooltipBox)
+    node = anchor.get_node(FocusNode)
+    assert isinstance(node, FocusNode)
+    node._set_focused(True, FocusSource.KEYBOARD)
+
+    assert owned == [True]
+    assert box._is_focused is True
 
 
 def test_tooltip_exported_from_modifiers() -> None:
@@ -720,14 +745,18 @@ def test_a_remount_puts_the_listeners_back() -> None:
     box.unmount()
 
 
-def test_a_mount_does_not_chain_the_focus_node_the_tooltip_added() -> None:
+def test_a_remount_hears_the_focus_once() -> None:
     box = tooltip(_FixedWidget(20, 20)).apply(_FixedWidget(10, 10))
     assert isinstance(box, TooltipBox)
     region = box._child
     assert isinstance(region, InteractionRegion)
     node = region.get_node(FocusNode)
     assert isinstance(node, FocusNode)
+    app = _DummyApp()
 
-    box.mount(_DummyApp())
+    box.mount(app)
+    box.unmount()
+    box.mount(app)
 
-    assert node._on_focus_change == box._on_focus_change
+    assert node._focus_change_listeners == [box._on_focus_change]
+    box.unmount()

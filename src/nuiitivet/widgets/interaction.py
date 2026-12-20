@@ -54,6 +54,10 @@ FocusChangeCallback = Union[
     Callable[[bool, FocusSource], Awaitable[None]],
 ]
 
+#: Key press or release handler: receives ``(key, modifier_keys)`` and returns
+#: True to consume the key.
+KeyHandler = Callable[[str, int], bool]
+
 logger = logging.getLogger(__name__)
 
 
@@ -1022,6 +1026,11 @@ class FocusNode(InteractionNode):
     Traversable nodes given the same ``stop_group`` object share one Tab stop,
     wherever they sit in the tree: the focused member, else the first member
     whose ``stop_preferred`` answers True, else the first member.
+
+    Code other than the node's builder gives it more focus-change, key-press
+    and key-release handlers through ``add_focus_change_listener``,
+    ``add_key_handler`` and ``add_key_up_handler``. They run after the node's
+    own, in the order they were added.
     """
 
     def __init__(
@@ -1031,8 +1040,8 @@ class FocusNode(InteractionNode):
         stop_group: object = None,
         stop_preferred: Optional[Callable[[], bool]] = None,
         on_focus_change: Optional[FocusChangeCallback] = None,
-        on_key: Optional[Callable[[str, int], bool]] = None,
-        on_key_up: Optional[Callable[[str, int], bool]] = None,
+        on_key: Optional[KeyHandler] = None,
+        on_key_up: Optional[KeyHandler] = None,
         on_text: Optional[Callable[[str], bool]] = None,
         on_text_motion: Optional[Callable[[int, bool], bool]] = None,
         on_ime_composition: Optional[Callable[[str, int, int], bool]] = None,
@@ -1055,6 +1064,9 @@ class FocusNode(InteractionNode):
         self._on_text_motion = on_text_motion
         self._on_ime_composition = on_ime_composition
         self._on_ime_commit = on_ime_commit
+        self._focus_change_listeners: list[FocusChangeCallback] = []
+        self._key_handlers: list[KeyHandler] = []
+        self._key_up_handlers: list[KeyHandler] = []
         self._focus_source = FocusSource.KEYBOARD
         self._children: list["FocusNode"] = []
         self._parent: Optional["FocusNode"] = None
@@ -1063,6 +1075,75 @@ class FocusNode(InteractionNode):
     def focus_source(self) -> FocusSource:
         """The source this node was last focused, or told, under."""
         return self._focus_source
+
+    def add_focus_change_listener(self, callback: FocusChangeCallback) -> None:
+        """Call ``callback`` with each focus change, after the node's own ``on_focus_change``.
+
+        It is called as ``on_focus_change`` is, also when only the source
+        changes (see :meth:`notify_focus_source`). Listeners run in the order
+        they were added. Adding one already added does nothing.
+
+        Args:
+            callback: Called as ``callback(focused, source)``.
+        """
+        if callback not in self._focus_change_listeners:
+            self._focus_change_listeners.append(self._kept(callback))
+
+    def remove_focus_change_listener(self, callback: FocusChangeCallback) -> None:
+        """Stop calling a listener :meth:`add_focus_change_listener` added.
+
+        Args:
+            callback: The listener as it was added. Absent, nothing happens.
+        """
+        if callback in self._focus_change_listeners:
+            self._focus_change_listeners.remove(callback)
+
+    def add_key_handler(self, handler: KeyHandler) -> None:
+        """Offer each key press to ``handler``, after the node's own ``on_key``.
+
+        A press goes to the node's own handler, then to the added handlers in
+        the order they were added. The first that returns True consumes it:
+        the handlers after it and the ancestors never see it. A press no
+        handler consumes bubbles to the nearest ancestor node. Adding a
+        handler already added does nothing.
+
+        Args:
+            handler: Called as ``handler(key, modifier_keys)``.
+        """
+        if handler not in self._key_handlers:
+            self._key_handlers.append(self._kept(handler))
+
+    def remove_key_handler(self, handler: KeyHandler) -> None:
+        """Stop offering presses to a handler :meth:`add_key_handler` added.
+
+        Args:
+            handler: The handler as it was added. Absent, nothing happens.
+        """
+        if handler in self._key_handlers:
+            self._key_handlers.remove(handler)
+
+    def add_key_up_handler(self, handler: KeyHandler) -> None:
+        """Offer each key release to ``handler``, after the node's own ``on_key_up``.
+
+        Releases go through the handlers as presses go through those of
+        :meth:`add_key_handler`: in the order they were added, the first that
+        returns True stopping the rest and the bubbling. Adding a handler
+        already added does nothing.
+
+        Args:
+            handler: Called as ``handler(key, modifier_keys)``.
+        """
+        if handler not in self._key_up_handlers:
+            self._key_up_handlers.append(self._kept(handler))
+
+    def remove_key_up_handler(self, handler: KeyHandler) -> None:
+        """Stop offering releases to a handler :meth:`add_key_up_handler` added.
+
+        Args:
+            handler: The handler as it was added. Absent, nothing happens.
+        """
+        if handler in self._key_up_handlers:
+            self._key_up_handlers.remove(handler)
 
     def request_focus(self, source: FocusSource = FocusSource.KEYBOARD) -> None:
         """Focus this node. Does nothing while the owner is disabled."""
@@ -1190,16 +1271,7 @@ class FocusNode(InteractionNode):
         self.state.focused = value
         if self.region:
             cast(Widget, self.region).invalidate()
-        if self._on_focus_change:
-            owner_name = type(self.owner).__name__ if self.owner is not None else "<none>"
-            invoke_event_handler(
-                self._on_focus_change,
-                value,
-                source,
-                error_key="focus_change_callback",
-                error_msg="Focus change callback raised",
-                owner_name=owner_name,
-            )
+        self._emit_focus_change(value, source, error_key="focus_change_callback")
 
     def notify_focus_source(self, source: FocusSource) -> None:
         """Re-announce the focus of an already-focused node under a new ``source``.
@@ -1213,22 +1285,33 @@ class FocusNode(InteractionNode):
         if not self.state.focused:
             return
         self._focus_source = source
-        if self._on_focus_change is None:
-            return
+        self._emit_focus_change(True, source, error_key="focus_source_callback")
 
+    def _emit_focus_change(self, focused: bool, source: FocusSource, *, error_key: str) -> None:
+        """Call the node's own ``on_focus_change``, then each added listener."""
+        callbacks: list[FocusChangeCallback] = []
+        if self._on_focus_change is not None:
+            callbacks.append(self._on_focus_change)
+        callbacks.extend(self._focus_change_listeners)
+        if not callbacks:
+            return
         owner_name = type(self.owner).__name__ if self.owner is not None else "<none>"
-        invoke_event_handler(
-            self._on_focus_change,
-            True,
-            source,
-            error_key="focus_source_callback",
-            error_msg="Focus change callback raised",
-            owner_name=owner_name,
-        )
+        for callback in callbacks:
+            invoke_event_handler(
+                callback,
+                focused,
+                source,
+                error_key=error_key,
+                error_msg="Focus change callback raised",
+                owner_name=owner_name,
+            )
 
     def handle_key_event(self, key: str, modifier_keys: int) -> bool:
         if self._on_key:
             if self._on_key(key, modifier_keys):
+                return True
+        for handler in list(self._key_handlers):
+            if handler(key, modifier_keys):
                 return True
 
         # Bubbling: Try parent
@@ -1240,12 +1323,16 @@ class FocusNode(InteractionNode):
     def handle_key_release_event(self, key: str, modifier_keys: int) -> bool:
         """Handle a key release, bubbling to ancestors like key press.
 
-        Mirrors :meth:`handle_key_event`: the ``on_key_up`` callback may return
-        True to consume the release and stop propagation; otherwise it bubbles to
-        the nearest ancestor :class:`FocusNode`.
+        Mirrors :meth:`handle_key_event`: the ``on_key_up`` callback, then each
+        handler :meth:`add_key_up_handler` added, may return True to consume the
+        release and stop propagation; otherwise it bubbles to the nearest
+        ancestor :class:`FocusNode`.
         """
         if self._on_key_up:
             if self._on_key_up(key, modifier_keys):
+                return True
+        for handler in list(self._key_up_handlers):
+            if handler(key, modifier_keys):
                 return True
 
         # Bubbling: Try parent

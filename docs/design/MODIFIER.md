@@ -54,5 +54,3 @@ flowchart LR
 - `modifiers/` imports no design system's package.
 - No package that `modifiers/` imports imports `modifiers/`, not even
   inside a function.
-- Outside `FocusNode`, only `TooltipBox` writes a `FocusNode`'s
-  `_on_focus_change`.
