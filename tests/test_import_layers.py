@@ -69,6 +69,7 @@ FORBIDDEN: list[tuple[str, str]] = [
     ("rendering/skia/paint_cache.py", "material"),
     ("theme", "material"),
     ("matplotlib", "material"),
+    ("navigation", "material"),
 ]
 
 # (importing package, the framework packages it may import besides itself)

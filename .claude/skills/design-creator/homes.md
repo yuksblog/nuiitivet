@@ -175,9 +175,9 @@ The concept pages, whose diagrams need not draw a module homed on them:
 | `modifiers/transform.py` | MODIFIER |
 | `modifiers/visible.py` | MODIFIER |
 | `modifiers/will_pop.py` | MODIFIER |
-| `navigation/layer_composer.py` | NAVIGATION |
+| `navigation/layer_composer.py` | - |
 | `navigation/navigator.py` | NAVIGATION |
-| `navigation/protocols.py` | NAVIGATION |
+| `navigation/protocols.py` | - |
 | `navigation/proxy.py` | NAVIGATION |
 | `navigation/route.py` | NAVIGATION |
 | `nuiitivet/__init__.py` | PUBLIC_ROOT |
