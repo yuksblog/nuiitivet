@@ -186,7 +186,7 @@ The concept pages, whose diagrams need not draw a module homed on them:
 | `observable/_notify.py` | OBSERVABLE |
 | `observable/_sentinel.py` | - |
 | `observable/batching.py` | OBSERVABLE |
-| `observable/clocks.py` | - |
+| `observable/clocks.py` | OBSERVABLE |
 | `observable/combine.py` | OBSERVABLE |
 | `observable/computed.py` | OBSERVABLE |
 | `observable/contexts.py` | - |

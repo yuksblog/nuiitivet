@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from typing import Any, Callable, List, Optional, Set, TypeVar, TYPE_CHECKING
+from typing import Any, Awaitable, Callable, List, Optional, Set, TypeVar, TYPE_CHECKING, Union
 
 from nuiitivet.common.contained import report_contained
 from nuiitivet.common.logging_once import debug_once, exception_once_per_exc
@@ -264,13 +264,16 @@ class ComputedState(StateBase[T]):
 
     def switch_map(
         self,
-        fn: Callable[[T, "CancelToken"], _R],
+        fn: Union[Callable[[T, "CancelToken"], _R], Callable[[T], Awaitable[_R]]],
         *,
         initial: _R,
     ) -> "SwitchMappedState[T, _R]":
         """Asynchronous :meth:`map`: the newest run's result, older runs discarded.
 
-        See :class:`~nuiitivet.observable.switched.SwitchMappedState`.
+        ``fn`` is a plain function of ``(value, CancelToken)``, run on a
+        thread, or a coroutine function of ``(value)`` such as a ``@server``
+        function, run as a task. See
+        :class:`~nuiitivet.observable.switched.SwitchMappedState`.
         """
         from .switched import SwitchMappedState
 

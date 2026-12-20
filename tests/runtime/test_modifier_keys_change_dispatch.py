@@ -7,6 +7,7 @@ pointer is stationary. The mask is cleared on window deactivation.
 """
 
 from nuiitivet.layout.container import Container
+from nuiitivet.observable import State
 from nuiitivet.runtime.app import App
 from nuiitivet.runtime.pointer import PointerCaptureManager
 from nuiitivet.runtime.window import Window
@@ -143,3 +144,34 @@ def test_deactivation_reset_reaches_a_handler_behind_a_modal():
     parent._clear_modifier_keys()
 
     assert seen == [MOD_ALT, 0]
+
+
+def test_modifier_change_handler_runs_inside_a_batch():
+    """A derivation the handler's writes reach recomputes once, after the handler."""
+    a = State(0)
+    b = State(0)
+    runs = []
+
+    def total() -> int:
+        runs.append(None)
+        return a.value + b.value
+
+    derived = State.compute(total)
+    seen_during = []
+
+    def on_change(_event: PointerEvent) -> None:
+        a.value = 1
+        b.value = 2
+        seen_during.append(derived.value)
+
+    region = _region(on_modifier_keys_change=on_change)
+    region.on_pointer_event(PointerEvent.mouse_event(1, T.ENTER, 10, 15))
+    app = _FakeApp(hover_target=region)
+    app._last_pointer_pos = (10.0, 15.0)
+    runs.clear()
+
+    app._set_modifier_keys(MOD_ALT)
+
+    assert seen_during == [0]
+    assert derived.value == 3
+    assert len(runs) == 1

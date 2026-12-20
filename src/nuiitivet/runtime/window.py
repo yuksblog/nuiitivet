@@ -2519,6 +2519,7 @@ class Window:
         # Opening a modal deactivates its parent: a gated reset would leave a handler holding the modifier.
         self._dispatch_modifier_keys_change()
 
+    @_batched
     def _dispatch_modifier_keys_change(self) -> None:
         """Notify ``pointer_input`` handlers that the modifier-key mask changed.
 
