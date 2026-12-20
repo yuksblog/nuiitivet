@@ -30,7 +30,8 @@ line, edge or message names them:
   as its child
 - a hook a role's base calls and some of its members override
 - a call to a helper that keeps no state and carries no rule, such as a
-  parse or a clamp
+  parse or a clamp, and a call to log or report a failure, such as
+  `common/logging_once.py`, which nearly every module makes
 - a class's own parts, its attributes, its methods and its bases
 - an order inside one module
 - a function, an argument or a private member
@@ -133,8 +134,8 @@ reported, and gains one.
 **A package with nothing to write is no role of any page.** A package whose
 relations are all inside itself, and which no rule binds inside, such as
 the Skia wrapper in `rendering/skia/`, has the home `-`. A rule of another
-page may still name it, as an endpoint of that page's boxes. Other pages draw it only
-inside an endpoint.
+page may still name it, as an endpoint of that page's boxes. Other pages
+draw it only inside an endpoint.
 
 ### Hooks
 
@@ -148,6 +149,8 @@ the code's. A method `Widget` declares for every widget to answer, such as
 its layout, its paint or its hit test, is the widgets' contract in
 `widget-creator`, never a line. A method of `Widget`'s own parts that other
 code calls, such as `mark_needs_layout`, is a call like any other.
+`ModifierElement.apply`, which every modifier answers, is the modifiers'
+contract in `modifier-creator`, never a line.
 
 **An endpoint reached only through a hook is named by the hook.** The
 subject's code does not import the package that fills it, and another
