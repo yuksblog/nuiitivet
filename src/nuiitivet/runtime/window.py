@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any, Callable, Iterator, Optional, Sequence, T
 from ..widgeting.callbacks import drop_pending_tasks, spawn_task
 from ..widgeting.view_model import flush_view_model_stops
 from ..widgeting.context_lookup import find_provider, raise_if_premature_lookup
-from ..widgeting.widget import ComposableWidget, Widget
+from ..widgeting.widget import Widget
 from .pointer import PointerCaptureManager
 from .proxy import WindowProxy
 from .renderer import RendererError
@@ -1643,15 +1643,6 @@ class Window:
         # `_update_background_color` to either a backend color or an
         # (r,g,b,a) tuple).
         canvas.clear(rgba_to_skia_color(self._background_clear_color()))
-
-        # Normalize root and paint using shared helpers.
-        if isinstance(self.root, ComposableWidget):
-            try:
-                built = self.root.evaluate_build()
-                if built is not None:
-                    self.root = built
-            except Exception:
-                exception_once(logger, "app_snapshot_evaluate_build_exc", "root.evaluate_build raised")
 
         try:
             self._mount_paint_unmount(canvas, 0, 0, self.width, self.height, settle=settle)
