@@ -63,7 +63,11 @@ def _tray_target_class() -> Any:
 
 
 class TrayCocoaBridge:
-    """Installs a :class:`TrayIcon` as an ``NSStatusItem``. Framework-internal."""
+    """Installs a :class:`TrayIcon` as an ``NSStatusItem``. Framework-internal.
+
+    Holds the status item, its image and the button's target until
+    :meth:`uninstall`: cocoapy does not retain them.
+    """
 
     def __init__(self, tray: "TrayIcon") -> None:
         self._tray = tray

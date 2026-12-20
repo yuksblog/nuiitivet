@@ -279,6 +279,7 @@ class TrayWin32Bridge:
                 _user32.UnregisterClassW(_CLASS_NAME, hinstance)
 
     def _on_message(self, hwnd: int, message: int, wparam: int, lparam: int) -> int:
+        """The window procedure; a message whose handling raises is logged and never escapes into Win32."""
         try:
             if self._handle(hwnd, message, wparam, lparam):
                 return 0

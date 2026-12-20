@@ -181,6 +181,7 @@ class TraySniBridge:
     # ---- Receiver thread ------------------------------------------------------
 
     def _run(self, conn: Any) -> None:
+        """Serve the bus on the receiver thread; a message whose handling raises is logged and the next one served."""
         while True:
             try:
                 message = conn.receive()

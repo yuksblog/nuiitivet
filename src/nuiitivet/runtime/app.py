@@ -447,7 +447,9 @@ class App:
 
         Feeds the tray's ``dock_visibility="auto"`` policy (macOS: Dock icon
         only while some window is visible), and shows the badge again: a
-        window shown again has a new taskbar button on Windows.
+        window shown again has a new taskbar button on Windows. Call it for a
+        window shown or opened before its OS window appears, so the Dock icon
+        is restored first.
         """
         if self._tray is not None:
             self._tray._refresh_dock(self._visible_window_count())
