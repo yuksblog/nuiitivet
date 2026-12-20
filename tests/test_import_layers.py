@@ -22,9 +22,13 @@ A Topic asks a widget whether it is mounted through ``Listener``, which the
 observable package defines and the widget inherits. An import of widgeting into
 the modules that deliver would turn that question into a dependency.
 
-The widget base, the visual bounds, the overlay, the text with its fonts and
-the box with its painter serve every design system. An import of one design system's package into
-them would make the others depend on it.
+The widget base, the visual bounds, the overlay, the text with its fonts,
+the box with its painter, the theme and the matplotlib figure serve every
+design system. An import of one design system's package into them would make
+the others depend on it.
+
+The animated values and the transitions sit below every widget that moves:
+``ONLY`` lists the one framework package each may import besides itself.
 """
 
 from __future__ import annotations
@@ -63,6 +67,14 @@ FORBIDDEN: list[tuple[str, str]] = [
     ("rendering/background_renderer.py", "material"),
     ("rendering/shadow.py", "material"),
     ("rendering/skia/paint_cache.py", "material"),
+    ("theme", "material"),
+    ("matplotlib", "material"),
+]
+
+# (importing package, the framework packages it may import besides itself)
+ONLY: list[tuple[str, frozenset[str]]] = [
+    ("animation", frozenset({"observable"})),
+    ("transition", frozenset({"animation", "observable"})),
 ]
 
 
@@ -97,3 +109,15 @@ def test_package_does_not_import(importer: str, imported: str) -> None:
         if module == target or module.startswith(target + ".")
     ]
     assert not violations, f"nuiitivet.{importer} must not import {target}:\n" + "\n".join(violations)
+
+
+@pytest.mark.parametrize(("importer", "allowed"), ONLY, ids=lambda v: v if isinstance(v, str) else "")
+def test_package_imports_only(importer: str, allowed: frozenset[str]) -> None:
+    permitted = {importer, *allowed}
+    violations = [
+        f"{path.relative_to(SRC)}:{lineno}: {module}"
+        for path in _sources(importer)
+        for lineno, module in _imported_modules(path)
+        if module.startswith("nuiitivet.") and module.split(".")[1] not in permitted
+    ]
+    assert not violations, f"nuiitivet.{importer} may import only {sorted(allowed)}:\n" + "\n".join(violations)
