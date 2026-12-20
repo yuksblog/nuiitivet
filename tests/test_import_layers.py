@@ -48,6 +48,10 @@ The animated values and the transitions sit below every widget that moves:
 ``ONLY`` lists the framework packages each may import besides itself.
 The edits of a text are plain functions over a string and its selection:
 ``ONLY`` keeps them to the key codes, ``common`` and one another.
+
+AccessKit is a native library for the desktop backend only: the bridge and the
+three platform installers import it, and an import anywhere else would load it
+in the browser, which has none, and tie the semantics tree to one backend.
 """
 
 from __future__ import annotations
@@ -197,3 +201,24 @@ def test_nothing_outside_testing_imports_testing() -> None:
         if module == target or module.startswith(target + ".")
     ]
     assert not violations, f"only nuiitivet.testing may import {target}:\n" + "\n".join(violations)
+
+
+_ACCESSKIT_IMPORTERS = frozenset(
+    {
+        "backends/pyglet/accessibility.py",
+        "backends/pyglet/accessibility_macos.py",
+        "backends/pyglet/accessibility_windows.py",
+        "backends/pyglet/accessibility_linux.py",
+    }
+)
+
+
+def test_only_the_accessibility_bridge_imports_accesskit() -> None:
+    violations = [
+        f"{path.relative_to(SRC)}:{lineno}: {module}"
+        for path in sorted(SRC.rglob("*.py"))
+        if path.relative_to(SRC).as_posix() not in _ACCESSKIT_IMPORTERS
+        for lineno, module in _imported_modules(path)
+        if module == "accesskit" or module.startswith("accesskit.")
+    ]
+    assert not violations, f"only {sorted(_ACCESSKIT_IMPORTERS)} may import accesskit:\n" + "\n".join(violations)

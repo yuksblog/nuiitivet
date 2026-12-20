@@ -28,6 +28,9 @@ def install(window: Any, bridge: "AccessKitBridge") -> None:
     is not in the tree. The NSWindow is made to ask the content view for the
     focused element, and the text view is hidden from assistive technology.
 
+    The window must not have been shown or focused yet: AccessKit subclasses
+    the content view only before either.
+
     Args:
         window: The pyglet Cocoa window (has ``_nswindow``).
         bridge: The bridge whose callbacks the adapter calls.
