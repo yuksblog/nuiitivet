@@ -92,6 +92,21 @@ def test_a_box_with_nothing_behind_its_content_records_no_image():
     assert filled._paint_cache_snapshot is not None
 
 
+def test_the_recorded_background_leaves_out_the_childs_reach():
+    class _Reaching(Container):
+        def paint_outsets(self) -> Tuple[int, int, int, int]:
+            return (5, 5, 5, 5)
+
+    box = Box(_Reaching(width=_W, height=_H), width=_W, height=_H, background_color="#00FF00")
+    box.layout(_W, _H)
+    box.set_layout_rect(0, 0, _W, _H)
+    assert box.paint_outsets() == (5, 5, 5, 5)
+    with mount(box, leak_check="off"):
+        _paint(box)
+    assert box._paint_cache_snapshot_outsets == (0, 0, 0, 0)
+    assert box._paint_cache_snapshot_size == (_W, _H)
+
+
 def test_a_theme_colour_border_follows_a_theme_change():
     box = _box(border_width=2, border_color=ColorRole.PRIMARY)
     with mount(box, theme=MaterialThemeFactory.light("#6750A4"), leak_check="off") as host:
