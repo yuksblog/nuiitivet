@@ -1673,6 +1673,19 @@ class InteractionHostMixin:
                 return node
         return None
 
+    def focus_target(self) -> Optional["InteractionHostMixin"]:
+        """Return the host that owns this widget's FocusNode, if any.
+
+        Widgets that take focus directly return self when they hold a
+        FocusNode. Composite widgets that delegate keyboard focus to an
+        inner child (such as TextField -> EditableText) override this
+        so modifiers like focusable() and tooltip() attach to that
+        existing focus target instead of creating a second Tab stop.
+        """
+        if self.get_node(FocusNode) is not None:
+            return self
+        return None
+
     @property
     def state(self) -> InteractionState:
         return self._state

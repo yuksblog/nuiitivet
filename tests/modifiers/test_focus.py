@@ -212,3 +212,42 @@ def test_a_window_dropping_the_focus_of_a_removed_widget_reports_it() -> None:
 
     assert calls == [True, False]
     window.root.unmount()
+
+
+def test_focusable_on_text_field_reuses_editable_focus_node():
+    """Issue #1364: focusable() on a TextField attaches to EditableText with one Tab stop."""
+    from nuiitivet.material.text_fields import TextField
+    from nuiitivet.widgets.interaction import FocusNode, FocusSource
+
+    events: list[tuple[bool, FocusSource]] = []
+    field = TextField(label="Name")
+    result = field.modifier(focusable(on_focus_change=lambda f, s: events.append((f, s))))
+
+    assert result is field
+    assert field.get_node(FocusNode) is None
+    editable_node = field._editable.get_node(FocusNode)
+    assert isinstance(editable_node, FocusNode)
+
+    editable_node._set_focused(True, source=FocusSource.KEYBOARD)
+    assert events == [(True, FocusSource.KEYBOARD)]
+
+
+def test_tooltip_on_text_field_reuses_editable_focus_node():
+    """Issue #1364: tooltip() on a TextField does not add a second FocusNode."""
+    from nuiitivet.material.text_fields import TextField
+    from nuiitivet.material.text import Text
+    from nuiitivet.modifiers.tooltip import tooltip
+    from nuiitivet.widgets.interaction import FocusNode, FocusSource
+
+    field = TextField(label="Email")
+    wrapped = field.modifier(tooltip(Text("Enter your email"), show_delay=0.0))
+
+    assert field.get_node(FocusNode) is None
+    editable_node = field._editable.get_node(FocusNode)
+    assert isinstance(editable_node, FocusNode)
+
+    editable_node._set_focused(True, source=FocusSource.KEYBOARD)
+    assert wrapped._is_focused is True
+    editable_node._set_focused(False, source=FocusSource.KEYBOARD)
+    assert wrapped._is_focused is False
+    wrapped.on_unmount()

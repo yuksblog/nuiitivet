@@ -120,10 +120,11 @@ class TooltipBox(PopupBox):
         region.add_press_listener(self._on_press)
         region.add_release_listener(self._on_release)
 
-        focus_node = region.get_node(FocusNode)
+        focus_host = region.focus_target() or region
+        focus_node = focus_host.get_node(FocusNode)
         if focus_node is None:
             focus_node = FocusNode()
-            region.add_node(focus_node)
+            focus_host.add_node(focus_node)
         if isinstance(focus_node, FocusNode):
             focus_node.add_focus_change_listener(self._on_focus_change)
 
@@ -134,7 +135,8 @@ class TooltipBox(PopupBox):
         region.remove_hover_listener(self._on_hover_change)
         region.remove_press_listener(self._on_press)
         region.remove_release_listener(self._on_release)
-        focus_node = region.get_node(FocusNode)
+        focus_host = region.focus_target() or region
+        focus_node = focus_host.get_node(FocusNode)
         if isinstance(focus_node, FocusNode):
             focus_node.remove_focus_change_listener(self._on_focus_change)
 

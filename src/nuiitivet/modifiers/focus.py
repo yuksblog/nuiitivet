@@ -120,11 +120,14 @@ class FocusableModifier(ModifierElement):
         if not self.enabled:
             return widget
 
-        # A widget that takes focus itself is the host, with its own FocusNode.
-        # One that hands its focus to a child (a TextField) holds none: wrapped.
+        # A widget that takes focus itself, or delegates focus to an inner
+        # child (such as TextField -> EditableText), exposes its focus target.
+        target: Optional[InteractionHostMixin] = (
+            widget.focus_target() if isinstance(widget, InteractionHostMixin) else None
+        )
         region: InteractionHostMixin
-        if isinstance(widget, InteractionHostMixin) and widget.get_node(FocusNode) is not None:
-            region = widget
+        if target is not None:
+            region = target
         else:
             wrapper = ensure_interaction_region(widget)
             region, widget = wrapper, wrapper
@@ -136,8 +139,9 @@ class FocusableModifier(ModifierElement):
         if not isinstance(handlers, _FocusableHandlers):
             handlers = _FocusableHandlers()
             region.add_node(handlers)
-            widget.add_mount_callback(handlers.on_host_mount)
-            widget.add_unmount_callback(handlers.on_host_unmount)
+            mount_host = region if isinstance(region, Widget) else widget
+            mount_host.add_mount_callback(handlers.on_host_mount)
+            mount_host.add_unmount_callback(handlers.on_host_unmount)
         handlers.take(self.on_focus_change, self.on_key, self.on_key_up)
         handlers.install()
         return widget

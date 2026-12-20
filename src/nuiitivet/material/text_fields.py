@@ -18,7 +18,7 @@ from nuiitivet.observable import ReadOnlyStateProtocol
 from nuiitivet.rendering.sizing import SizingLike
 from nuiitivet.widgets.input_filter import InputFilterLike
 from nuiitivet.widgeting.callbacks import StrCallback, invoke_event_handler
-from nuiitivet.widgets.interaction import FocusChangeCallback, FocusNode, FocusSource
+from nuiitivet.widgets.interaction import FocusChangeCallback, FocusNode, FocusSource, InteractionHostMixin
 from nuiitivet.widgets.semantics import SemanticsNode
 from nuiitivet.material.styles.text_field_style import TextFieldStyle
 from nuiitivet.rendering.skia import (
@@ -971,6 +971,10 @@ class TextField(InteractiveWidget):
         # container's top and a height: the first row's text area with the
         # floating label's band, as if that band were not reserved.
         self._label_rest = (pt - self._label_band, row_h - pt - pb + self._label_band)
+
+    def focus_target(self) -> Optional[InteractionHostMixin]:
+        """Delegate focus modifiers to the inner EditableText."""
+        return self._editable
 
     def focus(self) -> None:
         """Programmatically focus the TextField (keyboard-style focus).
