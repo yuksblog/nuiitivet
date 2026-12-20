@@ -86,6 +86,15 @@ def test_one_row_per_item():
     assert len(_rows(menu)) == 2
 
 
+def test_a_row_reports_its_paint_reach_and_leaves_the_tree(nuiitivet_mount):
+    """A row is a FAB that never squashes: its paint reaches its rect, and its unmount lands its animations."""
+    menu = _menu(items=[FabMenuItem(icon="edit", label="A")])
+    (row,) = _rows(menu)
+
+    assert row._drawn_outsets() is not None
+    nuiitivet_mount(row).close()
+
+
 def test_preferred_size_matches_fab_footprint():
     """FabMenu occupies only the FAB footprint; the menu lives in the overlay."""
     menu = _menu(style=FabStyle.primary("s"))
