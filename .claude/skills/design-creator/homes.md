@@ -202,7 +202,7 @@ The concept pages, whose diagrams need not draw a module homed on them:
 | `platform/tray_sni_plan.py` | TRAY_ICON |
 | `platform/tray_win32.py` | TRAY_ICON |
 | `platform/tray_win32_plan.py` | TRAY_ICON |
-| `remote/codec.py` | WORKER_AND_SERVER_FUNCTIONS |
+| `remote/codec.py` | - |
 | `remote/function.py` | WORKER_AND_SERVER_FUNCTIONS |
 | `remote/pool.py` | WORKER_AND_SERVER_FUNCTIONS |
 | `remote/process.py` | WORKER_AND_SERVER_FUNCTIONS |

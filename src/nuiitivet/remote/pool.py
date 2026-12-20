@@ -27,7 +27,11 @@ class Worker(Protocol):
         """Hand the worker one call: its number, the function's dotted name, the data arguments encoded."""
 
     def end(self) -> None:
-        """End the worker. The pool has forgotten it already, so nothing it still sends is read."""
+        """End the worker. The pool has forgotten it already, so nothing it still sends is read.
+
+        A worker that cannot be stopped at once sets the running call's
+        ``CancelToken``, and ends after the call returns.
+        """
 
 
 class Transport(Protocol):
@@ -42,7 +46,10 @@ class Transport(Protocol):
 
         Runs on the thread of the pool's event loop. Returns before the worker
         is ready. The worker runs each call posted to it through
-        :func:`~nuiitivet.remote.function.answer`.
+        :func:`~nuiitivet.remote.function.answer`. A worker in a Python of
+        its own has the entry script's functions answer under ``__main__``,
+        as the app's process names them, through
+        :func:`~nuiitivet.remote.function.alias_module`.
 
         Raises:
             Exception: If no worker can be started. The pool then fails every
