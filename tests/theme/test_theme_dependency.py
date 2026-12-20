@@ -306,3 +306,16 @@ def test_a_theme_reinstalled_on_the_same_object_still_counts_as_a_change() -> No
 
 def test_theme_generation_is_minus_one_when_detached() -> None:
     assert theme_generation(Widget()) == -1
+
+
+def test_a_build_that_fails_to_start_leaves_no_theme_reader() -> None:
+    from nuiitivet.theme.dependency import current_theme_reader
+
+    class _Broken(ComposableWidget):
+        def _build_function(self) -> Callable[[], Widget]:
+            raise RuntimeError("no build function")
+
+    with pytest.raises(RuntimeError):
+        _Broken().evaluate_build()
+
+    assert current_theme_reader() is None

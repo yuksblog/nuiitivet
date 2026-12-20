@@ -38,7 +38,8 @@ A wrapper it builds is a widget, and keeps the widget-creator lines too:
   wraps, never its padding
 - A widget that is already the wrapper of its kind is reused, not wrapped
   again: a decoration on a `Box`, an input on an `InteractionRegion`, a
-  transform on a `TransformBox`
+  transform on a `TransformBox`. A hit posture is the exception: each one
+  wraps again, so the postures nest
 - A one-child wrapper measures, lays out, hit-tests and reports
   `paint_outsets()` as its child, and passes a back action down
 - A listener the wrapper puts on its child is removed at unmount and put
@@ -58,11 +59,16 @@ An input modifier:
   itself when it is any `InteractionHostMixin`
 - A modifier that hides a subtree from Tab wraps it in a
   `FocusTraversalBlocker`
+- A modifier that hides a subtree from the pointer wraps it in a
+  `HitParticipationBox` with both axes off
 
 ### 3. Registration
 
 - `src/nuiitivet/modifiers/__init__.py`, import and `__all__`
-- `src/nuiitivet/__init__.py`, the modifier import and `__all__`
+- `src/nuiitivet/__init__.py`, the public function's import and `__all__`;
+  never the element class or the wrapper class
+- Each class the public function takes is public, or a subclass of it is
+  (`tests/test_public_imports.py`)
 
 ### 4. Testing
 

@@ -14,8 +14,7 @@ import logging
 import weakref
 from typing import Any, Callable, Optional
 
-from nuiitivet._interaction.perception import _visible_children as visible_children
-from nuiitivet._interaction.perception import ancestors, pick_at
+from nuiitivet._interaction.perception import ancestors, pick_at, visible_children
 from nuiitivet.input.codes import MOD_CTRL, MOD_META, MOD_SHIFT
 
 logger = logging.getLogger(__name__)

@@ -51,7 +51,10 @@ class IMEManager:
         """Register the function asked for the caret's rect on every read.
 
         The text input that holds the focus registers, and clears its source
-        when it loses the focus or unmounts.
+        when it loses the focus or unmounts. The inline field a dev mode has
+        open registers while it is open. Nothing else registers: on Windows a
+        registered source makes the IME hook keep the composition from the
+        OS, for the source's owner to draw.
 
         Args:
             source: Returns ``(x, y, width, height)`` in window-local logical

@@ -98,6 +98,11 @@ class TooltipBox(PopupBox):
         self._dismiss_reset_callback: Optional[Callable[[float], None]] = None
         self._install_interactions()
 
+    def on_mount(self) -> None:
+        """Put back the listeners the last unmount took off the anchor."""
+        super().on_mount()
+        self._install_interactions()
+
     def on_unmount(self) -> None:
         self._hide()
         self._cancel_dismiss_reset()
@@ -126,6 +131,9 @@ class TooltipBox(PopupBox):
             return
 
         if not isinstance(focus_node, FocusNode):
+            return
+        if focus_node._on_focus_change == self._on_focus_change:
+            # The node this box added when the anchor had none.
             return
         if self._focus_node is focus_node and self._focus_callback_wrapper is not None:
             if focus_node._on_focus_change is self._focus_callback_wrapper:

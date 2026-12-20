@@ -823,6 +823,18 @@ class DraggableNode(InteractionNode):
             )
         owner.invalidate()
 
+    def shift_drag_origin(self, dx: float, dy: float) -> None:
+        """Shift the point the next drag delta is measured from by ``(dx, dy)``.
+
+        For an owner that moves under the pointer while it is dragged, as a
+        window's header moves its window: a shift by minus the move keeps the
+        next delta the pointer's own travel. Does nothing while no drag is
+        active.
+        """
+        if self._last_pos is not None:
+            x, y = self._last_pos
+            self._last_pos = (x + dx, y + dy)
+
     def handle_pointer_event(self, event: PointerEvent, bounds: Optional[Sequence[float]] = None) -> bool:
         if self.state.disabled:
             return False

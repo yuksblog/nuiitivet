@@ -19,8 +19,8 @@ class TransitionSpec(Protocol):
     A spec carries no visual policy: a design system resolves the visuals.
     The core reads a spec's motion by name. ``resolve_phase_motion`` takes
     the ``motion`` of the definition a spec holds under ``enter``,
-    ``exit_``, ``enter_back`` or ``exit_back``. A spec without them runs on
-    the engine's default motion.
+    ``exit_``, ``enter_back`` or ``exit_back``. A spec without them, other
+    than the empty spec, runs on the engine's default motion.
     """
 
 
@@ -64,8 +64,9 @@ _TRANSITION_PHASE_BACK_ATTR: dict[TransitionPhase, str] = {
 class EmptyTransitionSpec:
     """Empty lifecycle transition token.
 
-    Core owns no visual transition policy. Design layers may map this token
-    to "no transition" or any design-specific baseline behavior.
+    Core owns no visual transition policy. A presentation stack runs no
+    motion for it: it completes the enter or the exit at once, never on the
+    engine's default motion.
     """
 
 

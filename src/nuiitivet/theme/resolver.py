@@ -163,6 +163,10 @@ def resolve_color_to_rgba(
     - Otherwise `role_resolver`, when given, may turn `val` into a hex string.
     - If `val` is None, `default` is attempted.
     - If resolution fails, returns transparent (0,0,0,0).
+
+    The RGBA does not follow a theme change. A widget keeps it in a
+    ``ThemeKept``. A holder outside the widget tree, such as a window's
+    background, resolves it again from the provider's change handler.
     """
     res = _resolve_one(val, theme, role_resolver)
     if res is not None:

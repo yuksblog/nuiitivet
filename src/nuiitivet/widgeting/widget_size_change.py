@@ -100,11 +100,12 @@ def queue_deferred_publish(
 def flush_size_change_callbacks() -> bool:
     """Run queued deferred publishes, then dispatch queued size changes.
 
-    Called at the start of a frame, before the build flush, so a write lands in
-    that frame's recomposition; publishes run first so callbacks read fresh
-    framework state. Safe to call from tests. Returns whether a size callback
-    or a layout-affecting publish ran, or a publish was queued during the
-    flush: how a settle knows it needs another pass.
+    In the framework it runs only inside ``run_frame_queues()``, before the
+    build flush, so a write lands in that frame's recomposition; publishes run
+    first so callbacks read fresh framework state. Safe to call from tests.
+    Returns whether a size callback or a layout-affecting publish ran, or a
+    publish was queued during the flush: how a settle knows it needs another
+    pass.
     """
     dispatched = False
     if _pending_publishes:

@@ -340,6 +340,8 @@ def set_recomposition_probe(probe: Optional[Callable[[Any, int], None]]) -> None
 def flush_scope_recompositions(only: Optional[object] = None) -> None:
     """Rebuild the scopes queued on each host. A host gone since its queueing is skipped.
 
+    In the framework it runs only inside ``run_frame_queues()``.
+
     Args:
         only: Rebuild the scopes queued on this host, and no other.
     """
@@ -419,6 +421,7 @@ def flush_queued_rebuilds(only: Optional[object] = None) -> None:
 
     A host gone since its queueing is skipped. So is a host unmounted since,
     such as a reader that its parent's rebuild earlier in the flush discarded.
+    In the framework it runs only inside ``run_frame_queues()``.
 
     Args:
         only: Rebuild this host, when it is queued, and no other. It may have
@@ -539,9 +542,9 @@ class BuilderHostMixin:
         # An ambient value read while building belongs to this host, not to
         # whichever widget was passed as the context: a change to it has to
         # rebuild what the build produced. See nuiitivet/theme/dependency.py.
-        push_theme_reader(self)
         build = self._build_function()
         probe = call_probe()
+        push_theme_reader(self)
         built: Optional[Widget] = None
         try:
             result = build() if probe is None else probe.call("build", build)

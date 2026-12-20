@@ -39,7 +39,9 @@ class SemanticsEntry:
     """One entry of a :class:`SemanticsTree`.
 
     Attributes:
-        id: The entry's identity, the same for as long as its node lives.
+        id: The entry's identity, the same for as long as its node lives:
+            :data:`ROOT_ID` for the window's own entry, else its node's
+            ``id`` or a ``part_id`` of that node.
         semantics: What the entry says.
         rect: Where it is painted, ``(x, y, width, height)`` in the window's
             logical pixels.
@@ -257,7 +259,9 @@ def perform_semantics_action(window: "Window", entry_id: int, action: SemanticsA
     """Do what assistive technology asked of one entry.
 
     The action counts as keyboard input: a menu it opens makes its first item
-    current, and the focus it moves shows the focus ring.
+    current, and the focus it moves shows the focus ring. Called only through
+    :meth:`Window.perform_semantics_action`, which refuses an action while an
+    open modal child blocks the window.
 
     Args:
         window: The window the entry belongs to.

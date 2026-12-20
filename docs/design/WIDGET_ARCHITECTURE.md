@@ -62,9 +62,6 @@ flowchart LR
 - `widget_builder.py` imports from `theme/` only inside a function.
 - `widgeting/` and `rendering/visual_bounds.py` import no design system's
   package.
-- After construction, `_layout_rect`, `_last_rect` and `_needs_layout` are
-  written through `set_layout_rect`, `set_last_rect`, `clear_last_rect`,
-  `mark_needs_layout` and `clear_needs_layout` only.
 - `_parent` is written by `ChildrenStore` and the builder only.
 - `ChildrenStore` and the builder clear a child's `_parent` only while it
   still points at their owner.
@@ -74,8 +71,6 @@ flowchart LR
 - A subtree its parent dropped is freed by reference counting.
 - The queues of pending rebuilds, pending invalidations and pending
   recompositions hold each widget by a weak reference.
-- `_paint_generation` is written by `WidgetKernel._mark_replay_dirty`
-  alone.
 - A `ComposableWidget` holds the subtree it built when that subtree's
   mount begins.
 - Outside `widgeting/`, the built subtree is read as `built_child`.

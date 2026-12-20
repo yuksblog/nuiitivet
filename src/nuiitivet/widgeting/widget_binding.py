@@ -69,7 +69,7 @@ def _queue_binding_invalidation(widget: Any, dependency: Optional[str], scope_id
 def flush_binding_invalidations(only: Optional[object] = None) -> None:
     """Hand each queued widget what its changes invalidated, then flush the queued recompositions.
 
-    A widget gone since its change is skipped.
+    A widget gone since its change is skipped. In the framework it runs only inside ``run_frame_queues()``.
 
     Args:
         only: Flush this widget's queue entry and recompositions, and no other.

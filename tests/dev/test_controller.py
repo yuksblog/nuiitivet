@@ -427,6 +427,33 @@ def test_a_failed_reload_names_the_instances_of_the_edited_modules() -> None:
     del service, edits
 
 
+def test_a_reload_failing_after_the_commit_counts_no_object_only_the_old_tree_held() -> None:
+    journal = ReloadJournal()
+    controller = _make_controller(journal)
+    old_values = StateSnapshot()
+    old_values[("0:Home", "service")] = _Service()
+    # Handed over once: afterwards the reload's own frame is all that holds the snapshot.
+    taken = [old_values]
+    del old_values
+    result = ReloadResult(changed=["model"], edited=["model"], replaced={"model": [weakref.ref(_Service)]})
+    controller._reloader.last = result
+
+    def failing_forward(root: Any, snapshot: Any) -> int:
+        raise RuntimeError("forward failed")
+
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(_patched_reload(reload=result))
+        # Plain functions, not mocks: a mock would keep the snapshot in its call record.
+        stack.enter_context(mock.patch.object(controller_mod, "snapshot_states", new=lambda root: taken.pop()))
+        stack.enter_context(mock.patch.object(controller_mod, "restore_states", new=lambda *args: 0))
+        stack.enter_context(mock.patch.object(controller_mod, "forward_old_states", new=failing_forward))
+        controller._do_reload()
+
+    event = journal.recent()[-1]
+    assert event.outcome == "error"
+    assert event.stale == ()
+
+
 def test_a_failed_reload_without_old_instances_has_no_hint() -> None:
     controller = _make_controller(None)
 

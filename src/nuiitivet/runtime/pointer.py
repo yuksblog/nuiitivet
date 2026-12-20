@@ -42,7 +42,10 @@ class PointerCapture:
 class PointerCaptureManager:
     """Tracks pointer ownership so releases/cancels reach the right widget.
 
-    Holds each widget weakly.
+    Holds each widget weakly. Outside ``runtime/``, only ``InputHubMixin``
+    and a widget's unmount call it: a widget or a node captures, releases
+    and cancels a pointer through ``capture_pointer``, ``release_pointer``
+    and ``cancel_pointer``.
     """
 
     def __init__(self) -> None:

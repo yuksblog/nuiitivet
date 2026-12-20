@@ -7,10 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Literal, Optional
-
-InputKind = Literal["pointer", "scroll"]
-InputHandler = Callable[[Any], bool]
+from typing import Optional
 
 
 @dataclass(frozen=True)

@@ -679,7 +679,7 @@ def test_only_files_under_the_root_and_outside_the_install_directories_are_the_h
 
     root = tmp_path / "project"
     venv = root / ".venv" / "lib" / "site-packages"
-    monkeypatch.setattr(reloader, "_site_directories", lambda: (venv.resolve(),))
+    monkeypatch.setattr(reloader, "site_directories", lambda: (venv.resolve(),))
 
     assert is_project_file(str(root / "app.py"), root) is True
     assert is_project_file(str(tmp_path / "launcher" / "cli.py"), root) is False

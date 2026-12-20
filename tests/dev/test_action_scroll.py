@@ -78,7 +78,6 @@ class _App:
         self.height = height
         self.invalidated = 0
         self._pointer_capture_manager = PointerCaptureManager()
-        self._pressed_target: Optional[Widget] = None
         self._last_hover_target: Optional[Widget] = None
         root.layout(width, height)
 

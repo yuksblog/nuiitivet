@@ -84,7 +84,8 @@ class Animatable(StateBase[T]):
     Assign to ``target`` to retarget motion without reversing.
     ``value`` is read-only and reflects the current animated value.
     When the motion ends, the last value published is exactly ``target``.
-    It ticks only while its value differs from ``target``.
+    It ticks only while its value differs from ``target``. While it ticks,
+    the installed clock holds it and its subscribers; ``stop`` releases them.
 
     Subclasses :class:`StateBase` so it is recognised by the pure-C
     ``isinstance`` fast path used on the widget construction hot path;

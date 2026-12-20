@@ -568,6 +568,25 @@ async def test_assistive_technology_hears_a_combo_box(nuiitivet_app) -> None:
     assert said is not None and said.expanded is True
 
 
+async def test_the_focused_field_is_never_the_caret_source(nuiitivet_app) -> None:
+    dropdown = DropdownField(OPTIONS, value=Rule.LINEAR, key="rule")
+    app = await _mount(nuiitivet_app, dropdown)
+
+    app.key("tab")
+    await app.idle()
+    assert _field_focused(dropdown)
+    assert not app.window.ime.has_cursor_source
+
+    app.key("enter")
+    await app.idle()
+    app.key("down")
+    app.key("enter")
+    await app.idle()
+    assert dropdown.value is Rule.STEP
+    assert _field_focused(dropdown)
+    assert not app.window.ime.has_cursor_source
+
+
 async def test_the_value_state_is_followed_again_after_a_remount(nuiitivet_app) -> None:
     value: State[Rule | None] = State(Rule.LINEAR)
     dropdown = DropdownField(OPTIONS, value=value, key="rule")

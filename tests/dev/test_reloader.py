@@ -27,7 +27,7 @@ def _fake_module(name: str, file: Optional[str]) -> ModuleType:
 
 
 def _is_user(module: ModuleType, project_root: Path, site_dirs: tuple[Path, ...]) -> bool:
-    with mock.patch.object(reloader_mod, "_site_directories", return_value=site_dirs):
+    with mock.patch.object(reloader_mod, "site_directories", return_value=site_dirs):
         return _is_user_module(module, project_root.resolve())
 
 
@@ -92,7 +92,7 @@ def test_identify_user_modules_excludes_project_local_site_packages(tmp_path: Pa
     dep = _fake_module("OpenGL", str(site_dir / "OpenGL" / "__init__.py"))
 
     fake_sys_modules = {"app": app, "OpenGL": dep}
-    with mock.patch.object(reloader_mod, "_site_directories", return_value=(site_dir,)):
+    with mock.patch.object(reloader_mod, "site_directories", return_value=(site_dir,)):
         with mock.patch.object(reloader_mod.sys, "modules", fake_sys_modules):
             user = identify_user_modules(project_root)
 

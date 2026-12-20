@@ -43,7 +43,9 @@ def install(window: Any, bridge: "AccessKitBridge") -> None:
     """Create the AT-SPI adapter with ``bridge``'s callbacks and attach it.
 
     The adapter has no window of its own: the window's client area is handed
-    to it when the window shows, resizes or moves.
+    to it when the window shows, resizes or moves. The window must not have
+    been shown yet, or the adapter has no client area until the first resize
+    or move.
 
     Args:
         window: The pyglet Xlib window.

@@ -1583,14 +1583,14 @@ def is_project_file(path: str, root: pathlib.Path) -> bool:
     frames that pass this, so a size is never written into a package or into a
     debugger's launcher.
     """
-    from .reloader import _site_directories
+    from .reloader import site_directories
 
     try:
         resolved = pathlib.Path(path).resolve()
         root = root.resolve()
     except OSError:
         return False
-    return _under(resolved, root) and not any(_under(resolved, site) for site in _site_directories())
+    return _under(resolved, root) and not any(_under(resolved, site) for site in site_directories())
 
 
 def _under(path: "pathlib.Path", directory: "pathlib.Path") -> bool:

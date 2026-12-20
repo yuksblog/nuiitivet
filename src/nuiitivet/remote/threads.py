@@ -49,7 +49,7 @@ class _ThreadWorker:
         with self._lock:
             running = self._running
         if running is not None:
-            running._supersede()
+            running.supersede()
         self._calls.put(None)
 
     def _run(self, slot: Slot) -> None:

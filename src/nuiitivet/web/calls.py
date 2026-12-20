@@ -84,7 +84,7 @@ def handle_call(handler: BaseHTTPRequestHandler) -> bool:
 
     def run() -> None:
         try:
-            done["r"] = function.run(values, {name: outbox.sender(name) for name in function._writers}, token)
+            done["r"] = function.run(values, {name: outbox.sender(name) for name in function.writer_names}, token)
         except Exception as error:
             done["e"] = encode_error(error)
 
@@ -100,7 +100,7 @@ def handle_call(handler: BaseHTTPRequestHandler) -> bool:
     handler.close_connection = True
     while worker.is_alive():
         if _hung_up(handler.connection):
-            token._supersede()
+            token.supersede()
             worker.join()
             return True
         for name, data in outbox.take(_POLL).items():

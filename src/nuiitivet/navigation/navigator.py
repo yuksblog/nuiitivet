@@ -225,7 +225,22 @@ class Navigator(ComposableWidget):
         return NavigatorProxy(f"{cls.__name__}.proxy", context, lambda widget: cls.of(widget, root=root))
 
     def can_pop(self) -> bool:
+        """Return whether a screen below the topmost one exists."""
         return self._stack.can_pop(min_elements=1)
+
+    def add_top_screen(self) -> Widget | None:
+        """Add the top screen to the children, so it mounts with the navigator.
+
+        Otherwise a screen of the initial stack joins the children when the
+        navigator first reaches it, such as at its first paint, after the
+        mount. A window sized by its content calls this
+        before the mount, so the screen it measures is mounted.
+
+        Returns:
+            The top screen, or ``None`` when the stack is empty.
+        """
+        route = self._top_route()
+        return None if route is None else self._route_widget(route)
 
     def build(self) -> Widget:
         return self
@@ -261,7 +276,11 @@ class Navigator(ComposableWidget):
         return widget
 
     def _default_transition(self) -> TransitionSpec:
-        """Return the transition a screen gets when none is given."""
+        """Return the transition a screen gets when none is given.
+
+        ``__init__`` calls it, so an override reads no state set after
+        ``super().__init__()``.
+        """
         return Transitions.empty()
 
     def _to_route(self, screen: ScreenLike, transition: TransitionSpec | None = None) -> Route:
@@ -409,7 +428,9 @@ class Navigator(ComposableWidget):
         screens above it are lost.
 
         Args:
-            descriptors: What :meth:`snapshot_stack` returned before the reload.
+            descriptors: What :meth:`snapshot_stack` returned before the reload,
+                or the descriptors a restart rebuilds from it. An intent's
+                factory is matched by its type's qualified name.
 
         Returns:
             The number of screens restored.
@@ -603,11 +624,9 @@ class Navigator(ComposableWidget):
     def _finish_pop_once(self) -> None:
         self._transition_handle = None
         self._transition = None
+        # Only a route ``_pop_once`` asked its screen about leaves the stack.
         route = self._exiting_route
         self._exiting_route = None
-        if route is None:
-            route = self._stack.begin_pop()
-
         if route is None:
             self.invalidate()
             return

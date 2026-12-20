@@ -186,7 +186,7 @@ class RemoteFunction(Generic[P, R]):
             else:
                 encoded = await self._call_on_desktop(values, writers, token)
         except asyncio.CancelledError:
-            token._supersede()
+            token.supersede()
             for writer in writers.values():
                 writer.close(deliver=False)
             raise
@@ -214,6 +214,14 @@ class RemoteFunction(Generic[P, R]):
         return await asyncio.to_thread(self.run, values, receivers, token)
 
     # -- the function's side -------------------------------------------------
+
+    @property
+    def writer_names(self) -> tuple[str, ...]:
+        """The names of the ``WriteOnlyState`` parameters, in signature order.
+
+        ``run`` takes a writer for each of them.
+        """
+        return tuple(self._writers)
 
     def run(self, values: dict[str, Json], writers: dict[str, Callable[[Json], None]], token: CancelToken) -> Json:
         """Run the function here, on the calling thread, from the wire form of its arguments.
@@ -360,7 +368,7 @@ def answer(
     if function is None:
         post({"e": encode_error(LookupError(f"no worker function {name}"))})
         return
-    writers = {parameter: writer(parameter) for parameter in function._writers}
+    writers = {parameter: writer(parameter) for parameter in function.writer_names}
     try:
         post({"r": function.run(values, writers, token or CancelToken())})
     except Exception as error:

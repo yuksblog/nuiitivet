@@ -54,7 +54,6 @@ class _App:
         self.width = width
         self.height = height
         self._pointer_capture_manager = PointerCaptureManager()
-        self._pressed_target: Optional[Widget] = None
         self._last_hover_target: Optional[Widget] = None
         root.layout(width, height)
 

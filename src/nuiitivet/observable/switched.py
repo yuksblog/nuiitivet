@@ -109,7 +109,14 @@ class CancelToken:
         """Whether the caller of a server function stopped waiting for it."""
         return self._flag.is_set()
 
-    def _supersede(self) -> None:
+    def supersede(self) -> None:
+        """Mark the run's result as unwanted, for good.
+
+        Superseding and cancelling set the same flag: both ``superseded`` and
+        ``cancelled`` read ``True`` afterwards. ``superseded`` is the name for
+        a run a newer run replaced, ``cancelled`` for a call its caller
+        stopped waiting for. Safe to call from any thread, and more than once.
+        """
         self._flag.set()
 
 
@@ -184,7 +191,7 @@ class SwitchMappedState(SourceSubscribingState[TIn, TOut]):
             if self._disposed:
                 return
             if self._current_token is not None:
-                self._current_token._supersede()
+                self._current_token.supersede()
             self._current_token = token
             # Anything staged by the run just superseded is now unwanted, and
             # dropping it here means a flush already scheduled finds nothing.
@@ -295,6 +302,6 @@ class SwitchMappedState(SourceSubscribingState[TIn, TOut]):
             self._pending_result = UNSET
             task, self._current_task = self._current_task, None
         if token is not None:
-            token._supersede()
+            token.supersede()
         if task is not None:
             task.cancel()

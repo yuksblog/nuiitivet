@@ -47,6 +47,9 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
 - Rects and the layout flag change through `set_layout_rect`,
   `set_last_rect`, `clear_last_rect`, `mark_needs_layout` and
   `clear_needs_layout`, never by assignment
+- A widget whose `layout()` sizes its own pixels by `Window.pixel_ratio`
+  calls `window.relayout_on_scale_change(self)` from `on_mount`, as
+  `RasterSurface` does
 - A part or a callback handed to an object the widget holds links back
   weakly: `back_reference(self)`, `weak_method_call(self._x)`
   (`common/back_reference.py`)
@@ -137,6 +140,8 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
   `mark_needs_layout()`
 - A value that moves over time is an `Animatable`; the widget never steps
   it on the clock itself
+- An `Animatable` the widget runs in a loop is stopped in `on_unmount`: the
+  clock's ticker holds a running one, and through it the widget
 - A `State` or an animation the widget follows is subscribed in `__init__`,
   with a method of the widget. The widget holds it: called while mounted,
   attached again after a re-mount, never passed to `bind()`.
@@ -190,6 +195,10 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
     the OS cursor is never set directly
   - An app's handler is called through `invoke_event_handler()`, never
     directly
+  - A host that takes text is its window's caret source while it holds
+    the focus: `window.ime.set_cursor_source` as the focus arrives,
+    `clear_cursor_source` as it leaves and at the unmount. `EditableText`
+    does both
 - What the widget says to assistive technology is one `SemanticsNode`,
   attached through `attach_semantics`, never by writing `_semantics_node`
   - A widget that answers with a descendant's node returns it from
@@ -217,7 +226,8 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
 - A Material widget's style is a frozen dataclass in `material/styles/`
 - The `_style` of a `TextBase` or of a Material `Icon` is written only by
   the Material widget that built it, outside `TextBase.__init__` and
-  `Icon.__init__` in `material/icon.py`
+  `Icon.__init__` in `material/icon.py`. Each write puts a new style object
+  there and invalidates that text or icon
 
 ### 3. Registration
 
@@ -317,5 +327,6 @@ class MyWidget(Widget):
 - [ ] Interactive: state layer and focus indicator drawn
 - [ ] A user-set value is published as `value`; a composite `value`'s shape was reviewed
 - [ ] Every `State` and animation the widget follows is subscribed with its own method; a test mounts, unmounts and mounts the widget, then changes the `State`
+- [ ] Each `Animatable` run in a loop is stopped in `on_unmount`
 - [ ] Exported in the right `__init__.py`
 - [ ] Test file created and passing (`uv run pytest tests/...`)

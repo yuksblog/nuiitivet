@@ -6,7 +6,6 @@ import logging
 import os
 import sys
 import time
-from pathlib import Path
 from typing import Callable, Optional
 
 import pyglet
@@ -56,171 +55,8 @@ class ResponsiveEventLoop(pyglet.app.EventLoop):
         self._draw_interval = self._normalise_interval(draw_fps)
         self._next_draw_deadline: Optional[float] = None
         self._draw_pending = True
-        self._heartbeat_ts = time.perf_counter()
-
-        # Freeze diagnostics: track which part of the loop is running.
-        self._phase: str = "init"
-        self._phase_started: float = time.perf_counter()
-        self._phase_last: dict[str, float] = {}
-        self._phase_count: dict[str, int] = {}
-
-        self._tick_count: int = 0
-        self._last_draw_ts: float = time.perf_counter()
-        self._last_events_ts: float = time.perf_counter()
-
-        self._breadcrumb_path: Optional[str] = None
-        self._breadcrumb_failed: bool = False
-
-        self._planned_wait_seconds: Optional[float] = None
         self._in_idle_draw: bool = False
         self._gc_pacer = GcPacer()
-
-        self._freeze_backstop_reset: Optional[Callable[[], None]] = None
-        self._freeze_backstop_last_reset: float = 0.0
-        self._freeze_backstop_min_interval: float = 0.2
-
-    def set_freeze_backstop_reset(self, reset_fn: Callable[[], None], *, min_interval_seconds: float = 0.2) -> None:
-        """Install a callable that rearms a backstop traceback timer.
-
-        The caller owns the implementation (typically `faulthandler.cancel_dump_traceback_later`
-        + `faulthandler.dump_traceback_later`). We call this periodically from the
-        main thread heartbeat so it only fires when the main loop stalls.
-        """
-
-        self._freeze_backstop_reset = reset_fn
-        self._freeze_backstop_last_reset = 0.0
-        self._freeze_backstop_min_interval = max(0.01, float(min_interval_seconds))
-
-    def enable_freeze_breadcrumb(self, path: str) -> None:
-        """Enable a single-line phase breadcrumb file.
-
-        The file is overwritten on each phase transition. This is intended for
-        freeze diagnosis when other threads cannot run.
-        """
-
-        self._breadcrumb_path = str(path)
-        self._breadcrumb_failed = False
-        try:
-            Path(self._breadcrumb_path).parent.mkdir(parents=True, exist_ok=True)
-        except Exception:
-            # Best-effort.
-            pass
-
-    def _write_breadcrumb(self) -> None:
-        if self._breadcrumb_failed or not self._breadcrumb_path:
-            return
-
-        try:
-            now = time.perf_counter()
-            wall = time.time()
-            phase = getattr(self, "_phase", "unknown")
-            started = float(getattr(self, "_phase_started", now))
-            age = max(0.0, now - started)
-            hb_age = self.heartbeat_age_seconds()
-            planned = self._planned_wait_seconds
-            planned_s = "" if planned is None else f" planned_wait={planned:.6f}"
-
-            tick = int(getattr(self, "_tick_count", 0))
-            draw_pending = int(bool(getattr(self, "_draw_pending", False)))
-
-            last_draw_ts = float(getattr(self, "_last_draw_ts", now))
-            last_events_ts = float(getattr(self, "_last_events_ts", now))
-            draw_age = max(0.0, now - last_draw_ts)
-            events_age = max(0.0, now - last_events_ts)
-
-            draw_interval = getattr(self, "_draw_interval", None)
-            draw_cfg = "" if draw_interval is None else f" draw_interval={float(draw_interval):.6f}"
-
-            next_deadline = getattr(self, "_next_draw_deadline", None)
-            if next_deadline is None:
-                deadline_s = ""
-            else:
-                deadline_s = f" next_draw_in={float(next_deadline - now):.6f}"
-
-            line = (
-                f"ts={now:.6f} wall={wall:.6f} pid={os.getpid()} "
-                f"phase={phase} phase_age={age:.6f} heartbeat_age={hb_age:.6f}{planned_s}"
-                f" tick={tick} draw_pending={draw_pending}"
-                f" last_draw_age={draw_age:.6f} last_events_age={events_age:.6f}"
-                f"{draw_cfg}{deadline_s}\n"
-            )
-
-            with open(self._breadcrumb_path, "w", encoding="utf-8") as f:
-                f.write(line)
-                f.flush()
-        except Exception:
-            self._breadcrumb_failed = True
-
-    def _beat(self) -> None:
-        now = time.perf_counter()
-        self._heartbeat_ts = now
-
-        reset = self._freeze_backstop_reset
-        if reset is None:
-            return
-        if (now - float(self._freeze_backstop_last_reset)) < float(self._freeze_backstop_min_interval):
-            return
-        self._freeze_backstop_last_reset = now
-        try:
-            reset()
-        except Exception:
-            # Best-effort diagnostics only.
-            self._freeze_backstop_reset = None
-
-    def _enter_phase(self, name: str) -> None:
-        now = time.perf_counter()
-        try:
-            prev = getattr(self, "_phase", "")
-            started = float(getattr(self, "_phase_started", now))
-            if prev:
-                dur = max(0.0, now - started)
-                self._phase_last[prev] = dur
-                self._phase_count[prev] = int(self._phase_count.get(prev, 0)) + 1
-        except Exception:
-            # Best-effort diagnostics only.
-            pass
-
-        self._phase = str(name)
-        self._phase_started = now
-        self._write_breadcrumb()
-
-    def freeze_debug_snapshot(self) -> dict[str, object]:
-        """Return a small snapshot for freeze diagnostics logging."""
-
-        now = time.perf_counter()
-        phase = getattr(self, "_phase", "unknown")
-        started = float(getattr(self, "_phase_started", now))
-        age = max(0.0, now - started)
-
-        last_draw_ts = float(getattr(self, "_last_draw_ts", now))
-        last_events_ts = float(getattr(self, "_last_events_ts", now))
-        draw_age = max(0.0, now - last_draw_ts)
-        events_age = max(0.0, now - last_events_ts)
-
-        draw_interval = getattr(self, "_draw_interval", None)
-        next_deadline = getattr(self, "_next_draw_deadline", None)
-        next_draw_in = None if next_deadline is None else float(next_deadline - now)
-
-        # Copy to avoid mutation while watchdog prints.
-        last = dict(getattr(self, "_phase_last", {}) or {})
-        count = dict(getattr(self, "_phase_count", {}) or {})
-        return {
-            "phase": phase,
-            "phase_age_seconds": age,
-            "heartbeat_age_seconds": self.heartbeat_age_seconds(),
-            "tick": int(getattr(self, "_tick_count", 0)),
-            "draw_pending": bool(getattr(self, "_draw_pending", False)),
-            "last_draw_age_seconds": draw_age,
-            "last_events_age_seconds": events_age,
-            "planned_wait_seconds": getattr(self, "_planned_wait_seconds", None),
-            "draw_interval_seconds": None if draw_interval is None else float(draw_interval),
-            "next_draw_in_seconds": next_draw_in,
-            "phase_last_seconds": last,
-            "phase_count": count,
-        }
-
-    def heartbeat_age_seconds(self) -> float:
-        return max(0.0, time.perf_counter() - float(self._heartbeat_ts))
 
     def set_draw_fps(self, draw_fps: Optional[float]) -> None:
         """Update draw interval at runtime."""
@@ -252,10 +88,8 @@ class ResponsiveEventLoop(pyglet.app.EventLoop):
         if not self._in_idle_draw and not self.has_exit:
             self._in_idle_draw = True
             try:
-                self._beat()
                 now = time.perf_counter()
                 if self._should_draw(now):
-                    self._enter_phase("idle-draw")
                     self._perform_draw(dt, now)
             finally:
                 self._in_idle_draw = False
@@ -324,14 +158,8 @@ class ResponsiveEventLoop(pyglet.app.EventLoop):
 
         try:
             while not self.has_exit:
-                self._enter_phase("tick")
-                self._beat()
-                self._tick_count += 1
                 dt = self.clock.tick(poll=False)
-
-                self._enter_phase("events")
                 self._drain_events(platform_loop)
-                self._last_events_ts = time.perf_counter()
 
                 if not pyglet.app.windows and not self._keep_alive_without_windows():
                     self.exit()
@@ -339,7 +167,6 @@ class ResponsiveEventLoop(pyglet.app.EventLoop):
 
                 now = time.perf_counter()
                 if self._should_draw(now):
-                    self._enter_phase("draw")
                     self._perform_draw(dt, now)
 
                 timeout = self._before_wait(now)
@@ -364,26 +191,19 @@ class ResponsiveEventLoop(pyglet.app.EventLoop):
                 # nominal timeout. Sleep in Python and then poll events
                 # non-blocking to keep the loop responsive.
                 if sys.platform == "darwin":
-                    self._planned_wait_seconds = float(timeout)
                     deadline = time.perf_counter() + float(timeout)
                     # Keep pumping the platform loop during the wait.
                     # Sleeping for the full timeout in one go can make the
                     # app feel unresponsive while Cocoa is in tracking modes.
                     sleep_slice = 0.005
                     while not self.has_exit:
-                        self._enter_phase("poll")
                         platform_loop.step(0.0)
                         remaining = deadline - time.perf_counter()
                         if remaining <= 0.0:
                             break
-                        self._enter_phase("sleep")
                         time.sleep(min(float(remaining), sleep_slice))
                 else:
-                    self._planned_wait_seconds = float(timeout)
-                    self._enter_phase("step")
                     platform_loop.step(timeout)
-
-                self._planned_wait_seconds = None
         finally:
             self.is_running = False
             self._gc_pacer.uninstall()
@@ -420,7 +240,6 @@ class ResponsiveEventLoop(pyglet.app.EventLoop):
 
         try:
             while not self.has_exit:
-                self._beat()
                 dt = self.clock.tick(poll=False)
                 self._drain_events(platform_loop)
 
@@ -536,7 +355,6 @@ class ResponsiveEventLoop(pyglet.app.EventLoop):
 
     def _perform_draw(self, dt: float, now: float) -> None:
         self._draw_pending = False
-        self._last_draw_ts = float(now)
         begin_frame(now)
         self._gc_pacer.before_frame()
         try:

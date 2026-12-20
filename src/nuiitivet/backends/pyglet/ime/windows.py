@@ -60,7 +60,10 @@ class CANDIDATEFORM(ctypes.Structure):
 
 
 def caret_in_client_pixels(win: Window) -> tuple[int, int, int, int]:
-    """Return the caret of ``win`` as ``(left, top, right, bottom)`` in client pixels."""
+    """Return the caret of ``win`` as ``(left, top, right, bottom)`` in client pixels.
+
+    Client pixels are device pixels: the window-unit ratio is 1.0 on Windows.
+    """
     rect = win.ime.cursor_rect
     scale = win.pixel_ratio
     return (

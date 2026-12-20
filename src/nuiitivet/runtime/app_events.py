@@ -314,13 +314,9 @@ def _dispatch_mouse_press(app: Any, x: int, y: int, *, button: Optional[int] = N
     )
     handler = _deliver_pointer_event(app, target, press_event)
     manager = _pointer_manager(app)
-    if handler is not None and manager is not None:
+    # The press handler may have unmounted its own widget.
+    if handler is not None and manager is not None and not getattr(handler, "_unmounted", False):
         manager.capture(handler, press_event)
-    if handler is not None:
-        try:
-            app._pressed_target = handler
-        except Exception:
-            exception_once(logger, "app_events_set_pressed_target_exc", "Failed to set app._pressed_target")
 
     # If the press did not transfer focus to a node within the press target
     # (e.g. click landed on a non-interactive area), blur the previously
@@ -393,10 +389,6 @@ def _dispatch_mouse_release(app: Any, x: int, y: int, *, button: Optional[int] =
             manager.release(pointer_id, owner)
         elif handler is not None:
             manager.release(pointer_id, handler)
-    try:
-        app._pressed_target = None
-    except Exception:
-        exception_once(logger, "app_events_clear_pressed_target_exc", "Failed to clear app._pressed_target")
 
 
 def dispatch_mouse_scroll(

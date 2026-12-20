@@ -57,7 +57,7 @@ def test_scalar_int_and_float_legacy():
     assert radii == (20.0, 20.0, 20.0, 20.0)
 
 
-def test_paint_background_calls_draw_methods(monkeypatch):
+def test_paint_shadow_and_background_calls_draw_methods(monkeypatch):
     owner = DummyOwner()
     br = BackgroundRenderer(owner)
 
@@ -79,17 +79,17 @@ def test_paint_background_calls_draw_methods(monkeypatch):
 
     # No shadow configured -> only background should be called
     owner.shadows = ()
-    br.paint_background(canvas=None, x=0, y=0, width=50, height=40)
+    br.paint_shadow_and_background(canvas=None, x=0, y=0, width=50, height=40)
     assert calls and calls[0][0] == "background"
 
     # Reset and configure shadow -> shadow should be called before background
     calls.clear()
     owner.shadows = (Shadow(("#000000", 0.3), offset=(2, 3)),)
-    br.paint_background(canvas=None, x=1, y=2, width=60, height=50)
+    br.paint_shadow_and_background(canvas=None, x=1, y=2, width=60, height=50)
     assert calls and calls[0][0] == "shadow"
 
 
-def test_paint_background_no_bg_early_return(monkeypatch):
+def test_paint_shadow_and_background_no_bg_early_return(monkeypatch):
     owner = DummyOwner()
     owner.bgcolor = None
     br = BackgroundRenderer(owner)
@@ -100,7 +100,7 @@ def test_paint_background_no_bg_early_return(monkeypatch):
         called["bg"] = True
 
     monkeypatch.setattr(br, "_draw_background", fake_draw_background)
-    br.paint_background(canvas=None, x=0, y=0, width=10, height=10)
+    br.paint_shadow_and_background(canvas=None, x=0, y=0, width=10, height=10)
     assert not called["bg"]
 
 

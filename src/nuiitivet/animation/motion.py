@@ -46,6 +46,9 @@ class Motion(Protocol):
 
     Motion specs are responsible for advancing MotionState over time
     and handling retargeting without pausing.
+
+    One motion steps many values at once, such as a shared preset: it keeps
+    nothing of one run on itself, only in the ``MotionState`` it is given.
     """
 
     def create_state(self, value: list[float], target: list[float]) -> MotionState: ...

@@ -35,7 +35,7 @@ _BLACKLIST_ROOTS = frozenset({"nuiitivet", "skia", "skia_python", "pyglet"})
 
 
 @lru_cache(maxsize=1)
-def _site_directories() -> tuple[Path, ...]:
+def site_directories() -> tuple[Path, ...]:
     """Resolved install directories where dependencies live.
 
     Third-party and stdlib packages install under the interpreter's site
@@ -130,7 +130,7 @@ def _is_user_module(module: ModuleType, project_root: Path) -> bool:
     # project root) is still excluded. Editable installs (``pip install
     # -e``) whose source lives in the tree resolve outside these directories, so
     # they stay reloadable — that source is genuinely the user's code.
-    for site_dir in _site_directories():
+    for site_dir in site_directories():
         try:
             resolved.relative_to(site_dir)
         except ValueError:

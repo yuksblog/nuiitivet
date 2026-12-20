@@ -11,10 +11,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Union
+from typing import Awaitable, Callable, Union
 
 from ..common.target import is_macos
-from ..widgeting.callbacks import VoidCallback
 from .codes import (
     MOD_ACCEL,
     MOD_ALT,
@@ -23,6 +22,10 @@ from .codes import (
     MOD_SHIFT,
     resolve_modifiers,
 )
+
+# The callback a binding triggers, sync or async: ``widgeting.callbacks.VoidCallback``,
+# written here so that ``input/`` imports nothing from ``widgeting/``.
+VoidCallback = Union[Callable[[], None], Callable[[], Awaitable[None]]]
 
 _MODIFIER_NAMES: dict[str, int] = {
     "shift": MOD_SHIFT,

@@ -52,7 +52,7 @@ from __future__ import annotations
 
 import logging
 import weakref
-from typing import Any, Callable, Generic, List, Optional, Sequence, TypeVar, TYPE_CHECKING
+from typing import Any, Awaitable, Callable, Generic, List, Optional, Sequence, TypeVar, TYPE_CHECKING, Union
 
 from nuiitivet.common.logging_once import debug_once
 
@@ -328,13 +328,16 @@ class SourceSubscribingState(StateBase[TOut], Generic[TIn, TOut]):
 
     def switch_map(
         self,
-        fn: Callable[[TOut, "CancelToken"], _R],
+        fn: Union[Callable[[TOut, "CancelToken"], _R], Callable[[TOut], Awaitable[_R]]],
         *,
         initial: _R,
     ) -> "SwitchMappedState[TOut, _R]":
         """Asynchronous :meth:`map`: the newest run's result, older runs discarded.
 
-        See :class:`~nuiitivet.observable.switched.SwitchMappedState`.
+        ``fn`` is a plain function of ``(value, CancelToken)``, run on a
+        thread, or a coroutine function of ``(value)`` such as a ``@server``
+        function, run as a task. See
+        :class:`~nuiitivet.observable.switched.SwitchMappedState`.
         """
         from .switched import SwitchMappedState
 

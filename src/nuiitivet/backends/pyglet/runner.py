@@ -734,10 +734,10 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
             gpu_enabled = False
 
         if getattr(win, "_dirty", False) or getattr(win, "_last_image", None) is None:
-            ok = _draw_raster_frame(win, skia)
-            if not ok and getattr(win, "_last_image", None) is None:
-                return
+            _draw_raster_frame(win, skia)
 
+        # Cleared even with no frame to present: pyglet flips the back buffer
+        # after every draw, and an unpainted one shows garbage.
         try:
             window.clear()
         except Exception:

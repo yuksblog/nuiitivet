@@ -75,3 +75,31 @@ def test_navigator_of_context_uses_ancestor_chain() -> None:
     child._parent = nav  # type: ignore[attr-defined]
 
     assert Navigator.of(child) is nav
+
+
+def test_add_top_screen_adds_the_top_screen_as_a_child() -> None:
+    bottom = Widget()
+    top = Widget()
+    nav = Navigator.routes([bottom, top])
+
+    assert top not in nav.children_snapshot()
+    assert nav.add_top_screen() is top
+    assert top in nav.children_snapshot()
+    assert bottom not in nav.children_snapshot()
+
+
+def test_add_top_screen_adds_a_screen_once() -> None:
+    screen = Widget()
+    nav = Navigator(screen)
+
+    nav.add_top_screen()
+    nav.add_top_screen()
+
+    assert nav.children_snapshot().count(screen) == 1
+
+
+def test_add_top_screen_returns_none_on_an_empty_stack() -> None:
+    nav = Navigator()
+
+    assert nav.add_top_screen() is None
+    assert nav.children_snapshot() == []

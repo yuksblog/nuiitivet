@@ -113,7 +113,11 @@ def warning_once(logger: logging.Logger, key: str, msg: str, *args: object) -> N
 
 
 def exception_once(logger: logging.Logger, key: str, msg: str, *args: object) -> None:
-    """Log an exception once per process for the given key."""
+    """Log an exception once per process for the given key.
+
+    An exception out of the app's code takes :func:`exception_once_per_exc`
+    instead, so a different failure at the same site is logged too.
+    """
 
     if not _should_log_once(key):
         return

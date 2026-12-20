@@ -46,7 +46,6 @@ class _FakeApp:
         self.root = root
         self._dirty = False
         self._last_hover_target = None
-        self._pressed_target = None
         self._focused_node = None
         self._pointer_capture_manager = PointerCaptureManager()
         self.focus_requests = []

@@ -18,10 +18,10 @@ from typing import Any, Optional
 from nuiitivet._interaction.perception import describe_tree
 from nuiitivet.layout.column import Column
 from nuiitivet.material.slider import HorizontalRangeSlider
+from nuiitivet.material.text_fields import TextField
 from nuiitivet.observable import State
 from nuiitivet.testing import mount
 from nuiitivet.widgets.clickable import Clickable
-from nuiitivet.widgets.text_field import TextFieldBase
 from nuiitivet.widgets.toggleable import Toggleable
 
 
@@ -64,15 +64,15 @@ def test_tristate_toggleable_reports_the_indeterminate_value() -> None:
 
 
 def test_text_field_reports_its_current_text() -> None:
-    field = TextFieldBase(value="hello")
+    field = TextField(value="hello")
     with mount(field) as host:
         host.layout(300, 200)
 
-        assert _state_of(host.root, "TextFieldBase") == {"value": "hello"}
+        assert _state_of(host.root, "TextField") == {"value": "hello"}
 
         field.value = "world"
         host.settle()
-        assert _state_of(host.root, "TextFieldBase") == {"value": "world"}
+        assert _state_of(host.root, "TextField") == {"value": "world"}
 
 
 def test_range_slider_reports_its_pair_however_it_was_bound() -> None:

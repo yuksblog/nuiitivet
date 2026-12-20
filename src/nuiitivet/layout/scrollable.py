@@ -446,12 +446,10 @@ class _ScrollableBase(Widget):
             return False
         if not self._point_in_viewport(event.x, event.y):
             return False
-        scrollbar = self._scrollbar
-        if getattr(scrollbar, "_dragging", False):
-            try:
-                scrollbar.cancel_drag()
-            except Exception:
-                exception_once(logger, "scrollable_scrollbar_cancel_drag_exc", "scrollbar.cancel_drag failed")
+        try:
+            self._scrollbar.cancel_drag()
+        except Exception:
+            exception_once(logger, "scrollable_scrollbar_cancel_drag_exc", "scrollbar.cancel_drag failed")
         self._is_dragging = True
         self._content_pointer_id = event.id
         self._drag_start_pos = self._pointer_axis_value(event)

@@ -73,6 +73,26 @@ def test_frame_queues_are_cleared_between_tests(pytester: pytest.Pytester):
     result.assert_outcomes(passed=2)
 
 
+def test_frame_ticker_is_dropped_between_tests(pytester: pytest.Pytester):
+    pytester.makepyfile(
+        """
+        import pytest
+
+        from nuiitivet.animation import animatable
+
+        pytestmark = pytest.mark.nuiitivet(clock="real")
+
+        def test_leaves_an_animation_running():
+            animatable._ticker_for_current_clock()._running[object()] = None
+
+        def test_next_starts_clean():
+            assert animatable._ticker_for_current_clock()._running == {}
+        """
+    )
+    result = pytester.runpytest_inprocess("-p", "no:asyncio")
+    result.assert_outcomes(passed=2)
+
+
 def test_window_registries_are_cleared_between_tests(pytester: pytest.Pytester):
     pytester.makepyfile(
         """

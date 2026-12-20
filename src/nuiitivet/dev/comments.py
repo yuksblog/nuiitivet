@@ -22,12 +22,12 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Mapping, Optional
 
 from nuiitivet._interaction.perception import (
-    _visible_children,
     ancestors,
     describe_state,
     describe_tree,
     enclosing_container,
     intersecting_subtree,
+    visible_children,
     visible_rect,
 )
 
@@ -756,7 +756,7 @@ def _region_payload(
     described = _brief(container)
     described["path"] = _type_path(container)
     described["children"] = [
-        _brief(child) for child in _visible_children(container) if child is not None
+        _brief(child) for child in visible_children(container) if child is not None
     ]
     info["container"] = described
     info["contents"] = [

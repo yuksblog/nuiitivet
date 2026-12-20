@@ -14,6 +14,8 @@ class TransitionLifecycle:
     """Lifecycle facts for one transition tick.
 
     This model is design-agnostic and contains no visual policy.
+    ``progress`` runs from ``0.0`` and past ``1.0`` while the motion
+    overshoots.
     """
 
     phase: TransitionPhase

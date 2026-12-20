@@ -59,8 +59,10 @@ HELP: tuple[tuple[str, str], ...] = (
 def paint_layout_edit(app: Any, canvas: Any, width: int, height: int) -> None:
     """Paint layout-mode feedback over the just-painted tree.
 
-    Ghosts outlive the mode: an edit written just before leaving still needs
-    its ghost until the reload lands. All failures are swallowed.
+    Called from the live frame paths after the tree is painted, never from
+    ``App._render_snapshot``. Ghosts outlive the mode: an edit written just
+    before leaving still needs its ghost until the reload lands. All failures
+    are swallowed.
     """
     if not _overlays_enabled():
         return

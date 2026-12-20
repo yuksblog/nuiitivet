@@ -124,7 +124,6 @@ class DummyApp:
         self._last_image = None
         self._dirty = True
         self._last_hover_target = None
-        self._pressed_target = None
         self._pointer_capture_manager = PointerCaptureManager()
 
     def _render_to_png_bytes(self):
@@ -547,9 +546,9 @@ def test_pressed_capture_behavior_and_release():
     app.root = RootSingle(w)
     app._dirty = False
 
-    # Dispatch press: should set app._pressed_target
+    # Dispatch press: the pressed widget captures the pointer
     app_events.dispatch_mouse_press(app, 5, 5)
-    assert app._pressed_target is w
+    assert app._pointer_capture_manager.owner_of(1) is w
     assert PointerEventType.PRESS in w.events
     assert app._dirty is True
 
@@ -563,11 +562,11 @@ def test_pressed_capture_behavior_and_release():
     # no hover switching should occur (root has single widget)
     assert app._last_hover_target is None or app._last_hover_target is w
 
-    # Release should call mouse_release on the pressed widget and clear pressed_target
+    # Release should call mouse_release on the pressed widget and release the capture
     app._dirty = False
     app_events.dispatch_mouse_release(app, 200, 200)
     assert PointerEventType.RELEASE in w.events
-    assert app._pressed_target is None
+    assert app._pointer_capture_manager.owner_of(1) is None
     assert app._dirty is True
 
 
@@ -603,7 +602,7 @@ def test_mouse_press_bubbles_to_parent_widget():
 
     assert child.events == [PointerEventType.PRESS]
     assert parent.events == [PointerEventType.PRESS]
-    assert app._pressed_target is parent
+    assert app._pointer_capture_manager.owner_of(1) is parent
     assert app._dirty is True
 
 

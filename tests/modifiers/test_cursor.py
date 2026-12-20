@@ -14,7 +14,6 @@ from nuiitivet.widgets.clickable import Clickable
 from nuiitivet.widgets.editable_text import EditableText
 from nuiitivet.widgets.interaction import InteractionRegion
 from nuiitivet.widgets.text import TextBase as Text
-from nuiitivet.widgets.text_field import TextFieldBase
 
 
 def test_exported_from_modifiers_and_root() -> None:
@@ -84,9 +83,6 @@ def test_editable_text_shows_the_i_beam() -> None:
 
 
 def test_text_fields_show_the_i_beam_over_the_whole_field() -> None:
-    assert TextFieldBase().mouse_cursor is MouseCursor.TEXT
-    assert TextFieldBase(disabled=True).mouse_cursor is MouseCursor.DEFAULT
-
     field = TextField(label="Name")
     assert field.mouse_cursor is MouseCursor.TEXT
     field.disabled = True
