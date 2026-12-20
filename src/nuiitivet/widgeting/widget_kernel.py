@@ -298,6 +298,12 @@ class WidgetKernel:
 
     @property
     def last_rect(self) -> Optional[Rect]:
+        """The rect this widget was last painted at, in canvas coordinates; ``None`` before its first paint.
+
+        A layout no paint has followed leaves it stale: a settle and a test
+        harness lay the tree out without painting it. Code that asks where a
+        widget is reads :attr:`global_visual_rect` instead.
+        """
         return self._last_rect
 
     def set_last_rect(self, x: int, y: int, width: int, height: int) -> None:

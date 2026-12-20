@@ -16,6 +16,7 @@ The concept pages, whose diagrams need not draw a module homed on them:
 | --- | --- |
 | `_interaction/action.py` | DEV_BRIDGE |
 | `_interaction/perception.py` | DEV_BRIDGE |
+| `_interaction/tree.py` | DEV_BRIDGE |
 | `animation/animatable.py` | ANIMATION_SYSTEM |
 | `animation/converter.py` | ANIMATION_SYSTEM |
 | `animation/interpolate.py` | - |
@@ -77,6 +78,7 @@ The concept pages, whose diagrams need not draw a module homed on them:
 | `dev/navigation_snapshot.py` | HOT_RELOAD |
 | `dev/overlay_snapshot.py` | HOT_RELOAD |
 | `dev/patcher.py` | HOT_RELOAD |
+| `dev/perception.py` | - |
 | `dev/presets.py` | DEV_MODES |
 | `dev/profiling.py` | DEV_BRIDGE |
 | `dev/reloader.py` | HOT_RELOAD |

@@ -591,7 +591,8 @@ def click(
     of its layout rect -- or raw ``x`` / ``y`` root coordinates as a fallback.
 
     Raises:
-        ValueError: If neither an identifier nor explicit coordinates are given.
+        ValueError: If neither an identifier nor explicit coordinates are given,
+            or a modal window blocks this one.
         TargetNotFoundError: If the identifier matched nothing (or it has no rect).
         TargetNotVisibleError: If the target is scrolled out of view, covered,
             or on a page that is not shown.
@@ -680,7 +681,8 @@ def scroll(
 
     Raises:
         ValueError: If both deltas are zero, no target is given, the named
-            target is not a scroll region, or a modifier name is unknown.
+            target is not a scroll region, a modifier name is unknown, or a
+            modal window blocks this one.
         TargetNotFoundError: If the identifier matched nothing.
         TargetNotVisibleError: If the region is scrolled out of view, covered,
             or on a page that is not shown.
@@ -850,6 +852,9 @@ def type_text(
 
     A widget must be focused first (e.g. ``click`` a text field); with nothing
     focused the app has nowhere to route the text and ``handled`` is ``False``.
+
+    Raises:
+        ValueError: If a modal window blocks this one.
     """
     _require_not_modal_blocked(app, verb="type")
     handled = bool(app._dispatch_text(str(text)))
@@ -872,6 +877,9 @@ def press_key(
     listens on -- a backend delivers them along *both* routes, and only the
     motion one edits text. Holding ``shift`` makes the motion extend the
     selection, as it does under real input.
+
+    Raises:
+        ValueError: If a modifier name is unknown, or a modal window blocks this one.
     """
     _require_not_modal_blocked(app, verb="key")
     mask = resolve_modifiers(modifiers)

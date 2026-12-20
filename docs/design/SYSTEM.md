@@ -55,3 +55,4 @@ flowchart LR
   and the call route.
 - The app's process and the workers name each file of a site, and the call
   route, by a URL relative to the page.
+- The dev clients reach the app's process on the loopback address only.
