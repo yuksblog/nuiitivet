@@ -539,9 +539,9 @@ class BuilderHostMixin:
         # An ambient value read while building belongs to this host, not to
         # whichever widget was passed as the context: a change to it has to
         # rebuild what the build produced. See nuiitivet/theme/dependency.py.
-        push_theme_reader(self)
         build = self._build_function()
         probe = call_probe()
+        push_theme_reader(self)
         built: Optional[Widget] = None
         try:
             result = build() if probe is None else probe.call("build", build)

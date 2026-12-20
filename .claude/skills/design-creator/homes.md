@@ -136,7 +136,7 @@ The concept pages, whose diagrams need not draw a module homed on them:
 | `material/theme/theme_data.py` | MATERIAL |
 | `material/window.py` | MATERIAL |
 | `matplotlib/figure.py` | - |
-| `matplotlib/theme_data.py` | THEME |
+| `matplotlib/theme_data.py` | - |
 | `menubar/bar.py` | MENU_BAR |
 | `menubar/controller.py` | MENU_BAR |
 | `menubar/focus.py` | MENU_BAR |
@@ -144,7 +144,7 @@ The concept pages, whose diagrams need not draw a module homed on them:
 | `menubar/nsmenu.py` | MENU_BAR |
 | `menubar/slots.py` | MENU_BAR |
 | `menubar/style.py` | MENU_BAR |
-| `menubar/theme_data.py` | THEME |
+| `menubar/theme_data.py` | - |
 | `menus/model.py` | MENU_BAR |
 | `menus/nsmenu.py` | MENU_BAR |
 | `modifiers/absorb_pointer.py` | HIT_TESTING |
@@ -269,7 +269,7 @@ The concept pages, whose diagrams need not draw a module homed on them:
 | `runtime/window_sizing.py` | APP_WINDOW |
 | `scrolling/controller.py` | LAYOUT |
 | `scrolling/scrollbar_style.py` | - |
-| `scrolling/scrollbar_theme_data.py` | THEME |
+| `scrolling/scrollbar_theme_data.py` | - |
 | `testing/__init__.py` | - |
 | `testing/_contained.py` | TESTING |
 | `testing/_leaks.py` | TESTING |
@@ -288,7 +288,7 @@ The concept pages, whose diagrams need not draw a module homed on them:
 | `theme/resolver.py` | THEME |
 | `theme/theme.py` | THEME |
 | `theme/type_scale.py` | - |
-| `theme/types.py` | THEME |
+| `theme/types.py` | - |
 | `transition/engine.py` | ANIMATION_SYSTEM |
 | `transition/spec.py` | ANIMATION_SYSTEM |
 | `transition/stack.py` | ANIMATION_SYSTEM |
