@@ -49,14 +49,18 @@ An input modifier:
 
 - It takes its region from `ensure_interaction_region(widget)` and returns
   it
-- It reuses the region's node of its kind and replaces that node's
-  handlers; applying it again never stacks them
+- It reuses the region's node of its kind and replaces the handlers it gave
+  that node; applying it again never stacks them
+- A node the host built keeps its own handlers: the modifier adds its own
+  beside them through the node's `add_*` methods, takes them off at unmount
+  and puts them back at mount, never writing the node's private fields
 - A cursor goes through `follow_mouse_cursor()`, never a write to
   `mouse_cursor`
 - It holds no subscription: a `State` it is handed is followed by the region
   or the node while mounted
 - A modifier that reaches an existing host's `FocusNode` looks at the host
-  itself when it is any `InteractionHostMixin`
+  itself when it is any `InteractionHostMixin`, so the host stays one Tab
+  stop
 - A modifier that hides a subtree from Tab wraps it in a
   `FocusTraversalBlocker`
 - A modifier that hides a subtree from the pointer wraps it in a

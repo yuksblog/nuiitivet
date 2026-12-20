@@ -16,7 +16,6 @@ from nuiitivet.widgets.interaction import (
     FocusNode,
     InteractionHostMixin,
     ensure_interaction_region,
-    FocusChangeCallback,
     FocusSource,
 )
 
@@ -91,9 +90,6 @@ class TooltipBox(PopupBox):
         # Keyboard focus only: focus from a pointer press does not hold a tooltip.
         self._is_focused = False
         self._active_touch_pointer_id: Optional[int] = None
-        self._focus_node: Optional[FocusNode] = None
-        self._prev_focus_callback: Optional[FocusChangeCallback] = None
-        self._focus_callback_wrapper: Optional[FocusChangeCallback] = None
         self._user_dismissed: bool = False
         self._dismiss_reset_callback: Optional[Callable[[float], None]] = None
         self._install_interactions()
@@ -111,7 +107,6 @@ class TooltipBox(PopupBox):
         self._is_focused = False
         self._active_touch_pointer_id = None
         self._user_dismissed = False
-        self._restore_focus_callback()
         self._uninstall_interactions()
         super().on_unmount()
 
@@ -127,28 +122,10 @@ class TooltipBox(PopupBox):
 
         focus_node = region.get_node(FocusNode)
         if focus_node is None:
-            region.add_node(FocusNode(on_focus_change=self._on_focus_change))
-            return
-
-        if not isinstance(focus_node, FocusNode):
-            return
-        if focus_node._on_focus_change == self._on_focus_change:
-            # The node this box added when the anchor had none.
-            return
-        if self._focus_node is focus_node and self._focus_callback_wrapper is not None:
-            if focus_node._on_focus_change is self._focus_callback_wrapper:
-                return
-        prev_callback = focus_node._on_focus_change
-
-        def _chained(on: bool, source: FocusSource) -> None:
-            if prev_callback is not None:
-                prev_callback(on, source)
-            self._on_focus_change(on, source)
-
-        self._focus_node = focus_node
-        self._prev_focus_callback = prev_callback
-        self._focus_callback_wrapper = _chained
-        focus_node._on_focus_change = _chained
+            focus_node = FocusNode()
+            region.add_node(focus_node)
+        if isinstance(focus_node, FocusNode):
+            focus_node.add_focus_change_listener(self._on_focus_change)
 
     def _uninstall_interactions(self) -> None:
         if not isinstance(self._child, InteractionHostMixin):
@@ -157,16 +134,9 @@ class TooltipBox(PopupBox):
         region.remove_hover_listener(self._on_hover_change)
         region.remove_press_listener(self._on_press)
         region.remove_release_listener(self._on_release)
-
-    def _restore_focus_callback(self) -> None:
-        focus_node = self._focus_node
-        wrapper = self._focus_callback_wrapper
-        if focus_node is not None and wrapper is not None:
-            if focus_node._on_focus_change is wrapper:
-                focus_node._on_focus_change = self._prev_focus_callback
-        self._focus_node = None
-        self._prev_focus_callback = None
-        self._focus_callback_wrapper = None
+        focus_node = region.get_node(FocusNode)
+        if isinstance(focus_node, FocusNode):
+            focus_node.remove_focus_change_listener(self._on_focus_change)
 
     def _on_closed_externally(self) -> None:
         if self._is_hovered:

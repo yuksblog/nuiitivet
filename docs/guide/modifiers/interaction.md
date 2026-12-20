@@ -144,7 +144,7 @@ class FocusDemo(nv.ComposableWidget):
         super().__init__()
         self.is_focused = nv.State(False)
 
-    def _set_focused(self, focused: bool) -> None:
+    def _set_focused(self, focused: bool, source: nv.FocusSource) -> None:
         self.is_focused.value = focused
 
     def build(self):
@@ -164,6 +164,8 @@ class FocusDemo(nv.ComposableWidget):
 ```
 
 ![Focusable](../../assets/modifier_interaction_focusable.png)
+
+On a control that takes focus by itself, such as a button, `focusable` stays one Tab stop and the control handles each key first. Space and Enter press the button and never reach your `on_key`; every other key does.
 
 ## Blocking focus traversal
 

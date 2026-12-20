@@ -63,7 +63,7 @@ def test_non_traversable_node_still_focuses_and_receives_keys() -> None:
 
     widget = Clickable(traversable=False)
     node = _focus_node(widget)
-    node._on_key = _on_key
+    node.add_key_handler(_on_key)
     app = App(Window(content=Column([widget]))).main_window
 
     app.request_focus(node, FocusSource.KEYBOARD)

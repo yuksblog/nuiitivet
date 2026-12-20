@@ -3,7 +3,7 @@ from nuiitivet.runtime.window import Window
 from nuiitivet.widgeting.widget import Widget
 from nuiitivet.modifiers.focus import focusable
 from nuiitivet.widgets.box import Box
-from nuiitivet.widgets.interaction import FocusNode, InteractionRegion
+from nuiitivet.widgets.interaction import FocusNode, FocusSource, InteractionRegion
 
 
 class TestWidget(Widget):
@@ -134,3 +134,110 @@ def test_key_event_bubbling():
     assert parent_keys == ["b"]
 
     app.root.unmount()
+
+
+# --- handlers added to an existing node ----------------------------------------
+
+
+def _record(sink, name, result):
+    def handler(key, modifier_keys):
+        sink.append((name, key))
+        return result
+
+    return handler
+
+
+def test_added_key_handlers_run_after_the_nodes_own_in_the_order_added():
+    calls = []
+    node = FocusNode(on_key=_record(calls, "own", False))
+    node.add_key_handler(_record(calls, "first", False))
+    node.add_key_handler(_record(calls, "second", False))
+
+    assert node.handle_key_event("a", 0) is False
+    assert calls == [("own", "a"), ("first", "a"), ("second", "a")]
+
+
+def test_an_added_key_handler_that_consumes_stops_the_ones_after_it_and_the_parent():
+    calls = []
+    parent_keys = []
+    child = TestWidget().modifier(focusable())
+    parent = Box().modifier(focusable(on_key=_record(parent_keys, "parent", True)))
+    parent.add_child(child)
+    node = child.get_node(FocusNode)
+    node.add_key_handler(_record(calls, "first", True))
+    node.add_key_handler(_record(calls, "second", True))
+
+    assert node.handle_key_event("a", 0) is True
+    assert calls == [("first", "a")]
+    assert parent_keys == []
+
+
+def test_a_key_the_nodes_own_handler_consumes_reaches_no_added_handler():
+    calls = []
+    node = FocusNode(on_key=_record(calls, "own", True))
+    node.add_key_handler(_record(calls, "added", True))
+
+    assert node.handle_key_event("space", 0) is True
+    assert calls == [("own", "space")]
+
+
+def test_added_key_up_handlers_run_after_the_nodes_own_and_stop_on_consume():
+    calls = []
+    node = FocusNode(on_key_up=_record(calls, "own", False))
+    node.add_key_up_handler(_record(calls, "first", True))
+    node.add_key_up_handler(_record(calls, "second", True))
+
+    assert node.handle_key_release_event("a", 0) is True
+    assert calls == [("own", "a"), ("first", "a")]
+
+
+def test_added_focus_change_listeners_run_after_the_nodes_own():
+    calls = []
+    node = FocusNode(on_focus_change=lambda focused, source: calls.append(("own", focused)))
+    node.add_focus_change_listener(lambda focused, source: calls.append(("added", focused)))
+    host = InteractionRegion(TestWidget())
+    host.add_node(node)
+
+    node._set_focused(True, FocusSource.KEYBOARD)
+    node.notify_focus_source(FocusSource.POINTER)
+    node._set_focused(False)
+
+    assert calls == [
+        ("own", True),
+        ("added", True),
+        ("own", True),
+        ("added", True),
+        ("own", False),
+        ("added", False),
+    ]
+
+
+def test_a_removed_handler_is_not_called_and_adding_twice_keeps_one():
+    calls = []
+    node = FocusNode()
+    host = InteractionRegion(TestWidget())
+    host.add_node(node)
+    key = _record(calls, "key", False)
+    key_up = _record(calls, "key_up", False)
+
+    def focus(focused, source):
+        calls.append(("focus", focused))
+
+    for _ in range(2):
+        node.add_key_handler(key)
+        node.add_key_up_handler(key_up)
+        node.add_focus_change_listener(focus)
+    node.handle_key_event("a", 0)
+    node.handle_key_release_event("a", 0)
+    node._set_focused(True)
+    assert calls == [("key", "a"), ("key_up", "a"), ("focus", True)]
+
+    calls.clear()
+    node.remove_key_handler(key)
+    node.remove_key_up_handler(key_up)
+    node.remove_focus_change_listener(focus)
+    node.remove_key_handler(key)  # absent: does nothing
+    node.handle_key_event("a", 0)
+    node.handle_key_release_event("a", 0)
+    node._set_focused(False)
+    assert calls == []
