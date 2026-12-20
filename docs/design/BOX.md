@@ -54,8 +54,6 @@ flowchart LR
 
 - `widgets/box.py`, `rendering/background_renderer.py` and
   `rendering/skia/paint_cache.py` import no design system's package.
-- A `Box`'s `_bgcolor`, `_border_color`, `_border_width`, `_corner_radius`
-  and `_shadows` are written by the methods `widgets/box.py` defines alone.
 - The painter resolves each colour it draws through `Theme.of` on its box.
 - The painter draws nothing outside the box's rect but its shadows. The
   shadows stay inside the reach `shadow_outsets` measures for their layers.

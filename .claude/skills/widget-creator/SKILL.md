@@ -219,7 +219,6 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
   the Material widget that built it, outside `TextBase.__init__` and
   `Icon.__init__` in `material/icon.py`. Each write puts a new style object
   there and invalidates that text or icon
-- The `_type_scale` of a `TextBase` is written by `TextBase.__init__` alone
 
 ### 3. Registration
 

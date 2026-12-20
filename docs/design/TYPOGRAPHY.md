@@ -55,4 +55,3 @@ flowchart LR
   system's widget that built the text, to recolour it.
 - A recolour puts a new style object in `TextBase._style` and invalidates
   the text.
-- `TextBase._type_scale` is written by its constructor alone.
