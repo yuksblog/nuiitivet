@@ -254,8 +254,9 @@ class RasterSurface(Widget):
             return
         try:
             job = self._job(*size)
-        except Exception:
-            exception_once(logger, "raster_surface_draw_exc", "RasterSurface draw function raised")
+        except Exception as exc:
+            exception_once_per_exc(logger, "raster_surface_data_exc", "RasterSurface could not read its data")
+            report_contained(exc, owner=type(self).__name__, site="data read")
             return
         if self._in_thread:
             self._start_thread(job, size)

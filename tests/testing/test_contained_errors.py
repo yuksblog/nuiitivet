@@ -629,6 +629,29 @@ def test_a_raising_draw_function_reaches_the_test() -> None:
             host.layout(80, 40)
 
 
+class _RaisingData(State[int]):
+    """Data the app's own subclass fails to read once it is broken."""
+
+    broken = False
+
+    @property  # type: ignore[override, misc]
+    def value(self) -> int:
+        if self.broken:
+            raise ValueError("app code blew up")
+        return 0
+
+
+def test_a_raising_data_read_of_a_raster_surface_reaches_the_test() -> None:
+    data = _RaisingData(0)
+    surface = RasterSurface.draw(data, lambda *_args: None, width=80, height=40)
+    with mount(surface) as host:
+        host.layout(80, 40)
+        data.broken = True
+        surface.request_render()
+        with pytest.raises(ValueError, match="app code blew up"):
+            host.settle()
+
+
 async def test_a_raising_coroutine_draw_function_reaches_the_test() -> None:
     async def draw(*_args: Any) -> Any:
         _fail()
