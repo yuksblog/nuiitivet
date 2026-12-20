@@ -18,8 +18,8 @@ Targeting is by `key` at every level and the action verbs are the dev bridge's,
 so what you learn at any level carries to the others. This page covers the
 environment underneath all three.
 
-A ViewModel needs none of the three. [Testing a ViewModel](view_models.md)
-passes fakes to its constructor.
+A ViewModel needs none of the three. [Testing a ViewModel](view_models.md) passes fakes to its
+constructor.
 
 ## Why the isolation exists
 
@@ -41,10 +41,16 @@ signature — **the test that fails is not the test that is wrong**:
   callback and is never torn down leaves it armed; it fires in the middle of
   some later test, mutating widget state off the UI thread.
 
-The plugin ends both: around every test it installs a fresh
-[`HarnessClock`](#the-harness-clock) and resets the framework's process-global
-state. Disabling it re-opens both failure modes — do it only for a test that
-genuinely needs the real clock, and know what you are trading away.
+The plugin ends both: around every test it installs a fresh [`HarnessClock`](#the-harness-clock)
+and resets the framework's process-global state. Disabling it re-opens both
+failure modes — do it only for a test that genuinely needs the real clock, and
+know what you are trading away.
+
+Fonts are put back rather than reset, so your app's own fonts survive every
+test. A font the test registers with `nv.Fonts.register()` is dropped after
+it. A default family it sets with `nv.Fonts.set_default_family()` is put back
+after it. A font registered before the test starts, such as at your app's
+import, stays.
 
 ## The harness clock
 
@@ -52,11 +58,22 @@ genuinely needs the real clock, and know what you are trading away.
 the test **pumps** — on the test thread, deterministically, never on a timer
 thread.
 
+A `State` written on a worker thread takes the new value on the UI thread,
+through a zero-delay callback the write schedules. The test plays that callback
+with a pump:
+
 ```python
-def test_deferred_reset_fires_on_the_next_frame(nuiitivet_clock):
-    widget.pointer_leave()            # schedules a next-frame reset
-    nuiitivet_clock.pump_immediate()    # play it, on the test thread
-    assert widget.state.value == "idle"
+def import_files(status: nv.State[str]) -> None:
+    status.value = "done"                # on the worker thread
+
+
+def test_the_import_result_reaches_the_ui_thread(nuiitivet_clock):
+    status = nv.State("importing")
+    worker = threading.Thread(target=import_files, args=(status,))
+    worker.start()
+    worker.join()
+    nuiitivet_clock.pump_immediate()     # play the write, on the test thread
+    assert status.value == "done"
 ```
 
 The `nuiitivet_clock` fixture returns the installed clock, typed. Two pumps
@@ -74,11 +91,18 @@ exist because `delay == 0` is a different request:
 `None` when nothing is armed) let a test wait exactly as long as needed:
 
 ```python
-def test_debounce_delivers_after_its_delay(nuiitivet_clock):
-    field.text.value = "hel"
-    time.sleep(nuiitivet_clock.next_deadline)
+def test_the_search_runs_once_the_typing_settles(nuiitivet_clock):
+    query = nv.State("")
+    debounced = query.debounce(0.3)
+    searched: list[str] = []
+    debounced.subscribe(searched.append)
+
+    query.value = "hel"
+    wait = nuiitivet_clock.next_deadline
+    assert wait is not None              # the debounce armed its callback
+    time.sleep(wait)
     nuiitivet_clock.pump()
-    assert search.calls == 1
+    assert searched == ["hel"]
 ```
 
 ## Do not assert the absence of a timed effect
@@ -87,8 +111,8 @@ A synchronous test never pumps a delayed callback, so this passes whether the
 debounce works or was deleted outright:
 
 ```python
-field.text.value = "hel"
-assert search.calls == 0    # debounce not elapsed — or debounce broken
+query.value = "hel"
+assert searched == []    # debounce not elapsed — or debounce broken
 ```
 
 Assert the **presence** of the effect after making time pass (as in the
@@ -96,155 +120,145 @@ example above) instead. Two mechanisms back this rule up:
 
 - By default, a test that ends with callbacks **due and never pumped** gets a
   `NuiitivetClockWarning` naming each callback and where it was scheduled.
-- `@pytest.mark.nuiitivet(clock="strict")` **fails** the test if any callback
-  was armed and never fired. Callbacks the code under test explicitly
-  `unschedule`d are exempt — a debounce that re-arms by cancelling its
-  predecessor is behaving correctly. A green strict test looks like the
-  debounce example above: arm, elapse, pump, assert.
+- [`clock="strict"`](#fail-a-test-whose-timed-effect-never-fired) **fails** the test if any callback was armed and never fired.
 
-## Configuration
+## A callback that raised fails the test
 
-Everything above is on by default, for every test, with nothing to set up.
-Configuration exists only to *deviate* from that default, per test, through
-one marker: `@pytest.mark.nuiitivet(...)`.
+The framework catches an exception out of your callback and carries on. In a
+running app, one broken `on_click` must not take the frame down with it: the
+exception is logged, and the next frame paints.
 
-### `clock=` — which clock the test runs on
-
-**`clock="harness"` (the default).** The test gets a fresh `HarnessClock`:
-scheduled callbacks fire only when the test pumps. This is what every example
-above assumes.
-
-**`clock="strict"`.** Same harness clock, plus a check at the end of the test:
-if any callback was armed and never fired, the test **fails** instead of
-merely warning. Turn it on for a test whose *subject* is a timed effect — a
-debounce, an auto-dismiss — where "the callback never ran" must not pass
-silently. See [the strict example](#do-not-assert-the-absence-of-a-timed-effect)
-for what a passing strict test looks like.
-
-**`clock="real"`.** The plugin installs nothing and leaves whatever clock is
-already in place — with no backend running, that is the fallback clock, which
-fires callbacks on **background threads** at wall-clock time. This buys
-nothing except fidelity to the no-harness world, and it re-opens the race the
-harness exists to close: an assertion can now run *while* a timer fires on
-another thread. Reach for it only when a test is genuinely *about* real timer
-threads — testing a clock implementation itself, or thread interaction. If
-you only want a delayed callback to actually run, you do not need this:
-sleep and `pump()` instead. To install a clock of your own instead of
-inheriting the fallback, see [Testing outside the harness](clock.md).
-
-### `isolate=` — whether the process-global resets run
-
-**`isolate=True` (the default).** Around the test, the plugin resets the
-framework's process-global state — pending invalidations, the theme reader
-stack, the log-once registry, and so on — so the test neither inherits an
-earlier test's leftovers nor leaks its own. A font the test registers with
-`nv.Fonts.register()` is dropped after it. A default family it sets with
-`nv.Fonts.set_default_family()` is put back after it. A font registered before
-the test starts, such as at your app's import, stays.
-
-**`isolate=False`.** Those resets are skipped: the test sees whatever state
-earlier tests left behind, and whatever it corrupts stays corrupted for every
-test after it. There is almost no good reason to want this in an app suite;
-it exists for tests that examine the framework's global state across test
-boundaries on purpose. If a test only *reads* some global, the default
-already works — opting out is never required for that.
-
-### `leak_check=` — subscriptions that outlived their widget
-
-**`leak_check="error"` (the default).** At harness teardown, a subscription made
-during the test and never disposed fails the test, naming the line that created
-it. This is the framework's most common bug class and it is silent where it is
-introduced, so the check is on by default; [Testing a
-widget](widgets.md#subscriptions-are-checked-for-you) covers what it reports and
-how to fix it.
-
-**`leak_check="warn"`.** The same report as a warning. Useful while working
-through an existing suite that has leaks in it.
-
-**`leak_check="off"`.** No check. For a subscription that genuinely outlives its
-widget — not for one you have not read.
-
-### `callback_errors=` — a callback that raised where nobody was looking
-
-The framework catches exceptions out of your callbacks and carries on. That is
-deliberate and it is not going to change: in a running app, one broken `on_click`
-must not take the frame down with it. The exception is logged and the next frame
-paints.
-
-In a test that same containment is the problem:
+In a test, that containment hides the failure:
 
 ```python
 def _save(self) -> None:
     self.status.value = "saving"
-    self._client.put(self.form)      # raises
+    self._client.put(self.form)      # raises ConnectionError
     self.status.value = "saved"
 
 app.click(key="save")
 assert app.get(key="status").text != "saved"    # passes, for the wrong reason
 ```
 
-The handler stopped on line two, the tree never updated, and the assertion read
-that absence as success — so the test is green and the feature is broken.
+The handler stopped on its second line, and the status stayed at "saving". The
+assertion read that as success, so the test is green and the feature is broken.
 
-**`callback_errors="error"` (the default).** The exception reaches the test, at
-the verb that caused it:
+Under `mount()` or `AppHarness`, the action that ran your callback raises its
+exception:
 
 ```python
-with pytest.raises(RuntimeError):
+with pytest.raises(ConnectionError):
     app.click(key="save")
 ```
 
-It arrives **as itself** — a `ValueError` stays a `ValueError` — with the
-traceback pointing at the line inside your callback, and a note naming the
-widget and the containment it came out of. An `async def` handler has behaved
-this way since `idle()` shipped; this is the same guarantee for the
-synchronous half. It covers each callback the framework calls for you, such as
-`on_click`, `build()` and a `State` subscriber.
+It arrives **as itself**: a `ValueError` stays a `ValueError`. The traceback
+points at the line inside your callback. A note names the widget and the place
+the framework caught it. This holds for each callback the framework calls for
+you, such as `on_click`, `build()` and a `State` subscriber.
 
 Where it surfaces depends on when the callback runs. A synchronous handler has
 finished raising by the time the action returns, so `click()`, `hover()`,
 `type()`, `key()`, `scroll()`, `resize()` and `settle()` all raise. Anything
-that only fails later — an async handler, a dispose callback at unmount —
-surfaces at the next `await idle()`, `await wait_for(...)`, or at teardown.
+that fails later, such as an async handler or a dispose callback at unmount,
+surfaces at the next `await idle()`, at the next `await wait_for(...)`, or at
+teardown.
 
-**`callback_errors="warn"`.** Nothing raises; every contained failure is
-collected and reported once, as a single warning at teardown. Useful while
-working through an existing suite.
+A test that has already failed still gets the report, as a warning rather than a
+second failure. A callback that raised is usually *why* the assertion below it
+failed.
 
-**`callback_errors="off"`.** No sink is installed at all, so the framework
-behaves exactly as it does in production. This is what a test that asserts *on*
-the containment wants — "a raising handler does not break the widget next to it"
-is a real thing to test, and it cannot be written with the check on.
+## Changing the defaults
 
-One deliberate difference from `leak_check`: if your test has **already failed**,
-the leak check stands down, but this one still reports — as a warning rather than
-a second failure. A callback that raised is usually *why* the assertion below it
-failed, so hiding it would hide the answer.
+One marker, `@pytest.mark.nuiitivet(...)`, changes a default for one test.
 
-### Combining and scoping
+### Fail a test whose timed effect never fired
 
-The arguments are independent and combine freely. Stacked markers merge
-their keyword arguments (nearest to the function wins per key), so a
-file-wide `pytestmark` and a per-test marker compose:
+Without a marker, a test whose debounce never fires can still pass: the
+callback left armed only warns, and only once it is due. Mark the test
+`clock="strict"` to fail it instead:
 
 ```python
-pytestmark = pytest.mark.nuiitivet(clock="strict")   # whole file is strict
+@pytest.mark.nuiitivet(clock="strict")
+def test_the_search_runs_once_the_typing_settles(nuiitivet_clock):
+    ...
+```
 
-@pytest.mark.nuiitivet(isolate=False)                # this test: strict AND unisolated
+A debounce that the next keystroke restarted does not count as never fired.
+
+### Run a test on real timer threads
+
+Mark the test `clock="real"` only when it is about real timer threads, such as
+a test of a clock you wrote. A debounce then fires on its own, on another
+thread, sometimes in the middle of an assertion.
+
+A test that asks for `nuiitivet_clock` then fails. Building a harness in it
+raises `RuntimeError`. To install a clock of your own in place of the fallback,
+see [Testing outside the harness](clock.md).
+
+### Keep the state earlier tests left
+
+Mark the test `isolate=False` only when it examines the framework's global state
+across tests on purpose. The test sees what earlier tests left behind, and what
+it changes stays for every later test. A test that only reads a global needs no
+opt-out.
+
+### Keep a subscription that outlives its widget
+
+A subscription made during the test and never disposed fails it at harness
+teardown, naming the line that created it. [Testing a widget](widgets.md#subscriptions-are-checked-for-you) covers the
+report and the fix. A test that has already failed gets no such report. A
+subscription meant to outlive its widget takes `leak_check="off"`. Read the
+report before you turn the check off.
+
+### Test that a raising callback is contained
+
+A test about the containment itself, such as "a raising handler leaves the
+screen working", needs the production behaviour. Mark it
+`callback_errors="off"`. The click then raises nothing:
+
+```python
+@pytest.mark.nuiitivet(callback_errors="off")
+def test_a_failed_save_leaves_the_status_at_saving(nuiitivet_app):
+    app = nuiitivet_app(EditorScreen(), size=(400, 300))
+    app.click(key="save")
+    assert app.get(key="status").text == "saving"
+```
+
+### Work through a suite that leaks or raises
+
+An existing suite can hold many leaks and raising callbacks when it first runs
+under the plugin. `"warn"` turns each failure into a warning, so the suite runs
+while you fix them one at a time:
+
+```toml
+[tool.nuiitivet.testing]
+leak_check = "warn"
+callback_errors = "warn"
+```
+
+With `callback_errors="warn"`, an action raises nothing. Every callback that
+raised is listed in one warning at teardown.
+
+### Apply a change to a file or the whole suite
+
+A file-wide `pytestmark` and a per-test marker combine, the nearest winning per
+key:
+
+```python
+pytestmark = pytest.mark.nuiitivet(clock="strict")   # the whole file is strict
+
+@pytest.mark.nuiitivet(isolate=False)                # this test: strict and unisolated
 def test_cross_test_bookkeeping():
     ...
 ```
 
-Suite-wide defaults live in `pyproject.toml`, overridden per test by the
-marker:
+Put a suite-wide default in `pyproject.toml`. Its keys are the marker's
+arguments:
 
 ```toml
 [tool.nuiitivet.testing]
-clock = "harness"    # "harness" (default) | "strict" | "real"
-isolate = true
-wait_timeout = 1.0   # default seconds for wait_for() and idle()
-leak_check = "error" # "error" (default) | "warn" | "off"
-callback_errors = "error"   # "error" (default) | "warn" | "off"
+clock = "strict"
+wait_timeout = 2.0   # default seconds for wait_for() and idle()
 ```
 
 ## Async tests
@@ -262,8 +276,7 @@ The plugin creates a fresh event loop for the test, runs the coroutine to
 completion on it, and closes the loop afterwards. Any task the test left
 pending is cancelled before the loop closes, so a forgotten background task
 cannot warn (or fire) outside its test. The loop runs in **real time** — the
-[harness clock](#the-harness-clock) controls the framework's scheduled
-callbacks, not asyncio's.
+[harness clock](#the-harness-clock) controls the framework's scheduled callbacks, not asyncio's.
 
 If your suite already uses a dedicated async plugin, nothing changes:
 
@@ -295,3 +308,8 @@ Tests must run **one at a time in one thread**. Plain pytest does that, and
 Thread-parallel plugins (`pytest-parallel` and similar) are refused with an
 error: everything above is process-global, so concurrent tests in one process
 would race on it. This is a property of the framework, not of the plugin.
+
+## Next Steps
+
+- [Testing a ViewModel](view_models.md)
+- [Guides](../index.md)

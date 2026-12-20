@@ -2,14 +2,14 @@
 
 ## Testing
 
-The test harness lets an app's tests mount a widget or run a screen with no
-window on screen, on the test's own thread. It reports what a test would
-otherwise pass over: a callback that raised, a subscription left open, work
-the test never waited for.
+Testing lets an app's tests mount a widget or run a screen with no window on
+screen, on the test's own thread. It reports what a test would otherwise pass
+over: a callback that raised, a subscription left open, work the test never
+waited for.
 
 ### Structure
 
-The roles of the test harness, and who reaches whom.
+The roles of testing, and who reaches whom.
 
 ```mermaid
 flowchart LR
@@ -18,7 +18,7 @@ flowchart LR
     aio[the asyncio loop]
     app[the app under test]
     core[the interaction core]
-    subgraph T[the test harness]
+    subgraph T[testing]
         plugin["testing/<br>plugin.py"]
         harnesses[the harnesses]
         clock["testing/<br>clock.py"]
@@ -26,8 +26,7 @@ flowchart LR
     end
 
     tests <--> T
-    app <--> T
-    T --> state & aio & core
+    T --> state & aio & core & app
     core --> app
     plugin --> harnesses & clock & trackers
     harnesses --> clock & trackers
@@ -43,9 +42,9 @@ flowchart LR
 | `testing/clock.py` | `HarnessClock`, the clock that runs its callbacks only when a test or a harness pumps it, on the thread that pumps |
 | the trackers | what records, during a test, the tasks the framework starts, the failures it contains and every subscription made, for a harness to wait on or report: `testing/_tasks.py`, `testing/_contained.py` and `testing/_leaks.py` |
 | the tests | pytest and the app's own tests, the test functions and their fixtures |
-| the module-level state | the framework's module-level slots, containers and switches that `testing/` installs its clock, its subscription tracker, its task observer and its error sink in or resets, such as those of `observable/runtime.py`, `widgeting/callbacks.py` and `common/contained.py` ([OBSERVABLE.md](OBSERVABLE.md), [ERROR_HANDLING.md](ERROR_HANDLING.md)) |
+| the module-level state | the framework's module-level hooks, switches, containers and registries that `testing/` installs its clock, its subscription tracker, its task observer and its error sink in, saves and restores, or clears, such as those of `observable/runtime.py`, `common/contained.py` and `rendering/skia/font.py` ([OBSERVABLE.md](OBSERVABLE.md), [ERROR_HANDLING.md](ERROR_HANDLING.md), [TYPOGRAPHY.md](TYPOGRAPHY.md)) |
 | the asyncio loop | asyncio's event loop, which runs the tasks the framework starts |
-| the app under test | what a harness builds or mounts, which asks its host for a frame and arms its timers on the installed clock: the app with its window, its navigator and its overlay, or the scope one widget is mounted in, with the framework code they run, such as `material/app.py`, `runtime/window.py` and `widgeting/view_model.py` ([MATERIAL.md](MATERIAL.md), [APP_WINDOW.md](APP_WINDOW.md), [VIEW_MODEL.md](VIEW_MODEL.md)) |
+| the app under test | the screen or the widget a test hands a harness, with the framework code that runs it: such as `material/app.py`, `runtime/window.py` and `widgeting/view_model.py` ([MATERIAL.md](MATERIAL.md), [APP_WINDOW.md](APP_WINDOW.md), [VIEW_MODEL.md](VIEW_MODEL.md)) |
 | the interaction core | the verbs, the settle and the queries a harness shares with the dev bridge: `_interaction/action.py` and `_interaction/perception.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 
 ### Sequence
@@ -60,8 +59,11 @@ sequenceDiagram
     participant P as testing/<br>plugin.py
     participant H as the harnesses
     participant K as the trackers
+    participant S as the module-level state
 
     T->>P: sets up the test
+    P->>S: saves the hooks, the switches and the font registry
+    P->>S: clears the containers
     P->>K: starts tracking the subscriptions
     T->>P: builds a harness through a fixture
     P->>H: builds the harness
@@ -69,9 +71,13 @@ sequenceDiagram
     P->>H: closes each harness a fixture built
     H->>K: runs the leak check
     T->>P: tears down the test
-    P->>H: closes each harness the test left open
-    H->>K: runs the leak check
+    opt a harness was left open
+        P->>H: closes each harness the test left open
+        H->>K: runs the leak check
+    end
     P->>K: stops tracking the subscriptions
+    P->>S: clears the containers
+    P->>S: restores the hooks, the switches and the font registry
 ```
 
 ### Rules
@@ -85,10 +91,11 @@ sequenceDiagram
 - Each hook or switch that a framework module keeps at module level and a
   test can set, the clock and the subscription tracker aside, is saved by
   `testing/plugin.py` before a test without `isolate=False`, and restored
-  after it.
+  after every harness of the test has closed.
 - `_FONT_REGISTRY` of `rendering/skia/font.py`, which an app fills at
   import or at startup, is copied by `testing/plugin.py` before a test
-  without `isolate=False`, and put back in place after it.
+  without `isolate=False`, and put back in place after every harness of the
+  test has closed.
 - `testing/plugin.py` starts tracking a test's subscriptions before the
   test's own fixtures run, and stops after every harness of the test has
   run its leak check.
