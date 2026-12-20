@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List, Tuple
 
 from nuiitivet.common.logging_once import exception_once
 from nuiitivet.observable import batch
-from nuiitivet.input.events import FileDropEvent, InputHandler, InputKind
+from nuiitivet.input.events import FileDropEvent
 from nuiitivet.input.pointer import PointerEvent, PointerEventType
 
 
@@ -15,41 +14,22 @@ _logger = logging.getLogger(__name__)
 
 
 class InputHubMixin:
-    """Allows widgets to register layered input hooks per channel.
+    """Delivers pointer, scroll and file-drop events to a widget's handlers.
 
     Keys, text and focus reach a widget through its ``FocusNode``, not here.
     """
 
-    INPUT_PRIORITY: Tuple[InputKind, ...] = ("pointer", "scroll")
-
-    def __init__(self, *args, **kwargs) -> None:  # type: ignore[override]
-        super().__init__(*args, **kwargs)
-        self._input_hooks: Dict[InputKind, List[InputHandler]] = {kind: [] for kind in self.INPUT_PRIORITY}
-
-    # --- Hook registration -------------------------------------------------
-    def register_input_hook(self, kind: InputKind, handler: InputHandler, *, prepend: bool = False) -> InputHandler:
-        hooks = self._input_hooks.setdefault(kind, [])
-        if prepend:
-            hooks.insert(0, handler)
-        else:
-            hooks.append(handler)
-        return handler
-
     # --- Pointer delivery --------------------------------------------------
     def dispatch_pointer_event(self, event: PointerEvent) -> bool:
-        """Offer ``event`` to this widget's hooks, then to its own handler; return whether it was taken.
+        """Offer ``event`` to this widget's handlers; return whether it was taken.
 
+        A scroll goes to ``on_scroll_event`` first, then to ``on_pointer_event``.
         The derivations the event's State writes reach recompute once it is handled.
         """
         with batch():
-            handled = False
-            if event.type == PointerEventType.SCROLL:
-                handled = self._dispatch_input("scroll", event)
-                if not handled:
-                    handled = bool(self.on_scroll_event(event))
-            if handled:
+            if event.type == PointerEventType.SCROLL and self.on_scroll_event(event):
                 return True
-            return self._dispatch_input("pointer", event) or bool(self.on_pointer_event(event))
+            return bool(self.on_pointer_event(event))
 
     def on_pointer_event(self, event: PointerEvent) -> bool:  # pragma: no cover - default no-op
         return False
@@ -67,20 +47,14 @@ class InputHubMixin:
         """Whether this widget handles pointer/scroll input, so hit-testing catches it.
 
         Drives the ``auto`` hit-test default: a widget is interactive
-        when it overrides ``on_pointer_event`` / ``on_scroll_event`` or has a
-        registered pointer/scroll input hook. This keeps low-level input widgets
-        (e.g. scrollables) and modifier-attached handlers catching even when they
-        paint nothing themselves.
+        when it overrides ``on_pointer_event`` / ``on_scroll_event``. This keeps
+        low-level input widgets (e.g. scrollables) and modifier-attached handlers
+        catching even when they paint nothing themselves.
         """
         cls = type(self)
         if cls.on_pointer_event is not InputHubMixin.on_pointer_event:
             return True
-        if cls.on_scroll_event is not InputHubMixin.on_scroll_event:
-            return True
-        hooks = getattr(self, "_input_hooks", None)
-        if hooks and (hooks.get("pointer") or hooks.get("scroll")):
-            return True
-        return False
+        return cls.on_scroll_event is not InputHubMixin.on_scroll_event
 
     def on_scroll_event(self, event: PointerEvent) -> bool:  # pragma: no cover - default no-op
         return False
@@ -94,6 +68,16 @@ class InputHubMixin:
         return False
 
     def capture_pointer(self, event: PointerEvent) -> bool:
+        """Send the later events of ``event``'s pointer to this widget; return whether it captured.
+
+        A widget unmounted, or in its unmount, captures nothing.
+
+        Args:
+            event: The event whose pointer is captured.
+        """
+        # The unmount cancels the captures before its last hooks run.
+        if getattr(self, "_unmounting", False) or getattr(self, "_unmounted", False):
+            return False
         manager = self._pointer_manager()
         if manager is None:
             return False
@@ -138,24 +122,6 @@ class InputHubMixin:
             )
 
     # --- Helpers -----------------------------------------------------------
-    def _dispatch_input(self, kind: InputKind, payload: Any) -> bool:
-        handlers = self._input_hooks.get(kind, [])
-        for handler in handlers:
-            try:
-                if handler(payload):
-                    return True
-            except Exception:
-                exception_once(
-                    _logger,
-                    f"widget_input_dispatch_input_exc:{kind}",
-                    "Exception in input hook: kind=%s handler=%r payload_type=%s",
-                    kind,
-                    handler,
-                    type(payload).__name__,
-                )
-                continue
-        return False
-
     def _pointer_manager(self):  # pragma: no cover - helper
         app = getattr(self, "_app", None)
         if app is None:

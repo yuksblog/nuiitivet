@@ -94,9 +94,7 @@ The concept pages, whose diagrams need not draw a module homed on them:
 | `dev/startup_calls.py` | HOT_RELOAD |
 | `dev/toolbar.py` | DEV_MODES |
 | `dev/watcher.py` | HOT_RELOAD |
-| `input/codes.py` | - |
-| `input/pointer.py` | - |
-| `input/shortcut.py` | - |
+| `input/` | - |
 | `layout/alignment.py` | - |
 | `layout/collapsible.py` | LAYOUT |
 | `layout/column.py` | LAYOUT |

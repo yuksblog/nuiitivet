@@ -62,7 +62,6 @@ class _FakeApp:
         self._hit_target = hit_target
         self._focused_node = None
         self._focused_target = None
-        self._pressed_target = None
         self._pointer_capture_manager = None
         self._primary_pointer_id = 1
         self.root = MagicMock()
@@ -194,8 +193,7 @@ def test_click_on_sibling_inside_host_keeps_focus_on_focused_descendant() -> Non
     assert editable.state.focused is True
 
     # The press is delivered to the icon but consumed (handled) by the
-    # parent TextField — that is what _pressed_target reflects in real
-    # dispatch.
+    # parent TextField, as in real dispatch.
     with patch(
         "nuiitivet.runtime.app_events._deliver_pointer_event",
         return_value=tf,

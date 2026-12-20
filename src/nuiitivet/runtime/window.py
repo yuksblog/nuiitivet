@@ -2847,7 +2847,6 @@ class Window:
         self._focused_target = None
         self._last_hover_target = None
         self._apply_mouse_cursor(MouseCursor.DEFAULT)
-        self._pressed_target = None
         manager = getattr(self, "_pointer_capture_manager", None)
         if manager is not None:
             try:
