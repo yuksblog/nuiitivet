@@ -226,10 +226,10 @@ The concept pages, whose diagrams need not draw a module homed on them:
 | `rendering/visual_bounds.py` | - |
 | `runtime/app.py` | APP_WINDOW |
 | `runtime/app_events.py` | INTERACTION_ARCHITECTURE |
-| `runtime/chrome.py` | APP_WINDOW |
+| `runtime/chrome.py` | - |
 | `runtime/gc_pacing.py` | RENDERING_PIPELINE |
 | `runtime/pointer.py` | INTERACTION_ARCHITECTURE |
-| `runtime/protocols.py` | APP_WINDOW |
+| `runtime/protocols.py` | - |
 | `runtime/proxy.py` | APP_WINDOW |
 | `runtime/semantics_tree.py` | ACCESSIBILITY |
 | `runtime/shortcut_dispatch.py` | KEYBOARD_SHORTCUTS |
@@ -237,7 +237,7 @@ The concept pages, whose diagrams need not draw a module homed on them:
 | `runtime/title_bar.py` | APP_WINDOW |
 | `runtime/ui_scale.py` | UI_SCALE |
 | `runtime/window.py` | APP_WINDOW |
-| `runtime/window_sizing.py` | APP_WINDOW |
+| `runtime/window_sizing.py` | - |
 | `scrolling/controller.py` | LAYOUT |
 | `scrolling/scrollable_style.py` | - |
 | `scrolling/scrollbar_behavior.py` | - |

@@ -228,6 +228,20 @@ class Navigator(ComposableWidget):
         """Return whether a screen below the topmost one exists."""
         return self._stack.can_pop(min_elements=1)
 
+    def add_top_screen(self) -> Widget | None:
+        """Add the top screen to the children, so it mounts with the navigator.
+
+        Otherwise a screen of the initial stack joins the children when the
+        navigator first reaches it, such as at its first paint, after the
+        mount. A window sized by its content calls this
+        before the mount, so the screen it measures is mounted.
+
+        Returns:
+            The top screen, or ``None`` when the stack is empty.
+        """
+        route = self._top_route()
+        return None if route is None else self._route_widget(route)
+
     def build(self) -> Widget:
         return self
 

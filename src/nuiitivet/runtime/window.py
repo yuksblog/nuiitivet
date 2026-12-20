@@ -392,9 +392,7 @@ class Window:
 
         initial_route_widget: Widget | None = None
         try:
-            top_route = navigator._stack.top()  # type: ignore[attr-defined]
-            if top_route is not None:
-                initial_route_widget = navigator._route_widget(top_route)  # type: ignore[attr-defined]
+            initial_route_widget = navigator.add_top_screen()
         except Exception:
             exception_once(logger, "navigator_route_widget_prime_exc", "Failed to prime initial route widget")
 
@@ -911,13 +909,7 @@ class Window:
         navigator = self._navigator
         if navigator is not None:
             try:
-                request_back = getattr(navigator, "request_back", None)
-                if callable(request_back):
-                    handled = bool(await request_back())
-                    return handled
-                if navigator.can_pop():
-                    navigator.pop()
-                    return True
+                return bool(await navigator.request_back())
             except Exception:
                 exception_once(logger, "app_navigator_back_exc", "Navigator back handling failed")
         return False

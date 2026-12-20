@@ -26,10 +26,9 @@ class WindowDragArea(InteractionRegion):
         self.add_node(self._draggable)
 
     def notify_window_moved(self, dx: float, dy: float) -> None:
-        """Notify that the window has moved, so we can adjust internal drag state."""
-        # Adjust the last position of the draggable node to account for window movement.
-        # If the window moves by (dx, dy), the mouse position relative to the window
-        # moves by (-dx, -dy). We update _last_pos so the next delta calculation is correct.
-        if self._draggable._last_pos is not None:
-            lx, ly = self._draggable._last_pos
-            self._draggable._last_pos = (lx - dx, ly - dy)
+        """Take a move of the OS window by ``(dx, dy)`` logical pixels into the drag.
+
+        The pointer, relative to the window, moved by ``(-dx, -dy)``; the next
+        drag delta leaves that move out.
+        """
+        self._draggable.shift_drag_origin(-dx, -dy)
