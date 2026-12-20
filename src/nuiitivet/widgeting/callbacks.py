@@ -62,11 +62,12 @@ class UnschedulableAsyncWork(BaseException):
 
 
 class PendingTask:
-    """Async work spawned before the event loop runs.
+    """Async work spawned while no event loop runs.
 
     The runner starts it as a task when it enters the loop, in spawn order.
     Until then ``cancel()`` closes the coroutine, so the work never runs, and
-    ``done()`` reports that. Once started, both forward to the task.
+    ``done()`` reports that. Once started, both forward to the task. Work
+    spawned after a run has ended comes back already closed.
     """
 
     __slots__ = ("_coro", "_owner_name", "_task", "_closed", "_done_callbacks")
@@ -137,6 +138,10 @@ class PendingTask:
 #: on entering the loop, or when it knows no loop will come.
 _pending: list[PendingTask] = []
 
+#: Set from the end of a run until the next run starts: no loop is coming for
+#: work spawned then, so it is closed at once instead of joining ``_pending``.
+_pending_refused = False
+
 
 def spawn_task(
     coro: "Coroutine[Any, Any, Any]", *, owner_name: str = "<unknown>"
@@ -150,8 +155,10 @@ def spawn_task(
 
     Returns:
         The scheduled task, or a :class:`PendingTask` when no event loop is
-        running yet. Callers that need to cancel the work later (e.g. on
-        unmount) should keep it.
+        running. That one waits for the next run's loop, or, between the end
+        of a run and the start of the next (see :func:`refuse_pending_tasks`),
+        is closed at once and logged once per owner. Callers that need to
+        cancel the work later (e.g. on unmount) should keep it.
 
     Raises:
         UnschedulableAsyncWork: No running loop, *and* a test harness is
@@ -172,7 +179,10 @@ def spawn_task(
                 "real loop, exactly as production does."
             )
         pending = PendingTask(coro, owner_name)
-        _pending.append(pending)
+        if _pending_refused:
+            _drop(pending)
+        else:
+            _pending.append(pending)
         return pending
     task = loop.create_task(coro)
     for observe in tuple(_task_observers):
@@ -195,19 +205,45 @@ def start_pending_tasks() -> None:
 
 
 def drop_pending_tasks() -> None:
-    """Close the work spawned before the loop ran, because no loop will run it.
+    """Close the work waiting for a loop, because no loop will run it.
 
     Logged once per owner.
     """
     pending, _pending[:] = list(_pending), []
     for item in pending:
-        item._close()
-        warning_once(
-            logger,
-            f"unschedulable_async_work:{item.owner_name}",
-            "Async work from %s was dropped: no event loop ran.",
-            item.owner_name,
-        )
+        _drop(item)
+
+
+def allow_pending_tasks() -> None:
+    """Keep the work spawned with no running loop for :func:`start_pending_tasks`, as before the first run.
+
+    Called by a backend as its run starts, and by ``App()`` before it opens
+    its main window. Ends :func:`refuse_pending_tasks`.
+    """
+    global _pending_refused
+    _pending_refused = False
+
+
+def refuse_pending_tasks() -> None:
+    """Close the work waiting for a loop, and from now on the work spawned with no running loop.
+
+    Called by a backend whose loop ends, as the last step of its cleanup
+    after the loop. Lasts until :func:`allow_pending_tasks`. Logged once per
+    owner.
+    """
+    global _pending_refused
+    _pending_refused = True
+    drop_pending_tasks()
+
+
+def _drop(item: PendingTask) -> None:
+    item._close()
+    warning_once(
+        logger,
+        f"unschedulable_async_work:{item.owner_name}",
+        "Async work from %s was dropped: no event loop will run it.",
+        item.owner_name,
+    )
 
 
 # ---------------------------------------------------------------------------

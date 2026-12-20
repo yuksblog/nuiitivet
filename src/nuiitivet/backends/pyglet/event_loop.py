@@ -109,7 +109,7 @@ class ResponsiveEventLoop(pyglet.app.EventLoop):
 
         Under the synchronous loop no async handler runs: work spawned before
         it is dropped as it starts, and work spawned during it is dropped when
-        the runner's loop ends.
+        the runner's cleanup after the loop is over.
         """
         raw = os.environ.get("NUIITIVET_PYGLET_SYNC", "").strip().lower()
         use_sync = raw in {"1", "true", "yes", "on", "enable", "enabled"}

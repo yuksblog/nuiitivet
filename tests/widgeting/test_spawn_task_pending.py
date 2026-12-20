@@ -16,8 +16,10 @@ import pytest
 from nuiitivet.widgeting import callbacks
 from nuiitivet.widgeting.callbacks import (
     PendingTask,
+    allow_pending_tasks,
     drop_pending_tasks,
     invoke_event_handler,
+    refuse_pending_tasks,
     spawn_task,
     start_pending_tasks,
 )
@@ -107,7 +109,7 @@ def test_drop_closes_the_work_and_logs_once(caplog, recwarn) -> None:
 
     assert task.done() is True
     assert callbacks._pending == []
-    assert "Async work from dropped was dropped: no event loop ran." in caplog.text
+    assert "Async work from dropped was dropped: no event loop will run it." in caplog.text
     assert not [w for w in recwarn.list if issubclass(w.category, RuntimeWarning)]
 
 
@@ -124,6 +126,52 @@ def test_a_handler_dropped_before_the_loop_leaves_no_unawaited_coroutine(recwarn
 
     task.cancel()
 
+    assert ran == []
+    assert not [w for w in recwarn.list if issubclass(w.category, RuntimeWarning)]
+
+
+def test_refuse_drops_the_waiting_work_and_what_is_spawned_until_allowed(caplog, recwarn) -> None:
+    """After a run has ended no loop is coming, until the next run starts."""
+    ran: list[str] = []
+    warnings.simplefilter("always")
+    waiting = _spawn(ran, "waiting")
+
+    with caplog.at_level(logging.WARNING, logger=callbacks.__name__):
+        refuse_pending_tasks()
+        late = _spawn(ran, "late")
+
+    assert waiting.done() is True
+    assert late.done() is True
+    assert late.cancel() is False
+    assert callbacks._pending == []
+    assert "Async work from late was dropped: no event loop will run it." in caplog.text
+
+    allow_pending_tasks()
+    kept = _spawn(ran, "kept")
+
+    async def _enter_loop() -> None:
+        start_pending_tasks()
+        await asyncio.sleep(0)
+
+    asyncio.run(_enter_loop())
+    assert ran == ["kept"]
+    assert kept.done() is True
+    assert not [w for w in recwarn.list if issubclass(w.category, RuntimeWarning)]
+
+
+def test_a_handler_spawned_after_a_run_leaves_no_unawaited_coroutine(recwarn) -> None:
+    """The handler's own coroutine is nested inside the wrapper the refusal closes."""
+    ran = []
+    warnings.simplefilter("always")
+
+    async def _handler() -> None:  # pragma: no cover - never started
+        ran.append(True)
+
+    refuse_pending_tasks()
+    task = invoke_event_handler(_handler, error_key="test", error_msg="test handler", owner_name="test")
+
+    assert isinstance(task, PendingTask)
+    assert task.done() is True
     assert ran == []
     assert not [w for w in recwarn.list if issubclass(w.category, RuntimeWarning)]
 
