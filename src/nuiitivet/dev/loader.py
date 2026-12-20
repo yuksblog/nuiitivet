@@ -79,7 +79,10 @@ def _derive_module_name(file_path: Path) -> tuple[str, Path]:
 
 
 def load_app_module(target: str, *, is_module: bool) -> LoadedApp:
-    """Import the user's app module under a stable, reloadable name.
+    """Import the user's app module under its real name, never as ``__main__``.
+
+    A reload finds the module in ``sys.modules`` under that name, and
+    importing it does not run its ``if __name__ == "__main__"`` block.
 
     Args:
         target: A file path (``is_module=False``) or a dotted module name

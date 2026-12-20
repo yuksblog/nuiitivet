@@ -177,6 +177,7 @@ class HotReloadController:
 
         # Taken only once the rebuild succeeded: from here the old overlay hands its entries over.
         overlay_snapshot = snapshot_overlay(app)
+        failure: Optional[str] = None
         try:
             try:
                 # The new tree, each dialog shown again and each route pushed again is built from the values
@@ -192,7 +193,12 @@ class HotReloadController:
                 end_overlay_carry(app, overlay_snapshot)
         except Exception:
             # The new root may already be committed; report but stay alive.
-            self._reload_failed(app, traceback.format_exc())
+            failure = traceback.format_exc()
+        if failure is not None:
+            # Out of the except block, whose traceback holds the frames that held the snapshots: the report counts
+            # the old classes' objects, and what only the old tree held would read as left behind.
+            del snapshot, nav_snapshot, overlay_snapshot
+            self._reload_failed(app, failure)
             return
 
         self._factory = new_factory
