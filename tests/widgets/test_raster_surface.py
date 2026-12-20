@@ -415,6 +415,22 @@ def _started(runs: _GatedThreads, count: int) -> None:
     raise AssertionError(f"{count} calls expected, {len(runs.calls)} began")
 
 
+def _watching_running(writers: list[str]) -> type[RasterSurface]:
+    """A RasterSurface that records into ``writers`` the thread of every write to its running flag."""
+
+    class _Watched(RasterSurface):
+        @property  # type: ignore[override]
+        def _running(self) -> bool:
+            return bool(self.__dict__.get("_running_value", False))
+
+        @_running.setter
+        def _running(self, value: bool) -> None:
+            writers.append(threading.current_thread().name)
+            self.__dict__["_running_value"] = value
+
+    return _Watched
+
+
 def test_draw_in_thread_calls_the_function_off_the_ui_thread(
     fake_skia: list[tuple[int, int]], clock: _ManualClock
 ) -> None:
@@ -611,24 +627,12 @@ def test_a_result_that_cannot_be_handed_over_ends_the_run_on_the_ui_thread(
 ) -> None:
     writers: list[str] = []
 
-    class _Watched(RasterSurface):
-        """Records the thread of every write to the running flag."""
-
-        @property  # type: ignore[override]
-        def _running(self) -> bool:
-            return bool(self.__dict__.get("_running_value", False))
-
-        @_running.setter
-        def _running(self, value: bool) -> None:
-            writers.append(threading.current_thread().name)
-            self.__dict__["_running_value"] = value
-
     def refuse(fn: Callable[[float], None], delay: float) -> None:
         raise RuntimeError("the clock is gone")
 
     data: State[int] = State(1)
     draw = MagicMock(side_effect=lambda value, w, h: _pixels(w, h))
-    surface = _Watched.draw_in_thread(data, draw, width=80, height=40)
+    surface = _watching_running(writers).draw_in_thread(data, draw, width=80, height=40)
     surface.mount(None)
     surface.layout(80, 40)
     with monkeypatch.context() as patched:
@@ -768,6 +772,33 @@ def test_a_thread_call_that_ends_after_unmount_arms_nothing(
     runs.finish(1)
 
     assert clock.scheduled == []
+
+
+def test_a_thread_call_that_ends_after_unmount_leaves_the_running_flag_to_the_ui_thread(
+    fake_skia: list[tuple[int, int]], clock: _ManualClock
+) -> None:
+    writers: list[str] = []
+    data: State[int] = State(1)
+    runs = _GatedThreads()
+    surface = _watching_running(writers).draw_in_thread(data, runs, width=80, height=40)
+    surface.mount(None)
+    surface.layout(80, 40)
+    flush_size_change_callbacks()
+    _started(runs, 1)
+    surface.unmount()
+    runs.finish(1)
+    data.value = 2
+
+    surface.mount(None)
+    surface.layout(80, 40)
+    flush_size_change_callbacks()
+    _started(runs, 2)
+    runs.finish(2)
+    clock.tick()
+
+    assert [value for value, _w, _h in runs.calls] == [1, 2]
+    assert _painted(surface, 80, 40).size == (80, 40)
+    assert set(writers) == {threading.main_thread().name}
 
 
 def test_unmounting_takes_an_armed_hand_back_off_the_clock(
