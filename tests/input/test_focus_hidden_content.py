@@ -311,6 +311,24 @@ async def test_a_modal_keeps_the_focus_its_content_took_as_it_opened(mounted_app
     assert not first.state.focused
 
 
+async def test_closing_a_modal_whose_content_focused_itself_restores_the_invoker(mounted_app) -> None:
+    background, first, second = Clickable(), Clickable(), Clickable()
+    app = mounted_app(Column([background]))
+    app.window.request_focus(_focus_node(background), FocusSource.KEYBOARD)
+    await app.idle()
+
+    handle = app.window.overlay.show(Column([first, second]), backdrop=True)
+    app.window.request_focus(_focus_node(first), FocusSource.KEYBOARD)
+    app.window.request_focus(_focus_node(second), FocusSource.KEYBOARD)
+    await app.idle()
+    assert second.state.focused
+
+    handle.close()
+    await app.idle()
+
+    assert app.window._focused_node is _focus_node(background)
+
+
 def test_a_settle_lays_out_what_the_focus_it_moved_changed(mounted_app) -> None:
     focused = State(False)
     field = Box(width=Sizing.fixed(100), height=Sizing.fixed(40)).modifier(

@@ -4,7 +4,7 @@ import calendar
 import locale
 from contextlib import contextmanager
 from datetime import date
-from typing import Any
+from typing import Any, Callable
 
 import pytest
 
@@ -16,6 +16,7 @@ from nuiitivet.material.date_picker import (
     ModalDatePicker,
     ModalDateRangePicker,
     _CalendarGrid,
+    _DayCell,
     _MenuListItem,
     _MonthList,
     _MonthYearHeader,
@@ -25,6 +26,7 @@ from nuiitivet.material.date_picker import (
 )
 from nuiitivet.material.calendar_labels import CalendarLabels, DEFAULT_CALENDAR_LABELS
 from nuiitivet.material.date_format import DateFormat, is_date
+from nuiitivet.material.overlay import MaterialOverlay
 from nuiitivet.material.styles.date_picker_style import (
     CalendarStyle,
     DatePickerStyle,
@@ -39,6 +41,7 @@ from nuiitivet.observable import State
 from nuiitivet.runtime.app import App
 from nuiitivet.runtime.window import Window
 from nuiitivet.testing import mount
+from nuiitivet.widgeting.widget import ComposableWidget, Widget
 from nuiitivet.widgets.box import Box
 from nuiitivet.widgets.text import TextBase
 
@@ -611,6 +614,25 @@ def test_docked_date_picker_mount_does_not_write_to_the_bound_text():
     assert obs.value == "06/10/2026"
 
 
+def test_docked_date_picker_follows_text_and_opening_after_a_remount():
+    """Mounted, unmounted and mounted again, the calendar still follows the text and reseeds on open."""
+    obs: State[str] = State("06/10/2026")
+    picker = DockedDatePicker(value=obs)
+    picker.mount(None)
+    picker.unmount()
+    picker.mount(None)
+
+    obs.value = "08/03/2026"
+    assert picker._draft_obs.value == date(2026, 8, 3)
+    assert (picker._calendar._view_year, picker._calendar._view_month) == (2026, 8)
+
+    picker._is_open.value = True
+    picker._calendar._on_day_tap(date(2026, 8, 20))
+    picker._calendar._on_cancel()
+    picker._is_open.value = True
+    assert picker._draft_obs.value == date(2026, 8, 3)
+
+
 @pytest.fixture
 def picker_in_app():
     """Build a ``DockedDatePicker`` inside a real App and return it laid out.
@@ -715,18 +737,19 @@ def test_docked_date_picker_cancelling_dismisses_the_overlay(picker_in_app):
 
 
 class _OpenDockedPicker:
-    """A DockedDatePicker below a button, with its calendar open and a day picked."""
+    """A DockedDatePicker below a button, opened by a click or from the keyboard."""
 
-    def __init__(self, nuiitivet_app: Any) -> None:
-        self.text: State[str] = State("06/25/2026")
-        self.picker = DockedDatePicker(value=self.text, key="picker")
+    def __init__(self, nuiitivet_app: Any, text: str = "06/25/2026", min_date: date | None = None) -> None:
+        self.text: State[str] = State(text)
+        self.picker = DockedDatePicker(value=self.text, min_date=min_date, key="picker")
         self.app = nuiitivet_app(
             Column([Button("other", on_click=lambda: None, key="other"), self.picker], padding=10, gap=8),
             size=(480, 700),
         )
         self.field = self.picker._text_field
 
-    async def open(self, opened_by: str) -> None:
+    async def show(self, opened_by: str) -> None:
+        """Open the calendar from the icon: Tab and Enter, or a click."""
         self.app.click(key="picker")
         if opened_by == "keyboard":
             self.app.key("tab")
@@ -742,12 +765,37 @@ class _OpenDockedPicker:
             self.app.click(x=x + w / 2, y=y + h / 2)
         await self.app.idle()
         assert self.picker._is_open.value
+
+    async def open(self, opened_by: str) -> None:
+        """Open the calendar and pick a day."""
+        await self.show(opened_by)
         self.picker._calendar._on_day_tap(date(2026, 7, 4))
         await self.app.idle()
 
     def focused_owner(self) -> object:
-        node = self.app.window._focused_node
-        return None if node is None else node.owner
+        return _focused_owner(self.app)
+
+
+def _focused_owner(app: Any) -> object:
+    node = app.window._focused_node
+    return None if node is None else node.owner
+
+
+def _mounted_widgets(widget: Widget) -> list[Widget]:
+    """``widget`` and every widget mounted under it, a ComposableWidget's built subtree included."""
+    found = [widget]
+    built = widget.built_child if isinstance(widget, ComposableWidget) else None
+    for child in [built] if built is not None else widget.children_snapshot():
+        found.extend(_mounted_widgets(child))
+    return found
+
+
+def _day_cell(root: Widget, day: date) -> _DayCell:
+    """The cell of ``day`` in the mounted grid under ``root``, of the month the grid shows."""
+    (grid,) = [w for w in _mounted_widgets(root) if isinstance(w, _CalendarGrid)]
+    assert (grid._year, grid._month) == (day.year, day.month)
+    (cell,) = [w for w in _mounted_widgets(grid) if isinstance(w, _DayCell) and w._day == day.day]
+    return cell
 
 
 @pytest.mark.parametrize("opened_by", ["click", "keyboard"])
@@ -796,6 +844,123 @@ async def test_docked_date_picker_outside_tap_closes_the_calendar_at_once(nuiiti
     assert case.picker._is_open.value is False
     assert case.app.window._overlay.has_entries() is False
     assert case.text.value == "06/25/2026"
+
+
+@pytest.mark.parametrize(
+    ("text", "min_date", "focused_day"),
+    [
+        ("06/25/2026", None, date(2026, 6, 25)),
+        ("", None, date.today()),
+        # The text's day is disabled and today is not in June 2026: the first enabled day.
+        ("06/25/2026", date(2026, 6, 26), date(2026, 6, 26)),
+    ],
+    ids=["selected", "today", "first-enabled"],
+)
+async def test_docked_date_picker_keyboard_open_focuses_a_day(
+    nuiitivet_app: Any, text: str, min_date: date | None, focused_day: date
+) -> None:
+    """Tab and Enter put the focus, with its ring, on the text's day, else today, else the first enabled day."""
+    case = _OpenDockedPicker(nuiitivet_app, text=text, min_date=min_date)
+    await case.show("keyboard")
+
+    cell = _day_cell(case.picker._calendar, focused_day)
+    assert case.focused_owner() is cell
+    assert cell.should_show_focus_ring is True
+
+
+async def test_docked_date_picker_click_open_keeps_the_first_tab_stop(nuiitivet_app: Any) -> None:
+    """Opened by a click, the calendar's first Tab stop holds the focus, with no ring."""
+    case = _OpenDockedPicker(nuiitivet_app)
+    await case.show("click")
+
+    first = case.app.window._collect_focus_nodes()[0].owner
+    assert isinstance(first, IconButton)
+    assert case.focused_owner() is first
+    assert first.should_show_focus_ring is False
+
+
+async def test_docked_date_picker_keyboard_reopen_focuses_the_text_day(nuiitivet_app: Any) -> None:
+    """A month left on display by Escape does not take the focus from the text's day at the next open."""
+    case = _OpenDockedPicker(nuiitivet_app)
+    await case.show("keyboard")
+    case.picker._calendar._go_next_month()
+    case.app.key("escape")
+    await case.app.idle()
+    assert case.focused_owner() is case.field.trailing_icon
+
+    case.app.key("enter")
+    await case.app.idle()
+
+    assert case.focused_owner() is _day_cell(case.picker._calendar, date(2026, 6, 25))
+
+
+class _ModalOpener(ComposableWidget):
+    """A button that shows ``picker`` as a dialog."""
+
+    def __init__(self, picker: Widget) -> None:
+        super().__init__()
+        self.picker = picker
+
+    def _open(self) -> None:
+        MaterialOverlay.of(self).dialog(self.picker)
+
+    def build(self) -> Widget:
+        self.button = Button("Open", on_click=self._open, key="open")
+        return Column([self.button], padding=16)
+
+
+@pytest.mark.parametrize(
+    ("picker", "focused_day"),
+    [
+        (lambda: ModalDatePicker(init_value=date(2026, 6, 25)), date(2026, 6, 25)),
+        (lambda: ModalDatePicker(), date.today()),
+        (lambda: ModalDateRangePicker(init_value=(date(2026, 6, 10), date(2026, 6, 14))), date(2026, 6, 10)),
+    ],
+    ids=["selected", "today", "range-start"],
+)
+async def test_modal_date_pickers_shown_from_the_keyboard_focus_a_day(
+    nuiitivet_app: Any, picker: Callable[[], Widget], focused_day: date
+) -> None:
+    """Enter on the opener focuses the picker's day; Escape gives the focus back to the opener."""
+    screen = _ModalOpener(picker())
+    app = nuiitivet_app(screen, size=(500, 800))
+    app.key("tab")
+    app.key("enter")
+    await app.idle()
+
+    cell = _day_cell(screen.picker, focused_day)
+    assert _focused_owner(app) is cell
+    assert cell.should_show_focus_ring is True
+
+    app.key("escape")
+    await app.wait_for(lambda: not app.window._overlay.has_entries())
+    await app.idle()
+    assert _focused_owner(app) is screen.button
+
+
+async def test_an_inline_date_picker_in_a_dialog_leaves_the_first_tab_stop_focused(nuiitivet_app: Any) -> None:
+    """A dialog shown from the keyboard with a DatePicker below a button focuses the button, not a day."""
+    first = Button("First", on_click=lambda: None)
+    screen = _ModalOpener(Column([first, DatePicker(State(date(2026, 6, 25)))]))
+    app = nuiitivet_app(screen, size=(500, 800))
+    app.key("tab")
+    app.key("enter")
+    await app.idle()
+
+    assert _focused_owner(app) is first
+
+
+async def test_modal_date_picker_shown_by_a_click_keeps_the_first_tab_stop(nuiitivet_app: Any) -> None:
+    """Shown by a click, the picker's first Tab stop holds the focus, with no ring."""
+    screen = _ModalOpener(ModalDatePicker(init_value=date(2026, 6, 25)))
+    app = nuiitivet_app(screen, size=(500, 800))
+    app.click(key="open")
+    await app.idle()
+
+    first = app.window._collect_focus_nodes()[0].owner
+    assert isinstance(first, IconButton)
+    assert _focused_owner(app) is first
+    assert first.should_show_focus_ring is False
 
 
 def test_docked_date_picker_custom_style():
