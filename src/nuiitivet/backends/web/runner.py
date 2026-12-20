@@ -307,12 +307,6 @@ def run_app(app: Any, draw_fps: Optional[float] = None) -> None:
         if win is not main:
             warning_once(logger, "web_extra_window", "A browser shows one window; a second one is not shown")
             return
-        from nuiitivet.widgeting.widget import ComposableWidget
-
-        if isinstance(win.root, ComposableWidget):
-            built = win.root.evaluate_build()
-            if built is not None:
-                win.root = built
         win._title_sink = _set_page_title
         if win.title is not None:
             _set_page_title(win.title)

@@ -304,19 +304,6 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
     last_resize_raw = None
     last_resize_logical = None
     last_pixel_ratio = None
-    # Normalize root if available
-    try:
-        root = getattr(win, "root", None)
-        if root is not None:
-            from nuiitivet.widgeting.widget import ComposableWidget
-
-            if isinstance(root, ComposableWidget):
-                built = root.evaluate_build()
-                if built is not None:
-                    setattr(win, "root", built)
-    except Exception:
-        exception_once(logger, "pyglet_normalize_root_exc", "Failed to normalize win.root via evaluate_build")
-
     try:
         setattr(win, "_dirty", True)
         setattr(win, "_last_image", None)
