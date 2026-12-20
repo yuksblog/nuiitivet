@@ -680,7 +680,7 @@ class Window:
         self._title_sink: Optional[Callable[[str], None]] = None
 
         self._scale = 1.0
-        # Widgets whose layout reads the scale; see :meth:`_relayout_on_scale_change`.
+        # Widgets whose layout reads the scale; see :meth:`relayout_on_scale_change`.
         self._scale_readers: "weakref.WeakSet[Widget]" = weakref.WeakSet()
         # Device pixels per unit of the platform's window API: the backing
         # scale on macOS, where that API counts points; 1.0 elsewhere.
@@ -1003,7 +1003,7 @@ class Window:
             else:
                 self._scale_readers.discard(widget)
 
-    def _relayout_on_scale_change(self, widget: Widget) -> None:
+    def relayout_on_scale_change(self, widget: Widget) -> None:
         """Mark ``widget`` for layout at each UI scale change while it is mounted in this window.
 
         Called from the widget's ``on_mount``; an unmounted widget is dropped
@@ -1747,6 +1747,7 @@ class Window:
     def _dispatch_mouse_motion(self, x: int, y: int, *, buttons: int = 0, modifier_keys: Optional[int] = None):
         """Deliver a pointer move as a drag, hover, enter or leave.
 
+        ``x`` and ``y`` are logical pixels from the window's top left.
         ``modifier_keys`` is the mask the events carry. A backend whose move
         event reports no modifiers passes ``None``, and the events carry the
         keys the window holds.
@@ -2629,12 +2630,14 @@ class Window:
         report_contained(exc, owner=owner, site=site)
 
     def _dispatch_mouse_press(self, x: int, y: int, *, button: Optional[int] = None, modifier_keys: int = 0):
+        """Deliver a button press at ``(x, y)``, in logical pixels from the window's top left."""
         if self._modal_blocked():
             return
         self._last_input_source = FocusSource.POINTER
         _dispatch_mouse_press_fn(self, x, y, button=button, modifier_keys=modifier_keys)
 
     def _dispatch_mouse_release(self, x: int, y: int, *, button: Optional[int] = None, modifier_keys: int = 0):
+        """Deliver a button release at ``(x, y)``, in logical pixels from the window's top left."""
         if self._modal_blocked():
             return
         _dispatch_mouse_release_fn(self, x, y, button=button, modifier_keys=modifier_keys)
@@ -2644,6 +2647,7 @@ class Window:
     ) -> Optional[Widget]:
         """Deliver a wheel event; return the widget that consumed it, if any.
 
+        ``x`` and ``y`` are logical pixels from the window's top left.
         ``modifier_keys`` is the mask the event carries. A backend whose wheel
         event reports no modifiers passes ``None``, and the event carries the
         keys the window holds.
@@ -2654,7 +2658,10 @@ class Window:
         return _dispatch_mouse_scroll_fn(self, x, y, scroll_x, scroll_y, modifier_keys=held)
 
     def _dispatch_file_drop(self, x: int, y: int, paths: Sequence[str]) -> Optional[Widget]:
-        """Deliver an OS file drop; return the widget that consumed it, if any."""
+        """Deliver an OS file drop; return the widget that consumed it, if any.
+
+        ``x`` and ``y`` are logical pixels from the window's top left.
+        """
         if self._modal_blocked():
             return None
         return _dispatch_file_drop_fn(self, x, y, paths)
@@ -2969,7 +2976,7 @@ class Window:
             exception_once(logger, "window_full_screen_exc", "Window.full_screen failed")
 
     def move_to(self, x: int, y: int) -> None:
-        """Move the window to a specific screen position."""
+        """Move the window to the screen position ``(x, y)``, in the platform's window units."""
         window = self._window
         if window is None:
             return

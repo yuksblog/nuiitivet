@@ -44,7 +44,7 @@ def fake_skia(monkeypatch: pytest.MonkeyPatch) -> list[tuple[int, int]]:
 
 
 def _on_display(monkeypatch: pytest.MonkeyPatch, ratio: float) -> None:
-    window = SimpleNamespace(pixel_ratio=ratio, _relayout_on_scale_change=lambda _widget: None)
+    window = SimpleNamespace(pixel_ratio=ratio, relayout_on_scale_change=lambda _widget: None)
     monkeypatch.setattr(raster_mod, "find_window", lambda _widget: window)
 
 

@@ -218,7 +218,7 @@ class RasterSurface(Widget):
             self._live = True
         window = find_window(self)
         if window is not None:
-            window._relayout_on_scale_change(self)
+            window.relayout_on_scale_change(self)
         if self._source is not None:
             self._observe(self._source[0], lambda _value: self.request_render())
 

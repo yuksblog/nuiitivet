@@ -47,6 +47,9 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
 - Rects and the layout flag change through `set_layout_rect`,
   `set_last_rect`, `clear_last_rect`, `mark_needs_layout` and
   `clear_needs_layout`, never by assignment
+- A widget whose `layout()` sizes its own pixels by `Window.pixel_ratio`
+  calls `window.relayout_on_scale_change(self)` from `on_mount`, as
+  `RasterSurface` does
 - A part or a callback handed to an object the widget holds links back
   weakly: `back_reference(self)`, `weak_method_call(self._x)`
   (`common/back_reference.py`)
