@@ -46,6 +46,9 @@ def has_idle_work() -> bool:
 def run_idle_work(budget: float) -> bool:
     """Run the registered tasks until ``budget`` seconds have passed.
 
+    The frame loop calls it between frames, never inside one. While it
+    returns ``True``, the loop calls it again without waiting.
+
     Args:
         budget: Seconds the tasks may use together.
 

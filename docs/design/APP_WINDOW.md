@@ -80,6 +80,9 @@ flowchart LR
   `Window._title_sink`.
 - A runner hands the OS close button to `Window._handle_close_request`,
   never to `Window.close`.
+- A hidden window draws no frame.
+- A frame that raises anything but `RendererError` stops no other window's
+  frame.
 - Outside `App` and `Window`, only `dev/__main__.py` writes
   `App._instrument_window_hook`, `App._unregister_window_hook`,
   `Window._interaction_recorder`, `Window._comment_mode`,

@@ -285,7 +285,7 @@ The concept pages, whose diagrams need not draw a module homed on them:
 | `widgeting/modifier.py` | MODIFIER |
 | `widgeting/paint_reach.py` | WIDGET_ARCHITECTURE |
 | `widgeting/paint_replay.py` | RENDERING_PIPELINE |
-| `widgeting/unlaid_child.py` | RENDERING_PIPELINE |
+| `widgeting/unlaid_child.py` | - |
 | `widgeting/view_model.py` | VIEW_MODEL |
 | `widgeting/widget.py` | WIDGET_ARCHITECTURE |
 | `widgeting/widget_binding.py` | WIDGET_ARCHITECTURE |

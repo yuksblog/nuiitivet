@@ -20,6 +20,7 @@ from nuiitivet.backends.pyglet import runner
 from nuiitivet.layout.column import Column
 from nuiitivet.observable import State
 from nuiitivet.runtime.app import App
+from nuiitivet.runtime.renderer import RendererMode
 from nuiitivet.runtime.window import Window
 from nuiitivet.testing import AppHarness
 from nuiitivet.widgeting.widget import Widget
@@ -66,6 +67,10 @@ class _FakePygletWindow:
         self._hwnd = 1
         self.set_size_calls: list[tuple[int, int]] = []
         self.location = (100, 100)
+        self.clears = 0
+
+    def clear(self) -> None:
+        self.clears += 1
 
     def event(self, fn: Callable[..., Any]) -> Callable[..., Any]:
         self.handlers[fn.__name__] = fn
@@ -147,6 +152,7 @@ def realize(monkeypatch: pytest.MonkeyPatch) -> Realize:
         window_class: type[_FakePygletWindow] = _FakePygletWindow,
         accessibility: bool = False,
         window: Optional[Window] = None,
+        renderer: RendererMode = "gpu",
     ) -> tuple[Window, _FakePygletWindow, _FakeGL]:
         monkeypatch.setattr(pyglet.window, "Window", window_class)
         monkeypatch.setattr(sys, "platform", platform)
@@ -158,7 +164,7 @@ def realize(monkeypatch: pytest.MonkeyPatch) -> Realize:
 
         app = SimpleNamespace(_ui_scale=State(ui_scale))
         win = window if window is not None else Window(content=_Leaf(), width=800, height=600)
-        runner._realize_window(app, win, event_loop=None, renderer="gpu")
+        runner._realize_window(app, win, event_loop=None, renderer=renderer)
         os_window = win._window
         assert isinstance(os_window, window_class)
         gl.viewport = (0, 0, os_window.width, os_window.height)
@@ -282,6 +288,18 @@ def test_a_draw_picks_up_a_pixel_ratio_change(realize: Realize, monkeypatch: pyt
     assert win._scale == pytest.approx(2.0)
     assert (win.width, win.height) == (600, 450)
     assert calls == [True]
+
+
+def test_a_failed_first_raster_frame_still_clears_the_window(
+    realize: Realize, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    win, os_window, gl = realize(renderer="cpu")
+    monkeypatch.setattr(runner, "_draw_raster_frame", lambda app, skia: False)
+
+    os_window.handlers["on_draw"]()
+
+    assert getattr(win, "_last_image") is None
+    assert os_window.clears == 1
 
 
 # --- A scale the app sets ----------------------------------------------
