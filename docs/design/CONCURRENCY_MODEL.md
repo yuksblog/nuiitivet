@@ -64,4 +64,7 @@ flowchart LR
 - A run that no asyncio loop serves calls `drop_pending_tasks()`: the
   backend's synchronous loop as it starts, and `Window.render_to_png()`
   after its render.
-- A backend calls `drop_pending_tasks()` once its loop ends.
+- A backend whose loop ends calls `allow_pending_tasks()` as its run starts
+  and `refuse_pending_tasks()` as the last step of its cleanup after the
+  loop.
+- `App()` calls `allow_pending_tasks()` before it opens its main window.

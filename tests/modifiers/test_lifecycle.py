@@ -302,6 +302,21 @@ def test_root_async_mount_callback_runs_once_the_loop_starts() -> None:
     assert root.ran == ["started"]
 
 
+def test_an_app_built_after_a_run_ended_keeps_its_root_mount_work() -> None:
+    """The previous App's run refused work spawned with no loop; a new App is a new run to come."""
+    from nuiitivet.runtime.app import App
+    from nuiitivet.runtime.window import Window
+    from nuiitivet.widgeting.callbacks import refuse_pending_tasks
+
+    refuse_pending_tasks()
+    root = _Polling()
+    App(Window(content=root, width=200, height=100))
+
+    _enter_loop()
+
+    assert root.ran == ["started"]
+
+
 def test_root_unmounted_before_the_loop_never_runs_its_mount_work(recwarn) -> None:
     import warnings
 

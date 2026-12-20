@@ -47,7 +47,7 @@ from nuiitivet.common.contained import report_contained
 from nuiitivet.common.logging_once import debug_once, exception_once, exception_once_per_exc, warning_once
 from nuiitivet.runtime.renderer import RendererError, RendererMode
 from nuiitivet.runtime.ui_scale import resolve_ui_scale
-from nuiitivet.widgeting.callbacks import drop_pending_tasks
+from nuiitivet.widgeting.callbacks import allow_pending_tasks, refuse_pending_tasks
 
 logger = logging.getLogger(__name__)
 
@@ -117,8 +117,11 @@ def run_app(app: Any, draw_fps: Optional[float] = None, renderer: RendererMode =
 
     When it returns, the app holds neither the ended loop nor its realize
     hook. No open window holds its OS window or the loop in ``_window`` or
-    ``_event_loop`` then.
+    ``_event_loop`` then. Async work spawned with no running asyncio loop,
+    from the end of its loop until the next call, is dropped.
     """
+
+    allow_pending_tasks()
 
     # Import here so unit tests can monkeypatch a minimal `pyglet` module
     # for raster-frame helpers without needing `pyglet.app.EventLoop`.
@@ -217,38 +220,46 @@ def run_app(app: Any, draw_fps: Optional[float] = None, renderer: RendererMode =
     try:
         event_loop.run()
     finally:
-        # Work spawned after the loop ended would otherwise wait forever.
-        drop_pending_tasks()
         try:
-            uninstall_badge = getattr(app, "_uninstall_badge", None)
-            if callable(uninstall_badge):
-                uninstall_badge()
-        except Exception:
-            exception_once(logger, "pyglet_uninstall_badge_exc", "App badge uninstall raised")
-        try:
-            uninstall_tray = getattr(app, "_uninstall_tray", None)
-            if callable(uninstall_tray):
-                uninstall_tray()
-        except Exception:
-            exception_once(logger, "pyglet_uninstall_tray_exc", "Tray icon uninstall raised")
-        try:
-            setattr(app, "_realize_window_hook", None)
-            setattr(app, "_event_loop", None)
-            for win in list(getattr(app, "windows", ()) or ()):
-                setattr(win, "_event_loop", None)
-                setattr(win, "_window", None)
-        except Exception:
-            exception_once(logger, "pyglet_cleanup_app_state_exc", "Failed to clear event-loop/window state")
+            _clean_up_run(app, event_loop, previous_loop)
+        finally:
+            # Last, so what the uninstalls spawn is dropped with the rest, and
+            # what the app spawns after run() returns does not wait for a next run.
+            refuse_pending_tasks()
 
-        try:
-            if previous_loop is not None and previous_loop is not event_loop:
-                pyglet.app.event_loop = previous_loop
-            else:
-                from pyglet.app.base import EventLoop as _DefaultEventLoop
 
-                pyglet.app.event_loop = _DefaultEventLoop()
-        except Exception:
-            exception_once(logger, "pyglet_restore_event_loop_exc", "Failed to restore pyglet.app.event_loop")
+def _clean_up_run(app: Any, event_loop: Any, previous_loop: Any) -> None:
+    """Uninstall the badge and the tray, detach the ended loop, and restore pyglet's."""
+    try:
+        uninstall_badge = getattr(app, "_uninstall_badge", None)
+        if callable(uninstall_badge):
+            uninstall_badge()
+    except Exception:
+        exception_once(logger, "pyglet_uninstall_badge_exc", "App badge uninstall raised")
+    try:
+        uninstall_tray = getattr(app, "_uninstall_tray", None)
+        if callable(uninstall_tray):
+            uninstall_tray()
+    except Exception:
+        exception_once(logger, "pyglet_uninstall_tray_exc", "Tray icon uninstall raised")
+    try:
+        setattr(app, "_realize_window_hook", None)
+        setattr(app, "_event_loop", None)
+        for win in list(getattr(app, "windows", ()) or ()):
+            setattr(win, "_event_loop", None)
+            setattr(win, "_window", None)
+    except Exception:
+        exception_once(logger, "pyglet_cleanup_app_state_exc", "Failed to clear event-loop/window state")
+
+    try:
+        if previous_loop is not None and previous_loop is not event_loop:
+            pyglet.app.event_loop = previous_loop
+        else:
+            from pyglet.app.base import EventLoop as _DefaultEventLoop
+
+            pyglet.app.event_loop = _DefaultEventLoop()
+    except Exception:
+        exception_once(logger, "pyglet_restore_event_loop_exc", "Failed to restore pyglet.app.event_loop")
 
 
 def _main_window_handle(app: Any) -> Optional[int]:

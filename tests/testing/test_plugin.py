@@ -73,6 +73,27 @@ def test_frame_queues_are_cleared_between_tests(pytester: pytest.Pytester):
     result.assert_outcomes(passed=2)
 
 
+def test_a_run_ended_in_one_test_leaves_the_next_free_to_spawn_before_its_loop(pytester: pytest.Pytester):
+    pytester.makepyfile(
+        """
+        from nuiitivet.widgeting import callbacks
+
+        def test_ends_a_run():
+            callbacks.refuse_pending_tasks()
+
+        def test_next_keeps_work_for_its_loop():
+            async def _work():
+                pass
+
+            pending = callbacks.spawn_task(_work(), owner_name="next test")
+            assert pending.done() is False
+            pending.cancel()
+        """
+    )
+    result = pytester.runpytest_inprocess("-p", "no:asyncio")
+    result.assert_outcomes(passed=2)
+
+
 def test_frame_ticker_is_dropped_between_tests(pytester: pytest.Pytester):
     pytester.makepyfile(
         """

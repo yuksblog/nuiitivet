@@ -25,6 +25,7 @@ from nuiitivet.platform.badge import BadgeBinding, BadgeValue, WindowHandle
 from nuiitivet.platform.tray import TrayIcon
 from nuiitivet.theme.manager import ThemeManager
 from nuiitivet.theme.plain_theme import PlainTheme
+from ..widgeting.callbacks import allow_pending_tasks
 from ..widgeting.context_lookup import find_app_scope, raise_if_premature_lookup
 from ..widgeting.widget import Widget
 from .proxy import AppProxy
@@ -180,6 +181,8 @@ class App:
         global _current_app_ref
         _current_app_ref = weakref.ref(self)
 
+        # The mount work of this App's tree waits for its run, though an earlier App's run has ended.
+        allow_pending_tasks()
         self._main_window = window
         window._attach_app(self)
         window.open()
