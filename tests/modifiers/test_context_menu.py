@@ -232,3 +232,31 @@ def test_app_opens_the_menu_before_any_click(nuiitivet_app) -> None:
     app.settle()
 
     assert len(app.open_overlays) == 1
+
+
+class _DummyApp:
+    def invalidate(self, immediate: bool = False) -> None:
+        del immediate
+
+
+def test_a_remount_arms_the_secondary_click_again() -> None:
+    box = _wrap(_FixedWidget(120, 90))
+    app = _DummyApp()
+
+    box.mount(app)
+    box.unmount()
+    box.mount(app)
+    _press(box, 240, 310, BUTTON_RIGHT)
+
+    assert box.is_open.value is True
+    box.unmount()
+
+
+def test_an_unmounted_box_ignores_the_secondary_click() -> None:
+    box = _wrap(_FixedWidget(120, 90))
+    box.mount(_DummyApp())
+    box.unmount()
+
+    _press(box, 240, 310, BUTTON_RIGHT)
+
+    assert box.is_open.value is False

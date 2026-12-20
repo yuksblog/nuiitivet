@@ -697,3 +697,37 @@ def test_unmount_forgets_what_the_old_mount_saw() -> None:
 
     assert box._is_open.value is False
     assert (box._is_hovered, box._is_focused) == (False, False)
+
+
+class _DummyApp:
+    def invalidate(self, immediate: bool = False) -> None:
+        del immediate
+
+
+def test_a_remount_puts_the_listeners_back() -> None:
+    anchor = Clickable(child=_FixedWidget(10, 10))
+    box = tooltip(_FixedWidget(20, 20), show_delay=0.0).apply(anchor)
+    assert isinstance(box, TooltipBox)
+    app = _DummyApp()
+
+    box.mount(app)
+    box.unmount()
+    box.mount(app)
+
+    enter = PointerEvent(id=1, type=PointerEventType.ENTER, x=0.0, y=0.0, pointer_type=PointerType.MOUSE)
+    anchor.on_pointer_event(enter)
+    assert box._is_open.value is True
+    box.unmount()
+
+
+def test_a_mount_does_not_chain_the_focus_node_the_tooltip_added() -> None:
+    box = tooltip(_FixedWidget(20, 20)).apply(_FixedWidget(10, 10))
+    assert isinstance(box, TooltipBox)
+    region = box._child
+    assert isinstance(region, InteractionRegion)
+    node = region.get_node(FocusNode)
+    assert isinstance(node, FocusNode)
+
+    box.mount(_DummyApp())
+
+    assert node._on_focus_change == box._on_focus_change

@@ -32,7 +32,8 @@ class ContextMenuBox(PopupBox):
     :meth:`_rect_provider` to report a zero-size rect at the most recent
     secondary-click position, and falls back to the widget's rect before the
     first one. The open and close, the watch on the overlay entry and the
-    unmount cleanup are inherited; the unmount also disarms the click listener.
+    unmount cleanup are inherited; the unmount also disarms the click listener,
+    and a mount arms it again.
     """
 
     def __init__(
@@ -101,11 +102,17 @@ class ContextMenuBox(PopupBox):
         self._child.add_node(node)
         self._listener_node = node
 
-    def on_unmount(self) -> None:
-        """Drop the pointer listener before the base class tears the popup down."""
+    def on_mount(self) -> None:
+        """Arm the pointer listener again, which the last unmount disarmed."""
+        super().on_mount()
         node = self._listener_node
         if node is not None:
-            self._listener_node = None
+            node.configure(on_press=self._on_secondary_press, buttons=[BUTTON_RIGHT], capture=False)
+
+    def on_unmount(self) -> None:
+        """Disarm the pointer listener before the base class tears the popup down."""
+        node = self._listener_node
+        if node is not None:
             node.configure(on_press=None, buttons=[BUTTON_RIGHT], capture=False)
         super().on_unmount()
 
