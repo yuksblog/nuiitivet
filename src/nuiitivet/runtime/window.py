@@ -1391,9 +1391,6 @@ class Window:
         """
         img = self._render_snapshot(scale=1.0, settle=True)
         save_png(img, path)
-        # The headless counterpart of run(): async mount work waiting for a
-        # loop is dropped here, as no loop follows a render.
-        drop_pending_tasks()
 
     def _background_uses_theme(self) -> bool:
         from nuiitivet.theme.types import ColorToken

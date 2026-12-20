@@ -184,3 +184,38 @@ async def test_a_running_loop_gets_a_task_at_once() -> None:
     task = spawn_task(_work(), owner_name="live")
     assert isinstance(task, asyncio.Task)
     await task
+
+
+def test_render_to_png_preserves_pending_on_mount_work_for_later_run(tmp_path) -> None:
+    """render_to_png() must not drop pending async on_mount work queued before run()."""
+    from nuiitivet.runtime.app import App
+    from nuiitivet.runtime.window import Window
+    from nuiitivet.widgeting.widget import Widget
+
+    ran: list[str] = []
+
+    class _AsyncMountWidget(Widget):
+        def build(self) -> Widget:
+            return self
+
+        def paint(self, canvas, x: int, y: int, width: int, height: int) -> None:
+            return None
+
+        def on_mount(self) -> None:
+            async def _work() -> None:
+                ran.append("mounted")
+
+            spawn_task(_work(), owner_name="mount_work")
+
+    app = App(Window(content=_AsyncMountWidget(), width=120, height=80))
+    app.render_to_png(str(tmp_path / "out.png"))
+
+    assert ran == []
+    assert len(callbacks._pending) >= 1
+
+    async def _enter_loop() -> None:
+        start_pending_tasks()
+        await asyncio.sleep(0)
+
+    asyncio.run(_enter_loop())
+    assert ran == ["mounted"]
