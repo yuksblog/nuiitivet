@@ -269,17 +269,32 @@ def _restore_rebindable_globals(saved: Tuple[Any, ...]) -> None:
 # erase what the app registered, nor rebound, so each is saved and put back in place.
 
 
-def _save_registries() -> Dict[str, str]:
+def _save_registries() -> Tuple[Dict[str, str], List[Any], Dict[str, Any], Set[str]]:
+    from nuiitivet.remote import function as remote_function
+    from nuiitivet.remote import scope as remote_scope
     from nuiitivet.rendering.skia import font
 
-    return font._save_font_registry_for_tests()
+    return (
+        font._save_font_registry_for_tests(),
+        list(font._EXTRA_CACHE_CLEARERS),
+        dict(remote_function._functions),
+        set(remote_scope._server_only),
+    )
 
 
-def _restore_registries(saved: Dict[str, str]) -> None:
+def _restore_registries(saved: Tuple[Dict[str, str], List[Any], Dict[str, Any], Set[str]]) -> None:
+    from nuiitivet.remote import function as remote_function
+    from nuiitivet.remote import scope as remote_scope
     from nuiitivet.rendering.skia import font
 
+    saved_fonts, saved_clearers, saved_functions, saved_server_only = saved
     # Clears the typeface caches too when a test registered a font.
-    font._restore_font_registry_for_tests(saved)
+    font._restore_font_registry_for_tests(saved_fonts)
+    font._EXTRA_CACHE_CLEARERS[:] = saved_clearers
+    remote_function._functions.clear()
+    remote_function._functions.update(saved_functions)
+    remote_scope._server_only.clear()
+    remote_scope._server_only.update(saved_server_only)
 
 
 # -- the per-test fixture --------------------------------------------------
