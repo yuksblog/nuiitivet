@@ -72,7 +72,8 @@ class RasterSurface(Widget):
         self._in_thread: bool = False
         self._running: bool = False
         self._again: bool = False
-        # Set by a thread whose result never reached the UI thread; the UI thread ends that run.
+        # Set by a thread whose result the UI thread never takes, as when the surface was
+        # unmounted; the UI thread ends that run at its next render.
         self._landing_lost = threading.Event()
         self._task: "asyncio.Task[Any] | PendingTask | None" = None
         # Orders a thread run's hand-over against the unmount: no hand-back is armed after it.
@@ -302,10 +303,12 @@ class RasterSurface(Widget):
             )
 
     def _hand_over(self, raster: Any, size: tuple[int, int]) -> None:
-        """On the thread: arm the hand-back of a run's result; an unmounted surface takes nothing and ends the run."""
+        """On the thread: arm the hand-back of a run's result; an unmounted surface takes nothing."""
         with self._hand_lock:
             if not self._live:
-                self._running = False
+                # Under the lock, so the first render after a mount sees it: set later, that
+                # render would wait for a run that never lands.
+                self._landing_lost.set()
                 return
             runtime.clock.schedule_once(self._hand_back, 0)
             self._handed = (raster, size)
