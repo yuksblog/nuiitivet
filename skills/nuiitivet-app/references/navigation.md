@@ -162,7 +162,7 @@ Annotate what a ViewModel receives with the protocols, not the concrete objects:
 
 - `nv.NavigatorProtocol` — `push()`, `pop()`, `can_pop()`.
 - `nv.OverlayProtocol` — `dialog()`, `snackbar()`, `loading()`, `while_loading()`,
-  `side_sheet()`, `bottom_sheet()`, `close()`.
+  `side_sheet()`, `bottom_sheet()`, `show()`, `close()`.
 - `nv.WindowProtocol` — `close()`, `hide()`, `show()`, `minimize()`, `maximize()`,
   `restore()`, `full_screen()`, `center()`, `move_to()`, `resize()`, plus
   `is_open` / `is_visible` (`State`s) and the awaitable `closed`.
@@ -176,5 +176,5 @@ widget tree and no `App`. There is no `INavigator` / `IOverlay` — those names 
 exist.
 
 `nuiitivet.OverlayProtocol` (core) is a *different, smaller* protocol carrying only
-`close()`, mirroring how `nv.Overlay` is `MaterialOverlay` while core `Overlay` has no
+`show()` and `close()`, mirroring how `nv.Overlay` is `MaterialOverlay` while core `Overlay` has no
 `dialog` / `snackbar` / sheet helpers. From an app, use the `nv.` one.

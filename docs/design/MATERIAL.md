@@ -88,7 +88,8 @@ flowchart LR
 - `material/overlay.py` imports `material/protocols.py` only under
   `TYPE_CHECKING`.
 - Each shortcut of `MaterialOverlay` is declared on
-  `MaterialOverlayProtocol`. `MaterialOverlayProxy` forwards each of them.
+  `MaterialOverlayProtocol` with the same parameters. `MaterialOverlayProxy`
+  forwards each of them with every argument.
 
 ## The MD3 Transitions
 

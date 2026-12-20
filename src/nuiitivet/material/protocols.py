@@ -7,7 +7,9 @@ from typing import Any, Literal, Protocol
 from nuiitivet.material.overlay import WhileLoading
 from nuiitivet.material.snackbar import Snackbar
 from nuiitivet.overlay.overlay_handle import OverlayHandle
+from nuiitivet.overlay.overlay_position import OverlayPosition
 from nuiitivet.overlay.protocols import OverlayProtocol
+from nuiitivet.transition.spec import TransitionSpec
 from nuiitivet.widgeting.widget import Widget
 
 
@@ -28,7 +30,9 @@ class MaterialOverlayProtocol(OverlayProtocol, Protocol):
 
     Prefer passing intents rather than widgets: ``dialog``, ``loading`` and
     the sheet methods resolve them through the overlay's intent resolver,
-    keeping widget construction in the View layer.
+    keeping widget construction in the View layer. Each method takes the
+    parameters of the :class:`~nuiitivet.material.overlay.MaterialOverlay`
+    method of the same name.
     """
 
     def dialog(
@@ -36,6 +40,9 @@ class MaterialOverlayProtocol(OverlayProtocol, Protocol):
         dialog: Widget | Any,
         *,
         dismiss_on_outside_tap: bool = True,
+        backdrop: bool = True,
+        position: OverlayPosition | None = None,
+        transition: TransitionSpec | None = None,
     ) -> OverlayHandle[Any]:
         """Display a modal dialog from a widget or an intent."""
         ...
@@ -45,6 +52,8 @@ class MaterialOverlayProtocol(OverlayProtocol, Protocol):
         message: str | Snackbar,
         *,
         duration: float = 3.0,
+        position: OverlayPosition | None = None,
+        transition: TransitionSpec | None = None,
     ) -> OverlayHandle[None]:
         """Display a brief, non-blocking snackbar."""
         ...
@@ -52,6 +61,11 @@ class MaterialOverlayProtocol(OverlayProtocol, Protocol):
     def loading(
         self,
         indicator: Widget | Any | None = None,
+        *,
+        passthrough: bool = True,
+        backdrop: bool = False,
+        position: OverlayPosition | None = None,
+        transition: TransitionSpec | None = None,
     ) -> OverlayHandle[Any]:
         """Show a loading indicator and return a handle for manual dismissal."""
         ...
@@ -59,6 +73,11 @@ class MaterialOverlayProtocol(OverlayProtocol, Protocol):
     def while_loading(
         self,
         indicator: Widget | Any | None = None,
+        *,
+        passthrough: bool = True,
+        backdrop: bool = False,
+        position: OverlayPosition | None = None,
+        transition: TransitionSpec | None = None,
     ) -> WhileLoading:
         """Return a (sync or async) context manager that shows a loading indicator."""
         ...
@@ -69,6 +88,8 @@ class MaterialOverlayProtocol(OverlayProtocol, Protocol):
         *,
         side: Literal["right", "left"] = "right",
         dismiss_on_outside_tap: bool = True,
+        backdrop: bool = True,
+        transition: TransitionSpec | None = None,
     ) -> OverlayHandle[Any]:
         """Display a modal side sheet from a widget or an intent."""
         ...
@@ -78,6 +99,8 @@ class MaterialOverlayProtocol(OverlayProtocol, Protocol):
         sheet: Widget | Any,
         *,
         dismiss_on_outside_tap: bool = True,
+        backdrop: bool = True,
+        transition: TransitionSpec | None = None,
     ) -> OverlayHandle[Any]:
         """Display a modal bottom sheet from a widget or an intent."""
         ...

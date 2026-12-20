@@ -75,6 +75,7 @@ SAMPLES = [
     ("samples/overlay/dialogs/view_model_direct.py", "dialogs_view_model_direct.png"),
     ("samples/overlay/dialogs/view_model_intent.py", "dialogs_view_model_intent.png"),
     ("samples/overlay/dialogs/custom_intent.py", "dialogs_custom_intent.png"),
+    ("samples/overlay/dialogs/window_filling.py", "dialogs_window_filling.png"),
     # Modifiers
     ("samples/modifiers/basic_usage.py", "modifier_basic.png"),
     ("samples/modifiers/decoration/background_border.py", "modifier_decoration_bg_border.png"),

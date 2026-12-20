@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any, Protocol
+from typing import Any, Callable, Protocol
 
+from nuiitivet.transition.spec import TransitionSpec
 from nuiitivet.widgeting.widget import Widget
+
+from .overlay_handle import OverlayHandle
+from .overlay_position import OverlayPosition
 
 
 class OverlayProtocol(Protocol):
@@ -13,11 +17,30 @@ class OverlayProtocol(Protocol):
     Core :class:`~nuiitivet.overlay.overlay.Overlay` offers no scenario-specific
     presentation APIs -- ``dialog``, ``snackbar``, and the sheets live on
     :class:`~nuiitivet.material.overlay.MaterialOverlay`. A ViewModel that only
-    dismisses overlays can depend on this protocol; one that presents them
-    should use ``nuiitivet.material.OverlayProtocol``
+    shows widgets with ``show`` and dismisses overlays can depend on this
+    protocol; one that presents dialogs, sheets or snackbars should use
+    ``nuiitivet.material.OverlayProtocol``
     (:class:`~nuiitivet.material.protocols.MaterialOverlayProtocol`), which
     extends this one.
     """
+
+    def show(
+        self,
+        content: Widget,
+        *,
+        passthrough: bool = False,
+        dismiss_on_outside_tap: bool = False,
+        passthrough_rect: Callable[[], tuple[float, float, float, float] | None] | None = None,
+        backdrop: bool = False,
+        timeout: float | None = None,
+        position: OverlayPosition | None = None,
+        transition: TransitionSpec | None = None,
+    ) -> OverlayHandle[Any]:
+        """Show content as an overlay entry.
+
+        See :meth:`~nuiitivet.overlay.overlay.Overlay.show` for each parameter.
+        """
+        ...
 
     def close(self, value: Any = None, target: Widget | None = None) -> None:
         """Close an overlay entry, optionally with a result value.

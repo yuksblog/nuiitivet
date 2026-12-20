@@ -11,7 +11,7 @@ Two invariants:
 from __future__ import annotations
 
 import asyncio
-from typing import Any, Awaitable, Literal
+from typing import Any, Awaitable, Callable, Literal
 
 import pytest
 
@@ -169,6 +169,7 @@ class FakeOverlay:
     """Implements ``nv.OverlayProtocol`` by recording what was presented."""
 
     def __init__(self) -> None:
+        self.shown: list[Widget] = []
         self.dialogs: list[Any] = []
         self.snackbars: list[str] = []
         self.sheets: list[Any] = []
@@ -176,19 +177,65 @@ class FakeOverlay:
         self.closed: list[Any] = []
         self._host = _FakeHandleHost()
 
-    def dialog(self, dialog: Widget | Any, *, dismiss_on_outside_tap: bool = True) -> OverlayHandle[Any]:
+    def show(
+        self,
+        content: Widget,
+        *,
+        passthrough: bool = False,
+        dismiss_on_outside_tap: bool = False,
+        passthrough_rect: Callable[[], tuple[float, float, float, float] | None] | None = None,
+        backdrop: bool = False,
+        timeout: float | None = None,
+        position: nv.OverlayPosition | None = None,
+        transition: TransitionSpec | None = None,
+    ) -> OverlayHandle[Any]:
+        self.shown.append(content)
+        return self._host.handle(content)
+
+    def dialog(
+        self,
+        dialog: Widget | Any,
+        *,
+        dismiss_on_outside_tap: bool = True,
+        backdrop: bool = True,
+        position: nv.OverlayPosition | None = None,
+        transition: TransitionSpec | None = None,
+    ) -> OverlayHandle[Any]:
         self.dialogs.append(dialog)
         return self._host.handle(dialog)
 
-    def snackbar(self, message: str | nv.Snackbar, *, duration: float = 3.0) -> OverlayHandle[None]:
+    def snackbar(
+        self,
+        message: str | nv.Snackbar,
+        *,
+        duration: float = 3.0,
+        position: nv.OverlayPosition | None = None,
+        transition: TransitionSpec | None = None,
+    ) -> OverlayHandle[None]:
         self.snackbars.append(str(message))
         return self._host.handle(message)
 
-    def loading(self, indicator: Widget | Any | None = None) -> OverlayHandle[Any]:
+    def loading(
+        self,
+        indicator: Widget | Any | None = None,
+        *,
+        passthrough: bool = True,
+        backdrop: bool = False,
+        position: nv.OverlayPosition | None = None,
+        transition: TransitionSpec | None = None,
+    ) -> OverlayHandle[Any]:
         self.loading_depth += 1
         return self._host.handle(indicator)
 
-    def while_loading(self, indicator: Widget | Any | None = None) -> WhileLoading:
+    def while_loading(
+        self,
+        indicator: Widget | Any | None = None,
+        *,
+        passthrough: bool = True,
+        backdrop: bool = False,
+        position: nv.OverlayPosition | None = None,
+        transition: TransitionSpec | None = None,
+    ) -> WhileLoading:
         return WhileLoading(self, indicator)
 
     def side_sheet(
@@ -197,11 +244,20 @@ class FakeOverlay:
         *,
         side: Literal["right", "left"] = "right",
         dismiss_on_outside_tap: bool = True,
+        backdrop: bool = True,
+        transition: TransitionSpec | None = None,
     ) -> OverlayHandle[Any]:
         self.sheets.append(sheet)
         return self._host.handle(sheet)
 
-    def bottom_sheet(self, sheet: Widget | Any, *, dismiss_on_outside_tap: bool = True) -> OverlayHandle[Any]:
+    def bottom_sheet(
+        self,
+        sheet: Widget | Any,
+        *,
+        dismiss_on_outside_tap: bool = True,
+        backdrop: bool = True,
+        transition: TransitionSpec | None = None,
+    ) -> OverlayHandle[Any]:
         self.sheets.append(sheet)
         return self._host.handle(sheet)
 
