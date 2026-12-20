@@ -12,6 +12,7 @@ The window is constructed separately and passed in:
 from __future__ import annotations
 
 import logging
+import sys
 import weakref
 from enum import Enum
 from pathlib import Path
@@ -355,7 +356,14 @@ class App:
     # --- Lifecycle -----------------------------------------------------
 
     def exit(self, exit_code: int = 0) -> None:
-        """Exit the application: close every window, then stop the loop."""
+        """Exit the application: close every window, then stop the loop.
+
+        Args:
+            exit_code: The process exit status. When it is not ``0``,
+                :meth:`run` raises ``SystemExit`` with it once the loop has
+                ended, and ``python -m nuiitivet.dev run`` exits with it.
+                Only the first call counts.
+        """
         if self._exiting:
             return
         self._exiting = True
@@ -368,6 +376,11 @@ class App:
                     exception_once(logger, "app_exit_close_window_exc", "Closing a window on exit raised")
         finally:
             self._stop_loop()
+
+    @property
+    def exit_code(self) -> int:
+        """The code the first :meth:`exit` call passed; ``0`` until then."""
+        return self._exit_code
 
     @property
     def icon_path(self) -> Optional[Path]:
@@ -457,8 +470,6 @@ class App:
             self._badge_binding.refresh()
 
     def _stop_loop(self) -> None:
-        import sys
-
         # Never *imports* the backend: if pyglet was never loaded there is no
         # loop to stop (offscreen rendering, tests).
         if "pyglet" not in sys.modules:
@@ -533,6 +544,11 @@ class App:
         In a browser the method starts the frame loop and returns as well: the
         browser's event loop drives the app, and ``draw_fps`` and ``renderer``
         have no effect.
+
+        Raises:
+            SystemExit: Once the loop has ended, when :meth:`exit` was called
+                with an ``exit_code`` other than ``0``; the process exits
+                with that status unless the caller catches it.
         """
 
         resolved_renderer = parse_renderer_mode(renderer)
@@ -567,6 +583,8 @@ class App:
         from ..backends.pyglet.runner import run_app
 
         run_app(self, draw_fps=draw_fps, renderer=resolved_renderer)
+        if self._exit_code != 0:
+            sys.exit(self._exit_code)
 
 
 # Process-global current App, resolved by ``Window.open()`` for windows that

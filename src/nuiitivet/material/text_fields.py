@@ -645,39 +645,16 @@ class TextField(InteractiveWidget):
         # tree. Bound rather than subscribed bare so unmount disposes them: a
         # running Animatable is held by the clock, so the subscription kept every
         # unmounted TextField alive and repainting into a detached tree.
-        for animatable in (
-            self._label_progress,
-            self._anim_indicator_width,
-            self._anim_indicator_color,
-            self._anim_label_color,
-        ):
+        for animatable in self._animations():
             self.bind(animatable.subscribe(lambda _v: self.invalidate()))
 
-        # Snap animation initial values to the correct theme-resolved colors now
-        # that Theme.of(self) can reach the App's ThemeManager (unavailable at __init__).
-        # This prevents a transparent-to-correct-color flash on first render.
+        # The field was built from the preset: Theme.of(self) cannot reach the
+        # App's ThemeManager before the mount. Hand the editable the theme's
+        # colours, and take the label and indicator to the theme's. They jump
+        # there, since the text has not mounted yet: see _aim.
         style = self._dense
-        theme = self._resolvable_theme()
-
-        def _snap_resolve(c):
-            return resolve_color_to_rgba(c, theme=theme)
-
-        focused = self._shows_focused()
-        if hasattr(self, "_anim_label_color"):
-            correct = _snap_resolve(self._label_color_spec(style, focused))
-            self._anim_label_color._value.value = correct
-            self._anim_label_color._target = correct
-        if hasattr(self, "_anim_indicator_color"):
-            correct = _snap_resolve(self._indicator_color_spec(style, focused))
-            self._anim_indicator_color._value.value = correct
-            self._anim_indicator_color._target = correct
-
-        # The editable was built from the preset for the same reason, so hand it
-        # the theme's colours now that they can be resolved.
         self._sync_editable_colors()
         self._editable.selection_color = style.selection_color
-
-        # Ensure visual state matches the current theme/focus on mount.
         self._update_label_state()
 
         if self._label_source is not None:
@@ -707,6 +684,22 @@ class TextField(InteractiveWidget):
                 self._observe(self._disabled_source, self._apply_disabled, dependency="disabled")
             except Exception:
                 exception_once(_logger, "text_field_bind_disabled_exc", "TextField failed to bind disabled")
+
+    def on_unmount(self) -> None:
+        # A running animation stays on the clock's frame ticker until it lands.
+        # A field that leaves mid-animation lands at once, and comes back settled.
+        for animatable in self._animations():
+            animatable.snap_to(animatable.target)
+        super().on_unmount()
+
+    def _animations(self) -> Tuple[Animatable[Any], ...]:
+        """The label position, the indicator width and the indicator and label colours."""
+        return (
+            self._label_progress,
+            self._anim_indicator_width,
+            self._anim_indicator_color,
+            self._anim_label_color,
+        )
 
     def _resolvable_theme(self) -> "Theme | None":
         """Return the theme, or ``None`` while the widget cannot reach one.
@@ -1018,32 +1011,35 @@ class TextField(InteractiveWidget):
         """Whether the field wears its focused label and indicator."""
         return self._editable.state.focused
 
-    def _update_label_state(self):
+    def _update_label_state(self) -> None:
         has_text = bool(self._editable.value)
         is_focused = self._shows_focused()
-        should_float = (has_text or is_focused) and not self._label_is_inline(self._dense)
-
-        target = 1.0 if should_float else 0.0
-        self._label_progress.target = target
-
         style = self._dense
+        should_float = (has_text or is_focused) and not self._label_is_inline(style)
         theme = self._resolvable_theme()
+        label_color = resolve_color_to_rgba(self._label_color_spec(style, is_focused), theme=theme)
+        indicator_color = resolve_color_to_rgba(self._indicator_color_spec(style, is_focused), theme=theme)
+        width = style.focused_indicator_width if is_focused else style.indicator_width
 
-        if hasattr(self, "_anim_label_color"):
-            spec = self._label_color_spec(style, is_focused)
-            self._anim_label_color.target = resolve_color_to_rgba(spec, theme=theme)
+        self._aim(self._label_progress, 1.0 if should_float else 0.0)
+        self._aim(self._anim_label_color, label_color)
+        self._aim(self._anim_indicator_color, indicator_color)
+        self._aim(self._anim_indicator_width, float(width))
 
-        if hasattr(self, "_anim_indicator_color"):
-            spec = self._indicator_color_spec(style, is_focused)
-            self._anim_indicator_color.target = resolve_color_to_rgba(spec, theme=theme)
+    def _aim(self, animatable: Animatable[Any], target: Any) -> None:
+        """Animate to ``target`` once the field and its text have mounted, else jump there.
 
-        # Indicator Width
-        if is_focused:
-            target_w = style.focused_indicator_width
+        Until the text's own mount is over, the field has shown nothing to
+        animate from: the theme's colours, and text written while it was away,
+        show at once. Out of the tree it still hears of changes, as the window
+        releases the focus of a removed field at its next layout; an animation
+        started then would run on the clock with no field to show it.
+        """
+        editable = self._editable
+        if self._mounted and not self._unmounting and editable._mounted and not editable._mounting:
+            animatable.target = target
         else:
-            target_w = style.indicator_width
-        if hasattr(self, "_anim_indicator_width"):
-            self._anim_indicator_width.target = float(target_w)
+            animatable.snap_to(target)
 
     def _label_color_spec(self, style: TextFieldStyle, focused: bool) -> ColorSpec:
         """The label colour for the field's state: disabled, then error, then focused."""

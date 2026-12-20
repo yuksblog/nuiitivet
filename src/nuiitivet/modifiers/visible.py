@@ -125,6 +125,13 @@ class _AnimatedVisibleBox(Widget):
 
     def on_unmount(self) -> None:
         self._stop_animation_subscription()
+        animatable = self._animatable
+        if animatable is not None:
+            # A running animation stays on the clock's frame ticker until it
+            # lands: land it now. The next mount makes a new one and follows it.
+            animatable.snap_to(animatable.target)
+            self._progress = float(animatable.value)
+            self._animatable = None
         super().on_unmount()
 
     def _on_condition_changed(self, value: bool) -> None:

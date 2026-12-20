@@ -1414,6 +1414,12 @@ class DatePicker(ComposableWidget):
         self._synced_value = getattr(self._value_obs, "value", None)
         self._observe(self._value_obs, self._on_value_changed)
 
+    def on_unmount(self) -> None:
+        # A running arrow turn stays on the clock's frame ticker until it lands: land it now.
+        for rotation in (self._month_rotation, self._year_rotation):
+            rotation.snap_to(rotation.target)
+        super().on_unmount()
+
     def _focus_open_day(self) -> None:
         """Focus a day, when the calendar mounts on the overlay after a key.
 

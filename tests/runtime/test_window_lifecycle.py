@@ -275,7 +275,7 @@ def test_exit_closes_windows_in_reverse_order() -> None:
     app.exit(3)
 
     assert app.windows == ()
-    assert app._exit_code == 3
+    assert app.exit_code == 3
     assert second.is_open.value is False
     assert app.main_window.is_open.value is False
 

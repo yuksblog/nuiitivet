@@ -10,15 +10,32 @@ from nuiitivet.layout.column import Column
 from nuiitivet.layout.flow import Flow
 from nuiitivet.layout.row import Row
 from nuiitivet.layout.scroll_viewport import ScrollViewport
+from nuiitivet.modifiers.background import background
 from nuiitivet.modifiers.transform import TransformBox
+from nuiitivet.rendering.shadow import Shadow
 from nuiitivet.rendering.sizing import Sizing
 from nuiitivet.scrolling import ScrollController, ScrollDirection
 from nuiitivet.widgeting.widget import Widget
-from nuiitivet.widgets.box import Box
+from nuiitivet.widgets.box import Box, ModifierBox
 
 
 class _Leaf(Box):
     def __init__(self, outsets: Tuple[int, int, int, int] = (0, 0, 0, 0)) -> None:
+        super().__init__(width=Sizing.fixed(100), height=Sizing.fixed(50))
+        self.painted = 0
+        self._outsets = outsets
+
+    def paint(self, canvas, x: int, y: int, width: int, height: int) -> None:
+        self.painted += 1
+
+    def paint_outsets(self) -> Tuple[int, int, int, int]:
+        return self._outsets
+
+
+class _WidgetLeaf(Widget):
+    """A leaf that is no Box, so a decoration wraps it in a ModifierBox."""
+
+    def __init__(self, outsets: Tuple[int, int, int, int]) -> None:
         super().__init__(width=Sizing.fixed(100), height=Sizing.fixed(50))
         self.painted = 0
         self._outsets = outsets
@@ -116,6 +133,37 @@ def test_paint_outsets_keep_an_overflowing_child_painted() -> None:
     column.paint(_canvas(), 0, 0, 100, 500)
 
     assert _painted(leaves) == [0, 1, 2, 9]
+
+
+def test_a_decorated_child_that_reaches_into_view_is_painted() -> None:
+    # The background wraps row 9 in a ModifierBox, which must report the reach of the leaf inside it.
+    leaf = _WidgetLeaf(outsets=(0, 450, 0, 0))
+    decorated = leaf.modifier(background("#FF0000"))
+    assert isinstance(decorated, ModifierBox)
+    leaves = [_Leaf() for _ in range(9)]
+    column = Column(children=[*leaves, decorated])
+    column.layout(100, 500)
+
+    column.paint(_canvas(), 0, 0, 100, 500)
+
+    assert leaf.painted == 1
+
+
+def test_a_box_reports_the_larger_of_its_shadow_and_its_childs_reach_on_each_side() -> None:
+    shadow = Shadow(color="#000000", blur_radius=4)
+    left, top, right, bottom = Box(shadows=shadow).paint_outsets()
+    assert min(left, top, right, bottom) > 0
+
+    box = Box(_Leaf(outsets=(0, 450, 0, 0)), padding=8, border_width=2, shadows=shadow)
+
+    assert box.paint_outsets() == (left, 450, right, bottom)
+
+
+def test_a_box_that_clips_its_content_reports_its_shadow_alone() -> None:
+    box = Box(_Leaf(outsets=(0, 450, 0, 0)))
+    box.clip_content = True
+
+    assert box.paint_outsets() == (0, 0, 0, 0)
 
 
 def test_a_translated_child_is_painted_where_it_lands() -> None:

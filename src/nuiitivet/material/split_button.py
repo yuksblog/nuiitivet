@@ -150,6 +150,11 @@ class _SplitLeadingButton(InteractiveWidget):
         self._corner_anim._state = EXPRESSIVE_FAST_SPATIAL.create_state(v0, v0)  # type: ignore[attr-defined]
         self.corner_radius = idle
 
+    def on_unmount(self) -> None:
+        """Land the corner morph: a running one stays on the clock's frame ticker until it lands."""
+        self._corner_anim.snap_to(self._corner_anim.target)
+        super().on_unmount()
+
     # ------------------------------------------------------------------
     # Interaction handlers
     # ------------------------------------------------------------------
@@ -316,6 +321,12 @@ class _SplitTrailingButton(InteractiveWidget):
         if self._selected_external is not None:
             sub = self._selected_external.subscribe(lambda v: self._set_selected(bool(v)))
             self.bind(sub)
+
+    def on_unmount(self) -> None:
+        """Land the corner morph and the arrow turn: a running one stays on the clock until it lands."""
+        self._corner_anim.snap_to(self._corner_anim.target)
+        self._rotation_anim.snap_to(self._rotation_anim.target)
+        super().on_unmount()
 
     # ------------------------------------------------------------------
     # Interaction handlers

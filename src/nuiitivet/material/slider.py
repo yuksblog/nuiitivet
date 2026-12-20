@@ -195,6 +195,12 @@ class _SliderBase(InteractiveWidget):
         if self._max_state is not None:
             self._observe(self._max_state, lambda v: self._set_range(self._min_value, float(v)))
 
+    def on_unmount(self) -> None:
+        # A running animation stays on the clock's frame ticker until it lands: land it now.
+        for anim in (self._state_layer_anim, self._handle_width_anim):
+            anim.snap_to(anim.target)
+        super().on_unmount()
+
     def _set_range(self, minimum: float, maximum: float) -> None:
         """Redraw for a new range; the value is not written, since an app may send each write to a device."""
         if minimum == self._min_value and maximum == self._max_value:
