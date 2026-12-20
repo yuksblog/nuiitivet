@@ -32,9 +32,11 @@ from nuiitivet.material.buttons import Button, IconButton
 from nuiitivet.material.calendar_labels import CalendarLabels, DEFAULT_CALENDAR_LABELS
 from nuiitivet.material.date_format import DateFormat, DEFAULT_DATE_FORMAT
 from nuiitivet.material.motion import EXPRESSIVE_DEFAULT_SPATIAL
+from nuiitivet.common.back_reference import weak_method_call
 from nuiitivet.modifiers.popup import popup
 from nuiitivet.modifiers.transform import rotate
 from nuiitivet.modifiers.visible import visible
+from nuiitivet.modifiers.will_pop import will_pop
 from nuiitivet.material.icon import Icon
 from nuiitivet.material.styles.button_style import ButtonStyle, IconButtonStyle
 from nuiitivet.material.styles.text_style import TextStyle
@@ -51,12 +53,14 @@ from nuiitivet.observable import (
     ReadOnlyStateProtocol,
 )
 from nuiitivet.overlay import OverlayAware
+from nuiitivet.overlay.overlay import Overlay
 from nuiitivet.widgeting.callbacks import StrCallback, ValueCallback, invoke_event_handler
+from nuiitivet.widgeting.context_lookup import find_window
 from nuiitivet.widgeting.paint_reach import DrawnReach, KeptReach, drawn_outsets
 from nuiitivet.widgeting.paint_replay import replay_safe
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
 from nuiitivet.widgets.box import Box
-from nuiitivet.widgets.interaction import FocusChangeCallback, VoidCallback
+from nuiitivet.widgets.interaction import FocusChangeCallback, FocusNode, FocusSource, VoidCallback
 from nuiitivet.widgets.semantics import Semantics, SemanticsRole
 from nuiitivet.common.logging_once import exception_once
 
@@ -1160,6 +1164,25 @@ class _CalendarGrid(ComposableWidget):
         self._on_day_tap = on_day_tap
         self._labels = labels
         self._style = style
+        # The shown month's cells by date, from the last build.
+        self._cells: dict[_Date, _DayCell] = {}
+
+    def focus_open_day(self) -> None:
+        """Focus the day a calendar opened from the keyboard starts on.
+
+        The selected day, or a range's start, when the grid shows it and it is
+        enabled; else today, on the same terms; else the month's first enabled
+        day. A month with no enabled day leaves the focus alone.
+        """
+        cells = self._cells
+        start = self._selected_date or self._range_start
+        cell = next(
+            (cells[day] for day in (start, _Date.today()) if day in cells and not cells[day].disabled),
+            next((c for c in cells.values() if not c.disabled), None),
+        )
+        node = cell.get_node(FocusNode) if cell is not None else None
+        if isinstance(node, FocusNode):
+            node.request_focus(FocusSource.KEYBOARD)
 
     def build(self) -> Widget:
         """Build the calendar grid with weekday headers and day cells.
@@ -1206,6 +1229,7 @@ class _CalendarGrid(ComposableWidget):
         # showing day numbers that look tappable but are not. Each cell occupies
         # a 48dp-wide slot; gap=0 between slots.
         date_rows: list[Widget] = []
+        self._cells = {}
         for week in weeks:
             cells: list[Widget] = []
             # Adjacent-month days form a contiguous run at the start and/or end
@@ -1244,21 +1268,21 @@ class _CalendarGrid(ComposableWidget):
                 # The cell fills the full 48dp column slot (not just the 40dp
                 # circle) so the range band is continuous across adjacent
                 # in-range days; the circle/state layer stay 40dp and centred.
-                cells.append(
-                    _DayCell(
-                        day=d.day,
-                        is_selected=is_selected,
-                        is_today=is_today,
-                        is_outside_month=False,
-                        is_disabled=is_disabled,
-                        is_in_range=is_in_range,
-                        is_range_start=is_range_start,
-                        is_range_end=is_range_end,
-                        on_tap=on_tap,
-                        cell_width=_CELL_SLOT,
-                        style=style,
-                    )
+                cell = _DayCell(
+                    day=d.day,
+                    is_selected=is_selected,
+                    is_today=is_today,
+                    is_outside_month=False,
+                    is_disabled=is_disabled,
+                    is_in_range=is_in_range,
+                    is_range_start=is_range_start,
+                    is_range_end=is_range_end,
+                    on_tap=on_tap,
+                    cell_width=_CELL_SLOT,
+                    style=style,
                 )
+                self._cells[d] = cell
+                cells.append(cell)
             _flush_outside_run()
             date_rows.append(Row(cells, gap=0))
 
@@ -1268,6 +1292,22 @@ class _CalendarGrid(ComposableWidget):
         date_grid = Column(date_rows, gap=8, padding=grid_padding)
 
         return Column([header_row, date_grid], gap=0)
+
+
+def _focus_open_day(owner: Widget, grid: Optional[_CalendarGrid]) -> None:
+    """Focus ``grid``'s open day as ``owner`` mounts on the overlay, opened from the keyboard.
+
+    The window keeps the focus that overlay content takes as it mounts, so the
+    calendar starts on a day, as the WAI-ARIA date picker dialog pattern asks,
+    rather than on its first Tab stop. Opened by a pointer, the window's first
+    Tab stop stands.
+    """
+    if grid is None or owner.find_ancestor(Overlay) is None:
+        return
+    window = find_window(owner)
+    if window is None or window.last_input_source is not FocusSource.KEYBOARD:
+        return
+    grid.focus_open_day()
 
 
 # ---------------------------------------------------------------------------
@@ -1356,6 +1396,8 @@ class DatePicker(ComposableWidget):
         # redundant rebuild that ``_observe`` would otherwise trigger by applying
         # the current value immediately on (re)mount.
         self._synced_value: Any = initial
+        # The day grid of the last build; None in a month or year list.
+        self._grid: Optional[_CalendarGrid] = None
 
     @property
     def style(self) -> "DatePickerStyle":
@@ -1377,6 +1419,14 @@ class DatePicker(ComposableWidget):
         for rotation in (self._month_rotation, self._year_rotation):
             rotation.snap_to(rotation.target)
         super().on_unmount()
+
+    def _focus_open_day(self) -> None:
+        """Focus a day, when the calendar mounts on the overlay after a key.
+
+        Asked by :class:`DockedDatePicker` as its dropdown mounts; an inline
+        calendar, even one inside a dialog, leaves the focus alone.
+        """
+        _focus_open_day(self, self._grid)
 
     def _on_value_changed(self, new_value: Any) -> None:
         """Rebuild only when an external write actually changes the value.
@@ -1551,6 +1601,7 @@ class DatePicker(ComposableWidget):
         _HEADER_BLOCK_H = 75
         list_height = int(style.container_height) - _HEADER_BLOCK_H
 
+        self._grid = None
         if self._view_mode == "month":
             # Full container width so the scrollbar sits flush against the right
             # container edge with no dead margin beside it.
@@ -1571,7 +1622,7 @@ class DatePicker(ComposableWidget):
                 style=style,
             )
         else:
-            body = _CalendarGrid(
+            body = self._grid = _CalendarGrid(
                 self._view_year,
                 self._view_month,
                 selected_date=selected if isinstance(selected, _Date) else None,
@@ -1643,8 +1694,11 @@ class DockedDatePicker(ComposableWidget):
     Per MD3 the dropdown carries a Cancel/OK action row, so picking a day is a
     selection rather than a commit.  The calendar edits an internal draft; only
     OK writes it into ``value``.  Cancel -- and any other dismissal, such as
-    tapping outside the dropdown -- drops the draft, so an abandoned selection is
-    never observable from ``value``.
+    Escape or tapping outside the dropdown -- drops the draft, so an abandoned
+    selection is never observable from ``value``.
+
+    Opened from the keyboard, the calendar focuses the text's day, else today,
+    else the month's first enabled day.
 
     A read-only State makes the field display-only, as it does for
     :class:`TextField`; the calendar's OK then has nowhere to write and does
@@ -1755,6 +1809,13 @@ class DockedDatePicker(ComposableWidget):
             labels=labels,
             style=style_.calendar,
         )
+        # Escape and a tap outside ask the dropdown before the overlay closes it.
+        self._dropdown = self._calendar.modifier(will_pop(weak_method_call(self._on_dismiss)))
+        # Opened from the keyboard, the calendar starts on a day.
+        self._calendar.add_mount_callback(self._calendar._focus_open_day)
+        # Subscribed here, before the popup subscribes as it mounts: the draft is
+        # reseeded before the calendar mounts, so no rebuild takes the day's focus.
+        self._observe(self._is_open, self._on_open_changed)
 
     @property
     def style(self) -> "DockedDatePickerStyle":
@@ -1766,14 +1827,13 @@ class DockedDatePicker(ComposableWidget):
         return DockedDatePickerStyle()
 
     def on_mount(self) -> None:
-        """Track the text so the calendar follows it, and the dropdown state.
+        """Track the text so the calendar follows it.
 
-        Both observers only ever write to the internal draft, so neither can
-        echo back into ``value`` -- there is nothing here to guard against.
+        The observer only ever writes to the internal draft, so it cannot echo
+        back into ``value`` -- there is nothing here to guard against.
         """
         super().on_mount()
         self._observe(self._value_obs, self._place_calendar)
-        self._observe(self._is_open, self._on_open_changed)
 
     def _toggle_dropdown(self) -> None:
         self._is_open.value = not self._is_open.value
@@ -1812,11 +1872,20 @@ class DockedDatePicker(ComposableWidget):
         """Cancel: close and drop the draft.  ``value`` never saw it."""
         self._is_open.value = False
 
+    def _on_dismiss(self) -> bool:
+        """Escape or a tap outside: cancel, and refuse the overlay's own close.
+
+        Left to the overlay, the close would reach ``is_open`` only when the
+        popup next polls its entry, a frame later.
+        """
+        self._on_calendar_cancel()
+        return False
+
     def build(self) -> Widget:
         """Build the text field with its anchored calendar dropdown."""
         return self._text_field.modifier(
             popup(
-                self._calendar,
+                self._dropdown,
                 is_open=self._is_open,
                 target_anchor="bottom-left",
                 content_anchor="top-left",
@@ -1847,6 +1916,9 @@ class ModalDatePicker(ComposableWidget, OverlayAware[Optional[_Date]]):
             selected_date: datetime.date = result.value
 
     MD3 container: 360×524dp, Extra large corner rounding (28dp).
+
+    Shown from the keyboard, it focuses the selected day, else today, else the
+    month's first enabled day.
 
     .. note::
         **Experimental implementation.**  This class does not yet fully comply with the
@@ -1895,6 +1967,8 @@ class ModalDatePicker(ComposableWidget, OverlayAware[Optional[_Date]]):
             self._view_month = today.month
 
         self._showing_year_picker: bool = False
+        # The day grid of the last build; None in the year picker.
+        self._grid: Optional[_CalendarGrid] = None
 
     @property
     def style(self) -> "ModalDatePickerStyle":
@@ -1904,6 +1978,11 @@ class ModalDatePicker(ComposableWidget, OverlayAware[Optional[_Date]]):
         from nuiitivet.material.styles.date_picker_style import ModalDatePickerStyle
 
         return ModalDatePickerStyle()
+
+    def on_mount(self) -> None:
+        """Focus a day when shown from the keyboard."""
+        super().on_mount()
+        _focus_open_day(self, self._grid)
 
     def _go_prev_month(self) -> None:
         self._view_year, self._view_month = _prev_month(self._view_year, self._view_month)
@@ -2017,6 +2096,7 @@ class ModalDatePicker(ComposableWidget, OverlayAware[Optional[_Date]]):
             nav_header,
         ]
 
+        self._grid = None
         if self._showing_year_picker:
             # Actions are hidden during year selection (no date is confirmable
             # in this view). The year grid is grown by the action-row height so
@@ -2030,17 +2110,16 @@ class ModalDatePicker(ComposableWidget, OverlayAware[Optional[_Date]]):
                 )
             )
         else:
-            column_children.append(
-                _CalendarGrid(
-                    self._view_year,
-                    self._view_month,
-                    selected_date=self._selected_date,
-                    min_date=self._min_date,
-                    max_date=self._max_date,
-                    on_day_tap=self._on_day_tap,
-                    style=style,
-                )
+            self._grid = _CalendarGrid(
+                self._view_year,
+                self._view_month,
+                selected_date=self._selected_date,
+                min_date=self._min_date,
+                max_date=self._max_date,
+                on_day_tap=self._on_day_tap,
+                style=style,
             )
+            column_children.append(self._grid)
             column_children.append(
                 Row(
                     [
@@ -2089,6 +2168,9 @@ class ModalDateRangePicker(
         - First tap sets the **start** date.
         - Second tap sets the **end** date (must be ≥ start; tapping before
           the start resets and begins a new selection from that date).
+
+    Shown from the keyboard, it focuses the range's start, else today, else
+    the month's first enabled day.
 
     .. note::
         **Experimental implementation.**  This class does not yet fully comply with the
@@ -2144,6 +2226,8 @@ class ModalDateRangePicker(
             self._view_month = today.month
 
         self._showing_year_picker: bool = False
+        # The day grid of the last build; None in the year picker.
+        self._grid: Optional[_CalendarGrid] = None
 
     @property
     def style(self) -> "ModalDateRangePickerStyle":
@@ -2153,6 +2237,11 @@ class ModalDateRangePicker(
         from nuiitivet.material.styles.date_picker_style import ModalDateRangePickerStyle
 
         return ModalDateRangePickerStyle()
+
+    def on_mount(self) -> None:
+        """Focus a day when shown from the keyboard."""
+        super().on_mount()
+        _focus_open_day(self, self._grid)
 
     def _go_prev_month(self) -> None:
         self._view_year, self._view_month = _prev_month(self._view_year, self._view_month)
@@ -2284,6 +2373,7 @@ class ModalDateRangePicker(
             nav_header,
         ]
 
+        self._grid = None
         if self._showing_year_picker:
             # Actions hidden during year selection; grow the grid by the action
             # row height so the dialog height is unchanged when toggling.
@@ -2296,18 +2386,17 @@ class ModalDateRangePicker(
                 )
             )
         else:
-            column_children.append(
-                _CalendarGrid(
-                    self._view_year,
-                    self._view_month,
-                    range_start=self._range_start,
-                    range_end=self._range_end,
-                    min_date=self._min_date,
-                    max_date=self._max_date,
-                    on_day_tap=self._on_day_tap,
-                    style=style,
-                )
+            self._grid = _CalendarGrid(
+                self._view_year,
+                self._view_month,
+                range_start=self._range_start,
+                range_end=self._range_end,
+                min_date=self._min_date,
+                max_date=self._max_date,
+                on_day_tap=self._on_day_tap,
+                style=style,
             )
+            column_children.append(self._grid)
             column_children.append(
                 Row(
                     [

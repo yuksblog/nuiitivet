@@ -87,6 +87,9 @@ logger = logging.getLogger(__name__)
 
 _UNSET = object()
 
+# How many of the nodes the focus left between two trap syncs the window keeps.
+_FOCUS_LEFT_KEPT = 8
+
 # Source of :attr:`Window.id` values; process-wide so ids stay unique across
 # every App an interpreter creates.
 _window_ids = itertools.count(1)
@@ -715,6 +718,9 @@ class Window:
         # back on close; the invoker cannot be looked up from the tree afterwards,
         # because by then the dialog is detached. See :meth:`_sync_overlay_focus_trap`.
         self._overlay_focus_trap: list[Tuple[Widget, Optional[FocusNode]]] = []
+        # The nodes the focus left since the last trap sync, oldest first: the
+        # invoker of an entry whose content focused itself as it mounted.
+        self._focus_left: list[Optional[FocusNode]] = []
         # How the user is driving the app right now. A widget that takes focus on
         # its own (a menu focusing its first item when it opens) inherits it, so a
         # mouse-opened menu does not come up wearing a keyboard focus ring.
@@ -1790,6 +1796,10 @@ class Window:
                 node.notify_focus_source(source)
             return
 
+        left = self._focus_left
+        left.append(self._focused_node)
+        del left[:-_FOCUS_LEFT_KEPT]
+
         # Blur previous node
         if self._focused_node:
             self._focused_node._set_focused(False)
@@ -2081,8 +2091,10 @@ class Window:
         expressed as a traversal rule — on close the dialog is already detached,
         so there is no tree left to reason about — which is why the invoker is
         remembered here, one frame at a time. Content that focused itself as it
-        mounted, such as a popup menu, keeps that focus.
+        mounted, such as a popup menu, keeps that focus; its invoker is the last
+        node the focus left outside it.
         """
+        left, self._focus_left = self._focus_left, []
         trapping = self._focus_trapping_overlay_content()
         trap = self._overlay_focus_trap
 
@@ -2093,9 +2105,12 @@ class Window:
                     self._restore_focus_to(trap.pop()[1])
                 return
             focused = self._focused_node
-            trap.append((trapping, focused))
             if not self._is_focus_reachable(focused):
+                trap.append((trapping, focused))
                 self._focus_first_stop()
+                return
+            outside = [node for node in left if node is not None and not self._is_focus_reachable(node)]
+            trap.append((trapping, outside[-1] if outside else focused))
             return
 
         while trap:
