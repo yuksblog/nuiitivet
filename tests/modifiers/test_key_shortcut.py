@@ -26,6 +26,7 @@ from nuiitivet.observable import State
 from nuiitivet.overlay.overlay import Overlay
 from nuiitivet.rendering.sizing import Sizing
 from nuiitivet.runtime.app import App
+from nuiitivet.runtime.shortcut_dispatch import is_foreground
 from nuiitivet.runtime.window import Window
 from nuiitivet.testing import AppHarness
 from nuiitivet.widgeting.widget_kernel import WidgetKernel
@@ -377,6 +378,28 @@ def test_foreground_does_not_fire_inside_a_disabled_clickable() -> None:
     disabled.value = True
     assert _press_accel_s(app) is False
     assert fired == ["button"]
+
+
+class _RaisingNarrowColumn(Column):
+    """A container whose ``focus_traversal_children()`` raises."""
+
+    def focus_traversal_children(self) -> list:
+        raise RuntimeError("narrowing failed")
+
+
+def test_foreground_does_not_fire_under_a_container_whose_narrowing_raises() -> None:
+    # Tab descends into no child of a container whose focus_traversal_children()
+    # raises, so a shortcut below it is out of the foreground too.
+    fired: list[str] = []
+    panel = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: fired.append("panel")))
+    app = App(Window(content=Column([_RaisingNarrowColumn([panel])]))).main_window
+    app.root.mount(app)
+
+    walked = [widget for root in app._focus_traversal_roots() for widget in app._iter_focus_traversal(root)]
+    assert all(widget is not panel for widget in walked)
+    assert not is_foreground(panel)
+    assert _press_accel_s(app) is False
+    assert fired == []
 
 
 def test_ambiguous_foreground_match_fires_nothing() -> None:
