@@ -12,24 +12,25 @@ The roles of Material, and who reaches whom.
 ```mermaid
 flowchart LR
     code[the app's code]
-    widgets[the Material widgets]
-    styles[the Material styles]
-    theme[the Material theme]
-    defaults[the Material defaults]
-    moverlay[the Material overlay]
-    transitions[the MD3 transitions]
     users[the framework's Material users]
     core[the core]
+    subgraph MAT[Material]
+        widgets[the Material widgets]
+        styles[the Material styles]
+        theme[the Material theme]
+        defaults[the Material defaults]
+        moverlay[the Material overlay]
+        transitions[the MD3 transitions]
+    end
 
-    code --> widgets & styles & theme & defaults & moverlay & transitions
-    users --> widgets & styles & defaults
-    widgets --> styles & theme & core
-    styles --> theme & core
-    theme --> styles & core
-    defaults --> theme & moverlay & transitions & core
-    moverlay --> widgets & styles & transitions & core
-    transitions --> core
-    core --> widgets & theme & defaults & transitions
+    widgets --> styles & theme
+    styles <--> theme
+    defaults --> theme & moverlay & transitions
+    moverlay --> widgets & styles & transitions
+
+    code --> MAT
+    users --> MAT
+    MAT <--> core
 
     classDef endpoint fill:none
     class code,users,core endpoint
@@ -69,8 +70,10 @@ The stand-in a ViewModel holds, and the overlay it calls.
 
 ```mermaid
 flowchart LR
-    proxy[MaterialOverlayProxy]
-    moverlay[MaterialOverlay]
+    subgraph O[the Material overlay]
+        proxy[MaterialOverlayProxy]
+        moverlay[MaterialOverlay]
+    end
 
     proxy -- "forwards each shortcut" --> moverlay
 ```
@@ -98,13 +101,15 @@ The composers, and the one place the look of a frame is resolved.
 
 ```mermaid
 flowchart LR
-    navstate["material/<br>navigation_visual_state.py"]
-    overlaystate["material/<br>overlay_visual_state.py"]
-    visual["material/<br>transition_visual_spec.py"]
     core[the core]
+    subgraph T[the MD3 transitions]
+        navstate["material/<br>navigation_visual_state.py"]
+        overlaystate["material/<br>overlay_visual_state.py"]
+        visual["material/<br>transition_visual_spec.py"]
+    end
 
     navstate & overlaystate -- "resolve the look of a frame" --> visual
-    visual -- "resolves the frame's values from the definition's pattern" --> core
+    T -- "resolves the frame's values from the definition's pattern" --> core
 
     classDef endpoint fill:none
     class core endpoint

@@ -78,8 +78,12 @@ This section defines the words the rest of the skill uses.
   of the enlarged role. On the level-2 page a box is a process or a system
   outside it.
 - A **subject** is one `##`: the overview, which comes first, or a zoom.
-- A **line** joins two boxes of the map and carries no label. An **edge**
-  joins two boxes of a zoom and says what passes.
+- The **boundary** is the one `subgraph` of a diagram: the subject's own
+  boxes stand inside it, every other box outside.
+- A **line** joins two boxes of the map, or a box outside the boundary and
+  the boundary, and carries no label. An **edge** joins two boxes of a
+  zoom, or a box outside the boundary and the boundary, and says what
+  passes.
 
 ### A Role
 
@@ -127,21 +131,23 @@ another home or `-`. A module an endpoint names with no row in `homes.md` is
 reported, and gains one.
 
 **A package with nothing to write is no role of any page.** A package whose
-relations are all inside itself, and which no rule names, such as the Skia
-wrapper in `rendering/skia/`, has the home `-`. Other pages draw it only
+relations are all inside itself, and which no rule binds inside, such as
+the Skia wrapper in `rendering/skia/`, has the home `-`. A rule of another
+page may still name it, as an endpoint of that page's boxes. Other pages draw it only
 inside an endpoint.
 
 ### Hooks
 
 **A hook is a method one role calls and another role overrides, or a
-callback one role registers with another.** A hook across a role boundary
-is a line. An overridden method's line runs from the caller to the role
+callback one role registers with another.** A hook between two roles is a
+line. An overridden method's line runs from the caller to the role
 that overrides it: the window asks for its default overlay, and a design
 system answers. A registered callback's line runs from the role that
 registers it, as under The Map. A hook called and filled inside one role is
 the code's. A method `Widget` declares for every widget to answer, such as
 its layout, its paint or its hit test, is the widgets' contract in
-`widget-creator`, never a line.
+`widget-creator`, never a line. A method of `Widget`'s own parts that other
+code calls, such as `mark_needs_layout`, is a call like any other.
 
 **An endpoint reached only through a hook is named by the hook.** The
 subject's code does not import the package that fills it, and another
@@ -185,8 +191,9 @@ overview in the order of the map table's rows.
   of the role as one box whose row says "such as". Where a rule binds two
   or more classes of one module, those classes are boxes in place of their
   module, though another rule names the module.
-- A box a relation of the rules reaches outside the enlarged box is drawn
-  as on the map.
+- The enlarged box is the boundary. A box a relation of the rules reaches
+  outside it is drawn as on the map, outside the boundary, and its edge
+  runs to the boundary.
 - It draws the relations of all its rules and no other. A rule that names
   the only modules allowed a relation draws their edges. A rule that
   forbids a relation draws none.
@@ -200,10 +207,11 @@ boxes of the map is written in the overview. A rule that binds a relation
 inside one box is written in that box's zoom. A rule on how one module
 imports another binds the relation between them, though an import alone is
 none. A rule that would bind inside two boxes is two rules. A rule on who
-writes a module's member binds the writers' relations to that module. A rule about one module that binds no
-relation to another module of its box stays in the overview. An endpoint is
-never zoomed: a rule that binds inside a role homed elsewhere is written on
-its home page.
+writes or reads a module's member binds the writers' or the readers'
+relations to that module, though a read alone is none. A rule about one
+module that binds no relation to another module of its box stays in the
+overview. An endpoint is never zoomed: a rule that binds inside a role
+homed elsewhere is written on its home page.
 
 ### A Concept Page
 
@@ -214,17 +222,17 @@ one place the code keeping the promise asks or calls, such as
 other box is an endpoint. Its Rules bind the roles of many pages so the
 promise holds; each lives on the concept page, not on the pages of those
 roles. Its only zoom is of its shared part. On a concept page with no own
-box, every line rests on a rule of the page.
+box, every line rests on a rule of the page, and the map has no boundary.
 
 ### The Level-2 Page
 
 **`SYSTEM.md` draws the whole framework at C4 level 2.** Its own boxes are
 the framework's processes: the app's process, the dev runner, the MCP
 server, a worker process. Its endpoints are the systems outside them: the
-browser, the OS, the coding agent. It has one `##`, its map and a Box then
-Role table. Its Rules bind relations between processes only. It draws no
-module, and `homes.md` does not list it. Every other page is drawn at C4
-level 3. No diagram mixes the two levels; an actor outside the code may
+browser, the OS, the coding agent. Its boundary is the framework. It has
+one `##`, its map and a Box then Role table. Its Rules bind relations
+between processes only. It draws no module, and `homes.md` does not list
+it. Every other page is drawn at C4 level 3. No diagram mixes the two levels; an actor outside the code may
 stand on a level-3 diagram.
 
 ## The Sections
@@ -246,7 +254,8 @@ Each subject carries these sections, in this order. Each but Purpose is a
 the diagram says what it shows ("the roles of a frame and who reaches
 whom"). The sentence defines no term and retells no line.
 
-**A diagram holds at most nine boxes, endpoints included.** A map past nine
+**A diagram holds at most nine boxes, endpoints included and the boundary
+not.** A map past nine
 first merges the endpoints that play one role for the page, then the own
 roles under a wider purpose. Where the page's own roles still pass nine, the
 page is two pages. A zoom past nine says its box is more than one role:
@@ -259,16 +268,24 @@ whom.**
 
 - The map draws every role the page's own boxes reach or are reached by,
   and every such line.
+- The boundary is the page's subject, named as its Purpose names it
+  ("Material", "a widget"). The page's own boxes stand inside it, the
+  endpoints outside. No own box bears the boundary's name.
+- A line between an endpoint and an own box runs to the boundary, never
+  into it. Which own box the endpoint reaches is said by the rules, where
+  one binds it.
 - A line carries no label. An arrow runs from the side that starts the
   exchange to the side that answers, as a call runs. A callback or a
   subscription rides the line of its registration, from the side that
   registers.
-- Two relations running the same way between two boxes are one line.
+- Two relations running the same way between two boxes are one line. Two
+  boxes that reach each other are one line with an arrow at each end.
 - A relation inside a role is not drawn.
 - A line between two endpoints is drawn only where a rule of the page rests
   on it.
 - No line runs from a box to itself.
-- No `subgraph`. The wish to group boxes says they are one role.
+- No `subgraph` but the boundary. The wish to group boxes inside it says
+  they are one role.
 
 What passes along a line is said by the rows of its two boxes, and by the
 rule that binds it.
@@ -286,7 +303,7 @@ rule that binds it.
   where a rule rests on it.
 - No edge names a function, an argument or a private member. A class box
   lists no attribute and no method.
-- No edge runs from a box to itself, and no `subgraph`.
+- No edge runs from a box to itself, and no `subgraph` but the boundary.
 - Inheritance is no edge, and no `classDiagram` draws it. A holding is an
   edge only where a rule of the zoom is about it ("holds weakly").
 
@@ -307,9 +324,12 @@ it ("a widget with a `build()`").
   of them. Otherwise it names every module.
 - An endpoint's row says what it is, and links each page its modules have
   their home on. A module with no home gets no link. An endpoint drawn as
-  another page's package names the modules a line lands on.
+  another page's package names the modules a line lands on. An endpoint any
+  new module may join, such as every `Widget` subclass, names two or three
+  with "such as" and links their pages.
 - A box the overview already has a row for keeps its Role cell in a zoom,
   and ends it with "(Overview)" in place of the links.
+- The boundary has no row: the subject's Purpose says what it is.
 
 ### Platforms
 
@@ -386,7 +406,7 @@ design doc. Only what lands in 3, and these two kinds, is called a rule. The
 statement that keeps a rule may carry a one-line comment saying why it is kept
 there (`# a top-level import cycles through material`).
 
-- "`_parent` is written by the children store and the builder only": an
+- "`_parent` is written by `ChildrenStore` and the builder only": an
   overlay that sets `child._parent` calls no API of the store. A rule
 - "`menus/` imports neither `menubar/` nor `material/`": an import passes no
   API. A rule
@@ -482,7 +502,10 @@ GitHub, diffs as text, and a tool that never renders it can still read it.
   its name alone. The page's own boxes keep the theme's fill; every
   endpoint, an actor included, takes `classDef endpoint fill:none`. A white
   fill hides the label in the dark theme. No hex colour:
-  `tests/test_design_docs_stand_alone.py` reads `#999` as an issue number
+  `tests/test_design_docs_stand_alone.py` reads `#999` as an issue number.
+  The boundary is `subgraph id[name]` closed by `end`, after the boxes
+  outside it; a line to the boundary names its id (`code --> W`), and a
+  line both ways is `<-->`
 - `sequenceDiagram` for a Sequence case: a participant's label breaks after
   its folder too (`participant L as widgeting/<br>widget_lifecycle.py`)
 - a `text` fence for a small spatial nesting (boxes inside boxes) when the
@@ -535,10 +558,10 @@ One item per section, in the body's order.
 
 - [ ] **What a design doc carries:** the map draws nothing one file shows; no line, edge or message names a function, an argument or a private member: `grep -nE -- '-- "[^"]*(\(|[a-z]_[a-z]|\b_[a-z])|-->\|[^|]*(\(|[a-z]_[a-z]|\b_[a-z])[^|]*\|' docs/design/<page>.md` prints nothing, and every message line of each `sequenceDiagram` is read
 - [ ] **When a doc changes:** the change adds or removes a role, a relation between roles or a rule, or adds a module to a role's row and to `homes.md`, or rewrites the page to this skill; a row that says "such as" gains no module; a rewritten page was read against the code, each old rule put to the three questions afresh, each row checked and a misfit reported; each rule, edge and contract states what the design intends, kept by some code path, each path that breaks it reported as a bug
-- [ ] **Boxes:** each map box is a role whose purpose is one sentence, true of every module it names, or an actor; no role is divided by the lines its members have, and its lines are all its members' relations; members on different platforms are one role; each endpoint is the role it plays for the page, drawn as the package where another page draws it so; a role homed here and elsewhere is two boxes; a package with nothing to write has the home `-`, and a module an endpoint names with no row in `homes.md` is reported; a hook is a line only across a role boundary, a method `Widget` declares for every widget none; an endpoint reached only through a hook is named by the hook, its row naming no module of the filler; homes are in `homes.md`: `uv run pytest tests/test_design_doc_homes.py`
+- [ ] **Boxes:** each map box is a role whose purpose is one sentence, true of every module it names, or an actor; no role is divided by the lines its members have, and its lines are all its members' relations; members on different platforms are one role; each endpoint is the role it plays for the page, drawn as the package where another page draws it so; a role homed here and elsewhere is two boxes; a package with nothing to write has the home `-`, and a module an endpoint names with no row in `homes.md` is reported; a hook is a line only between two roles, a method `Widget` declares for every widget none; an endpoint reached only through a hook is named by the hook, its row naming no module of the filler; homes are in `homes.md`: `uv run pytest tests/test_design_doc_homes.py`
 - [ ] **The page:** the outline was written in the reply before the edit; every heading in the diff is one of its nodes; `##` subjects, `###` sections but Purpose, `####` only for Sequence cases: `grep -n '^##' docs/design/<page>.md`; the `#` title has no paragraph; the overview comes first, `## Overview` on a page with zooms and named as the title otherwise; each zoom enlarges one box, is named as it, its Purpose naming the box first, is made only for a rule that binds a relation inside that box, follows the map table's order, and draws the modules its rules name, classes in place of their module where a rule binds two or more, the rest of the role as one box, and no box with no edge; each rule is written in one subject: between boxes in the overview, inside one box in its zoom; no endpoint is zoomed; a concept page is listed in `homes.md`, its Purpose the promise, its own box a shared part where it has one, its only zoom of that part; `SYSTEM.md` draws processes and no module
 - [ ] **The sections:** each subject's sections are in the table's order and present only where the table says; each Purpose is a sentence or two that explains no mechanism and defines no term
-- [ ] **Structure:** each subject has one `flowchart` with one sentence before it, then a Box then Role table, own boxes first; at most nine boxes in each diagram; the map draws every role the page's own boxes reach or are reached by, every such line with no label, each arrow from the side that starts the exchange, a callback or a subscription on the line of its registration, two relations the same way as one line, no relation inside a role, no line between two endpoints that no rule rests on; a zoom draws only its rules' relations, each edge one relation in a few words, a forbidden relation not at all, a holding only where a rule is about it, a class box with no attribute and no method; no line or edge from a box to itself; no `subgraph` and no `classDiagram`: `grep -nE 'subgraph|classDiagram' docs/design/<page>.md` prints nothing; every box has a row, its Role cell one sentence, a group row naming every module or "such as" two or three, an endpoint row linking its home pages, a row the overview has ending with "(Overview)" in a zoom
+- [ ] **Structure:** each subject has one `flowchart` with one sentence before it, then a Box then Role table, own boxes first; at most nine boxes in each diagram, the boundary not counted; the map draws every role the page's own boxes reach or are reached by, the own boxes inside one boundary named as the subject and the endpoints outside it, every line between an endpoint and an own box ending at the boundary, every line with no label, each arrow from the side that starts the exchange, a callback or a subscription on the line of its registration, two relations the same way as one line, two boxes that reach each other as one `<-->` line, no relation inside a role, no line between two endpoints that no rule rests on; a zoom draws only its rules' relations, the enlarged box as its boundary and each edge to a box outside it ending at the boundary, each edge one relation in a few words, a forbidden relation not at all, a holding only where a rule is about it, a class box with no attribute and no method; no line or edge from a box to itself; one `subgraph` in each diagram, the boundary, which has no row, and no `classDiagram`: `grep -c 'subgraph' docs/design/<page>.md` is at most the number of `flowchart`s and `grep -n 'classDiagram' docs/design/<page>.md` prints nothing; every box has a row, its Role cell one sentence, a group row naming every module or "such as" two or three, an endpoint row linking its home pages, a row the overview has ending with "(Overview)" in a zoom
 - [ ] **Platforms:** a role with an implementation per platform has a row, a column per platform, the browser included, "none" where nothing of the subject fills it
 - [ ] **Sequence:** every case is an order across participants a rule rests on, under its own `####`, which no one module and no one function's body shows; every participant is a box of the subject's diagram or an actor on it, another instance of a box a second participant named in parentheses; each message names a stage in words; no self-message and no `Note`: `grep -nP '^\s*(\w+)-+>>[+-]?\1\s*:|^\s*Note ' docs/design/<page>.md` prints nothing
 - [ ] **Rules:** each rule was put to the three questions in order and landed in 3, or is broken by two people one of whom passes no API, or is a constraint inside one package that no API of another package states; an extension point no API leads to has its contract as a rule; each sentence that landed in 1 or 2 is moved there, and no fact was reworded to look like a rule; each docstring that took a sentence was read and, if stale, fixed; each sentence held against the docstrings and the guide, open beside the draft, and what either already says deleted; no behaviour the OS or the browser predicts; each rule lives on the page whose own boxes it binds, or on the concept page whose promise it keeps, and names its subject's boxes or the code's names; a Widget or Modifier contract is in its skill; no reason, no alternative, no history: `grep -nwE 'because|since|so that' docs/design/<page>.md`, every hit read, every reason deleted
