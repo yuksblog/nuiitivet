@@ -67,6 +67,8 @@ class WidgetKernel:
     _app_scope: Any = None
     # Set by ``attach_semantics``; ``None`` while the widget says nothing.
     _semantics_node: Optional["SemanticsNode"] = None
+    # Owned by ``LifecycleHostMixin``: true from an unmount to the next mount.
+    _unmounted: bool = False
 
     def __init__(
         self,
@@ -314,6 +316,15 @@ class WidgetKernel:
         """Forget the rect this widget was last painted at."""
         self._last_rect = None
 
+    def invalidate(self, immediate: bool = False) -> None:
+        """Request a frame from the window.
+
+        The kernel alone has no window and does nothing; ``Widget`` asks its window.
+
+        Args:
+            immediate: Ask the window to skip its frame-rate throttle for the next frame.
+        """
+
     # --- Size reporting ----------------------------------------------------
     def add_size_callback(self, callback: SizeCallback) -> None:
         """Register *callback* to receive this widget's own measured size.
@@ -338,8 +349,26 @@ class WidgetKernel:
             self._reported_size = size
         invoke_size_callback(callback, size, owner_name=type(self).__name__)
 
-    def _dispatch_size_change(self, size: Size) -> bool:
-        """Deliver a queued measurement to the callbacks; report whether it ran."""
+    @property
+    def reported_size(self) -> Optional[Size]:
+        """The size last delivered to the size callbacks; ``None`` before the first."""
+        return self._reported_size
+
+    def dispatch_size_change(self, size: Size) -> bool:
+        """Deliver a size measured by the layout to the size callbacks.
+
+        The frame start calls it for each size the layout queued. Nothing runs
+        on a widget unmounted since its last mount, on one with no size
+        callbacks, or for a size equal to :attr:`reported_size`.
+
+        Args:
+            size: The measured size.
+
+        Returns:
+            Whether the callbacks ran.
+        """
+        if self._unmounted:
+            return False
         callbacks = self._size_callbacks
         if not callbacks:
             return False

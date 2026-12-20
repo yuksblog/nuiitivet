@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 import weakref
 from collections.abc import Awaitable
-from typing import Any, Callable, Dict, Tuple, Union
+from typing import TYPE_CHECKING, Any, Callable, Dict, Optional, Tuple, TypeAlias, Union
 
 from nuiitivet.common.contained import report_contained
 from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
@@ -23,31 +23,33 @@ from nuiitivet.rendering.size import Size
 
 from .callbacks import invoke_event_handler
 
+if TYPE_CHECKING:
+    # ``widget_kernel`` imports this module.
+    from .widget_kernel import WidgetKernel
+
 _logger = logging.getLogger(__name__)
 
 #: Single :class:`Size` argument callback (e.g. ``on_size_changed``).
 SizeCallback = Union[Callable[[Size], None], Callable[[Size], Awaitable[None]]]
 
-_PendingEntry = Tuple["weakref.ReferenceType[Any]", Size]
+_WidgetRef: TypeAlias = "weakref.ReferenceType[WidgetKernel]"
+_PendingEntry = Tuple[_WidgetRef, Size]
 _pending_size_changes: Dict[int, _PendingEntry] = {}
 # The publish, and whether it can change the layout.
 _pending_publishes: Dict[int, Tuple[Callable[[], None], bool]] = {}
 
 
-def _make_finalizer(key: int) -> Callable[[Any], None]:
-    def _cleanup(_ref: Any) -> None:
+def _make_finalizer(key: int) -> Callable[[_WidgetRef], None]:
+    def _cleanup(_ref: _WidgetRef) -> None:
         _pending_size_changes.pop(key, None)
 
     return _cleanup
 
 
-def _request_flush_frame(widget: Any) -> None:
+def _request_flush_frame(widget: WidgetKernel) -> None:
     """Request the frame whose start flushes the queues (an idle app has none)."""
-    invalidate = getattr(widget, "invalidate", None)
-    if not callable(invalidate):
-        return
     try:
-        invalidate()
+        widget.invalidate()
     except Exception as exc:
         exception_once_per_exc(
             _logger,
@@ -62,7 +64,7 @@ def _request_flush_frame(widget: Any) -> None:
         )
 
 
-def queue_size_change(widget: Any, size: Size) -> None:
+def queue_size_change(widget: WidgetKernel, size: Size) -> None:
     """Queue *widget*'s new measured *size* for dispatch after layout.
 
     Requests a frame on the first queued entry. A measurement equal to the last
@@ -71,7 +73,7 @@ def queue_size_change(widget: Any, size: Size) -> None:
     key = id(widget)
     first_insert = key not in _pending_size_changes
     if first_insert:
-        if size == getattr(widget, "_reported_size", None):
+        if size == widget.reported_size:
             return
         _pending_size_changes[key] = (weakref.ref(widget, _make_finalizer(key)), size)
         _request_flush_frame(widget)
@@ -80,7 +82,7 @@ def queue_size_change(widget: Any, size: Size) -> None:
 
 
 def queue_deferred_publish(
-    key: Any, publish: Callable[[], None], *, affects_layout: bool, widget: Any = None
+    key: Any, publish: Callable[[], None], *, affects_layout: bool, widget: Optional[WidgetKernel] = None
 ) -> None:
     """Queue *publish* to run at the next flush.
 
@@ -126,10 +128,7 @@ def flush_size_change_callbacks() -> bool:
     _pending_size_changes.clear()
     for ref, size in pending:
         widget = ref()
-        if widget is None or getattr(widget, "_unmounted", False):
-            continue
-        dispatch = getattr(widget, "_dispatch_size_change", None)
-        if callable(dispatch) and dispatch(size):
+        if widget is not None and widget.dispatch_size_change(size):
             dispatched = True
     # A publish queued during this flush runs only at the next one.
     return dispatched or bool(_pending_publishes)
