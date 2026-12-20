@@ -4,9 +4,11 @@ import calendar
 import locale
 from contextlib import contextmanager
 from datetime import date
+from typing import Any
 
 import pytest
 
+from nuiitivet.material.buttons import Button, IconButton
 from nuiitivet.material.date_picker import (
     DatePicker,
     DockedDatePicker,
@@ -643,7 +645,8 @@ def test_docked_date_picker_build_anchors_the_calendar_to_the_field():
     popup = picker.build()
 
     assert isinstance(popup, PopupBox)
-    assert popup._content is picker._calendar
+    assert popup._content is picker._dropdown
+    assert picker._dropdown.children[0] is picker._calendar
     assert popup._is_open is picker._is_open
     assert popup._passthrough is False
     assert popup._dismiss_on_outside_tap is True
@@ -709,6 +712,90 @@ def test_docked_date_picker_cancelling_dismisses_the_overlay(picker_in_app):
 
     assert obs.value == "06/25/2026"
     assert overlay.has_entries() is False
+
+
+class _OpenDockedPicker:
+    """A DockedDatePicker below a button, with its calendar open and a day picked."""
+
+    def __init__(self, nuiitivet_app: Any) -> None:
+        self.text: State[str] = State("06/25/2026")
+        self.picker = DockedDatePicker(value=self.text, key="picker")
+        self.app = nuiitivet_app(
+            Column([Button("other", on_click=lambda: None, key="other"), self.picker], padding=10, gap=8),
+            size=(480, 700),
+        )
+        self.field = self.picker._text_field
+
+    async def open(self, opened_by: str) -> None:
+        self.app.click(key="picker")
+        if opened_by == "keyboard":
+            self.app.key("tab")
+            await self.app.idle()
+            assert self.focused_owner() is self.field.trailing_icon
+            self.app.key("enter")
+        else:
+            icon = self.field.trailing_icon
+            assert isinstance(icon, IconButton)
+            rect = icon.global_visual_rect
+            assert rect is not None
+            x, y, w, h = rect
+            self.app.click(x=x + w / 2, y=y + h / 2)
+        await self.app.idle()
+        assert self.picker._is_open.value
+        self.picker._calendar._on_day_tap(date(2026, 7, 4))
+        await self.app.idle()
+
+    def focused_owner(self) -> object:
+        node = self.app.window._focused_node
+        return None if node is None else node.owner
+
+
+@pytest.mark.parametrize("opened_by", ["click", "keyboard"])
+@pytest.mark.parametrize("closed_by", ["escape", "cancel"])
+async def test_docked_date_picker_escape_closes_the_calendar_as_cancel_does(
+    nuiitivet_app: Any, opened_by: str, closed_by: str
+) -> None:
+    """Escape drops the picked day and hands the focus back where Cancel does, in the same dispatch."""
+    case = _OpenDockedPicker(nuiitivet_app)
+    await case.open(opened_by)
+
+    if closed_by == "escape":
+        case.app.key("escape")
+    else:
+        case.app.click(label="Cancel")
+    await case.app.idle()
+
+    assert case.picker._is_open.value is False
+    assert case.app.window._overlay.has_entries() is False
+    assert case.text.value == "06/25/2026"
+    expected = case.field._editable if opened_by == "click" else case.field.trailing_icon
+    assert case.focused_owner() is expected
+
+
+async def test_docked_date_picker_escape_leaves_the_next_open_on_the_text(nuiitivet_app: Any) -> None:
+    """The day picked before Escape is gone when the calendar opens again."""
+    case = _OpenDockedPicker(nuiitivet_app)
+    await case.open("click")
+    case.app.key("escape")
+    await case.app.idle()
+
+    case.picker._toggle_dropdown()
+    await case.app.idle()
+
+    assert case.picker._draft_obs.value == date(2026, 6, 25)
+
+
+async def test_docked_date_picker_outside_tap_closes_the_calendar_at_once(nuiitivet_app: Any) -> None:
+    """A tap outside cancels too, and ``is_open`` reads False without waiting for a frame."""
+    case = _OpenDockedPicker(nuiitivet_app)
+    await case.open("click")
+
+    case.app.click(x=470, y=10)
+    await case.app.idle()
+
+    assert case.picker._is_open.value is False
+    assert case.app.window._overlay.has_entries() is False
+    assert case.text.value == "06/25/2026"
 
 
 def test_docked_date_picker_custom_style():

@@ -32,9 +32,11 @@ from nuiitivet.material.buttons import Button, IconButton
 from nuiitivet.material.calendar_labels import CalendarLabels, DEFAULT_CALENDAR_LABELS
 from nuiitivet.material.date_format import DateFormat, DEFAULT_DATE_FORMAT
 from nuiitivet.material.motion import EXPRESSIVE_DEFAULT_SPATIAL
+from nuiitivet.common.back_reference import weak_method_call
 from nuiitivet.modifiers.popup import popup
 from nuiitivet.modifiers.transform import rotate
 from nuiitivet.modifiers.visible import visible
+from nuiitivet.modifiers.will_pop import will_pop
 from nuiitivet.material.icon import Icon
 from nuiitivet.material.styles.button_style import ButtonStyle, IconButtonStyle
 from nuiitivet.material.styles.text_style import TextStyle
@@ -1637,8 +1639,8 @@ class DockedDatePicker(ComposableWidget):
     Per MD3 the dropdown carries a Cancel/OK action row, so picking a day is a
     selection rather than a commit.  The calendar edits an internal draft; only
     OK writes it into ``value``.  Cancel -- and any other dismissal, such as
-    tapping outside the dropdown -- drops the draft, so an abandoned selection is
-    never observable from ``value``.
+    Escape or tapping outside the dropdown -- drops the draft, so an abandoned
+    selection is never observable from ``value``.
 
     A read-only State makes the field display-only, as it does for
     :class:`TextField`; the calendar's OK then has nowhere to write and does
@@ -1749,6 +1751,8 @@ class DockedDatePicker(ComposableWidget):
             labels=labels,
             style=style_.calendar,
         )
+        # Escape and a tap outside ask the dropdown before the overlay closes it.
+        self._dropdown = self._calendar.modifier(will_pop(weak_method_call(self._on_dismiss)))
 
     @property
     def style(self) -> "DockedDatePickerStyle":
@@ -1806,11 +1810,20 @@ class DockedDatePicker(ComposableWidget):
         """Cancel: close and drop the draft.  ``value`` never saw it."""
         self._is_open.value = False
 
+    def _on_dismiss(self) -> bool:
+        """Escape or a tap outside: cancel, and refuse the overlay's own close.
+
+        Left to the overlay, the close would reach ``is_open`` only when the
+        popup next polls its entry, a frame later.
+        """
+        self._on_calendar_cancel()
+        return False
+
     def build(self) -> Widget:
         """Build the text field with its anchored calendar dropdown."""
         return self._text_field.modifier(
             popup(
-                self._calendar,
+                self._dropdown,
                 is_open=self._is_open,
                 target_anchor="bottom-left",
                 content_anchor="top-left",
