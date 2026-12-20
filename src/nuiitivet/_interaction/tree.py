@@ -12,7 +12,7 @@ def iter_child_widgets(node: Any) -> Iterator[Any]:
     container laid out) and ``built_child`` (the subtree a
     :class:`ComposableWidget` produced). ``describe_tree`` and ``describe_state``
     descend through this; the walks of what is on screen descend through
-    ``_visible_children``.
+    ``visible_children``.
     """
     children = getattr(node, "children", ()) or ()
     for child in children:

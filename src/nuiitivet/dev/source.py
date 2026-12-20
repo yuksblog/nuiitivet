@@ -358,7 +358,8 @@ def jump_targets(node: Any) -> list[Target]:
     none of them. That function is no place for a widget its owner built at
     mount either, where it is the only user frame on the stack. A function
     appears once, at the line met first. Empty when neither ``node`` nor an
-    ancestor has such a frame.
+    ancestor has such a frame. The source jump's open list and the caption
+    beside a widget both show these places, in this order.
     """
     from nuiitivet._interaction.perception import ancestors
 

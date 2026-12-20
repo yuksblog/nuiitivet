@@ -321,9 +321,9 @@ def resolve_target(node: Any) -> dict[str, Any]:
 
 def _caption_within(node: Any) -> Optional[str]:
     """Return the first visible label in ``node``'s subtree, in reading order."""
-    from nuiitivet._interaction.perception import _visible_children
+    from nuiitivet._interaction.perception import visible_children
 
-    pending = list(reversed(_visible_children(node)))
+    pending = list(reversed(visible_children(node)))
     seen: set[int] = set()
     while pending:
         cur = pending.pop()
@@ -333,7 +333,7 @@ def _caption_within(node: Any) -> Optional[str]:
         label = _visible_label(cur)
         if label is not None:
             return label
-        pending.extend(reversed(_visible_children(cur)))
+        pending.extend(reversed(visible_children(cur)))
     return None
 
 

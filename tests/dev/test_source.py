@@ -311,7 +311,7 @@ def test_a_dependency_in_a_venv_inside_the_project_root_is_skipped(
     from nuiitivet.dev import reloader
 
     venv = Path(__file__).parent / ".venv" / "lib" / "site-packages"
-    monkeypatch.setattr(reloader, "_site_directories", lambda: (venv.resolve(),))
+    monkeypatch.setattr(reloader, "site_directories", lambda: (venv.resolve(),))
     dependency = _function_compiled_as(str(venv / "dep" / "clock.py"))
 
     node = dependency(_build_in_a_helper)

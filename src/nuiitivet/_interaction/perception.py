@@ -462,17 +462,15 @@ def find_obstruction(root: Any, node: Any, x: float, y: float) -> Optional[str]:
     return f"covered by {type(hit).__name__} at that point"
 
 
-def _visible_children(node: Any) -> list[Any]:
-    """Return the children a pick or a target search may descend into, in traversal order.
+def visible_children(node: Any) -> list[Any]:
+    """Return the children of ``node`` that are on screen, in traversal order.
 
-    A container that keeps content mounted while it is off screen -- a ``Deck``
-    showing one page, a ``Navigator`` whose top route covers the rest -- narrows
-    ``focus_traversal_children()`` to what the user can currently act on, on the
-    grounds (see
-    :meth:`nuiitivet.widgeting.widget_children.WidgetChildren.focus_traversal_children`)
-    that "``paint`` and ``hit_test`` already narrow the same way ... so Tab stops
-    where the eye does". A picker has to stop where the eye does too, so it asks
-    the same question rather than inventing a second notion of visibility.
+    Every walk of what the user sees descends through this: a pick, a target
+    search, and the dev modes' walks and descriptions. A container that keeps
+    content mounted off screen -- a ``Deck`` showing one page, a ``Navigator``
+    whose top route covers the rest -- narrows ``focus_traversal_children()``
+    to what the user can act on, and this asks the same question
+    (:meth:`nuiitivet.widgeting.widget_children.WidgetChildren.focus_traversal_children`).
 
     Occlusion filtering cannot substitute for this. :func:`find_obstruction`
     deliberately does not report a ``None`` hit as an obstruction -- that is what
@@ -586,7 +584,7 @@ def _pick(
 
     # Reversed, so a later sibling -- painted on top -- is tried first. This is
     # the convention ``_hit_test_children`` already works in.
-    children = _visible_children(node)
+    children = visible_children(node)
     below = _frame_below(node, frame) if children else None
     for child in reversed(children):
         # A child reached through another parent chain gets no frame and asks
@@ -620,7 +618,7 @@ def pick_at(root: Any, x: float, y: float) -> Optional[Any]:
     The deepest node whose :func:`global_visual_rect` contains the point wins,
     with three qualifications:
 
-    * **Descent is narrowed to what is on screen** (:func:`_visible_children`), so
+    * **Descent is narrowed to what is on screen** (:func:`visible_children`), so
       a ``Deck``'s hidden page or a ``Navigator``'s covered route is never a
       candidate in the first place, and a container that reports itself
       :func:`visually empty <_is_visually_empty>` -- an ``Overlay`` with nothing
@@ -693,7 +691,7 @@ def _iter_visible(node: Any, seen: set[int]) -> Any:
         return
     seen.add(id(node))
     yield node
-    for child in _visible_children(node):
+    for child in visible_children(node):
         yield from _iter_visible(child, seen)
 
 
@@ -712,7 +710,7 @@ def is_on_screen(root: Any, node: Any) -> bool:
     for parent in ancestors(node):
         if _is_visually_empty(current):
             return False
-        if not any(kid is current for kid in _visible_children(parent)):
+        if not any(kid is current for kid in visible_children(parent)):
             if any(kid is current for kid in iter_child_widgets(parent)):
                 return False
             # ``parent`` does not list it: the links disagree, so walk down instead.
@@ -765,7 +763,7 @@ def _intersection_node(
     seen.add(id(node))
     children = [
         described
-        for described in (_intersection_node(child, rect, seen) for child in _visible_children(node))
+        for described in (_intersection_node(child, rect, seen) for child in visible_children(node))
         if described is not None
     ]
     node_rect = _visible_rect(node)
