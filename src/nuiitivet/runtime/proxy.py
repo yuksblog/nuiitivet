@@ -26,7 +26,10 @@ class AppProxy(ContextProxy[AppProtocol]):
     """
 
     def exit(self, exit_code: int = 0) -> None:
-        """Exit the application: close every window and stop the loop."""
+        """Exit the application: close every window and stop the loop.
+
+        An ``exit_code`` other than ``0`` becomes the process exit status.
+        """
         app = self._provider()
         if app is not None:
             app.exit(exit_code)

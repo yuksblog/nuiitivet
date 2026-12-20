@@ -29,7 +29,10 @@ class AppProtocol(Protocol):
     """
 
     def exit(self, exit_code: int = 0) -> None:
-        """Exit the application: close every window and stop the loop."""
+        """Exit the application: close every window and stop the loop.
+
+        An ``exit_code`` other than ``0`` becomes the process exit status.
+        """
         ...
 
     def set_theme(self, theme: "str | Theme") -> None:

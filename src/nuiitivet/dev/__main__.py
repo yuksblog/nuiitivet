@@ -487,6 +487,7 @@ def _run(args: argparse.Namespace) -> int:
     handler_writes.install()
     restarter: Optional[Restarter] = None
     again = False
+    exit_code = 0
 
     # Never restored: a module may parse its arguments at import, and a reload imports it again.
     sys.argv = _app_argv(args)
@@ -605,6 +606,8 @@ def _run(args: argparse.Namespace) -> int:
             raise error
         if error is not None:
             traceback.print_exception(error)
+        # The status App.exit() asked for; App.run() returned before the loop, so it cannot raise it.
+        exit_code = app.exit_code
     finally:
         handler_writes.shutdown()
         slow_calls.shutdown()
@@ -612,7 +615,7 @@ def _run(args: argparse.Namespace) -> int:
         set_dev_session(None)
     if again and restarter is not None and restarter.mode is not None:
         relaunch(args.runner_args, restore=restarter.mode == "restore", cwd=started_in)
-    return 0
+    return exit_code
 
 
 def _status(_args: argparse.Namespace) -> int:
