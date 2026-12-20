@@ -126,6 +126,8 @@ FORBIDDEN: list[tuple[str, str]] = [
     ("menubar/slots.py", "material"),
     ("menubar/style.py", "material"),
     ("menubar/theme_data.py", "material"),
+    ("_interaction", "dev"),
+    ("common/call_probe.py", "dev"),
 ]
 
 # (importing package, the framework packages it may import besides itself)
