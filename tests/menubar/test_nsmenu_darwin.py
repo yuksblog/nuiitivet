@@ -125,7 +125,7 @@ def test_radio_entries_agree_with_the_in_app_bar(nuiitivet_app) -> None:
     view_menu = ns_app.mainMenu().itemAtIndex_(1).submenu()
     ns_items = {
         entry.resolved_label(): view_menu.itemWithTag_(tag)
-        for tag, entry in builder._actions.items()
+        for tag, (entry, _level) in builder._actions.items()
         if entry in entries
     }
 
@@ -359,3 +359,65 @@ def test_a_bar_not_installed_again_still_follows(nuiitivet_app) -> None:
     app.settle()
     recent_menu = _main_menu().itemAtIndex_(1).submenu().itemAtIndex_(1).submenu()
     assert _titles(recent_menu) == ["b"]
+
+
+@pytest.mark.parametrize("asks", [False, True], ids=["plain", "with an intent entry"])
+def test_a_title_follows_its_entry_without_a_rebuild(nuiitivet_app, asks: bool) -> None:
+    """A disabled title greys its items and stops their shortcuts; also where AppKit asks before use."""
+    record: List[str] = []
+    label, enabled, undo = State("Edit"), State(False), State(True)
+    others = [MenuEntry("Print", intent=Save())] if asks else []
+    save = _entry("Save", record, shortcut="Accel+S")
+    model = MenuBar(
+        [
+            MenuEntry(
+                label,
+                submenu=[_entry("Undo", record, enabled=undo), MenuEntry("More", submenu=[save]), *others],
+                enabled=enabled,
+            )
+        ]
+    )
+    app = nuiitivet_app(Text("content"), size=(400, 300), menu=model)
+    app.window._menubar_controller.install_platform_bridge()
+    title = _main_menu().itemAtIndex_(1)
+    menu = title.submenu()
+
+    def look() -> tuple[str, bool, bool, bool]:
+        from pyglet.libs.darwin.cocoapy import cfstring_to_string
+
+        app.settle()
+        menu.update()  # What AppKit does as the menu opens.
+        assert cfstring_to_string(title.title()) == cfstring_to_string(menu.title())
+        record.clear()
+        _main_menu().performKeyEquivalent_(_save_shortcut_event())
+        shown = [bool(menu.itemAtIndex_(i).isEnabled()) for i in range(2)]
+        return cfstring_to_string(menu.title()), shown[0], shown[1], record == ["Save"]
+
+    assert look() == ("Edit", False, False, False)
+
+    label.value, enabled.value = "Edit Document", True
+    assert look() == ("Edit Document", True, True, True)
+
+    undo.value = False
+    assert look() == ("Edit Document", False, True, True)
+
+    enabled.value = False
+    undo.value = True
+    assert look() == ("Edit Document", False, False, False)
+    assert title.isEnabled()  # macOS keeps the title open to read.
+    assert _main_menu().itemAtIndex_(1).ptr.value == title.ptr.value
+
+
+def test_an_item_follows_its_state_while_a_wrong_menu_is_refused(nuiitivet_app) -> None:
+    record: List[str] = []
+    able = State(False)
+    submenu: State[Any] = State([_entry("Save", record, shortcut="Accel+S", enabled=able)])
+    app = nuiitivet_app(Text("content"), size=(400, 300), menu=MenuBar([MenuEntry("File", submenu=submenu)]))
+    app.window._menubar_controller.install_platform_bridge()
+
+    submenu.value = ["wrong"]
+    app.settle()
+    able.value = True
+    app.settle()
+    _main_menu().performKeyEquivalent_(_save_shortcut_event())
+    assert record == ["Save"]

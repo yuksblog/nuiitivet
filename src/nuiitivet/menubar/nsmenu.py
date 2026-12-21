@@ -38,10 +38,17 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class PlanMenu:
-    """One top-level menu of the translated bar: a title and its entries."""
+    """One top-level menu of the translated bar.
+
+    Attributes:
+        title: The title as the menu is planned.
+        entries: The entries under it.
+        top: The top-level entry it comes from; ``None`` for the application menu.
+    """
 
     title: str
     entries: Tuple[MenuEntry, ...]
+    top: Optional[MenuEntry] = None
 
 
 def _strip_dangling_separators(entries: Sequence[MenuEntry]) -> Tuple[MenuEntry, ...]:
@@ -79,12 +86,12 @@ def plan_menus(model: MenuBar, app_name: str) -> List[PlanMenu]:
                     quit_item = entry
                     continue
                 entries.append(entry)
-            menus.append(PlanMenu(top.resolved_label(), _strip_dangling_separators(entries)))
+            menus.append(PlanMenu(top.resolved_label(), _strip_dangling_separators(entries), top))
         else:
             if quit_item is None and top.role is MenuRole.QUIT:
                 quit_item = top
                 continue
-            menus.append(PlanMenu(top.resolved_label(), (top,)))
+            menus.append(PlanMenu(top.resolved_label(), (top,), top))
 
     app_entries = (quit_item if quit_item is not None else MenuEntry.quit(),)
     return [PlanMenu(app_name, app_entries), *menus]
@@ -95,9 +102,10 @@ class NSMenuBridge:
 
     Created by :class:`~nuiitivet.menubar.focus.MenuBarFocusCoordinator` for
     the window whose model the bar shows; framework-internal. ``install()``
-    rebuilds the whole ``NSMenu`` tree, as does a change of the titles or of
-    the entries directly under one. A State of an entry inside a menu updates
-    its item, or its submenu, without a rebuild. An entry with an intent is
+    rebuilds the whole ``NSMenu`` tree, as does a change of the top-level
+    entries or of the entries directly under one. A State of an entry updates
+    its title or item, or its submenu, without a rebuild. A disabled title
+    still opens, with its items greyed out. An entry with an intent is
     brought up to date as its menu opens.
     """
 
@@ -160,7 +168,7 @@ class NSMenuBridge:
             self._builder = None
 
     def _follow(self, model: MenuBar) -> None:
-        """Install ``model`` again when what :func:`plan_menus` arranges changes: the titles and their entries."""
+        """Install ``model`` again when the entries that :func:`plan_menus` arranges change."""
 
         def install(_dt: float = 0.0) -> None:
             if self._builder is not builder:
@@ -175,7 +183,7 @@ class NSMenuBridge:
 
         builder = self._builder
         tops = model.resolved_items()
-        for source in (model.items, *(top.submenu for top in tops), *(top.label for top in tops)):
+        for source in (model.items, *(top.submenu for top in tops)):
             if isinstance(source, StateBase):
                 self._subscriptions.append(source.subscribe(on_change))
 
@@ -206,7 +214,9 @@ class NSMenuBridge:
         holder = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
             get_NSString(plan.title), None, get_NSString("")
         )
-        submenu = self._builder.new_menu(plan.title, plan.entries)
         self._builder.retain(holder)
-        holder.setSubmenu_(submenu)
+        if plan.top is not None:
+            self._builder.new_titled_menu(plan.top, plan.entries, holder)
+        else:
+            holder.setSubmenu_(self._builder.new_menu(plan.title, plan.entries))
         main_menu.addItem_(holder)

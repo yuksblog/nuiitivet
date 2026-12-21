@@ -91,7 +91,7 @@ and "Exit" elsewhere):
 - The accelerator is **displayed** next to the item, in the platform's form
   (`⌘S` on macOS, `Ctrl+S` elsewhere).
 - The gesture **fires the item app-wide**, without opening the menu. A
-  disabled item does not fire.
+  disabled item does not fire, nor does an item in a disabled menu.
 
 Do not also register the same gesture with `key_shortcut()` — the menu item
 *is* the registration.
@@ -300,5 +300,6 @@ menu bar, set the corresponding `MenuBarStyle` fields (`bar_background`,
   menu is synthesized automatically — a `MenuEntry.quit()` found in one of
   your menus is relocated into it, and one is added if you have none.
   Accelerators become native key equivalents (`⌘S`). A top-level `MenuEntry`
-  with `on_select` and no `submenu` becomes a menu holding that one item. No
+  with `on_select` and no `submenu` becomes a menu holding that one item. A
+  disabled top-level menu still opens, with every item in it greyed out. No
   platform branching is needed in app code.

@@ -39,7 +39,7 @@ from nuiitivet.widgets.interaction import FocusNode, FocusSource
 
 from .controller import MenuBarController
 from nuiitivet.menus import MenuEntry
-from nuiitivet.menus.model import EntryReader
+from nuiitivet.menus.model import EntryReader, read_value
 
 from .model import MenuBar
 from .style import MenuBarStyle
@@ -125,22 +125,24 @@ class MenuBarWidget(ComposableWidget):
             bar = KeyShortcutModifier(binding).apply(bar)
         return bar
 
-    def _collect_bindings(self, items: Sequence[MenuEntry]) -> List[ShortcutBinding]:
+    def _collect_bindings(
+        self, items: Sequence[MenuEntry], parents: Tuple[MenuEntry, ...] = ()
+    ) -> List[ShortcutBinding]:
         bindings: List[ShortcutBinding] = []
         for item in items:
             if item.is_separator:
                 continue
             if item.submenu is not None:
-                bindings.extend(self._collect_bindings(item.resolved_submenu()))
+                bindings.extend(self._collect_bindings(item.resolved_submenu(), (*parents, item)))
             elif item.shortcut is not None:
                 bindings.append(
-                    ShortcutBinding(item.shortcut, self._make_trigger(item), ShortcutScope.MOUNT)
+                    ShortcutBinding(item.shortcut, self._make_trigger(item, parents), ShortcutScope.MOUNT)
                 )
         return bindings
 
-    def _make_trigger(self, item: MenuEntry):
+    def _make_trigger(self, item: MenuEntry, parents: Tuple[MenuEntry, ...]):
         def fire() -> None:
-            if self._entry_reader()(item).enabled:
+            if all(read_value(parent.enabled) for parent in parents) and self._entry_reader()(item).enabled:
                 self.activate(item)
 
         return fire

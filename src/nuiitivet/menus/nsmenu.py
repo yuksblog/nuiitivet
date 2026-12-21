@@ -13,6 +13,7 @@ and only on macOS.
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from nuiitivet.common.logging_once import exception_once
@@ -20,7 +21,7 @@ from nuiitivet.input.codes import MOD_ALT, MOD_CTRL, MOD_META, MOD_SHIFT, resolv
 from nuiitivet.input.shortcut import Shortcut
 from nuiitivet.observable import Disposable, StateBase, runtime
 
-from .model import EntriesOrState, EntryReader, MenuEntry, read_entries
+from .model import EntriesOrState, EntryReader, EntryState, MenuEntry, read_entries, read_value
 
 logger = logging.getLogger(__name__)
 
@@ -92,7 +93,9 @@ def key_equivalent(shortcut: Shortcut) -> Tuple[str, int]:
 class _Level:
     """What the items of one ``NSMenu`` need for as long as they are in it."""
 
-    def __init__(self) -> None:
+    def __init__(self, title: Optional[MenuEntry] = None) -> None:
+        #: The entry whose ``enabled`` greys every item of the menu, if there is one.
+        self.title = title
         self.live = True
         self.tags: List[int] = []
         self.subscriptions: List[Disposable] = []
@@ -123,8 +126,8 @@ class NSMenuBuilder:
     ) -> None:
         self._activate = activate
         self._read = read
-        #: The entry of each item that fires, by the item's tag.
-        self._actions: Dict[int, MenuEntry] = {}
+        #: The entry of each item that fires, and the level it is in, by the item's tag.
+        self._actions: Dict[int, Tuple[MenuEntry, _Level]] = {}
         self._next_tag = 0
         self._root = _Level()
         self._target: Any = None
@@ -133,12 +136,35 @@ class NSMenuBuilder:
         """Create an ``NSMenu`` titled ``title`` holding ``entries``, and following them if they are a State."""
         return self._new_menu(title, entries, self._root)
 
-    def _new_menu(self, title: str, entries: EntriesOrState, parent: _Level) -> Any:
+    def new_titled_menu(self, title: MenuEntry, entries: Sequence[MenuEntry], ns_item: Any) -> None:
+        """Give ``ns_item``, a title of the menu bar, the menu of ``entries``, and make both follow ``title``.
+
+        macOS opens a title whatever its item says, so a disabled ``title``
+        shows as a menu that opens with every item greyed out.
+        """
+        from pyglet.libs.darwin.cocoapy import get_NSString
+
+        menu = self._new_menu(title.resolved_label(), entries, self._root, title)
+        ns_item.setSubmenu_(menu)
+
+        def rename(_dt: float = 0.0) -> None:
+            for named in (ns_item, menu):
+                named.setTitle_(get_NSString(title.resolved_label()))
+
+        rename()
+        if isinstance(title.label, StateBase):
+            self._root.subscriptions.append(
+                title.label.subscribe(lambda _value: runtime.clock.schedule_once(rename, 0.0))
+            )
+
+    def _new_menu(
+        self, title: str, entries: EntriesOrState, parent: _Level, title_entry: Optional[MenuEntry] = None
+    ) -> Any:
         from pyglet.libs.darwin.cocoapy import ObjCClass, get_NSString
 
         menu = ObjCClass("NSMenu").alloc().initWithTitle_(get_NSString(title))
         parent.retained.append(menu)
-        level = _Level()
+        level = _Level(title_entry)
         parent.submenus.append(level)
         self._fill(menu, read_entries(entries, "menu entries"), level)
         if isinstance(entries, StateBase):
@@ -188,27 +214,30 @@ class NSMenuBuilder:
 
     def _activated(self, tag: int) -> None:
         """An ``NSMenuItem`` fired (click or key equivalent)."""
-        entry = self._actions.get(tag)
-        if entry is not None:
-            self._activate(entry)
+        action = self._actions.get(tag)
+        if action is not None:
+            self._activate(action[0])
 
     def _validate(self, ns_item: Any) -> bool:
         """AppKit is about to use ``ns_item``: bring it up to date and say if it is enabled."""
-        entry = self._actions.get(int(ns_item.tag()))
-        if entry is None:
+        action = self._actions.get(int(ns_item.tag()))
+        if action is None:
             return True
-        self._show(entry, ns_item)
-        return self._read(entry).enabled
+        entry, level = action
+        return self._show(entry, ns_item, level).enabled
 
-    def _show(self, entry: MenuEntry, ns_item: Any) -> None:
-        """Give ``ns_item`` the label, the enabled state and the check of ``entry``."""
+    def _show(self, entry: MenuEntry, ns_item: Any, level: _Level) -> EntryState:
+        """Give ``ns_item`` the label, the enabled state and the check of ``entry``, and return them."""
         from pyglet.libs.darwin.cocoapy import get_NSString
 
         state = self._read(entry)
+        if level.title is not None and not read_value(level.title.enabled):
+            state = replace(state, enabled=False)
         ns_item.setTitle_(get_NSString(state.label))
         ns_item.setEnabled_(state.enabled)
         if entry.submenu is None:
             ns_item.setState_(1 if state.checked else 0)
+        return state
 
     def _fill(self, ns_menu: Any, entries: Sequence[MenuEntry], level: _Level) -> None:
         """Append ``entries`` (actions, separators, nested submenus) to the empty ``ns_menu``."""
@@ -228,7 +257,7 @@ class NSMenuBuilder:
                 )
                 level.retained.append(holder)
                 holder.setSubmenu_(self._new_menu(entry.resolved_label(), entry.submenu, level))
-                holder.setEnabled_(entry.resolved_enabled())
+                self._show(entry, holder, level)
                 ns_menu.addItem_(holder)
                 self._observe(entry, holder, level)
                 continue
@@ -248,8 +277,8 @@ class NSMenuBuilder:
             tag, self._next_tag = self._next_tag, self._next_tag + 1
             ns_item.setTag_(tag)
             level.tags.append(tag)
-            self._actions[tag] = entry
-            self._show(entry, ns_item)
+            self._actions[tag] = (entry, level)
+            self._show(entry, ns_item, level)
             ns_menu.addItem_(ns_item)
             self._observe(entry, ns_item, level)
 
@@ -262,7 +291,7 @@ class NSMenuBuilder:
 
         def apply(_dt: float = 0.0) -> None:
             try:
-                self._show(entry, ns_item)
+                self._show(entry, ns_item, level)
             except Exception:
                 logger.debug("NSMenu item sync failed", exc_info=True)
 
@@ -272,6 +301,8 @@ class NSMenuBuilder:
         states = list(entry.live_states())
         if isinstance(entry.submenu, StateBase):
             states.append(entry.submenu)  # An entry with nothing in its submenu is disabled.
+        if level.title is not None and isinstance(level.title.enabled, StateBase):
+            states.append(level.title.enabled)
         for state in states:
             level.subscriptions.append(state.subscribe(on_change))
 

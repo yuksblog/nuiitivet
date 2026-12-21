@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import gc
-from typing import List
+from typing import Any, List
 
 import pytest
 
@@ -138,6 +138,36 @@ def test_shortcut_respects_enabled(nuiitivet_app) -> None:
     assert record == []
     enabled.value = True
     app.key("s", modifiers=["accel"])
+    assert record == ["save"]
+
+
+def test_a_shortcut_under_a_disabled_menu_does_not_fire(nuiitivet_app) -> None:
+    record: List[str] = []
+    file_enabled, more_enabled = State(True), State(False)
+    save = MenuEntry("Save", on_select=lambda: record.append("save"), shortcut="Accel+S")
+    more = MenuEntry("More", submenu=[save], enabled=more_enabled)
+    model = MenuBar([MenuEntry("File", submenu=[more], enabled=file_enabled)])
+    app = nuiitivet_app(Text("content"), size=(800, 600), menu=model)
+
+    app.key("s", ["accel"])
+    file_enabled.value, more_enabled.value = False, True
+    app.key("s", ["accel"])
+    assert record == []
+
+    file_enabled.value = True
+    app.key("s", ["accel"])
+    assert record == ["save"]
+
+
+def test_a_shortcut_works_while_a_wrong_submenu_is_refused(nuiitivet_app) -> None:
+    record: List[str] = []
+    submenu: State[Any] = State(
+        [MenuEntry("Save", on_select=lambda: record.append("save"), shortcut="Accel+S")]
+    )
+    app = nuiitivet_app(Text("content"), size=(800, 600), menu=MenuBar([MenuEntry("File", submenu=submenu)]))
+
+    submenu.value = ["wrong"]
+    app.key("s", ["accel"])
     assert record == ["save"]
 
 
