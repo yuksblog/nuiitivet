@@ -67,7 +67,9 @@ class _SpyOverlay(MaterialOverlay):
 
 
 def _window() -> Window:
-    return App(MaterialWindow(content=Container, overlay=_SpyOverlay)).main_window
+    app = App(MaterialWindow(content=Container, overlay=_SpyOverlay))
+    app._build_windows()
+    return app.main_window
 
 
 def _spy(window: Window) -> _SpyOverlay:
