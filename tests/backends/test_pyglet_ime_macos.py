@@ -62,21 +62,30 @@ def test_an_intel_mac_reports_the_caret_rect_for_the_candidate_window(monkeypatc
     ]
 
 
+# The view sits in no window: a window needs a display, and macOS reports none
+# while the screen is locked or asleep.
 _QUERY_SCRIPT = textwrap.dedent(
     """
     import ctypes
+    from types import SimpleNamespace
 
     import pyglet
+
+    pyglet.options["shadow_window"] = False  # Importing pyglet.window would open one.
+
     from pyglet.libs.darwin import cocoapy
+    from pyglet.window.cocoa.pyglet_textview import PygletTextView
 
     from nuiitivet.backends.pyglet.ime import macos as ime_macos
 
     class Win:
         pass
 
-    window = pyglet.window.Window(width=200, height=200, visible=False)
-    ime_macos.install_patch(window, Win())
-    view = ime_macos._find_text_view(window)
+    window = SimpleNamespace(register_event_type=lambda name: None)
+    win = Win()
+    view = PygletTextView.alloc().initWithCocoaWindow_(window)
+    ime_macos._find_text_view = lambda _window: view
+    ime_macos.install_patch(window, win)
 
     # The query AppKit sends for the candidate window, with this platform's calling convention.
     query = ctypes.cast(
@@ -86,7 +95,6 @@ _QUERY_SCRIPT = textwrap.dedent(
     query(view.ptr, cocoapy.get_selector("firstRectForCharacterRange:actualRange:"), ime_macos.NSRange(0, 0), None)
 
     print("alive", bool(view.isKindOfClass_(cocoapy.ObjCClass("PygletTextView"))), flush=True)
-    window.close()
     """
 )
 
