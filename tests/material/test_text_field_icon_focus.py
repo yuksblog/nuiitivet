@@ -61,16 +61,16 @@ class _ClearField:
 
 
 class _PasswordField:
-    """A password field whose trailing eye shows and hides the text."""
+    """A password field whose trailing eye shows and hides the text through one State."""
 
     def __init__(self, nuiitivet_app: Any) -> None:
         self.text: State[str] = State("")
-        self.eye: State[str] = State("visibility")
+        self.hidden: State[bool] = State(True)
         self.field = TextField(
             self.text,
             label="Password",
-            obscure_text=True,
-            trailing_icon=self.eye,
+            obscure_text=self.hidden,
+            trailing_icon=self.hidden.map(lambda hidden: "visibility" if hidden else "visibility_off"),
             on_tap_trailing_icon=self._toggle,
             width=280,
             key="field",
@@ -78,8 +78,7 @@ class _PasswordField:
         self.app = nuiitivet_app(Column([self.field], padding=10), size=(480, 200))
 
     def _toggle(self) -> None:
-        self.field.obscure_text = not self.field.obscure_text
-        self.eye.value = "visibility" if self.field.obscure_text else "visibility_off"
+        self.hidden.value = not self.hidden.value
 
 
 async def test_a_click_on_the_clear_icon_leaves_the_field_focused_and_typing_goes_on(nuiitivet_app: Any) -> None:
@@ -105,7 +104,6 @@ async def test_a_click_on_the_password_eye_toggles_it_and_leaves_the_field_focus
     await _click_icon(case.app, case.field.trailing_icon)
 
     assert case.field.obscure_text is False
-    assert case.eye.value == "visibility_off"
     assert _focused_owner(case.app) is case.field._editable
     case.app.type("d")
     await case.app.idle()
