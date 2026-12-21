@@ -9,7 +9,9 @@ hence a test that drives the real ``sendAction:to:from:`` dispatch.
 
 from __future__ import annotations
 
+import gc
 import sys
+import weakref
 from dataclasses import dataclass
 from typing import Any, List
 
@@ -22,6 +24,7 @@ from nuiitivet.menus import MenuEntry
 from nuiitivet.modifiers.on_intent import on_intent
 from nuiitivet.modifiers.visible import visible
 from nuiitivet.observable import State
+from nuiitivet.runtime.window import Window
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="NSMenu bridge is macOS-only")
 
@@ -421,3 +424,77 @@ def test_an_item_follows_its_state_while_a_wrong_menu_is_refused(nuiitivet_app) 
     app.settle()
     _main_menu().performKeyEquivalent_(_save_shortcut_event())
     assert record == ["Save"]
+
+
+@pytest.mark.parametrize("off", ["item", "title", "submenu", "intent"])
+def test_an_entry_disabled_since_the_last_tick_does_not_fire(nuiitivet_app, off: str) -> None:
+    """The item on screen is grey from the next clock tick on; a click can come before it."""
+    record: List[str] = []
+    able = {name: State(True) for name in ("item", "title", "submenu", "intent")}
+    model = MenuBar(
+        [
+            MenuEntry(
+                "File",
+                submenu=[
+                    _entry("Open", record, enabled=able["item"]),
+                    MenuEntry("Save", intent=Save(), enabled=able["intent"]),
+                    MenuEntry("More", submenu=[_entry("Export", record)], enabled=able["submenu"]),
+                ],
+                enabled=able["title"],
+            )
+        ]
+    )
+    content = Text("pane").modifier(on_intent(Save, lambda _: record.append("Save")))
+    app = nuiitivet_app(content, size=(400, 300), menu=model)
+    app.window._menubar_controller.install_platform_bridge()
+    app.settle()
+
+    from pyglet.libs.darwin.cocoapy import ObjCClass, get_selector
+
+    builder = app.app._menubar_focus_coordinator._bridge._builder
+    ns_app = ObjCClass("NSApplication").sharedApplication()
+    file_menu = _main_menu().itemAtIndex_(1).submenu()
+    items = [file_menu.itemAtIndex_(0), file_menu.itemAtIndex_(1)]
+    items.append(file_menu.itemAtIndex_(2).submenu().itemAtIndex_(0))
+
+    def choose_all() -> List[str]:
+        record.clear()
+        for item in items:
+            ns_app.sendAction_to_from_(get_selector("nuiitivetMenuAction:"), builder._target, item)
+        return list(record)
+
+    assert choose_all() == ["Open", "Save", "Export"]
+    able[off].value = False
+    assert choose_all() == {
+        "item": ["Save", "Export"],
+        "title": [],
+        "submenu": ["Open", "Save"],
+        "intent": ["Open", "Export"],
+    }[off]
+    app.settle()
+
+
+def test_quit_exits_once_the_last_window_with_a_menu_is_collected(
+    nuiitivet_app, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = nuiitivet_app(Text("content"), size=(400, 300))
+    app.window._menubar_controller.install_platform_bridge()
+    menu = MenuBar([MenuEntry("Tools", submenu=[_entry("Run", [])])])
+    second = Window(content=Text("tools"), width=200, height=200, menu=menu).open()
+    second._menubar_controller.install_platform_bridge()
+    second._set_os_active(True)
+    app.settle()
+    assert int(_main_menu().numberOfItems()) == 2
+
+    gone = weakref.ref(second)
+    second.close()
+    app.settle()
+    del second
+    gc.collect()
+    assert gone() is None
+
+    exits: List[int] = []
+    monkeypatch.setattr(app.app, "exit", lambda exit_code=0: exits.append(exit_code))
+    assert int(_main_menu().numberOfItems()) == 1
+    _main_menu().itemAtIndex_(0).submenu().performActionForItemAtIndex_(0)
+    assert exits == [0]

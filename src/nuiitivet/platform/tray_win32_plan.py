@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Dict, Optional, Sequence, Tuple
 
 from nuiitivet.menus import MenuEntry
+from nuiitivet.menus.model import EntryPath
 
 MF_STRING = 0x0000
 MF_GRAYED = 0x0001
@@ -43,20 +44,22 @@ class MenuItemPlan:
 
 def plan_menu(
     entries: Sequence[MenuEntry],
-) -> Tuple[Tuple[MenuItemPlan, ...], Dict[int, MenuEntry]]:
+) -> Tuple[Tuple[MenuItemPlan, ...], Dict[int, EntryPath]]:
     """Plan the popup menu for ``entries`` as they are now.
 
     Args:
         entries: The tray menu's top-level entries.
 
     Returns:
-        The items in display order, and the entry each command id activates.
+        The items in display order, and the path of the entry each command id activates.
     """
-    commands: Dict[int, MenuEntry] = {}
+    commands: Dict[int, EntryPath] = {}
     return _plan_level(entries, commands), commands
 
 
-def _plan_level(entries: Sequence[MenuEntry], commands: Dict[int, MenuEntry]) -> Tuple[MenuItemPlan, ...]:
+def _plan_level(
+    entries: Sequence[MenuEntry], commands: Dict[int, EntryPath], parents: EntryPath = ()
+) -> Tuple[MenuItemPlan, ...]:
     items = []
     for entry in entries:
         if entry.is_separator:
@@ -66,13 +69,13 @@ def _plan_level(entries: Sequence[MenuEntry], commands: Dict[int, MenuEntry]) ->
         label = entry.resolved_label().replace("&", "&&")
         flags = MF_STRING if entry.resolved_enabled() else MF_STRING | MF_GRAYED
         if entry.submenu is not None:
-            children = _plan_level(entry.resolved_submenu(), commands)
+            children = _plan_level(entry.resolved_submenu(), commands, (*parents, entry))
             items.append(MenuItemPlan(label, flags | MF_POPUP, children=children))
             continue
         if entry.resolved_checked():
             flags |= MF_CHECKED
         command_id = _FIRST_COMMAND_ID + len(commands)
-        commands[command_id] = entry
+        commands[command_id] = (*parents, entry)
         items.append(MenuItemPlan(label, flags, command_id))
     return tuple(items)
 

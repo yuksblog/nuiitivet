@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from nuiitivet.menus import MenuEntry
+from nuiitivet.menus.model import EntryPath
 
 Variant = Tuple[str, Any]
 Pixmap = Tuple[int, int, bytes]
@@ -39,7 +40,7 @@ class MenuNode:
     children: Tuple["MenuNode", ...] = ()
 
 
-def plan_menu(entries: Sequence[MenuEntry], first_id: int = ROOT_ID + 1) -> Tuple[MenuNode, Dict[int, MenuEntry]]:
+def plan_menu(entries: Sequence[MenuEntry], first_id: int = ROOT_ID + 1) -> Tuple[MenuNode, Dict[int, EntryPath]]:
     """Plan the dbusmenu tree for ``entries`` as they are now.
 
     Ids follow the tree's order, so the same tree always yields the same ids.
@@ -51,16 +52,16 @@ def plan_menu(entries: Sequence[MenuEntry], first_id: int = ROOT_ID + 1) -> Tupl
             one, and a click on it names an id.
 
     Returns:
-        The root node, and the entry each action's id activates.
+        The root node, and the path of the entry each action's id activates.
     """
-    commands: Dict[int, MenuEntry] = {}
+    commands: Dict[int, EntryPath] = {}
     counter = [first_id - 1]
     children = _plan_level(entries, commands, counter)
     return MenuNode(ROOT_ID, {"children-display": ("s", "submenu")}, children), commands
 
 
 def _plan_level(
-    entries: Sequence[MenuEntry], commands: Dict[int, MenuEntry], counter: List[int]
+    entries: Sequence[MenuEntry], commands: Dict[int, EntryPath], counter: List[int], parents: EntryPath = ()
 ) -> Tuple[MenuNode, ...]:
     nodes = []
     for entry in entries:
@@ -76,13 +77,14 @@ def _plan_level(
         }
         if entry.submenu is not None:
             properties["children-display"] = ("s", "submenu")
-            nodes.append(MenuNode(item_id, properties, _plan_level(entry.resolved_submenu(), commands, counter)))
+            children = _plan_level(entry.resolved_submenu(), commands, counter, (*parents, entry))
+            nodes.append(MenuNode(item_id, properties, children))
             continue
         if entry.is_checkable:
             # The desktop draws a radio mark here; the other surfaces draw a check for both forms.
             properties["toggle-type"] = ("s", "radio" if entry.group is not None else "checkmark")
             properties["toggle-state"] = ("i", 1 if entry.resolved_checked() else 0)
-        commands[item_id] = entry
+        commands[item_id] = (*parents, entry)
         nodes.append(MenuNode(item_id, properties))
     return tuple(nodes)
 

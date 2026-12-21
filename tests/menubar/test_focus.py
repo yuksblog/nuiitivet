@@ -8,8 +8,12 @@ coordinator directly (``install_platform_bridge`` would refuse off-macOS).
 
 from __future__ import annotations
 
+import gc
+import weakref
 from dataclasses import dataclass
-from typing import Any, List, Optional, cast
+from typing import Any, Callable, List, Optional, cast
+
+import pytest
 
 from nuiitivet.layout.container import Container
 from nuiitivet.material.text import Text
@@ -27,9 +31,12 @@ def _model(title: str) -> MenuBar:
 
 
 class _FakeBridge:
-    def __init__(self, controller: MenuBarController, app_name: str) -> None:
+    def __init__(
+        self, controller: Optional[MenuBarController], app_name: str, quit_app: Callable[[], None]
+    ) -> None:
         self.controller = controller
         self.app_name = app_name
+        self.quit_app = quit_app
         self.installed: List[Optional[MenuBar]] = []
         self.uninstalled = False
 
@@ -48,8 +55,10 @@ class _Fixture:
         self.bridges: List[_FakeBridge] = []
         self.coordinator = MenuBarFocusCoordinator.attach(app.app)
 
-        def factory(controller: MenuBarController, app_name: str) -> _FakeBridge:
-            bridge = _FakeBridge(controller, app_name)
+        def factory(
+            controller: Optional[MenuBarController], app_name: str, quit_app: Callable[[], None]
+        ) -> _FakeBridge:
+            bridge = _FakeBridge(controller, app_name, quit_app)
             self.bridges.append(bridge)
             return bridge
 
@@ -171,6 +180,28 @@ def test_last_menued_window_closing_falls_back_to_app_menu(nuiitivet_app) -> Non
     app.settle()
     # No model anywhere: the bare app menu (install(None)).
     assert fx.bridges[-1].installed[-1] is None
+
+
+def test_the_app_menu_left_by_the_last_menu_holds_no_window(
+    nuiitivet_app, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = nuiitivet_app(Text("x"), size=(400, 300))
+    fx = _Fixture(app)
+    second = fx.open_window(_model("Tools"))
+    second._set_os_active(True)
+    app.settle()
+    gone = weakref.ref(second)
+    second.close()
+    app.settle()
+    del second
+    gc.collect()
+    assert gone() is None
+
+    assert fx.bridges[-1].controller is None
+    exits: List[int] = []
+    monkeypatch.setattr(app.app, "exit", lambda exit_code=0: exits.append(exit_code))
+    fx.bridges[-1].quit_app()
+    assert exits == [0]
 
 
 def test_menu_less_app_never_installs(nuiitivet_app) -> None:

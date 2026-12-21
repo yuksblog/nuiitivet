@@ -21,7 +21,7 @@ from nuiitivet.input.codes import MOD_ALT, MOD_CTRL, MOD_META, MOD_SHIFT, resolv
 from nuiitivet.input.shortcut import Shortcut
 from nuiitivet.observable import Disposable, StateBase, runtime
 
-from .model import EntriesOrState, EntryReader, EntryState, MenuEntry, read_entries, read_value
+from .model import EntriesOrState, EntryPath, EntryReader, EntryState, MenuEntry, path_enabled, read_entries, read_value
 
 logger = logging.getLogger(__name__)
 
@@ -93,9 +93,11 @@ def key_equivalent(shortcut: Shortcut) -> Tuple[str, int]:
 class _Level:
     """What the items of one ``NSMenu`` need for as long as they are in it."""
 
-    def __init__(self, title: Optional[MenuEntry] = None) -> None:
+    def __init__(self, title: Optional[MenuEntry] = None, parents: EntryPath = ()) -> None:
         #: The entry whose ``enabled`` greys every item of the menu, if there is one.
         self.title = title
+        #: The entries the menu is under, outermost first.
+        self.parents = parents
         self.live = True
         self.tags: List[int] = []
         self.subscriptions: List[Disposable] = []
@@ -134,7 +136,7 @@ class NSMenuBuilder:
 
     def new_menu(self, title: str, entries: EntriesOrState) -> Any:
         """Create an ``NSMenu`` titled ``title`` holding ``entries``, and following them if they are a State."""
-        return self._new_menu(title, entries, self._root)
+        return self._new_menu(title, entries, self._root, _Level())
 
     def new_titled_menu(self, title: MenuEntry, entries: Sequence[MenuEntry], ns_item: Any) -> None:
         """Give ``ns_item``, a title of the menu bar, the menu of ``entries``, and make both follow ``title``.
@@ -144,7 +146,7 @@ class NSMenuBuilder:
         """
         from pyglet.libs.darwin.cocoapy import get_NSString
 
-        menu = self._new_menu(title.resolved_label(), entries, self._root, title)
+        menu = self._new_menu(title.resolved_label(), entries, self._root, _Level(title, (title,)))
         ns_item.setSubmenu_(menu)
 
         def rename(_dt: float = 0.0) -> None:
@@ -157,14 +159,12 @@ class NSMenuBuilder:
                 title.label.subscribe(lambda _value: runtime.clock.schedule_once(rename, 0.0))
             )
 
-    def _new_menu(
-        self, title: str, entries: EntriesOrState, parent: _Level, title_entry: Optional[MenuEntry] = None
-    ) -> Any:
+    def _new_menu(self, title: str, entries: EntriesOrState, parent: _Level, level: _Level) -> Any:
+        """Create the menu of ``entries``, whose items belong to ``level``, for an item of ``parent``."""
         from pyglet.libs.darwin.cocoapy import ObjCClass, get_NSString
 
         menu = ObjCClass("NSMenu").alloc().initWithTitle_(get_NSString(title))
         parent.retained.append(menu)
-        level = _Level(title_entry)
         parent.submenus.append(level)
         self._fill(menu, read_entries(entries, "menu entries"), level)
         if isinstance(entries, StateBase):
@@ -215,8 +215,12 @@ class NSMenuBuilder:
     def _activated(self, tag: int) -> None:
         """An ``NSMenuItem`` fired (click or key equivalent)."""
         action = self._actions.get(tag)
-        if action is not None:
-            self._activate(action[0])
+        if action is None:
+            return
+        entry, level = action
+        # The item follows a State on the next clock tick, so it may still show an entry disabled by now.
+        if path_enabled((*level.parents, entry)):
+            self._activate(entry)
 
     def _validate(self, ns_item: Any) -> bool:
         """AppKit is about to use ``ns_item``: bring it up to date and say if it is enabled."""
@@ -256,7 +260,8 @@ class NSMenuBuilder:
                     get_NSString(entry.resolved_label()), None, get_NSString("")
                 )
                 level.retained.append(holder)
-                holder.setSubmenu_(self._new_menu(entry.resolved_label(), entry.submenu, level))
+                below = _Level(parents=(*level.parents, entry))
+                holder.setSubmenu_(self._new_menu(entry.resolved_label(), entry.submenu, level, below))
                 self._show(entry, holder, level)
                 ns_menu.addItem_(holder)
                 self._observe(entry, holder, level)

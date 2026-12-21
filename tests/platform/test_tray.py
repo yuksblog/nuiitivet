@@ -193,6 +193,19 @@ def test_activate_runs_on_select(monkeypatch: pytest.MonkeyPatch) -> None:
     assert record == ["open"]
 
 
+@pytest.mark.parametrize("off", ["item", "submenu"])
+def test_an_entry_disabled_while_the_menu_is_open_does_not_run(monkeypatch: pytest.MonkeyPatch, off: str) -> None:
+    tray = _installed_tray(monkeypatch, _app())
+    record: List[str] = []
+    able = {"item": State(True), "submenu": State(True)}
+    item = MenuEntry("Open", on_select=lambda: record.append("open"), enabled=able["item"])
+    more = MenuEntry("More", submenu=[item], enabled=able["submenu"])
+    tray._activate_item(item, (more,))
+    able[off].value = False
+    tray._activate_item(item, (more,))
+    assert record == ["open"]
+
+
 def test_activate_quit_exits_the_app(monkeypatch: pytest.MonkeyPatch) -> None:
     app = _app()
     exits: List[int] = []

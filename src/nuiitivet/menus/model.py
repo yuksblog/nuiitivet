@@ -27,6 +27,9 @@ BoolOrState = Union[bool, StateBase[bool]]
 #: The entries of a menu: a sequence, or a State of one.
 EntriesOrState = Union[Sequence["MenuEntry"], ReadOnlyStateProtocol[Sequence["MenuEntry"]]]
 
+#: An entry, after the menus it is under, outermost first.
+EntryPath = Tuple["MenuEntry", ...]
+
 _T = TypeVar("_T")
 
 # Typed Any so that ``option: _T`` takes it as a default; ``None`` is a valid option.
@@ -42,6 +45,15 @@ def read_value(value):
     if isinstance(value, StateBase):
         return value.value
     return value
+
+
+def path_enabled(path: EntryPath) -> bool:
+    """Whether an entry can be activated: neither it nor a menu it is under is disabled.
+
+    The handler of an intent is not asked.
+    """
+    # Each entry's own flag: resolved_enabled() reads the submenu again, whose State may hold a refused value.
+    return all(read_value(entry.enabled) for entry in path)
 
 
 def hold_entries(entries: EntriesOrState) -> EntriesOrState:

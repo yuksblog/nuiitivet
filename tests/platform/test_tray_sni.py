@@ -48,8 +48,9 @@ skia: Any = _skia
 def test_plan_gives_every_item_an_id_and_maps_actions() -> None:
     open_entry = MenuEntry("Open", on_select=lambda: None)
     child = MenuEntry("Child", on_select=lambda: None)
+    more_entry = MenuEntry("More", submenu=[child])
     quit_entry = MenuEntry.quit()
-    root, commands = plan_menu([open_entry, MenuEntry.separator(), MenuEntry("More", submenu=[child]), quit_entry])
+    root, commands = plan_menu([open_entry, MenuEntry.separator(), more_entry, quit_entry])
 
     assert root.id == ROOT_ID
     assert [node.id for node in flatten(root)] == [0, 1, 2, 3, 4, 5]
@@ -57,7 +58,11 @@ def test_plan_gives_every_item_an_id_and_maps_actions() -> None:
     assert open_item.properties == {"label": ("s", "Open"), "enabled": ("b", True)}
     assert separator.properties == {"type": ("s", "separator")}
     assert more.properties["children-display"] == ("s", "submenu")
-    assert commands == {open_item.id: open_entry, more.children[0].id: child, quit_item.id: quit_entry}
+    assert commands == {
+        open_item.id: (open_entry,),
+        more.children[0].id: (more_entry, child),
+        quit_item.id: (quit_entry,),
+    }
 
 
 def test_plan_reads_states_at_plan_time_and_keeps_ids() -> None:
@@ -746,7 +751,7 @@ def test_the_menu_follows_the_states_of_its_entries(
         label.value = "Now"
         assert list(bridge._plan[1]) == ids
         assert (labels(), updates()) == (["Recent", "b", "c", "Now"], 3)
-        assert [entry.resolved_label() for entry in bridge._plan[1].values()] == ["b", "c", "Now"]
+        assert [path[-1].resolved_label() for path in bridge._plan[1].values()] == ["b", "c", "Now"]
 
         entries.value = ["wrong"]
         assert (labels(), updates()) == (["Recent", "b", "c", "Now"], 3)

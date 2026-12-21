@@ -7,7 +7,8 @@ from typing import Any, List
 
 import pytest
 
-from nuiitivet.input.codes import BUTTON_RIGHT
+from nuiitivet.input.codes import BUTTON_LEFT, BUTTON_RIGHT
+from nuiitivet.input.cursor import MouseCursor
 from nuiitivet.input.shortcut import Shortcut
 from nuiitivet.layout.column import Column
 from nuiitivet.material.buttons import Button
@@ -19,6 +20,7 @@ from nuiitivet.menus import MenuEntry
 from nuiitivet.menubar.slots import MenuBarArea
 from nuiitivet.menubar.style import MenuBarStyle
 from nuiitivet.observable import State
+from nuiitivet.widgeting.widget import Widget
 from nuiitivet.widgets.interaction import FocusNode, FocusSource
 
 
@@ -285,10 +287,131 @@ def test_a_title_follows_its_entry_enabled_state(nuiitivet_app) -> None:
     assert app.get(label="Open") is not None
 
 
+def _title(app, label: str) -> Any:
+    bar = _find_bar(app.window.root)
+    return next(top for top in bar._top_widgets.values() if top._item.resolved_label() == label)
+
+
+def _edit_model(enabled: Any, record: List[str], **style: Any) -> MenuBar:
+    return MenuBar(
+        [
+            MenuEntry("File", submenu=[MenuEntry("Open", on_select=lambda: record.append("open"))]),
+            MenuEntry("Edit", submenu=[MenuEntry("Undo", on_select=lambda: record.append("undo"))], enabled=enabled),
+        ],
+        style=MenuBarStyle(**style),
+    )
+
+
+@pytest.mark.parametrize("style", [{}, {"bar_disabled_foreground": "#FF0000"}], ids=["theme", "style"])
+def test_a_disabled_title_draws_in_the_disabled_color(nuiitivet_app, style: dict[str, Any]) -> None:
+    enabled = State(False)
+    app = nuiitivet_app(Text("content"), size=(800, 600), menu=_edit_model(enabled, [], **style))
+    palette = _find_bar(app.window.root)._palette
+    assert palette.bar_disabled_foreground != palette.bar_foreground
+    if style:
+        assert palette.bar_disabled_foreground == "#FF0000"
+
+    def color(label: str) -> Any:
+        found: List[Widget] = [_title(app, label)]
+        while not isinstance(found[0], Text):
+            found = found[0].children_snapshot()
+        return found[0].style.color
+
+    for now in (False, True, False):
+        enabled.value = now
+        app.settle()
+        assert color("Edit") == (palette.bar_foreground if now else palette.bar_disabled_foreground)
+        assert color("File") == palette.bar_foreground
+
+
+def test_a_disabled_title_does_not_answer_the_pointer(nuiitivet_app) -> None:
+    enabled = State(False)
+    app = nuiitivet_app(Text("content"), size=(800, 600), menu=_edit_model(enabled, []))
+    x, y = _center(app, "Edit")
+
+    def pixels() -> bytes:
+        app.settle()
+        return app.window._render_to_png_bytes()
+
+    away = pixels()
+    app.window._dispatch_mouse_motion(int(x), int(y))
+    assert app.window._mouse_cursor is MouseCursor.DEFAULT
+    assert pixels() == away
+    app.window._dispatch_mouse_press(int(x), int(y), button=BUTTON_LEFT)
+    assert pixels() == away
+    app.window._dispatch_mouse_release(int(x), int(y), button=BUTTON_LEFT)
+
+    enabled.value = True
+    app.window._dispatch_mouse_motion(int(x) + 1, int(y))
+    assert app.window._mouse_cursor is MouseCursor.POINTER
+
+
+def test_rebuilding_the_bar_leaves_no_extra_subscriber(nuiitivet_app) -> None:
+    enabled = State(True)
+    app = nuiitivet_app(Text("content"), size=(800, 600), menu=_edit_model(enabled, []))
+    before = len(enabled._subs)
+
+    # A cycle collector run would hide a subscription left to a title's garbage.
+    gc.disable()
+    try:
+        for _ in range(3):
+            _find_bar(app.window.root).rebuild()
+            app.settle()
+        assert len(enabled._subs) == before
+    finally:
+        gc.enable()
+
+
+@pytest.mark.parametrize("keyboard", [False, True], ids=["pointer", "keyboard"])
+def test_disabling_a_title_closes_its_open_menu(nuiitivet_app, keyboard: bool) -> None:
+    enabled = State(True)
+    record: List[str] = []
+    app = nuiitivet_app(Text("content"), size=(800, 600), menu=_edit_model(enabled, record))
+    if keyboard:
+        _title(app, "Edit").get_node(FocusNode).request_focus(FocusSource.KEYBOARD)
+        app.key("down")
+    else:
+        app.click(label="Edit")
+    assert app.get(label="Undo") is not None
+
+    enabled.value = False
+    app.settle()
+    assert app.query(label="Undo") is None
+    assert _title(app, "Edit").bgcolor is None
+    # The title beside it takes the focus of a menu the keyboard opened.
+    assert _title(app, "File").state.focused is keyboard
+
+    enabled.value = True
+    app.settle()
+    app.click(label="Edit")
+    app.click(label="Undo")
+    assert record == ["undo"]
+
+
+@pytest.mark.parametrize("derived", [False, True], ids=["one State", "derived States"])
+def test_the_focus_skips_a_title_disabled_by_the_same_change(nuiitivet_app, derived: bool) -> None:
+    opened = State(True)
+
+    def menu(label: str, **kwargs: Any) -> MenuEntry:
+        return MenuEntry(label, submenu=[MenuEntry(f"{label} item", on_select=_noop)], **kwargs)
+
+    def enabled() -> Any:
+        return opened.map(bool) if derived else opened
+
+    model = MenuBar([menu("File", enabled=enabled()), menu("Edit", enabled=enabled()), menu("Help")])
+    app = nuiitivet_app(Text("content"), size=(800, 600), menu=model)
+    _title(app, "File").get_node(FocusNode).request_focus(FocusSource.KEYBOARD)
+    app.key("down")
+
+    opened.value = False
+    app.settle()
+    assert app.query(label="File item") is None
+    assert _title(app, "Help").state.focused
+
+
 def test_submenu_survives_overlay_restack(nuiitivet_app) -> None:
-    # Opening a nested submenu adds an overlay entry, which restacks and
-    # transiently remounts the open popup; the bar must not read that as a
-    # dismissal (popup_gone checks handle.done()).
+    # Opening a nested submenu adds an overlay entry; the bar must not read
+    # that as the end of the popup under it.
     record: List[str] = []
     model = MenuBar(
         [

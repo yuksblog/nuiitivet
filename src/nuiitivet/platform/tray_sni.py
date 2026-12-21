@@ -27,6 +27,7 @@ from jeepney.io.blocking import Proxy, open_dbus_connection
 
 from nuiitivet.common.logging_once import exception_once
 from nuiitivet.menus import MenuEntry, read_value
+from nuiitivet.menus.model import EntryPath
 from nuiitivet.observable import Disposable, StateBase, runtime
 
 from .tray_sni_plan import (
@@ -79,9 +80,9 @@ class TraySniBridge:
         self._send_lock = threading.Lock()
         self._subscriptions: List[Disposable] = []
         self._menu_subscriptions: List[Disposable] = []
-        # The menu as last told to the desktop, and the entry each id activates.
+        # The menu as last told to the desktop, and the path of the entry each id activates.
         # Replaced as one, since the receiver thread reads it.
-        self._plan: Tuple[MenuNode, Dict[int, MenuEntry]] = plan_menu(())
+        self._plan: Tuple[MenuNode, Dict[int, EntryPath]] = plan_menu(())
         self._first_id = ROOT_ID + 1
         self._icon: Pixmap = placeholder_icon()
         self._revision = 1
@@ -320,10 +321,10 @@ class TraySniBridge:
         return None
 
     def _menu_event(self, item_id: int, event: str) -> None:
-        entry = self._plan[1].get(item_id)
-        if event == "clicked" and entry is not None:
+        path = self._plan[1].get(item_id)
+        if event == "clicked" and path is not None:
             tray = self._tray
-            self._hop(lambda: tray._activate_item(entry))
+            self._hop(lambda: tray._activate_item(path[-1], path[:-1]))
 
     def _item_properties(self) -> Dict[str, Variant]:
         tray = self._tray
