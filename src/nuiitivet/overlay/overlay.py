@@ -975,7 +975,9 @@ class Overlay(ComposableWidget):
         Unlike :meth:`of` it can be called in ``__init__``, to hand an overlay
         to a ViewModel. Each call on it resolves the overlay at that moment.
         Before ``context`` is mounted a call raises ``RuntimeError``. After it
-        is unmounted a call does nothing. It holds ``context`` weakly.
+        is unmounted a call does nothing: ``show`` returns a handle already
+        completed with ``OverlayDismissReason.DISPOSED``. It holds ``context``
+        weakly.
 
         Args:
             context: The widget to resolve from at each call.

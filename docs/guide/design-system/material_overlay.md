@@ -80,12 +80,9 @@ handle = overlay.dialog(
 )
 ```
 
-| Parameter | Type | Default | Description |
-| --------- | ---- | ------- | ----------- |
-| `dialog` | `Widget \| Any` | required | Dialog widget, or an intent resolved by the overlay |
-| `dismiss_on_outside_tap` | `bool` | `True` | Dismiss when tapping the scrim |
-
-For a non-standard transition or backdrop, call `show()` directly. Dialogs do not auto-dismiss, so there is no `timeout` parameter.
+`backdrop=`, `position=` and `transition=` replace the MD3 scrim, place and
+transition. [Filling the window](../overlay/dialogs.md#filling-the-window) uses
+them for a dialog that fills the window.
 
 ## Snackbar
 
@@ -102,11 +99,6 @@ import nuiitivet.material as nv
 
 overlay.snackbar(nv.Snackbar("Upload complete"))
 ```
-
-| Parameter | Type | Default | Description |
-| --------- | ---- | ------- | ----------- |
-| `message` | `str \| Snackbar` | required | Message text or a `Snackbar` widget |
-| `duration` | `float` | `3.0` | Display duration in seconds |
 
 ![Snackbar](../../assets/material_overlay_snackbar.png)
 
@@ -146,6 +138,15 @@ Keep in mind:
 - **A FAB inside a dialog or a sheet does not move the snackbar.** A bar
   under an open dialog still does.
 
+`position=` puts the snackbar somewhere else:
+
+```python
+overlay.snackbar("Saved", position=nv.OverlayPosition.aligned("top-center", offset=(0, 24)))
+```
+
+There it covers a FAB or a toolbar, unless the position is built with
+`avoid_obstacles=True`.
+
 ## Side Sheet
 
 Displays a modal sheet that slides in from a side edge. The slide-in edge is a placement concern owned by `side_sheet()`: the `side` argument drives three things at once — the slide direction of the transition, the screen-edge alignment, and which (inner, away-from-edge) corners are rounded. The corner rounding is applied by `side_sheet()` via the `corner_radius` modifier, so the `SideSheet` widget itself renders a square container.
@@ -162,17 +163,14 @@ overlay.side_sheet(
 )
 ```
 
-| Parameter | Type | Default | Description |
-| --------- | ---- | ------- | ----------- |
-| `sheet` | `SideSheet \| Any` | required | Side sheet widget, or an intent resolved by the overlay |
-| `side` | `"right" \| "left"` | `"right"` | Edge the sheet slides in from |
-| `dismiss_on_outside_tap` | `bool` | `True` | Dismiss when tapping the scrim |
-
 ![Side Sheet](../../assets/material_overlay_side_sheet.png)
 
 ## Bottom Sheet
 
-Displays a modal sheet that slides up from the bottom edge. The same principle as `side_sheet()` applies: the transition direction (slide from bottom), screen-edge position (bottom-center), and corner radii (top two corners rounded, bottom edge flush) must all stay consistent. Because all three are determined solely by the fact that it is a bottom sheet, `bottom_sheet()` accepts only a `BottomSheet` widget, or an intent that resolves to one.
+Displays a modal sheet that slides up from the bottom edge. It sits at the
+bottom center, with its top two corners rounded and its bottom edge flush.
+`bottom_sheet()` accepts only a `BottomSheet` widget, or an intent that
+resolves to one.
 
 ```python
 import nuiitivet.material as nv
@@ -184,11 +182,6 @@ overlay.bottom_sheet(
     )
 )
 ```
-
-| Parameter | Type | Default | Description |
-| --------- | ---- | ------- | ----------- |
-| `sheet` | `BottomSheet \| Any` | required | Bottom sheet widget, or an intent resolved by the overlay |
-| `dismiss_on_outside_tap` | `bool` | `True` | Dismiss when tapping the scrim |
 
 ![Bottom Sheet](../../assets/material_overlay_bottom_sheet.png)
 
@@ -224,19 +217,25 @@ async with nv.Overlay.of(self).while_loading(my_custom_widget):
 
 ## Material Design 3 Transitions
 
-Each shortcut except `loading()` applies a pre-configured MD3 transition automatically; a loading indicator appears and disappears at once. The transitions use Material Expressive spring-based easing (`EXPRESSIVE_DEFAULT_EFFECTS`).
+Each shortcut except `loading()` moves in and out with its MD3 transition. A
+loading indicator appears and disappears at once. The entrances use Material
+Expressive spring motion.
 
 | Shortcut | Enter | Exit | Scrim |
 | -------- | ----- | ---- | ----- |
-| `dialog` | Fade in + scale up from 92% | Fade out + scale down to 96% | Fades with content |
+| `dialog` | Fade in + scale up from 80% | Fade out | Fades with content |
 | `snackbar` | Fade in + slide up 20 px | Fade out | None |
 | `bottom_sheet` | Slide in from bottom edge | Slide out to bottom edge | Fades with content |
 | `side_sheet` | Slide in from side edge | Slide out to side edge | Fades with content |
 | `loading` | Instant | Instant | None |
 
-These shortcuts accept only their typed arguments — a `Widget` or an intent for `dialog()`, `loading()`, `bottom_sheet()` and `side_sheet()`, and `str`/`Snackbar` for `snackbar()`. None of them takes a transition or a position: each shortcut owns the MD3 transition, screen-edge position, and (for sheets) corner radii, so they stay consistent. `bottom_sheet()` derives everything from the fact that it is a bottom sheet; `side_sheet()` derives it from its `side` argument.
+`transition=` on any shortcut replaces its MD3 transition.
+`nv.Transitions.empty()` switches it off. A sheet keeps its edge and its corner
+radii: `bottom_sheet()` stays at the bottom edge, and `side_sheet()` at the
+edge its `side` names.
 
-To display fully custom overlay content with a non-standard transition or backdrop, call `show()` directly.
+Content that is not a dialog, a sheet, a snackbar or a loading indicator goes
+through `show()`.
 
 ## Intent System
 

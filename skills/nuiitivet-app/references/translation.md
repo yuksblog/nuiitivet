@@ -200,9 +200,10 @@ static `nv.Navigator.push(...)` calls, and there is no `.root()` accessor. In
 | `Navigator.of(context).push(MaterialPageRoute(builder: ...))` | `nv.Navigator.of(self).push(CartScreen())`, or Intent-based routing |
 | `Navigator.pop(context)` | `nv.Navigator.of(self).pop()` |
 | `showDialog(context:, builder:)` returning a Future | `await nv.Overlay.of(self).dialog(nv.BasicDialog(...))` |
+| a window-filling modal: `MaterialPageRoute(fullscreenDialog: true)` (Flutter), `DialogProperties(usePlatformDefaultWidth = false)` (Compose) | `nv.Overlay.of(self).dialog(content, backdrop=False, transition=...)` with `content` sized `width="wt", height="wt"`. From a ViewModel pass an intent: the dialog is awaited and stays open across a hot reload |
 | close a dialog with a result | `handle.close(value)` on the handle `dialog()` returned, or `self.overlay_handle.close(value)` in an `nv.OverlayAware` dialog (not `Navigator.pop(value)`) |
 | `ScaffoldMessenger.of(context).showSnackBar(...)` | `nv.Overlay.of(self).snackbar("Saved")` |
-| a snackbar kept off a bar by the caller: Android's `setAnchorView(fab)`, or `snackbar(..., position=...)` | `nv.Overlay.of(self).snackbar("Saved")` alone: it already sits above FABs and Material toolbars. Mark a bar of your own with `.modifier(nv.overlay_obstacle())` |
+| a snackbar kept off a bar by the caller: Android's `setAnchorView(fab)`, or a `snackbar(..., anchor=...)` / `margin=` | `nv.Overlay.of(self).snackbar("Saved")` alone: it already sits above FABs and Material toolbars. Mark a bar of your own with `.modifier(nv.overlay_obstacle())`. Another place on purpose is `snackbar("Saved", position=nv.OverlayPosition.aligned("top-center", offset=(0, 24)))` |
 | `showSearch(context:, delegate: SearchDelegate())` (Flutter) — a full-screen search route | There is **no full-screen search widget**. Put `nv.SearchBar(...)` in a screen you lay out yourself, and push that screen like any other; or use `nv.DockedSearchBar(..., content=...)` for a dropdown. The bar animates its own 24dp → 12dp inset either way |
 | routing tables of string paths only | Intent-based `nv.Navigator.intents(initial=..., routes={Intent: lambda i: Screen()})` |
 

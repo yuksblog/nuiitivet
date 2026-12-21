@@ -76,6 +76,13 @@ class ItemViewModel:
     def notify(self) -> Any:
         return self._overlay.snackbar("Saved")
 
+    def badge(self) -> Any:
+        return self._overlay.show(
+            Container(width=40, height=20),
+            passthrough=True,
+            position=nv.OverlayPosition.aligned("top-right"),
+        )
+
     def work(self) -> list[str]:
         ran: list[str] = []
         with self._overlay.while_loading():
@@ -117,6 +124,30 @@ def test_view_model_built_in_init_pushes_and_shows_a_dialog() -> None:
         assert screen.vm.can_go_back() is True
 
 
+def test_view_model_shows_a_widget_through_the_proxy() -> None:
+    screen = ItemScreen()
+    with AppHarness(screen, size=SIZE) as app:
+        handle = screen.vm.badge()
+        app.settle()
+
+        assert len(app.open_overlays) == 1
+        assert not handle.done()
+        handle.close("seen")
+        assert handle.result().value == "seen"
+
+
+def test_core_proxy_shows_a_widget() -> None:
+    screen = HomeScreen()
+    overlay = Overlay.proxy(screen)
+    with AppHarness(screen, size=SIZE) as app:
+        handle = overlay.show(Container(width=40, height=20))
+        app.settle()
+
+        assert len(app.open_overlays) == 1
+        overlay.close("done")
+        assert handle.result().value == "done"
+
+
 def test_proxy_takes_root_like_of() -> None:
     inner = ItemScreen()
     nested = nv.Navigator(HomeScreen())
@@ -137,6 +168,7 @@ def _service_calls() -> list[tuple[str, Callable[[Widget], Any]]]:
     return [
         ("Overlay", lambda w: nv.Overlay.proxy(w).snackbar("x")),
         ("CoreOverlay", lambda w: Overlay.proxy(w).close()),
+        ("CoreOverlayShow", lambda w: Overlay.proxy(w).show(Container())),
         ("Navigator", lambda w: nv.Navigator.proxy(w).pop()),
         ("Window", lambda w: nv.Window.proxy(w).hide()),
         ("WindowValue", lambda w: nv.Window.proxy(w).is_open),
@@ -203,12 +235,14 @@ async def test_overlay_and_navigator_calls_after_unmount_are_dropped(caplog: pyt
         with caplog.at_level(logging.DEBUG, logger=LOOKUP_LOGGER):
             dialog = screen.vm.confirm()
             snackbar = screen.vm.notify()
+            badge = screen.vm.badge()
             screen.vm.open()
             screen.vm.back()
             app.settle()
 
-            assert dialog.done() and snackbar.done()
+            assert dialog.done() and snackbar.done() and badge.done()
             assert (await dialog).reason is OverlayDismissReason.DISPOSED
+            assert (await badge).reason is OverlayDismissReason.DISPOSED
             assert (await dialog).value is None
             dialog.close(True)
             assert screen.vm.can_go_back() is False

@@ -305,3 +305,56 @@ Below, we show how to implement the same "Counter Card" logic using Intents.
    ```
 
 ![Custom Intent](../../assets/dialogs_custom_intent.png)
+
+## Filling the window
+
+A filter dialog shows a list of filters, a before preview and an after
+preview, so it needs the whole window. The ViewModel still awaits the chosen
+filter, as with any dialog.
+
+1. **Size the dialog with weights.** `width="wt"` and `height="wt"` make the
+   dialog fill the window.
+
+   ```python
+   # samples/overlay/dialogs/window_filling.py (Excerpt)
+
+   class FilterDialog(nv.ComposableWidget, nv.OverlayAware[str]):
+       def __init__(self, current: str) -> None:
+           super().__init__(width="wt", height="wt")
+           self.chosen = nv.State(current)
+   ```
+
+2. **Map an intent to it.** `FilterIntent` maps to `FilterDialog` on the
+   window's overlay, as in [Custom Intents](#custom-intents).
+
+3. **Show it with no scrim and its own transition.** `backdrop=False` leaves
+   out the scrim. Nothing shows behind this dialog to dim. Without
+   `transition=`, the dialog scales in from the centre of the window.
+   `nv.MaterialTransitions.dialog()` builds one that slides up instead.
+
+   ```python
+   SLIDE_UP = nv.MaterialTransitions.dialog(
+       enter=nv.FadeIn() | nv.SlideInVertically(initial_offset_y=50.0),
+       exit_=nv.FadeOut() | nv.SlideOutVertically(target_offset_y=50.0),
+   )
+
+
+   class PhotoViewModel(nv.ViewModel):
+       def __init__(self, overlay: nv.OverlayProtocol) -> None:
+           self._overlay = overlay
+           self.filter = nv.State("None")
+
+       async def choose_filter(self) -> None:
+           result = await self._overlay.dialog(
+               FilterIntent(self.filter.value),
+               backdrop=False,
+               transition=SLIDE_UP,
+           )
+           if result.value is not None:
+               self.filter.value = result.value
+   ```
+
+   A hot reload keeps the dialog open, still with no scrim and the same
+   transition.
+
+![Window-Filling Dialog](../../assets/dialogs_window_filling.png)

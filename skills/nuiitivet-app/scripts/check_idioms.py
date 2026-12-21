@@ -110,14 +110,19 @@ RULES: list[tuple[re.Pattern[str], str, str]] = [
      "nv.ListGroup([...]); no ExpansionTile."),
     (re.compile(r"\bMaterialPageRoute\b"), "Flutter",
      "nv.Navigator.of(self).push(Screen()) or Intent-based routing; no MaterialPageRoute."),
+    (re.compile(r"\bfull_?screen_?[dD]ialog\s*[:=]|\buse_?[pP]latform_?[dD]efault_?[wW]idth\s*="), "Flutter/Compose",
+     "A window-filling modal is a dialog: nv.Overlay.of(self).dialog(content, backdrop=False, "
+     "transition=...) with content sized width=\"wt\", height=\"wt\". From a ViewModel pass an "
+     "intent: the dialog is awaited and stays open across a hot reload."),
     (re.compile(r"\bshowDialog\s*\("), "Flutter",
      "handle = nv.Overlay.of(self).dialog(nv.BasicDialog(...)); close with handle.close(v); result = await handle."),
     (re.compile(r"\bScaffoldMessenger\b"), "Flutter",
      "nv.Overlay.of(self).snackbar(\"...\")."),
-    (re.compile(r"\bsetAnchorView\s*\(|\.snackbar\([^)]*\b(?:position|anchor\w*|margin|offset|alignment)\s*="),
+    (re.compile(r"\bsetAnchorView\s*\(|\.snackbar\([^)]*\b(?:anchor\w*|margin)\s*="),
      "Android/Flutter",
-     "snackbar() takes no placement: it already sits above FABs and Material toolbars. Mark a bar "
-     "of your own with .modifier(nv.overlay_obstacle()); the screen decides, not the caller."),
+     "snackbar() needs no anchor: it already sits above FABs and Material toolbars. Mark a bar "
+     "of your own with .modifier(nv.overlay_obstacle()). Another place on purpose is "
+     "snackbar(..., position=nv.OverlayPosition.aligned(\"top-center\", offset=(0, 24)))."),
     (re.compile(r"\b(?:from|import)\s+(?:plyer|win10toast|win11toast|notify2|desktop_notifier|pync)\b"),
      "external notification libs",
      "OS notifications are built in: nv.Desktop.notify(title, body) — fire-and-forget, "
