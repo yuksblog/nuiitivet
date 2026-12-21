@@ -35,6 +35,7 @@ from nuiitivet.widgets.interaction import FocusSource
 
 from .controller import MenuBarController
 from nuiitivet.menus import MenuEntry
+from nuiitivet.menus.model import EntryReader
 
 from .model import MenuBar
 from .style import MenuBarStyle
@@ -127,7 +128,7 @@ class MenuBarWidget(ComposableWidget):
 
     def _make_trigger(self, item: MenuEntry):
         def fire() -> None:
-            if item.resolved_enabled():
+            if self._entry_reader()(item).enabled:
                 self.activate(item)
 
         return fire
@@ -154,6 +155,21 @@ class MenuBarWidget(ComposableWidget):
 
         window = find_window(self)
         return getattr(window, "_menubar_controller", None)
+
+    def _entry_reader(self) -> EntryReader:
+        controller = self._controller()
+        return controller.entry_reader() if controller is not None else MenuEntry.resolved_state
+
+    def contains(self, widget: Widget) -> bool:
+        """True if ``widget`` is in this bar or in the menu it has open."""
+        if isinstance(self._popup, Menu) and self._popup._contains(widget):
+            return True
+        current: Optional[Widget] = widget
+        while current is not None:
+            if current is self:
+                return True
+            current = getattr(current, "_parent", None)
+        return False
 
     # ---- Popup management ------------------------------------------------------
 
@@ -206,8 +222,11 @@ class MenuBarWidget(ComposableWidget):
         if top is None or top.global_visual_rect is None:
             return
 
-        popup = _MenuBarPopup(self, self._build_popup_entries(item.submenu), autofocus=autofocus)
+        entries = self._build_popup_entries(item.submenu, self._entry_reader())
+        popup = _MenuBarPopup(self, entries, autofocus=autofocus)
         popup._open_near(rebuilt_from)
+        # Set before the popup mounts: it takes the focus then, and contains() must know it.
+        self._popup = popup
         position = OverlayPosition.anchored(
             lambda: top.global_visual_rect,
             target_anchor="bottom-left",
@@ -222,7 +241,6 @@ class MenuBarWidget(ComposableWidget):
             passthrough_rect=lambda: self.global_visual_rect,
             position=position,
         )
-        self._popup = popup
         self._open_index = index
         self._opened_from_keyboard = from_keyboard
         top.set_open(True)
@@ -300,7 +318,9 @@ class MenuBarWidget(ComposableWidget):
         def on_change(_value) -> None:
             self._refresh_open_menu()
 
-        for state in MenuEntry.tree_live_states(items):
+        controller = self._controller()
+        states = controller.live_states(items) if controller is not None else MenuEntry.tree_live_states(items)
+        for state in states:
             self._open_subscriptions.append(state.subscribe(on_change))
 
     def _dispose_open_subscriptions(self) -> None:
@@ -331,36 +351,36 @@ class MenuBarWidget(ComposableWidget):
 
     # ---- Popup adapter ----------------------------------------------------------
 
-    def _build_popup_entries(self, items: Sequence[MenuEntry]) -> list:
-        """Translate model items into Material Menu widgets.
+    def _build_popup_entries(self, items: Sequence[MenuEntry], read: EntryReader) -> list:
+        """Translate model items into Material Menu widgets, each showing what ``read`` says.
 
         The Material widgets' public API is unchanged; only their colors are
         supplied from the menu bar palette via the derived ``MenuStyle``.
         """
         # One checkable entry indents every label of its popup, so no label
         # moves when a check appears or moves.
-        reserve_check = any(item.is_checkable for item in items)
+        states = [read(item) for item in items]
+        reserve_check = any(state.checked is not None for state in states)
         entries: list = []
-        for item in items:
+        for item, state in zip(items, states):
             if item.is_separator:
                 entries.append(MenuDivider())
             elif item.submenu is not None:
                 entries.append(
                     SubMenuItem(
-                        item.resolved_label(),
-                        items=self._build_popup_entries(item.submenu),
+                        state.label,
+                        items=self._build_popup_entries(item.submenu, read),
                         reserve_leading_icon=reserve_check,
-                        disabled=not item.resolved_enabled(),
+                        disabled=not state.enabled,
                     )
                 )
             else:
-                checked = item.resolved_checked()
                 entries.append(
                     MenuItem(
-                        item.resolved_label(),
+                        state.label,
                         on_click=self._make_popup_activate(item),
-                        disabled=not item.resolved_enabled(),
-                        leading_icon=Symbols.check if checked else None,
+                        disabled=not state.enabled,
+                        leading_icon=Symbols.check if state.checked else None,
                         reserve_leading_icon=reserve_check,
                         trailing_text=item.shortcut.display if item.shortcut is not None else None,
                     )

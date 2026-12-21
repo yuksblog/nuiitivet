@@ -499,3 +499,14 @@ The owner decides the scope:
 | a subtree, chosen by which pane is active | `FOCUS` |
 | a subtree, unambiguous while displayed | `FOREGROUND` |
 | the app — must survive navigation (New Window, Quit) | `MOUNT`, on the content root |
+
+## Menu commands
+
+`on_intent` handles a menu bar entry's command on the screen that is open:
+
+```python
+editor.modifier(nv.on_intent(Save, self._save, enabled=self.view_model.can_save))
+```
+
+[Acting on the screen](../window/menu_bar.md#acting-on-the-screen) shows the entry
+that sends the command, and how one of several panes takes it.

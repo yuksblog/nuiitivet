@@ -37,6 +37,7 @@ from pathlib import Path as FilePath
 from typing import Any, Callable, Iterator, NoReturn, Optional, Sequence
 
 from nuiitivet.common.call_probe import CallKind
+from nuiitivet.common.type_name import type_qualname
 from nuiitivet.observable.protocols import MutableStateBase
 from nuiitivet.observable.value import _StateValue, set_write_listener
 from nuiitivet.overlay.overlay_aware import OverlayAware
@@ -57,10 +58,6 @@ def _where(path: Path) -> str:
     holder = path[-2].split(":", 1)[-1] if len(path) > 1 else "root"
     place = "/".join(path[:-1]) or "the root"
     return f"{holder}.{path[-1]} at {place}"
-
-
-def _qualname(cls: type) -> str:
-    return f"{cls.__module__}.{cls.__qualname__}"
 
 
 class HandlerWrites:
@@ -175,7 +172,7 @@ class _Pickler(pickle.Pickler):
     def reducer_override(self, obj: Any) -> Any:
         cls = type(obj)
         if cls is not type and _is_app_class(cls, self._root):
-            self._shapes.setdefault(_qualname(cls), _slot_names(cls))
+            self._shapes.setdefault(type_qualname(cls), _slot_names(cls))
         return NotImplemented
 
 
@@ -265,7 +262,7 @@ def _assigned_in_init(cls: type, root: FilePath) -> tuple[str, ...]:
 def _shape_problem(obj: Any, old_slots: Optional[list[str]], root: FilePath) -> Optional[str]:
     """Why ``obj``, unpickled without its ``__init__``, lacks what its class now has; ``None`` when it does not."""
     cls = type(obj)
-    name = _qualname(cls)
+    name = type_qualname(cls)
     if old_slots is not None and old_slots != _slot_names(cls):
         return f"{name} changed its __slots__"
     if dataclasses.is_dataclass(cls):
@@ -429,7 +426,7 @@ class Restarter:
         records = overlay._intent_records() if overlay is not None else []
         dialogs: list[dict[str, Any]] = []
         for record in records:
-            kind = _qualname(type(record.intent))
+            kind = type_qualname(type(record.intent))
             problem = _dialog_problem(record)
             if problem is not None:
                 skips.add("dialog", kind, problem)
@@ -512,7 +509,7 @@ class _Restore:
             for obj in _objects(value):
                 if type(obj) not in app_classes:
                     continue
-                problem = _shape_problem(obj, self._shapes.get(_qualname(type(obj))), self._root)
+                problem = _shape_problem(obj, self._shapes.get(type_qualname(type(obj))), self._root)
                 if problem is not None:
                     self._skips.add(what, where, problem)
                     return False, None

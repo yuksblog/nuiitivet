@@ -51,6 +51,7 @@ The concept pages, whose diagrams need not draw a module homed on them:
 | `common/contained.py` | ERROR_HANDLING |
 | `common/logging_once.py` | ERROR_HANDLING |
 | `common/target.py` | WEB_TARGET |
+| `common/type_name.py` | - |
 | `dev/__main__.py` | HOT_RELOAD |
 | `dev/action.py` | DEV_BRIDGE |
 | `dev/action_observer.py` | DEV_BRIDGE |
@@ -144,6 +145,7 @@ The concept pages, whose diagrams need not draw a module homed on them:
 | `modifiers/block_pointer.py` | HIT_TESTING |
 | `modifiers/defer_pointer.py` | HIT_TESTING |
 | `modifiers/key_shortcut.py` | KEYBOARD_SHORTCUTS |
+| `modifiers/on_intent.py` | MENU_BAR |
 | `modifiers/overlay_obstacle.py` | - |
 | `modifiers/passthrough_pointer.py` | HIT_TESTING |
 | `modifiers/semantics.py` | ACCESSIBILITY |
@@ -230,6 +232,7 @@ The concept pages, whose diagrams need not draw a module homed on them:
 | `runtime/app_events.py` | INTERACTION_ARCHITECTURE |
 | `runtime/chrome.py` | - |
 | `runtime/gc_pacing.py` | RENDERING_PIPELINE |
+| `runtime/intent_dispatch.py` | MENU_BAR |
 | `runtime/pointer.py` | INTERACTION_ARCHITECTURE |
 | `runtime/protocols.py` | - |
 | `runtime/proxy.py` | APP_WINDOW |

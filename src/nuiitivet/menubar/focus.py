@@ -112,6 +112,18 @@ class MenuBarFocusCoordinator:
             self._focused = None
         self._schedule()
 
+    def acting_window(self, owner: "Window") -> "Window":
+        """The window the user is in while the bar shows ``owner``'s menu.
+
+        A focused window with ``menu=None`` borrows the main window's menu, and
+        the entries act on the focused one.
+        """
+        app = self._app()
+        focused = self._focused() if self._focused is not None else None
+        if app is None or focused is None or focused not in app.windows or focused.menu is not None:
+            return owner
+        return focused if self._resolve_owner(app) is owner else owner
+
     # ---- Apply -----------------------------------------------------------
 
     def _schedule(self) -> None:

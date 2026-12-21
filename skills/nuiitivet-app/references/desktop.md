@@ -38,7 +38,24 @@ nv.Window(
 )
 ```
 
-A window-level model, never built in `build()`. `label` / `enabled` / `checked`
+A window-level model, never built in `build()`. An entry that acts on what the
+open screen holds names an intent, and the screen handles it. Never assign
+`window.menu` in `on_mount` to reach a screen's method; write:
+
+```python
+@dataclass(frozen=True)
+class Save: pass
+
+nv.MenuEntry("Save", intent=Save(), shortcut="Accel+S")        # in the menu
+
+editor.modifier(nv.on_intent(Save, self._save, enabled=self.vm.can_save))  # in the screen's build()
+```
+
+`_save(self, intent)` receives the instance. The entry is disabled while no
+widget on screen handles its class. Several panes that handle one intent each
+pass `scope=nv.ShortcutScope.FOCUS`; never keep an "active pane" `State` for it.
+
+`label` / `enabled` / `checked`
 take `State`s. One choice out of several is a radio group,
 `nv.MenuEntry("Small", group=size, option="small")` per option, never one
 `checked` State per entry rewritten in `on_select`. `shortcut` also fires

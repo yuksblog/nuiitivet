@@ -11,8 +11,9 @@ every platform.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Optional, Sequence, Tuple, TypeVar, Union
+from typing import Any, Callable, Optional, Sequence, Tuple, TypeVar, Union
 
 from nuiitivet.common.target import is_macos, is_web
 from nuiitivet.input.shortcut import Shortcut, ShortcutLike, to_shortcut
@@ -27,6 +28,10 @@ _T = TypeVar("_T")
 
 # Typed Any so that ``option: _T`` takes it as a default; ``None`` is a valid option.
 _NO_OPTION: Any = object()
+
+
+#: Says what a surface shows for an entry now.
+EntryReader = Callable[["MenuEntry"], "EntryState"]
 
 
 def read_value(value):
@@ -53,12 +58,26 @@ class MenuRole(Enum):
     FULL_SCREEN = "full_screen"
 
 
+@dataclass(frozen=True)
+class EntryState:
+    """What a menu surface shows for an entry now.
+
+    ``checked`` is ``None`` for an entry that shows no check.
+    """
+
+    label: str
+    enabled: bool
+    checked: Optional[bool]
+
+
 class MenuEntry:
     """One entry in a declarative menu model.
 
     A single type covers all roles:
 
     - **Action**: ``MenuEntry("Open...", on_select=..., shortcut="Accel+O")``
+    - **Intent**: ``MenuEntry("Save", intent=Save(), shortcut="Accel+S")`` —
+      an action a widget handles with :func:`~nuiitivet.modifiers.on_intent`.
     - **Submenu**: ``MenuEntry("File", submenu=[...])`` — top-level bar
       entries are simply entries with a ``submenu``; nesting is unlimited.
     - **Separator**: ``MenuEntry.separator()``
@@ -78,6 +97,7 @@ class MenuEntry:
 
     label: StrOrState
     on_select: Optional[VoidCallback]
+    intent: Optional[object]
     shortcut: Optional[Shortcut]
     enabled: BoolOrState
     checked: Optional[MutableStateBase[bool]]
@@ -92,6 +112,7 @@ class MenuEntry:
         label: StrOrState = "",
         *,
         on_select: Optional[VoidCallback] = None,
+        intent: Optional[object] = None,
         shortcut: Optional[ShortcutLike] = None,
         enabled: BoolOrState = True,
         checked: Optional[MutableStateBase[bool]] = None,
@@ -107,7 +128,13 @@ class MenuEntry:
             label: Entry label; a plain string or a State.
             on_select: Called with no arguments when the entry is activated. May be
                 sync or async. A non-separator entry needs one of
-                ``on_select``, ``group``, ``submenu`` or a standard-item role.
+                ``on_select``, ``intent``, ``group``, ``submenu`` or a
+                standard-item role.
+            intent: Handed to the widget of the window that handles its class
+                with ``on_intent()``. The entry is disabled while no widget
+                does. Mutually exclusive with ``on_select`` / ``submenu`` /
+                ``checked`` / ``group``. For an entry inside a menu bar's
+                submenu only.
             shortcut: Accelerator gesture, as a spec string (``"Accel+S"``) or a
                 :class:`~nuiitivet.input.shortcut.Shortcut`. The menu system both
                 displays it and registers it; do not register the same gesture
@@ -125,14 +152,17 @@ class MenuEntry:
             option: The choice this radio entry stands for. Required with
                 ``group``. Reads ``None`` on an entry that is not a radio entry.
             submenu: Child entries. Mutually exclusive with ``on_select`` /
-                ``shortcut`` / ``checked`` / ``group``.
+                ``intent`` / ``shortcut`` / ``checked`` / ``group``.
 
         Raises:
             ValueError: If the combination of arguments is invalid.
-            TypeError: If ``group`` is not a State.
+            TypeError: If ``group`` is not a State, or ``intent`` is a class.
         """
+        if isinstance(intent, type):
+            raise TypeError(f"MenuEntry intent takes an instance: write {intent.__name__}(), not {intent.__name__}.")
         self.label = label
         self.on_select = on_select
+        self.intent = intent
         self.shortcut = to_shortcut(shortcut) if shortcut is not None else None
         self.enabled = enabled
         self.checked = checked
@@ -154,9 +184,20 @@ class MenuEntry:
             raise ValueError("A MenuEntry is a check box or a radio entry, not both.")
         if self.group is not None and not isinstance(self.group, MutableStateBase) and self.on_select is None:
             raise ValueError("A radio MenuEntry with a read-only group needs on_select.")
+        if self.intent is not None and (
+            self.on_select is not None
+            or self.submenu is not None
+            or self.is_checkable
+            or self.role is not MenuRole.NONE
+        ):
+            raise ValueError(
+                "A MenuEntry with an intent takes no on_select, submenu, checked or group. "
+                "The check is the handler's: on_intent(..., checked=...)."
+            )
         if self.is_separator:
             if (
                 self.on_select is not None
+                or self.intent is not None
                 or self.shortcut is not None
                 or self.is_checkable
                 or self.submenu is not None
@@ -177,10 +218,15 @@ class MenuEntry:
                     raise TypeError("submenu entries must be MenuEntry instances.")
             return
 
-        has_action = self.on_select is not None or self.group is not None or self.role is not MenuRole.NONE
+        has_action = (
+            self.on_select is not None
+            or self.intent is not None
+            or self.group is not None
+            or self.role is not MenuRole.NONE
+        )
         if not has_action:
             raise ValueError(
-                "A MenuEntry needs one of on_select, group, submenu, or a standard-item role."
+                "A MenuEntry needs one of on_select, intent, group, submenu, or a standard-item role."
             )
         if self.on_select is not None and self.role is not MenuRole.NONE:
             raise ValueError("A standard MenuEntry does not take on_select.")
@@ -208,10 +254,29 @@ class MenuEntry:
             return bool(self.checked.value)
         return False
 
+    def resolved_state(self) -> EntryState:
+        """What the entry itself says to show now; an intent's handler is not asked."""
+        return EntryState(
+            self.resolved_label(),
+            self.resolved_enabled(),
+            self.resolved_checked() if self.is_checkable else None,
+        )
+
     def live_states(self) -> Tuple[StateBase[Any], ...]:
         """The States whose change alters how the entry renders: label, enabled, check."""
         props = (self.label, self.enabled, self.checked, self.group)
         return tuple(prop for prop in props if isinstance(prop, StateBase))
+
+    @staticmethod
+    def tree_intents(entries: Sequence["MenuEntry"]) -> Tuple[object, ...]:
+        """The intents of the entries under ``entries``, submenus included."""
+        found: list[object] = []
+        for entry in entries:
+            if entry.intent is not None:
+                found.append(entry.intent)
+            if entry.submenu is not None:
+                found.extend(MenuEntry.tree_intents(entry.submenu))
+        return tuple(found)
 
     @staticmethod
     def tree_live_states(entries: Sequence["MenuEntry"]) -> Tuple[StateBase[Any], ...]:
@@ -363,7 +428,7 @@ class MenuEntry:
         shortcut: Optional[ShortcutLike] = None,
         enabled: BoolOrState = True,
     ) -> "MenuEntry":
-        """Toggle full screen (calls ``window.full_screen()``).
+        """Enter full screen (calls ``window.full_screen()``); pair it with :meth:`restore`.
 
         Args:
             label: Entry label. Defaults to "Full Screen".

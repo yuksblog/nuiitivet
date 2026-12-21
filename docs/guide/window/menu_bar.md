@@ -58,6 +58,7 @@ One type, `nv.MenuEntry`, covers every role:
 | Role | Construction |
 | --- | --- |
 | Action | `nv.MenuEntry("Open...", on_select=..., shortcut="Accel+O")` |
+| Action of the open screen | `nv.MenuEntry("Save", intent=Save(), shortcut="Accel+S")` — see [Acting on the screen](#acting-on-the-screen) |
 | Submenu | `nv.MenuEntry("File", submenu=[...])` — nesting is unlimited |
 | Separator | `nv.MenuEntry.separator()` |
 | Standard item | `nv.MenuEntry.quit()` and friends |
@@ -136,57 +137,94 @@ An item shows a check mark in one of two forms.
 
 The check mark also follows the `State` when your code writes it.
 
-## Acting on the focused pane
+## Acting on the screen
 
-A shared entry — one File > Save over several open documents — must act on
-whichever pane the user is working in. Hold that in app state: a `State`
-each pane writes when it gains focus, read by the entry's `on_select`:
+`on_select` fits a command whose function exists when you write the menu, such
+as one on the `EditorState` above. A method of a screen, or of its ViewModel,
+does not exist yet at that point. Write a class that names the command, an
+*intent*, and give the entry an instance of it:
 
 ```python
-class AppState:
-    def __init__(self) -> None:
-        self.notes = Document("notes.txt")
-        self.draft = Document("draft.txt")
-        self.active = nv.State(self.notes)
-
-    def save(self) -> None:
-        document = self.active.value
-        ...
+from dataclasses import dataclass
 
 
-class Pane(nv.ComposableWidget):
-    def __init__(self, state: AppState, document: Document) -> None:
-        super().__init__()
-        self.state = state
-        self.document = document
-
-    def build(self) -> nv.Widget:
-        return nv.TextField(
-            value=self.document.text,
-            label=self.document.name,
-            on_focus_change=self._on_focus_change,
-        )
-
-    def _on_focus_change(self, focused: bool, source: nv.FocusSource) -> None:
-        if focused:
-            self.state.active.value = self.document
+@dataclass(frozen=True)
+class Save:
+    pass
 
 
 menu = nv.MenuBar([
     nv.MenuEntry("File", submenu=[
-        nv.MenuEntry(
-            state.active.map(lambda d: f"Save {d.name}"),  # the label names its target
-            shortcut="Accel+S",
-            on_select=state.save,
-        ),
+        nv.MenuEntry("Save", intent=Save(), shortcut="Accel+S"),
     ]),
 ])
 ```
 
-Only `focused=True` writes: focus moving to the menu itself — or anywhere
-else — leaves `active` on the last pane, which is exactly what Save should
-hit. The entry's shortcut rides along, so `Accel+S` saves the focused pane
-with no per-pane binding.
+The screen that can save handles `Save` with `nv.on_intent`. Its ViewModel
+keeps the method that saves and the `State` that says whether there is
+anything to save:
+
+```python
+class EditorScreen(nv.ComposableWidget):
+    def __init__(self) -> None:
+        super().__init__()
+        self.view_model = EditorViewModel()
+
+    def build(self) -> nv.Widget:
+        return nv.TextField(value=self.view_model.text, label="Note").modifier(
+            nv.on_intent(Save, self._save, enabled=self.view_model.can_save)
+        )
+
+    def _save(self, intent: Save) -> None:
+        self.view_model.save()
+```
+
+The entry is greyed out, and `Accel+S` does nothing, while `can_save` is
+`False`, while the open screen handles no `Save`, or while a dialog covers the
+screen.
+
+The method receives the instance the entry holds, so an intent can carry a
+value:
+
+```python
+@dataclass(frozen=True)
+class OpenRecent:
+    path: str
+
+
+nv.MenuEntry("report.txt", intent=OpenRecent("report.txt"))  # in the menu
+
+nv.on_intent(OpenRecent, lambda intent: self.view_model.open(intent.path))  # on the screen
+```
+
+The check mark comes from the screen too:
+`nv.on_intent(..., checked=self.view_model.word_wrap)`.
+
+### Several panes that handle the same intent
+
+Two panes on one screen that both handle `Save` leave the entry greyed out.
+Give each pane's handler `scope=nv.ShortcutScope.FOCUS`, and the focus decides.
+A `label` names the pane in the menu:
+
+```python
+class Pane(nv.ComposableWidget):
+    ...
+
+    def build(self) -> nv.Widget:
+        return nv.TextField(value=self.document.text, label=self.document.name).modifier(
+            nv.on_intent(
+                Save,
+                self._save,
+                label=f"Save {self.document.name}",  # shown in place of "Save"
+                scope=nv.ShortcutScope.FOCUS,
+            )
+        )
+```
+
+Save, from the menu or from `Accel+S`, goes to the pane the user focused last.
+Opening the menu does not change which one that is. Once the user focuses
+something outside the panes, such as a search field, the entry is greyed out and
+reads "Save".
 
 A runnable demo is at [`samples/window/menu_bar_active_pane.py`](https://github.com/yuksblog/nuiitivet/blob/main/samples/window/menu_bar_active_pane.py).
 
@@ -212,31 +250,12 @@ mounted at once, only the first one renders. A warning is logged.
 
 ### If a menu assigned later does not show
 
-A menu that calls methods of the root widget is built in that widget's
-`on_mount`. If the window was opened without `menu=`, no bar appears. A
-warning in the log names the missing `MenuBarArea`.
-
-Mount `nv.MenuBarArea` in the window's tree, and the menu renders there:
+A window opened without `menu=` shows no bar for a menu assigned later. A
+warning in the log names the missing `MenuBarArea`. Mount one where the bar
+should be:
 
 ```python
-class Root(nv.ComposableWidget):
-    def __init__(self) -> None:
-        super().__init__()
-        self.count = nv.State(0)
-
-    def on_mount(self) -> None:
-        super().on_mount()
-        nv.Window.of(self).menu = nv.MenuBar([
-            nv.MenuEntry("Edit", submenu=[
-                nv.MenuEntry("Increment", on_select=self.increment),
-            ]),
-        ])
-
-    def increment(self) -> None:
-        self.count.value += 1
-
-    def build(self) -> nv.Widget:
-        return nv.Column([nv.MenuBarArea(), nv.Text(self.count)])
+nv.Column([nv.MenuBarArea(), content])
 ```
 
 On macOS the menu shows in the global menu bar, with or without the area.

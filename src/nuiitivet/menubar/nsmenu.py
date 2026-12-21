@@ -23,7 +23,9 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, List, Optional, Sequence, Tuple
 
 from nuiitivet.menus import MenuEntry, MenuRole
+from nuiitivet.menus.model import EntryReader, EntryState
 from nuiitivet.menus.nsmenu import NSMenuBuilder
+from nuiitivet.observable import runtime
 
 from .model import MenuBar
 
@@ -93,7 +95,8 @@ class NSMenuBridge:
     Created by :class:`~nuiitivet.menubar.focus.MenuBarFocusCoordinator` for
     the window whose model the bar shows; framework-internal. ``install()``
     rebuilds the whole ``NSMenu`` tree. A State ``label``, ``enabled`` or
-    check of an entry inside a menu updates its item without a rebuild.
+    check of an entry inside a menu updates its item without a rebuild. An
+    entry with an intent is brought up to date as its menu opens.
     """
 
     @staticmethod
@@ -111,6 +114,7 @@ class NSMenuBridge:
         self._controller = controller
         self._app_name = app_name
         self._builder: Optional[NSMenuBuilder] = None
+        self._reader: Optional[EntryReader] = None
 
     # ---- Install / teardown ----------------------------------------------
 
@@ -120,7 +124,7 @@ class NSMenuBridge:
 
         if self._builder is not None:
             self._builder.dispose()
-        self._builder = NSMenuBuilder(self._controller.activate)
+        self._builder = NSMenuBuilder(self._controller.activate, self._read)
 
         NSApplication = ObjCClass("NSApplication")
         NSMenu = ObjCClass("NSMenu")
@@ -146,6 +150,22 @@ class NSMenuBridge:
         if self._builder is not None:
             self._builder.dispose()
             self._builder = None
+
+    def _read(self, entry: MenuEntry) -> EntryState:
+        """What to show for ``entry`` now.
+
+        AppKit asks item by item. The items of one pass share a reader, kept
+        until the next clock tick, so the tree is walked once.
+        """
+        if entry.intent is None:
+            return entry.resolved_state()
+        if self._reader is None:
+            self._reader = self._controller.entry_reader()
+            runtime.clock.schedule_once(self._drop_reader, 0.0)
+        return self._reader(entry)
+
+    def _drop_reader(self, _dt: float) -> None:
+        self._reader = None
 
     # ---- Translation ---------------------------------------------------------
 

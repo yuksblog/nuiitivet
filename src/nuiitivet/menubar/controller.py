@@ -12,17 +12,21 @@ from __future__ import annotations
 
 import logging
 import weakref
-from typing import TYPE_CHECKING, Callable, List, Optional
+from dataclasses import replace
+from typing import TYPE_CHECKING, Any, Callable, List, Optional, Sequence, Tuple
 
 from nuiitivet.common.logging_once import exception_once, warning_once
 
 from nuiitivet.menus import MenuEntry, MenuRole
-from nuiitivet.observable import runtime
+from nuiitivet.menus.model import EntryReader, EntryState
+from nuiitivet.observable import StateBase, runtime
 
 from .model import MenuBar
 
 if TYPE_CHECKING:
+    from nuiitivet.runtime.intent_dispatch import IntentTarget
     from nuiitivet.runtime.window import Window
+    from nuiitivet.widgeting.widget import Widget
 
     from .focus import MenuBarFocusCoordinator
     from .slots import MenuBarSlotBase
@@ -217,17 +221,92 @@ class MenuBarController:
             for slot in registry:
                 slot.menubar_changed(active=slot is active, model=self._model)
 
+    def contains(self, widget: "Widget") -> bool:
+        """True if ``widget`` is in the in-app bar or in a menu it has open."""
+        slot = self.active_slot()
+        bar = slot.bar if slot is not None else None
+        return bar is not None and bar.contains(widget)
+
+    # ---- Reading entries ----------------------------------------------------
+
+    def entry_reader(self) -> EntryReader:
+        """A function that says what to show for an entry of this window's menu.
+
+        It asks an entry's intent handler, found in the tree as it is now. Use
+        one reader for the entries of one menu, and take a new one next time.
+        """
+        find = self._intent_finder()
+
+        def read(entry: MenuEntry) -> EntryState:
+            own = entry.resolved_state()
+            if entry.intent is None:
+                return own
+            target = find(entry.intent)
+            if target is None:
+                return replace(own, enabled=False)
+            label = target.binding.current_label()
+            return EntryState(
+                own.label if label is None else label,
+                own.enabled and target.binding.is_enabled(),
+                target.binding.current_checked(),
+            )
+
+        return read
+
+    def live_states(self, entries: Sequence[MenuEntry]) -> Tuple[StateBase[Any], ...]:
+        """The States that change how ``entries`` show, those of their intent handlers included."""
+        found = {id(state): state for state in MenuEntry.tree_live_states(entries)}
+        find = self._intent_finder()
+        for intent in MenuEntry.tree_intents(entries):
+            target = find(intent)
+            if target is not None:
+                found.update((id(state), state) for state in target.binding.live_states())
+        return tuple(found.values())
+
+    def _acting_window(self) -> Optional["Window"]:
+        """The window this menu's entries act on; see ``MenuBarFocusCoordinator.acting_window``."""
+        window = self._window()
+        if window is None or self._coordinator is None:
+            return window
+        return self._coordinator.acting_window(window)
+
+    def _intent_finder(self) -> Callable[[object], Optional["IntentTarget"]]:
+        """A function that finds an intent's handler in the tree as it is now.
+
+        The acting window is asked first, then the window that declares the menu.
+        """
+        windows = [self._acting_window(), self._window()]
+        if windows[0] is windows[1]:
+            windows.pop()
+        looks = [window._intent_targets() for window in windows if window is not None]
+
+        def find(intent: object) -> Optional["IntentTarget"]:
+            for targets in looks:
+                target = targets.find(intent)
+                if target is not None:
+                    return target
+            return None
+
+        return find
+
     # ---- Activation ---------------------------------------------------------
 
     def activate(self, item: "MenuEntry") -> None:
-        """Activate an action entry: write its check, then run its role or ``on_select``.
+        """Activate an action entry: write its check, then run its role, ``on_select`` or intent handler.
 
-        The caller checks that the entry is enabled. An exception from
-        ``on_select`` or from the role's method is logged, not raised.
+        The caller checks that the entry is enabled. An intent's handler is
+        looked for again here, and does not run once it is gone or disabled. An
+        exception from ``on_select``, a handler or the role's method is logged,
+        not raised.
 
         Args:
             item: The action entry the user chose.
         """
+        if item.intent is not None:
+            target = self._intent_finder()(item.intent)
+            if target is not None and target.binding.is_enabled():
+                target.run(item.intent)
+            return
         item.apply_check()
         if item.role is not MenuRole.NONE:
             self.dispatch_role(item.role)
@@ -244,13 +323,13 @@ class MenuBarController:
     def dispatch_role(self, role: MenuRole) -> None:
         """Run the window method mapped to a standard-item role.
 
-        Window-scoped roles call the owning window; the app-scoped ``QUIT``
-        role calls that window's App.
+        Window-scoped roles call the window the user is in, which on macOS may
+        borrow this menu; the app-scoped ``QUIT`` role calls that window's App.
         """
         action = _ROLE_ACTIONS.get(role)
         if action is None:
             return
-        window = self._window()
+        window = self._acting_window()
         if window is None:
             return
         try:

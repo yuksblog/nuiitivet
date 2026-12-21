@@ -80,6 +80,8 @@ class TrayIcon:
         for entry in entries:
             if not isinstance(entry, MenuEntry):
                 raise TypeError("TrayIcon menu entries must be MenuEntry instances.")
+        if MenuEntry.tree_intents(entries):
+            raise ValueError("A TrayIcon menu belongs to no window, so its entries take on_select, not intent.")
         if dock_visibility not in _DOCK_VISIBILITIES:
             raise ValueError(
                 f"dock_visibility must be one of {_DOCK_VISIBILITIES}, got {dock_visibility!r}."

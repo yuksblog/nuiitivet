@@ -40,12 +40,19 @@ class MenuBar:
         Args:
             items: Top-level entries. Bar entries are usually submenus
                 (``MenuEntry("File", submenu=[...])``); a plain action entry is
-                allowed and activates directly on click.
+                allowed and activates directly on click, unless it has an
+                ``intent``.
             style: Optional per-instance style; ``None`` follows the theme.
+
+        Raises:
+            TypeError: If an item is not a MenuEntry.
+            ValueError: If a top-level entry has an ``intent``.
         """
         entries = tuple(items)
         for entry in entries:
             if not isinstance(entry, MenuEntry):
                 raise TypeError("MenuBar items must be MenuEntry instances.")
+            if entry.intent is not None:
+                raise ValueError(f"The top-level entry {entry.resolved_label()!r} has an intent; put it in a submenu.")
         self.items: Tuple[MenuEntry, ...] = entries
         self.style = style
