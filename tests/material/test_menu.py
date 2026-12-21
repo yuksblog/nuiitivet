@@ -30,6 +30,7 @@ from nuiitivet.rendering.skia import make_raster_surface
 from nuiitivet.testing import mount
 from nuiitivet.theme.theme import Theme
 from nuiitivet.theme.type_scale import TypeScale
+from nuiitivet.theme.types import ColorSpec
 from nuiitivet.widgets.interaction import FocusNode, FocusSource
 
 # The assertions below are the MD3 baseline geometry.
@@ -310,6 +311,47 @@ def test_menu_item_selected_disabled_uses_selected_foreground_opacity() -> None:
     assert isinstance(label, Text)
     assert label.style.color == (style.selected_foreground, style.disabled_opacity)
     assert item.bgcolor == (style.selected_background, style.selected_disabled_background_opacity)
+
+
+def test_a_disabled_item_of_a_vibrant_menu_fades_the_text_color_of_that_menu() -> None:
+    item = MenuItem("Disabled", disabled=True, leading_icon=Symbols.close)
+    item._bind_menu_style(MenuStyle.vibrant())
+
+    row = item.children_snapshot()[0].children_snapshot()[0]
+    icon, label = row.children_snapshot()[:2]
+    assert isinstance(icon, Icon) and isinstance(label, Text)
+    assert icon.style.color == label.style.color == (ColorRole.ON_TERTIARY_CONTAINER, 0.38)
+
+
+@pytest.mark.parametrize(
+    ("style", "plain", "selected"),
+    [
+        (MenuStyle.standard(), ColorRole.ON_SURFACE, ColorRole.ON_TERTIARY_CONTAINER),
+        (MenuStyle.vibrant(), ColorRole.ON_TERTIARY_CONTAINER, ColorRole.ON_TERTIARY),
+    ],
+    ids=["standard", "vibrant"],
+)
+def test_the_state_layer_of_a_menu_item_takes_its_text_color(
+    style: MenuStyle, plain: ColorRole, selected: ColorRole
+) -> None:
+    item = MenuItem("Open")
+    item._bind_menu_style(style)
+    assert item.state_layer_color == plain
+
+    item._set_selected(True)
+    assert item.state_layer_color == selected
+
+    item._set_selected(False)
+    assert item.state_layer_color == plain
+
+
+@pytest.mark.parametrize("color", ["#ff0000", ColorRole.ON_SURFACE])
+def test_a_state_layer_color_the_app_sets_stays_on_a_selected_menu_item(color: ColorSpec) -> None:
+    for style in (MenuStyle.standard(), MenuStyle.vibrant()):
+        item = MenuItem("Open")
+        item._bind_menu_style(style.copy_with(state_layer_color=color))
+        item._set_selected(True)
+        assert item.state_layer_color == color
 
 
 def test_menu_item_vibrant_hover_uses_interactive_icon_color() -> None:

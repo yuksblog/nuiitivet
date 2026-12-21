@@ -268,7 +268,6 @@ class MenuItem(InteractiveWidget):
             self._content_row.gap = style.item_spacing
 
     def _apply_style(self, style: MenuStyle) -> None:
-        self.state_layer_color = style.state_layer_color
         self._HOVER_OPACITY = float(style.hover_alpha)
         self._FOCUS_OPACITY = float(style.focus_alpha)
         self._PRESS_OPACITY = float(style.pressed_alpha)
@@ -277,6 +276,7 @@ class MenuItem(InteractiveWidget):
         self.height_sizing = Sizing.fixed(style.item_height + self.padding[1] + self.padding[3])
 
         foreground = style.selected_foreground if self._selected else style.label_color
+        self.state_layer_color = foreground if style.state_layer_color is None else style.state_layer_color
         icon_color = style.selected_foreground if self._selected else style.icon_color
         trailing_text_color = style.selected_foreground if self._selected else style.trailing_text_color
 

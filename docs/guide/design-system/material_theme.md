@@ -52,27 +52,30 @@ nv.App(nv.Window(content=HomeScreen), theme=nv.ThemeFactory.dark("#00639B")).run
 
 ## Tuning the Palette
 
-A seed color does not fully determine the palette. Two further inputs shape how roles are derived from it, and both default to the Material 3 defaults.
+A seed color does not fully determine the palette. Three further inputs shape
+how roles are derived from it. `ThemeFactory.light`, `dark`, `from_seed`, and
+`from_seed_pair` accept all of them. The names below also exist as enum
+members, `nv.SchemeVariant.VIBRANT` and `nv.SchemeSpec.SPEC_2025`.
 
 ### Scheme variant
 
-`variant` selects the algorithm that derives the tonal palettes from the seed. It defaults to `SchemeVariant.TONAL_SPOT`, the M3 default, which keeps colors close to the seed's hue at a moderate chroma.
+`variant` selects the algorithm that derives the tonal palettes from the seed. It defaults to `"tonal_spot"`, the M3 default, which keeps colors close to the seed's hue at a moderate chroma.
 
 ```python
 import nuiitivet.material as nv
 
-nv.App(nv.Window(content=HomeScreen), theme=nv.ThemeFactory.light("#6750A4", variant=nv.SchemeVariant.VIBRANT)).run()
+nv.App(nv.Window(content=HomeScreen), theme=nv.ThemeFactory.light("#6750A4", variant="vibrant")).run()
 ```
 
 | Variant | Character |
 | --- | --- |
-| `TONAL_SPOT` | M3 default; moderate chroma near the seed hue |
-| `NEUTRAL` | Near-grayscale, seed hue barely present |
-| `MONOCHROME` | Pure grayscale |
-| `VIBRANT` | Maximum chroma; strongly saturated |
-| `EXPRESSIVE` | Shifts hue away from the seed for contrast |
-| `FIDELITY` / `CONTENT` | Stays as close to the literal seed color as possible |
-| `RAINBOW` / `FRUIT_SALAD` | Playful multi-hue schemes |
+| `"tonal_spot"` | M3 default; moderate chroma near the seed hue |
+| `"neutral"` | Near-grayscale, seed hue barely present |
+| `"monochrome"` | Pure grayscale |
+| `"vibrant"` | Maximum chroma; strongly saturated |
+| `"expressive"` | Shifts hue away from the seed for contrast |
+| `"fidelity"` / `"content"` | Stays as close to the literal seed color as possible |
+| `"rainbow"` / `"fruit_salad"` | Playful multi-hue schemes |
 
 ### Contrast level
 
@@ -82,7 +85,20 @@ nv.App(nv.Window(content=HomeScreen), theme=nv.ThemeFactory.light("#6750A4", var
 nv.App(nv.Window(content=HomeScreen), theme=nv.ThemeFactory.light("#6750A4", contrast_level=0.5)).run()
 ```
 
-Both options are accepted by `ThemeFactory.light`, `dark`, `from_seed`, and `from_seed_pair`.
+### Color spec
+
+The default colors are those of the 2021 edition of Material 3. Pass
+`spec="2025"` for the colors of Material 3 Expressive:
+
+```python
+nv.App(nv.Window(content=HomeScreen), theme=nv.ThemeFactory.light("#6750A4", spec="2025")).run()
+```
+
+Text in a light theme is then lighter. Surfaces in a dark theme are darker.
+
+`"2025"` works only with the variants `"tonal_spot"`, `"neutral"`, `"vibrant"`
+and `"expressive"`. Any other variant raises a `ValueError`. The `"expressive"`
+variant is a separate choice, and works with either edition.
 
 ---
 
@@ -285,4 +301,4 @@ class ThemedCard(nv.ComposableWidget):
 
 ---
 
-[API Reference](../../api/material.md#nuiitivet.material.MaterialThemeFactory)
+[API Reference](../../api/material.md#nuiitivet.material.ThemeFactory)
