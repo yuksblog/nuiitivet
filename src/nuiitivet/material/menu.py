@@ -402,6 +402,8 @@ class SubMenuItem(MenuItem):
         self._submenu: Menu | None = None
         self._parent_dismiss: VoidCallback | None = None
         self._submenu_pinned = False
+        self._submenu_held = False
+        self._focused_beside: MenuItem | None = None
         self._suppress_reopen = False
 
         super().__init__(
@@ -434,6 +436,7 @@ class SubMenuItem(MenuItem):
         self._open_submenu()
 
     def _is_submenu_interacting(self) -> bool:
+        """True while the submenu, or one open inside it, is hovered, focused or pressed."""
         submenu = self._submenu
         if submenu is None:
             return False
@@ -442,7 +445,17 @@ class SubMenuItem(MenuItem):
         for item in submenu._focusable_items:
             if item.state.hovered or item.state.focused or item.state.pressed:
                 return True
+            if isinstance(item, SubMenuItem) and item._submenu_handle is not None and item._is_submenu_interacting():
+                return True
         return False
+
+    def _is_sibling_interacting(self) -> bool:
+        """True once the user moved to another item since :meth:`_reopen_submenu`."""
+        items = self._owner_menu._focusable_items if self._owner_menu is not None else []
+        return any(
+            item is not self and (item.state.hovered or (item.state.focused and item is not self._focused_beside))
+            for item in items
+        )
 
     def _bind_parent_dismiss(self, on_dismiss: VoidCallback | None) -> None:
         self._parent_dismiss = on_dismiss
@@ -517,6 +530,11 @@ class SubMenuItem(MenuItem):
         pointer_interacting = self.state.hovered or self._is_submenu_interacting()
         keyboard_focused = self.state.focused and self.should_show_focus_ring
 
+        if self._submenu_held:
+            if not pointer_interacting and not keyboard_focused and not self._is_sibling_interacting():
+                return
+            self._submenu_held = False
+
         # Click pin should be released when pointer leaves both this item and submenu.
         if self._submenu_pinned and not pointer_interacting and not keyboard_focused:
             self._submenu_pinned = False
@@ -560,12 +578,27 @@ class SubMenuItem(MenuItem):
         return self.global_visual_rect
 
     def _open_submenu(self) -> None:
-        if self._submenu_handle is not None:
-            return
+        if self._submenu_handle is None and self._rect_provider() is not None:
+            self._show_submenu()
 
-        if self._rect_provider() is None:
-            return
+    def _shown_submenu(self) -> Menu | None:
+        """The submenu while it is open, else ``None``."""
+        return self._submenu if self._submenu_handle is not None else None
 
+    def _reopen_submenu(self) -> Menu | None:
+        """Open the submenu at once, on an item that took the place of one whose submenu was open.
+
+        A pointer at rest hovers no item of a menu built under it, so the
+        submenu is held open until the item, the submenu or another item of the
+        menu is hovered or focused. The item focused by now does not count.
+        """
+        self._focused_beside = self._owner_menu._focused_item() if self._owner_menu is not None else None
+        self._arm_submenu_tick()
+        self._submenu_held = True
+        self._show_submenu()
+        return self._shown_submenu()
+
+    def _show_submenu(self) -> None:
         try:
             overlay = Overlay.of(self, root=True)
         except RuntimeError:
@@ -587,6 +620,7 @@ class SubMenuItem(MenuItem):
         if suppress_reopen:
             self._suppress_reopen = True
         self._submenu_pinned = False
+        self._submenu_held = False
 
     def _chained_dismiss(self) -> None:
         self._close_submenu(suppress_reopen=True)
@@ -776,6 +810,15 @@ class Menu(InteractiveWidget):
         if resolved != self._applied_style:
             self._apply_menu_style(resolved)
         return resolved
+
+    def _materialize_in_place(self) -> None:
+        """Mount the items with the style the first layout would give them.
+
+        That layout mounts the items again when the density differs from the
+        baseline, which closes a submenu and drops a focus given to an item
+        before it. The menu must be mounted.
+        """
+        _ = self._dense
 
     def _adopt_style(self, style: MenuStyle) -> None:
         """Take ``style`` as this menu's explicit style.

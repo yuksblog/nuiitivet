@@ -25,12 +25,14 @@ from jeepney import DBusAddress, HeaderFields, MatchRule, MessageFlag, MessageTy
 from jeepney import message_bus, new_error, new_method_call, new_method_return, new_signal
 from jeepney.io.blocking import Proxy, open_dbus_connection
 
+from nuiitivet.common.logging_once import exception_once
 from nuiitivet.menus import MenuEntry, read_value
-from nuiitivet.observable import StateBase, runtime
+from nuiitivet.observable import Disposable, StateBase, runtime
 
 from .tray_sni_plan import (
     LAYOUT_SIGNATURE,
     ROOT_ID,
+    MenuNode,
     Pixmap,
     Variant,
     encode_layout,
@@ -75,8 +77,12 @@ class TraySniBridge:
         self._conn: Any = None
         self._thread: Optional[threading.Thread] = None
         self._send_lock = threading.Lock()
-        self._subscriptions: List[Any] = []
-        self._commands: Dict[int, MenuEntry] = {}
+        self._subscriptions: List[Disposable] = []
+        self._menu_subscriptions: List[Disposable] = []
+        # The menu as last told to the desktop, and the entry each id activates.
+        # Replaced as one, since the receiver thread reads it.
+        self._plan: Tuple[MenuNode, Dict[int, MenuEntry]] = plan_menu(())
+        self._first_id = ROOT_ID + 1
         self._icon: Pixmap = placeholder_icon()
         self._revision = 1
         self._register_serial = 0
@@ -97,7 +103,7 @@ class TraySniBridge:
         watcher_changes.add_arg_condition(0, _WATCHER_NAME)
         bus.AddMatch(watcher_changes)
 
-        _, self._commands = plan_menu(self._tray.menu)
+        self._replan()
         self._icon = self._load_icon()
         self._thread = threading.Thread(target=self._run, args=(conn,), name="nuiitivet-tray", daemon=True)
         self._thread.start()
@@ -110,11 +116,9 @@ class TraySniBridge:
 
     def uninstall(self) -> None:
         """Remove the icon and stop the receiver thread, also after a failed :meth:`install`."""
-        subscriptions, self._subscriptions = self._subscriptions, []
-        for subscription in subscriptions:
-            dispose = getattr(subscription, "dispose", None)
-            if callable(dispose):
-                dispose()
+        for subscription in (*self._subscriptions, *self._menu_subscriptions):
+            subscription.dispose()
+        self._subscriptions, self._menu_subscriptions = [], []
         conn, self._conn = self._conn, None
         thread, self._thread = self._thread, None
         if conn is None:
@@ -140,12 +144,38 @@ class TraySniBridge:
 
             self._subscriptions.append(tooltip.subscribe(on_tooltip))
 
-        def on_menu(_value: Any) -> None:
-            self._revision += 1
-            self._send(new_signal(_MENU, "LayoutUpdated", "ui", (self._revision, ROOT_ID)))
+        self._follow_menu()
 
-        for state in MenuEntry.tree_live_states(self._tray.menu):
-            self._subscriptions.append(state.subscribe(on_menu))
+    def _follow_menu(self) -> None:
+        """Subscribe to the States of the menu as it is now, in place of the ones before."""
+        for subscription in self._menu_subscriptions:
+            subscription.dispose()
+        source, entries = self._tray._menu, self._tray.menu
+        self._menu_subscriptions = [
+            *(state.subscribe(self._menu_changed) for state in MenuEntry.tree_live_states(entries)),
+            *(state.subscribe(self._entries_changed) for state in MenuEntry.tree_entry_lists(source)),
+        ]
+
+    def _entries_changed(self, _value: Any) -> None:
+        try:
+            self._menu_changed(_value)
+            self._follow_menu()
+        except Exception:
+            exception_once(logger, "tray_sni_entries_exc", "Showing the changed entries of a tray menu raised")
+
+    def _menu_changed(self, _value: Any) -> None:
+        self._replan()
+        self._revision += 1
+        self._send(new_signal(_MENU, "LayoutUpdated", "ui", (self._revision, ROOT_ID)))
+
+    def _replan(self) -> None:
+        """Plan the menu as it is now; an id never moves to another entry."""
+        entries = self._tray.menu
+        plan = plan_menu(entries, self._first_id)
+        if plan[1] != self._plan[1]:
+            self._first_id = max((node.id for node in flatten(self._plan[0])), default=ROOT_ID) + 1
+            plan = plan_menu(entries, self._first_id)
+        self._plan = plan
 
     def _load_icon(self) -> Pixmap:
         path = self._tray.icon_path
@@ -260,18 +290,18 @@ class TraySniBridge:
     def _menu_call(self, member: str, body: Tuple[Any, ...]) -> Optional[_Reply]:
         if member == "GetLayout":
             parent, depth, names = body
-            root, _ = plan_menu(self._tray.menu)
+            root = self._plan[0]
             node = find_node(root, parent)
             if node is None:
                 raise KeyError(f"no menu item {parent}")
             return "u" + LAYOUT_SIGNATURE, (self._revision, encode_layout(node, depth, names))
         if member == "GetGroupProperties":
             ids, names = body
-            root, _ = plan_menu(self._tray.menu)
+            root = self._plan[0]
             nodes = [node for node in flatten(root) if not ids or node.id in ids]
             return "a(ia{sv})", ([(node.id, select_properties(node, names)) for node in nodes],)
         if member == "GetProperty":
-            root, _ = plan_menu(self._tray.menu)
+            root = self._plan[0]
             node = find_node(root, body[0])
             if node is None:
                 raise KeyError(f"no menu item {body[0]}")
@@ -290,7 +320,7 @@ class TraySniBridge:
         return None
 
     def _menu_event(self, item_id: int, event: str) -> None:
-        entry = self._commands.get(item_id)
+        entry = self._plan[1].get(item_id)
         if event == "clicked" and entry is not None:
             tray = self._tray
             self._hop(lambda: tray._activate_item(entry))
@@ -315,7 +345,7 @@ class TraySniBridge:
             "AttentionMovieName": ("s", ""),
             "ToolTip": ("(s" + _PIXMAPS_SIGNATURE + "ss)", ("", [], title, "")),
             # With no activate handler the primary click has nothing to do but open the menu.
-            "ItemIsMenu": ("b", bool(tray.menu) and tray._on_activate is None),
+            "ItemIsMenu": ("b", tray._has_menu and tray._on_activate is None),
             "Menu": ("o", _MENU.object_path),
         }
 

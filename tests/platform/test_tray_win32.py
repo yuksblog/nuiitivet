@@ -102,6 +102,19 @@ def test_plan_greys_a_disabled_submenu() -> None:
     assert more.flags == MF_STRING | MF_GRAYED | MF_POPUP
 
 
+def test_plan_reads_the_entries_of_a_state() -> None:
+    entries: State[List[MenuEntry]] = State([])
+    menu = [MenuEntry("Recent", submenu=entries)]
+    (recent,), commands = plan_menu(menu)
+    assert (recent.flags, recent.children, commands) == (MF_STRING | MF_GRAYED | MF_POPUP, (), {})
+
+    entries.value = [MenuEntry("a", on_select=lambda: None)]
+    (recent,), commands = plan_menu(menu)
+    assert recent.flags == MF_STRING | MF_POPUP
+    assert [child.label for child in recent.children] == ["a"]
+    assert list(commands.values()) == list(entries.value)
+
+
 def test_plan_escapes_ampersand() -> None:
     (item,), _ = plan_menu([MenuEntry("Save & Quit", on_select=lambda: None)])
     assert item.label == "Save && Quit"

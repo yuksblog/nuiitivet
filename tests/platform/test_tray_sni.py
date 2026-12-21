@@ -535,9 +535,11 @@ class _FakeConnection:
         self.sock = self
         self.outgoing_serial = itertools.count(1)
         self.closed = False
+        self.sent: List[str] = []
         self._incoming: "queue.Queue[Optional[_Message]]" = queue.Queue()
 
     def send(self, message: _Message, serial: Optional[int] = None) -> None:
+        self.sent.append(message.header.fields.get(_HeaderFields.member, ""))
         if message.header.fields.get(_HeaderFields.member) != "RegisterStatusNotifierItem":
             return
         fields: Dict[_HeaderFields, Any] = {_HeaderFields.reply_serial: serial}
@@ -647,9 +649,9 @@ def test_failed_install_closes_the_connection(
     def plan_fails(menu: Any) -> Any:
         raise ValueError("bad menu")
 
-    monkeypatch.setattr(module, "plan_menu", plan_fails)
     tray = TrayIcon()
     _sni_bridge(monkeypatch, module, tray)
+    monkeypatch.setattr(module, "plan_menu", plan_fails)
     tray._install(_App())  # type: ignore[arg-type]
 
     assert tray.installed.value is False
@@ -705,3 +707,56 @@ def test_installed_follows_the_watcher_owner(
     finally:
         tray._uninstall()
     assert connection.closed
+
+
+def test_the_menu_follows_the_states_of_its_entries(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    fake_sni: Tuple[_FakeSessionBus, Any, _ThreadSafeClock],
+) -> None:
+    bus, module, _clock = fake_sni
+    names = State(["a"])
+    label = State("Later")
+    recent = MenuEntry(
+        "Recent", submenu=names.map(lambda now: [MenuEntry(name, on_select=lambda: None) for name in now])
+    )
+    entries: State[Any] = State([recent])
+    tray = TrayIcon(menu=entries)
+    bridge = _sni_bridge(monkeypatch, module, tray)
+    tray._install(_App())  # type: ignore[arg-type]
+
+    def labels() -> List[Any]:
+        return [node.properties["label"][1] for node in flatten(bridge._plan[0])[1:]]
+
+    def updates() -> int:
+        return bus.connections[0].sent.count("LayoutUpdated")
+
+    try:
+        assert labels() == ["Recent", "a"]
+        first_ids = set(bridge._plan[1])
+
+        names.value = ["b", "c"]
+        assert (labels(), updates()) == (["Recent", "b", "c"], 1)
+        # The desktop may still show the menu before: none of its ids names another entry now.
+        assert first_ids.isdisjoint(bridge._plan[1])
+
+        entries.value = [recent, MenuEntry(label, on_select=lambda: None)]
+        assert (labels(), updates()) == (["Recent", "b", "c", "Later"], 2)
+        ids = list(bridge._plan[1])
+        label.value = "Now"
+        assert list(bridge._plan[1]) == ids
+        assert (labels(), updates()) == (["Recent", "b", "c", "Now"], 3)
+        assert [entry.resolved_label() for entry in bridge._plan[1].values()] == ["b", "c", "Now"]
+
+        entries.value = ["wrong"]
+        assert (labels(), updates()) == (["Recent", "b", "c", "Now"], 3)
+        assert "tray menu" in caplog.text
+
+        entries.value = [recent]
+        assert (labels(), updates()) == (["Recent", "b", "c"], 4)
+        label.value = "Gone"
+        assert updates() == 4
+    finally:
+        tray._uninstall()
+    names.value = ["d"]
+    assert updates() == 4

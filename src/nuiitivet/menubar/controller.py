@@ -19,7 +19,7 @@ from nuiitivet.common.logging_once import exception_once, warning_once
 
 from nuiitivet.menus import MenuEntry, MenuRole
 from nuiitivet.menus.model import EntryReader, EntryState
-from nuiitivet.observable import StateBase, runtime
+from nuiitivet.observable import StateBase
 
 from .model import MenuBar
 
@@ -55,6 +55,8 @@ class MenuBarController:
     """
 
     def __init__(self, window: "Window", model: Optional[MenuBar] = None) -> None:
+        if model is not None and not isinstance(model, MenuBar):
+            raise TypeError(f"Window menu must be a MenuBar or None, got {type(model).__name__}.")
         self._window = weakref.ref(window)
         self._model = model
         self._areas: List["MenuBarSlotBase"] = []
@@ -70,55 +72,6 @@ class MenuBarController:
     def model(self) -> Optional[MenuBar]:
         """The registered menu model, or ``None``."""
         return self._model
-
-    def set_model(self, model: Optional[MenuBar]) -> None:
-        """Replace the model wholesale and rebuild the active surface."""
-        if model is not None and not isinstance(model, MenuBar):
-            raise TypeError("window.menu must be a MenuBar or None.")
-        self._model = model
-        if self._coordinator is not None:
-            window = self._window()
-            if window is not None:
-                self._coordinator.model_changed(window)
-        self._notify()
-
-    def warn_if_unshown(self) -> None:
-        """Log a warning, once per window, when the model has nowhere to render.
-
-        A model with no mounted slot is not drawn. The window inserts its
-        default slot only when it holds a menu as its tree is built, so a model
-        assigned later needs a ``MenuBarArea``. Nothing is logged where the
-        macOS global bar shows the model, or once the window has closed.
-        """
-        if self._model is None or self._areas or self._defaults or self._coordinator is not None:
-            return
-        window = self._window()
-        if window is None or not window.is_open.value:
-            return
-        from .nsmenu import NSMenuBridge
-
-        if NSMenuBridge.is_supported():
-            return
-        warning_once(
-            logger,
-            f"menubar_no_slot:{id(window)}",
-            "window.menu was assigned to a window opened without a menu (title %r), and no MenuBarArea is "
-            "mounted; the menu bar is not shown. Mount a MenuBarArea in the window's tree.",
-            window.title,
-        )
-
-    def warn_if_unshown_soon(self) -> None:
-        """Run :meth:`warn_if_unshown` on the next clock tick.
-
-        A subtree mounting right now may hold the ``MenuBarArea``; by the next
-        tick it has mounted.
-        """
-        if self._model is None or self._coordinator is not None:
-            return
-        runtime.clock.schedule_once(self._warn_if_unshown_tick, 0.0)
-
-    def _warn_if_unshown_tick(self, _dt: float) -> None:
-        self.warn_if_unshown()
 
     # ---- Platform bridge -----------------------------------------------------
 

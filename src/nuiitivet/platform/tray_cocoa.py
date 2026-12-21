@@ -98,9 +98,9 @@ class TrayCocoaBridge:
             button.setTitle_(get_NSString(str(read_value(tray.tooltip) or "App")))
         self._sync_tooltip(button)
 
-        if tray.menu:
+        if tray._has_menu:
             self._builder = NSMenuBuilder(tray._activate_item)
-            item.setMenu_(self._builder.new_menu("Tray", tray.menu))
+            item.setMenu_(self._builder.new_menu("Tray", tray._menu))
         elif tray._on_activate is not None:
             target = _tray_target_class().alloc().init()
             target._tray = tray  # read by nuiitivetTrayActivate_

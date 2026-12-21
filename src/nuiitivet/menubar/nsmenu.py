@@ -22,10 +22,11 @@ import sys
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, List, Optional, Sequence, Tuple
 
+from nuiitivet.common.logging_once import exception_once
 from nuiitivet.menus import MenuEntry, MenuRole
 from nuiitivet.menus.model import EntryReader, EntryState
 from nuiitivet.menus.nsmenu import NSMenuBuilder
-from nuiitivet.observable import runtime
+from nuiitivet.observable import Disposable, StateBase, runtime
 
 from .model import MenuBar
 
@@ -68,12 +69,12 @@ def plan_menus(model: MenuBar, app_name: str) -> List[PlanMenu]:
     quit_item: Optional[MenuEntry] = None
     menus: List[PlanMenu] = []
 
-    for top in model.items:
+    for top in model.resolved_items():
         if top.is_separator:
             continue
         if top.submenu is not None:
             entries: List[MenuEntry] = []
-            for entry in top.submenu:
+            for entry in top.resolved_submenu():
                 if quit_item is None and entry.role is MenuRole.QUIT:
                     quit_item = entry
                     continue
@@ -94,9 +95,10 @@ class NSMenuBridge:
 
     Created by :class:`~nuiitivet.menubar.focus.MenuBarFocusCoordinator` for
     the window whose model the bar shows; framework-internal. ``install()``
-    rebuilds the whole ``NSMenu`` tree. A State ``label``, ``enabled`` or
-    check of an entry inside a menu updates its item without a rebuild. An
-    entry with an intent is brought up to date as its menu opens.
+    rebuilds the whole ``NSMenu`` tree, as does a change of the titles or of
+    the entries directly under one. A State of an entry inside a menu updates
+    its item, or its submenu, without a rebuild. An entry with an intent is
+    brought up to date as its menu opens.
     """
 
     @staticmethod
@@ -115,15 +117,20 @@ class NSMenuBridge:
         self._app_name = app_name
         self._builder: Optional[NSMenuBuilder] = None
         self._reader: Optional[EntryReader] = None
+        self._subscriptions: List[Disposable] = []
 
     # ---- Install / teardown ----------------------------------------------
 
     def install(self, model: Optional[MenuBar]) -> None:
-        """Replace the global menu bar with ``model`` (``None`` → app menu only)."""
+        """Replace the global menu bar with ``model`` (``None`` → app menu only), and follow its entries."""
         from pyglet.libs.darwin.cocoapy import ObjCClass, get_NSString
 
-        if self._builder is not None:
-            self._builder.dispose()
+        shown = model if model is not None else MenuBar([])
+        # An invalid model raises here, with the installed menu in place.
+        plans = plan_menus(shown, self._app_name)
+        for _entry in MenuEntry.walk(shown.resolved_items()):
+            pass
+        self.uninstall()
         self._builder = NSMenuBuilder(self._controller.activate, self._read)
 
         NSApplication = ObjCClass("NSApplication")
@@ -132,11 +139,9 @@ class NSMenuBridge:
         main_menu = NSMenu.alloc().initWithTitle_(get_NSString("MainMenu"))
         self._builder.retain(main_menu)
 
-        plans = plan_menus(model, self._app_name) if model is not None else plan_menus(
-            MenuBar([]), self._app_name
-        )
         for plan in plans:
             self._add_top_menu(main_menu, plan)
+        self._follow(shown)
 
         NSApplication.sharedApplication().setMainMenu_(main_menu)
         logger.debug("NSMenu bridge installed %d top-level menus", len(plans))
@@ -147,9 +152,32 @@ class NSMenuBridge:
         Call it only after another bridge's menu has replaced this one's. The
         installed menu is not removed.
         """
+        subscriptions, self._subscriptions = self._subscriptions, []
+        for subscription in subscriptions:
+            subscription.dispose()
         if self._builder is not None:
             self._builder.dispose()
             self._builder = None
+
+    def _follow(self, model: MenuBar) -> None:
+        """Install ``model`` again when what :func:`plan_menus` arranges changes: the titles and their entries."""
+
+        def install(_dt: float = 0.0) -> None:
+            if self._builder is not builder:
+                return
+            try:
+                self.install(model)
+            except Exception:
+                exception_once(logger, "menubar_entries_exc", "Showing the changed entries of a menu bar raised")
+
+        def on_change(_value: Any) -> None:
+            runtime.clock.schedule_once(install, 0.0)
+
+        builder = self._builder
+        tops = model.resolved_items()
+        for source in (model.items, *(top.submenu for top in tops), *(top.label for top in tops)):
+            if isinstance(source, StateBase):
+                self._subscriptions.append(source.subscribe(on_change))
 
     def _read(self, entry: MenuEntry) -> EntryState:
         """What to show for ``entry`` now.

@@ -51,25 +51,21 @@ def test_appkit_send_action_reaches_on_select(nuiitivet_app) -> None:
     assert bridge is not None
     builder = bridge._builder
     assert builder is not None
-    ns_items = {}
-    for obj in builder._retained:
-        if hasattr(obj, "tag") and obj.action() is not None:
-            ns_items[int(obj.tag())] = obj
-    by_label = {action.resolved_label(): tag for tag, action in enumerate(builder._actions)}
-
     ns_app = ObjCClass("NSApplication").sharedApplication()
+    file_menu = ns_app.mainMenu().itemAtIndex_(1).submenu()
+    ns_items = {"Open": file_menu.itemAtIndex_(0), "Wrap": file_menu.itemAtIndex_(1)}
     selector = get_selector("nuiitivetMenuAction:")
 
-    assert ns_app.sendAction_to_from_(selector, builder._target, ns_items[by_label["Open"]])
+    assert ns_app.sendAction_to_from_(selector, builder._target, ns_items["Open"])
     assert record == ["open"]
 
-    assert ns_app.sendAction_to_from_(selector, builder._target, ns_items[by_label["Wrap"]])
+    assert ns_app.sendAction_to_from_(selector, builder._target, ns_items["Wrap"])
     assert record == ["open", "wrap"]
     assert checked.value is True
     # Pump the clock so the scheduled NSMenuItem state sync runs; it must
     # also have marked the item checked.
     app.settle()
-    assert int(ns_items[by_label["Wrap"]].state()) == 1
+    assert int(ns_items["Wrap"].state()) == 1
 
 
 def test_main_menu_structure_matches_plan(nuiitivet_app) -> None:
@@ -118,25 +114,26 @@ def test_radio_entries_agree_with_the_in_app_bar(nuiitivet_app) -> None:
     )
     app = nuiitivet_app(Text("content"), size=(400, 300), menu=model)
     controller = app.window._menubar_controller
-    entries = model.items[0].submenu
-    assert entries is not None
+    entries = model.resolved_items()[0].resolved_submenu()
     controller.install_platform_bridge()
     assert controller.native
 
     from pyglet.libs.darwin.cocoapy import ObjCClass, get_selector
 
     builder = app.app._menubar_focus_coordinator._bridge._builder
-    ns_items = {}
-    for obj in builder._retained:
-        if hasattr(obj, "tag") and obj.action() is not None:
-            ns_items[builder._actions[int(obj.tag())].resolved_label()] = obj
+    ns_app = ObjCClass("NSApplication").sharedApplication()
+    view_menu = ns_app.mainMenu().itemAtIndex_(1).submenu()
+    ns_items = {
+        entry.resolved_label(): view_menu.itemWithTag_(tag)
+        for tag, entry in builder._actions.items()
+        if entry in entries
+    }
 
     def ns_checked() -> list[str]:
         app.settle()
         return [label for label, item in ns_items.items() if int(item.state()) == 1]
 
     assert ns_checked() == ["Small"]
-    ns_app = ObjCClass("NSApplication").sharedApplication()
     selector = get_selector("nuiitivetMenuAction:")
     for pick in ["Large", "Large", "Small"]:
         assert ns_app.sendAction_to_from_(selector, builder._target, ns_items[pick])
@@ -225,3 +222,140 @@ def test_appkit_asks_for_the_handler_of_an_intent_entry(nuiitivet_app) -> None:
     shown.value = False
     assert look() == ("Save", False, False)
     app.settle()
+
+
+def _main_menu() -> Any:
+    from pyglet.libs.darwin.cocoapy import ObjCClass
+
+    return ObjCClass("NSApplication").sharedApplication().mainMenu()
+
+
+def _titles(ns_menu: Any) -> List[str]:
+    from pyglet.libs.darwin.cocoapy import cfstring_to_string
+
+    return [cfstring_to_string(ns_menu.itemAtIndex_(i).title()) for i in range(int(ns_menu.numberOfItems()))]
+
+
+def _entry(label: str, record: List[str], **kwargs: Any) -> MenuEntry:
+    return MenuEntry(label, on_select=lambda: record.append(label), **kwargs)
+
+
+@pytest.mark.parametrize("asks", [False, True], ids=["plain", "with an intent entry"])
+def test_a_submenu_follows_its_state(nuiitivet_app, asks: bool) -> None:
+    """The items, the shortcuts, and the grey of an empty submenu; also where AppKit asks before use."""
+    record: List[str] = []
+    entries: State[List[MenuEntry]] = State([])
+    others = [MenuEntry("Save", intent=Save())] if asks else []
+    model = MenuBar([MenuEntry("File", submenu=[MenuEntry("Recent", submenu=entries), *others])])
+    app = nuiitivet_app(Text("content"), size=(400, 300), menu=model)
+    app.window._menubar_controller.install_platform_bridge()
+    file_menu = _main_menu().itemAtIndex_(1).submenu()
+    recent = file_menu.itemAtIndex_(0)
+
+    def look() -> tuple[bool, List[str]]:
+        app.settle()
+        file_menu.update()  # What AppKit does as the menu opens.
+        return bool(recent.isEnabled()), _titles(recent.submenu())
+
+    assert look() == (False, [])
+
+    entries.value = [_entry("a", record), _entry("b", record, shortcut="Accel+S")]
+    assert look() == (True, ["a", "b"])
+    recent.submenu().performActionForItemAtIndex_(0)
+    _main_menu().performKeyEquivalent_(_save_shortcut_event())
+    app.settle()
+    assert record == ["a", "b"]
+
+    entries.value = [_entry("a", record)]
+    assert look() == (True, ["a"])
+    _main_menu().performKeyEquivalent_(_save_shortcut_event())
+    app.settle()
+    assert record == ["a", "b"]
+
+    entries.value = []
+    assert look() == (False, [])
+    app.settle()
+
+
+def test_the_main_menu_follows_the_state_of_the_bar(nuiitivet_app) -> None:
+    record: List[str] = []
+    file = MenuEntry("File", submenu=[_entry("Open", record)])
+    names = State(["a"])
+    recent = MenuEntry("Recent", submenu=names.map(lambda now: [_entry(name, record) for name in now]))
+    items = State([file])
+    app = nuiitivet_app(Text("content"), size=(400, 300), menu=MenuBar(items))
+    app.window._menubar_controller.install_platform_bridge()
+
+    items.value = [recent, file]
+    app.settle()
+    main = _main_menu()
+    assert int(main.numberOfItems()) == 3
+    assert _titles(main.itemAtIndex_(1).submenu()) == ["a"]
+    assert _titles(main.itemAtIndex_(2).submenu()) == ["Open"]
+
+    names.value = ["b", "c"]
+    app.settle()
+    assert _titles(_main_menu().itemAtIndex_(1).submenu()) == ["b", "c"]
+
+    items.value = [file]
+    app.settle()
+    assert int(_main_menu().numberOfItems()) == 2
+
+
+def test_a_wrong_entry_leaves_the_macos_menu_as_it_was(nuiitivet_app, caplog: pytest.LogCaptureFixture) -> None:
+    record: List[str] = []
+    entries: State[Any] = State([_entry("a", record)])
+    items: State[Any] = State([MenuEntry("File", submenu=[MenuEntry("Recent", submenu=entries)])])
+    app = nuiitivet_app(Text("content"), size=(400, 300), menu=MenuBar(items))
+    app.window._menubar_controller.install_platform_bridge()
+
+    entries.value = ["b"]
+    app.settle()
+    file_menu = _main_menu().itemAtIndex_(1).submenu()
+    assert _titles(file_menu.itemAtIndex_(0).submenu()) == ["a"]
+    assert "menu" in caplog.text
+
+    entries.value = [_entry("b", record)]
+    items.value = ["View"]
+    app.settle()
+    assert int(_main_menu().numberOfItems()) == 2
+
+
+def test_a_menu_built_of_a_state_follows_it(nuiitivet_app) -> None:
+    """What the tray hands to the system: the whole menu is one State."""
+    from nuiitivet.menus.nsmenu import NSMenuBuilder
+
+    record: List[str] = []
+    entries = State([_entry("a", record)])
+    app = nuiitivet_app(Text("content"), size=(400, 300))
+    builder = NSMenuBuilder(lambda entry: None)
+    ns_menu = builder.new_menu("Tray", entries)
+
+    entries.value = [_entry("a", record), _entry("b", record)]
+    app.settle()
+    assert _titles(ns_menu) == ["a", "b"]
+
+    builder.dispose()
+    assert not entries._subs
+
+
+def test_a_bar_not_installed_again_still_follows(nuiitivet_app) -> None:
+    """An invalid entry deep in the tree refuses the new bar; the one on screen keeps working."""
+    record: List[str] = []
+    recent: State[Any] = State([_entry("a", record)])
+    title = State("File")
+    model = MenuBar([MenuEntry(title, submenu=[_entry("Open", record), MenuEntry("Recent", submenu=recent)])])
+    app = nuiitivet_app(Text("content"), size=(400, 300), menu=model)
+    app.window._menubar_controller.install_platform_bridge()
+
+    recent.value = ["wrong"]
+    title.value = "Document"
+    app.settle()
+    _main_menu().itemAtIndex_(1).submenu().performActionForItemAtIndex_(0)
+    assert record == ["Open"]
+
+    recent.value = [_entry("b", record)]
+    title.value = "Page"
+    app.settle()
+    recent_menu = _main_menu().itemAtIndex_(1).submenu().itemAtIndex_(1).submenu()
+    assert _titles(recent_menu) == ["b"]

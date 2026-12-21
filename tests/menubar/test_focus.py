@@ -9,7 +9,7 @@ coordinator directly (``install_platform_bridge`` would refuse off-macOS).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, List, Optional
+from typing import Any, List, Optional, cast
 
 from nuiitivet.layout.container import Container
 from nuiitivet.material.text import Text
@@ -157,32 +157,6 @@ def test_closing_focused_window_restores_next_focus_menu(nuiitivet_app) -> None:
     assert fx.install_count() == before
 
 
-def test_model_replacement_reinstalls_through_same_bridge(nuiitivet_app) -> None:
-    model = _model("File")
-    app = nuiitivet_app(Text("x"), size=(400, 300), menu=model)
-    fx = _Fixture(app)
-
-    new_model = _model("View")
-    app.window.menu = new_model
-    app.settle()
-    assert len(fx.bridges) == 1
-    assert fx.bridges[0].installed == [model, new_model]
-
-
-def test_model_replacement_on_unfocused_window_is_inert(nuiitivet_app) -> None:
-    app = nuiitivet_app(Text("x"), size=(400, 300), menu=_model("File"))
-    fx = _Fixture(app)
-    second = fx.open_window(_model("Tools"))
-    before = fx.install_count()
-
-    second.menu = _model("Extras")
-    app.settle()
-    # Not the installed owner: the bar shows main's menu, untouched.
-    assert fx.install_count() == before
-    second.close()
-    app.settle()
-
-
 def test_last_menued_window_closing_falls_back_to_app_menu(nuiitivet_app) -> None:
     # Main window has no menu; the only menu lives on a secondary.
     app = nuiitivet_app(Text("x"), size=(400, 300))
@@ -261,3 +235,18 @@ def test_a_borrowed_menu_closes_the_focused_window(nuiitivet_app) -> None:
     app.window._menubar_controller.activate(close)
     app.settle()
     assert app.app.windows == (app.window,)
+
+
+def test_a_collected_window_leaves_no_menu_behind(nuiitivet_app) -> None:
+    # The weak reference to the closed window dies before the tick that resolves the menu.
+    app = nuiitivet_app(Text("x"), size=(400, 300))
+    fx = _Fixture(app)
+    second = fx.open_window(_model("Tools"))
+    second._set_os_active(True)
+    app.settle()
+
+    second.close()
+    fx.coordinator._installed_owner = cast(Any, lambda: None)
+    app.settle()
+
+    assert fx.bridges[-1].installed[-1] is None

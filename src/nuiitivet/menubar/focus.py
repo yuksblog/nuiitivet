@@ -9,7 +9,7 @@ single-menu apps keep their behavior with no per-window declarations.
 The :class:`MenuBarFocusCoordinator` is the per-App owner of the one
 :class:`~nuiitivet.menubar.nsmenu.NSMenuBridge`. Windows attach as their
 backend window comes up (``MenuBarController.install_platform_bridge``);
-focus changes, model replacements, and window closes funnel into an apply
+focus changes and window closes funnel into an apply
 coalesced onto the next clock tick — rapid focus flips cost one reinstall,
 and a focus change that does not change the effective model (a ``menu=None``
 window gaining focus) reinstalls nothing. The very first install runs
@@ -28,8 +28,6 @@ from typing import TYPE_CHECKING, Any, Callable, Optional
 
 from nuiitivet.common.logging_once import exception_once
 from nuiitivet.observable import runtime
-
-from .model import MenuBar
 
 if TYPE_CHECKING:
     from nuiitivet.runtime.app import App
@@ -63,7 +61,6 @@ class MenuBarFocusCoordinator:
         #: deactivate→activate gap of an ordinary window switch.
         self._focused: "weakref.ref[Window] | None" = None
         self._installed_owner: "weakref.ref[Window] | None" = None
-        self._installed_model: Optional[MenuBar] = None
         self._bridge: Optional[Any] = None
         self._scheduled = False
         #: Test seam: ``(controller, app_name) -> bridge``. The default builds
@@ -96,10 +93,6 @@ class MenuBarFocusCoordinator:
             # apply would be a no-op. The paired activate reschedules.
             return
         self._focused = weakref.ref(window)
-        self._schedule()
-
-    def model_changed(self, window: "Window") -> None:
-        """``window.menu`` was replaced wholesale."""
         self._schedule()
 
     def window_closed(self, window: "Window") -> None:
@@ -167,9 +160,10 @@ class MenuBarFocusCoordinator:
         if app is None:
             return
         owner = self._resolve_owner(app)
-        model = owner.menu if owner is not None else None
         installed_owner = self._installed_owner() if self._installed_owner is not None else None
-        if self._bridge is not None and owner is installed_owner and model is self._installed_model:
+        # A dead reference is a window whose menu is still installed, not the bare app menu.
+        fallback_installed = self._installed_owner is None
+        if self._bridge is not None and owner is installed_owner and (owner is not None or fallback_installed):
             return
 
         if owner is None:
@@ -187,32 +181,21 @@ class MenuBarFocusCoordinator:
                 exception_once(logger, "menubar_focus_fallback_exc", "NSMenu bridge fallback install raised")
                 return
             self._installed_owner = None
-            self._installed_model = None
             return
 
-        controller = owner._menubar_controller
-        if owner is not installed_owner or self._bridge is None:
-            # New bridge first, old subscriptions after: the swap is a single
-            # setMainMenu_ with no intermediate state, so no flicker.
-            old = self._bridge
+        # New bridge first, old subscriptions after: the swap is a single
+        # setMainMenu_ with no intermediate state, so no flicker.
+        old = self._bridge
+        try:
+            bridge = self._bridge_factory(owner._menubar_controller, self._app_name(app))
+            bridge.install(owner.menu)
+        except Exception:
+            exception_once(logger, "menubar_focus_install_exc", "NSMenu bridge install raised")
+            return
+        if old is not None:
             try:
-                bridge = self._bridge_factory(controller, self._app_name(app))
-                bridge.install(model)
+                old.uninstall()
             except Exception:
-                exception_once(logger, "menubar_focus_install_exc", "NSMenu bridge install raised")
-                return
-            if old is not None:
-                try:
-                    old.uninstall()
-                except Exception:
-                    exception_once(logger, "menubar_focus_uninstall_exc", "NSMenu bridge uninstall raised")
-            self._bridge = bridge
-        else:
-            # Same owner, replaced model: reinstall through the same bridge.
-            try:
-                self._bridge.install(model)
-            except Exception:
-                exception_once(logger, "menubar_focus_reinstall_exc", "NSMenu bridge reinstall raised")
-                return
+                exception_once(logger, "menubar_focus_uninstall_exc", "NSMenu bridge uninstall raised")
+        self._bridge = bridge
         self._installed_owner = weakref.ref(owner)
-        self._installed_model = model

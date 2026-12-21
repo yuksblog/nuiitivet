@@ -52,6 +52,18 @@ def _wire(monkeypatch: pytest.MonkeyPatch, bridge: _FakeBridge) -> None:
 def test_menu_rejects_non_items() -> None:
     with pytest.raises(TypeError):
         TrayIcon(menu=["Open"])  # type: ignore[list-item]
+    with pytest.raises(TypeError):
+        TrayIcon(menu=State(["Open"]))  # type: ignore[list-item]
+
+
+def test_menu_reads_the_state() -> None:
+    first, second = MenuEntry("a", on_select=lambda: None), MenuEntry("b", on_select=lambda: None)
+    entries = State([first])
+    tray = TrayIcon(menu=entries)
+    assert tray.menu == (first,)
+
+    entries.value = [first, second]
+    assert tray.menu == (first, second)
 
 
 def test_dock_visibility_validated() -> None:

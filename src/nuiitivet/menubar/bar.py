@@ -10,11 +10,14 @@ Material-colored popups.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Dict, List, Optional, Sequence
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Dict, List, Optional, Sequence, Tuple
 
+from nuiitivet.common.logging_once import exception_once
 from nuiitivet.input.shortcut import ShortcutBinding, ShortcutScope
 from nuiitivet.layout.container import Container
 from nuiitivet.layout.row import Row
+from nuiitivet.layout.spacer import Spacer
 from nuiitivet.material.interactive_widget import InteractiveWidget
 from nuiitivet.material.menu import Menu, MenuDivider, MenuItem, SubMenuItem, return_focus_to_opener
 from nuiitivet.material.styles.menu_style import MenuStyle
@@ -23,15 +26,16 @@ from nuiitivet.material.symbols import Symbols
 from nuiitivet.material.text import Text
 from nuiitivet.modifiers.clickable import ClickableModifier
 from nuiitivet.modifiers.key_shortcut import KeyShortcutModifier
-from nuiitivet.observable import StateBase
+from nuiitivet.observable import Disposable, StateBase
 from nuiitivet.overlay.overlay import Overlay
 from nuiitivet.overlay.overlay_position import OverlayPosition
 from nuiitivet.rendering.sizing import Sizing
 from nuiitivet.theme.theme import Theme
 from nuiitivet.theme.type_scale import TypeScaleToken
+from nuiitivet.widgeting.context_lookup import find_window
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
 from nuiitivet.widgets.box import Box
-from nuiitivet.widgets.interaction import FocusSource
+from nuiitivet.widgets.interaction import FocusNode, FocusSource
 
 from .controller import MenuBarController
 from nuiitivet.menus import MenuEntry
@@ -59,6 +63,9 @@ class MenuBarWidget(ComposableWidget):
     def __init__(self, model: MenuBar) -> None:
         super().__init__()
         self._model = model
+        #: The top-level entries the bar was built with.
+        self._items: Tuple[MenuEntry, ...] = ()
+        self._entry_subscriptions: List[Disposable] = []
         self._style = model.style or MenuBarStyle()
         self._palette = MenuBarThemeData()
         self._top_widgets: Dict[int, "_MenuBarTopItem"] = {}
@@ -66,6 +73,8 @@ class MenuBarWidget(ComposableWidget):
         self._opened_from_keyboard = False
         self._handle: Optional["OverlayHandle[object]"] = None
         self._popup: Optional[Widget] = None
+        #: The entry each item of the open menu shows, submenus included.
+        self._shown_entries: Dict[Widget, MenuEntry] = {}
         self._open_subscriptions: List[object] = []
 
     # ---- Build -------------------------------------------------------------
@@ -77,14 +86,17 @@ class MenuBarWidget(ComposableWidget):
         theme = Theme.of(self)
         self._palette = self._style.merged_palette(theme.extension(MenuBarThemeData))
 
+        self._items = self._model.resolved_items()
         self._top_widgets = {}
         children: List[Widget] = []
-        for index, item in enumerate(self._model.items):
+        for index, item in enumerate(self._items):
             if item.is_separator:
                 continue
             top = _MenuBarTopItem(self, index, item, self._palette, self._style)
             self._top_widgets[index] = top
             children.append(top)
+        if not children:
+            return Spacer(width=0, height=0)
 
         row = Row(
             children=children,
@@ -109,7 +121,7 @@ class MenuBarWidget(ComposableWidget):
         # The overlay never sees a click on the bar, so the bar closes the menu itself.
         bar = ClickableModifier(self.close_menu, any_button=True).apply(bar)
 
-        for binding in self._collect_bindings(self._model.items):
+        for binding in self._collect_bindings(self._items):
             bar = KeyShortcutModifier(binding).apply(bar)
         return bar
 
@@ -119,7 +131,7 @@ class MenuBarWidget(ComposableWidget):
             if item.is_separator:
                 continue
             if item.submenu is not None:
-                bindings.extend(self._collect_bindings(item.submenu))
+                bindings.extend(self._collect_bindings(item.resolved_submenu()))
             elif item.shortcut is not None:
                 bindings.append(
                     ShortcutBinding(item.shortcut, self._make_trigger(item), ShortcutScope.MOUNT)
@@ -133,9 +145,72 @@ class MenuBarWidget(ComposableWidget):
 
         return fire
 
+    def on_mount(self) -> None:
+        super().on_mount()
+        self._follow_entries()
+
     def on_unmount(self) -> None:
+        self._unfollow_entries()
         self._close(return_focus=False)
         super().on_unmount()
+
+    # ---- Entries that come and go -----------------------------------------------
+
+    def _follow_entries(self) -> None:
+        states = MenuEntry.tree_entry_lists(self._model.items)
+        self._unfollow_entries()
+        self._entry_subscriptions = [state.subscribe(self._entries_changed) for state in states]
+
+    def _unfollow_entries(self) -> None:
+        subscriptions, self._entry_subscriptions = self._entry_subscriptions, []
+        for subscription in subscriptions:
+            subscription.dispose()
+
+    def _entries_changed(self, _value: object) -> None:
+        """Build the bar with the entries as they are now, and keep the open menu and the focus."""
+        try:
+            items = self._model.resolved_items()
+            self._follow_entries()
+        except Exception:
+            exception_once(logger, "menubar_entries_exc", "Showing the changed entries of a menu bar raised")
+            return
+        before, open_index, popup = self._items, self._open_index, self._popup
+        focused = self._focused_title()
+        self.rebuild()
+        if focused is not None:
+            self._focus_title(before, *focused)
+        if open_index is None:
+            return
+        self._open_index = place = _place_of(before[open_index], open_index, items)
+        if place is not None and items[place].submenu is not None and items[place].resolved_enabled():
+            self._refresh_open_menu()
+            return
+        # The focus goes to the title that takes the place of the menu's.
+        returns_focus = self._opened_from_keyboard and isinstance(popup, Menu) and popup._holds_focus()
+        self._close(return_focus=False)
+        if returns_focus:
+            self._focus_title(before, open_index, FocusSource.KEYBOARD)
+
+    def _focused_title(self) -> Optional[Tuple[int, FocusSource]]:
+        """The index of the title that holds the focus, and the source it was focused under."""
+        window = find_window(self)
+        for index, top in self._top_widgets.items():
+            node = top.get_node(FocusNode)
+            if window is not None and isinstance(node, FocusNode) and window._focused_node is node:
+                return index, node.focus_source
+        return None
+
+    def _focus_title(self, before: Sequence[MenuEntry], index: int, source: FocusSource) -> None:
+        """Focus the title of the entry that was ``before[index]``, or the one nearest to its place."""
+        enabled = [at for at, top in self._top_widgets.items() if not top.disabled]
+        if not enabled:
+            return
+        place = _place_of(before[index], index, self._items)
+        node = self._top_widgets[
+            place if place in enabled else min(enabled, key=lambda at: abs(at - index))
+        ].get_node(FocusNode)
+        if isinstance(node, FocusNode):
+            node.request_focus(source)
 
     # ---- Activation ----------------------------------------------------------
 
@@ -151,8 +226,6 @@ class MenuBarWidget(ComposableWidget):
             controller.activate(item)
 
     def _controller(self) -> Optional[MenuBarController]:
-        from nuiitivet.widgeting.context_lookup import find_window
-
         window = find_window(self)
         return getattr(window, "_menubar_controller", None)
 
@@ -189,21 +262,20 @@ class MenuBarWidget(ComposableWidget):
         *,
         from_keyboard: bool,
         focus_first: bool = False,
-        rebuilt_from: Optional[int] = None,
-        rebuilt_source: FocusSource = FocusSource.KEYBOARD,
+        replaced: Optional["_OpenMenu"] = None,
         autofocus: bool = True,
     ) -> None:
         """Open the popup for ``index``.
 
-        ``focus_first`` focuses the first enabled item. ``rebuilt_from`` is the
-        position of the item that held the focus in the popup this one
-        replaces; the new popup focuses the item at that position, or the
-        enabled item nearest after it, else before it, under
-        ``rebuilt_source``, the source the replaced item was focused under.
-        ``autofocus=False`` leaves the focus where it is, for a popup that
-        replaces one that held no focus.
+        ``focus_first`` focuses the first enabled item. ``replaced`` is what
+        was open and focused in the popup this one replaces: the new popup
+        opens the same submenus, and focuses the item of the same entry. When
+        that entry is gone or disabled, it focuses the item in its place, or
+        the enabled item nearest after it, else before it. ``autofocus=False``
+        leaves the focus where it is, for a popup that replaces one that held
+        no focus.
         """
-        item = self._model.items[index]
+        item = self._items[index]
         if item.is_separator or not item.resolved_enabled():
             return
         if item.submenu is None:
@@ -219,16 +291,18 @@ class MenuBarWidget(ComposableWidget):
             return
 
         top = self._top_widgets.get(index)
-        if top is None or top.global_visual_rect is None:
+        if top is None:
             return
 
-        entries = self._build_popup_entries(item.submenu, self._entry_reader())
-        popup = _MenuBarPopup(self, entries, autofocus=autofocus)
-        popup._open_near(rebuilt_from)
+        entries = item.resolved_submenu()
+        self._shown_entries = {}
+        popup = _MenuBarPopup(self, self._build_popup_entries(entries, self._entry_reader()), autofocus=autofocus)
+        focused = replaced.focused_among(entries) if replaced is not None else None
+        popup._open_near(focused)
         # Set before the popup mounts: it takes the focus then, and contains() must know it.
         self._popup = popup
         position = OverlayPosition.anchored(
-            lambda: top.global_visual_rect,
+            lambda: self._title_rect(index),
             target_anchor="bottom-left",
             content_anchor="top-left",
             offset=(0.0, 0.0),
@@ -246,10 +320,17 @@ class MenuBarWidget(ComposableWidget):
         top.set_open(True)
         if focus_first:
             popup.focus_first_item()
-        elif rebuilt_from is not None:
+        elif replaced is not None:
             # Shown on a mounted overlay, the item is mounted already.
-            popup._focus_open_item(rebuilt_source)
-        self._subscribe_open_items(item.submenu)
+            popup._materialize_in_place()
+            if focused is not None:
+                popup._focus_open_item(replaced.source)
+            self._reopen_submenu(popup, replaced)
+        self._subscribe_open_items(entries)
+
+    def _title_rect(self, index: int) -> Optional[Tuple[float, float, float, float]]:
+        top = self._top_widgets.get(index)
+        return top.global_visual_rect if top is not None else None
 
     def close_menu(self) -> None:
         """Close the open popup, if any, and clear the bar's open state.
@@ -294,7 +375,7 @@ class MenuBarWidget(ComposableWidget):
             return False
         candidates = [
             index
-            for index, item in enumerate(self._model.items)
+            for index, item in enumerate(self._items)
             if item.submenu is not None and item.resolved_enabled()
         ]
         if len(candidates) < 2 or self._open_index not in candidates:
@@ -306,7 +387,7 @@ class MenuBarWidget(ComposableWidget):
     def top_item_hovered(self, index: int) -> None:
         """Hover-switch: while a menu is open, hovering another title opens it."""
         if self._open_index is not None and self._open_index != index:
-            item = self._model.items[index]
+            item = self._items[index]
             if item.submenu is not None and item.resolved_enabled():
                 self.open_menu(index)
 
@@ -331,23 +412,50 @@ class MenuBarWidget(ComposableWidget):
                 dispose()
 
     def _refresh_open_menu(self) -> None:
-        if self._open_index is None:
-            return
         popup = self._popup
-        rebuilt_from: Optional[int] = None
-        rebuilt_source = FocusSource.KEYBOARD
-        held_focus = False
-        if isinstance(popup, Menu) and popup._holds_focus():
-            held_focus = True
-            rebuilt_from = popup._focused_position()
-            rebuilt_source = popup._focused_source()
+        if self._open_index is None or not isinstance(popup, Menu):
+            return
         self._open(
             self._open_index,
             from_keyboard=self._opened_from_keyboard,
-            rebuilt_from=rebuilt_from,
-            rebuilt_source=rebuilt_source,
-            autofocus=held_focus,
+            replaced=self._describe(popup),
+            autofocus=popup._holds_focus(),
         )
+
+    def _describe(self, menu: Menu) -> "_OpenMenu":
+        """What is open and focused in ``menu``, in terms of its entries."""
+        focused: Optional[int] = None
+        submenu: Optional[Tuple[int, _OpenMenu]] = None
+        for position, item in enumerate(menu._focusable_items):
+            if item.state.focused:
+                focused = position
+            shown = item._shown_submenu() if isinstance(item, SubMenuItem) else None
+            if shown is not None:
+                submenu = position, self._describe(shown)
+                if shown._holds_item_focus():
+                    focused = position
+        entries = tuple(self._shown_entries[item] for item in menu._focusable_items)
+        return _OpenMenu(entries, focused, menu._focused_source(), submenu)
+
+    def _reopen_submenu(self, menu: Menu, replaced: "_OpenMenu") -> None:
+        """Open the submenus of ``menu`` that were open in the menu it replaces, and focus the item that was focused."""
+        if replaced.submenu is None:
+            return
+        position, description = replaced.submenu
+        items = menu._focusable_items
+        place = _place_of(replaced.entries[position], position, [self._shown_entries[item] for item in items])
+        item = items[place] if place is not None else None
+        if not isinstance(item, SubMenuItem) or item.disabled:
+            return
+        shown = item._reopen_submenu()
+        if shown is None:
+            return
+        shown._materialize_in_place()
+        focused = description.focused_among([self._shown_entries[item] for item in shown._focusable_items])
+        if focused is not None:
+            shown._open_near(focused)
+            shown._focus_open_item(description.source)
+        self._reopen_submenu(shown, description)
 
     # ---- Popup adapter ----------------------------------------------------------
 
@@ -365,11 +473,12 @@ class MenuBarWidget(ComposableWidget):
         for item, state in zip(items, states):
             if item.is_separator:
                 entries.append(MenuDivider())
-            elif item.submenu is not None:
+                continue
+            if item.submenu is not None:
                 entries.append(
                     SubMenuItem(
                         state.label,
-                        items=self._build_popup_entries(item.submenu, read),
+                        items=self._build_popup_entries(item.resolved_submenu(), read),
                         reserve_leading_icon=reserve_check,
                         disabled=not state.enabled,
                     )
@@ -385,6 +494,7 @@ class MenuBarWidget(ComposableWidget):
                         trailing_text=item.shortcut.display if item.shortcut is not None else None,
                     )
                 )
+            self._shown_entries[entries[-1]] = item
         return entries
 
     def _make_popup_activate(self, item: MenuEntry):
@@ -407,6 +517,45 @@ class MenuBarWidget(ComposableWidget):
             corner_radius=self._style.popup_corner_radius,
             min_width=self._style.popup_min_width,
         )
+
+
+def _place_of(entry: MenuEntry, index: int, entries: Sequence[MenuEntry]) -> Optional[int]:
+    """The index in ``entries`` of the one ``entry`` stands for now, or ``None`` when it is gone.
+
+    A State that maps its value to entries makes new ones at each change, so an
+    entry with the same label counts as the same, the one still at ``index``
+    first.
+    """
+    for at, candidate in enumerate(entries):
+        if candidate is entry:
+            return at
+    label = entry.resolved_label()
+    same = [at for at, candidate in enumerate(entries) if candidate.resolved_label() == label]
+    return min(same, key=lambda at: abs(at - index)) if same else None
+
+
+@dataclass(frozen=True)
+class _OpenMenu:
+    """What was open and focused in a menu that a new one replaces.
+
+    Positions count the entries without the separators. ``focused`` is the item
+    that held the focus, or the one whose submenu did.
+    """
+
+    entries: Tuple[MenuEntry, ...]
+    focused: Optional[int]
+    source: FocusSource
+    submenu: Optional[Tuple[int, "_OpenMenu"]]
+
+    def focused_among(self, entries: Sequence[MenuEntry]) -> Optional[int]:
+        """The position in ``entries`` that takes the focus: the same entry, else the one in its place."""
+        if self.focused is None:
+            return None
+        items = [entry for entry in entries if not entry.is_separator]
+        if not items:
+            return None
+        place = _place_of(self.entries[self.focused], self.focused, items)
+        return place if place is not None else min(self.focused, len(items) - 1)
 
 
 class _MenuBarTopItem(InteractiveWidget):
@@ -449,8 +598,8 @@ class _MenuBarTopItem(InteractiveWidget):
             # Held by this widget, so no subscription outlives its mount.
             self._observe(item.enabled, self._apply_enabled)
 
-    def _apply_enabled(self, enabled: bool) -> None:
-        self.disabled = not bool(enabled)
+    def _apply_enabled(self, _enabled: bool) -> None:
+        self.disabled = not self._item.resolved_enabled()
 
     def _handle_hover(self, hovered: bool) -> None:
         if hovered:

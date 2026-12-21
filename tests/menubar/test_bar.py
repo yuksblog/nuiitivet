@@ -225,14 +225,14 @@ def test_menu_bar_area_takes_over_from_default_slot(nuiitivet_app) -> None:
 
 def test_an_unmounted_title_holds_no_subscription_to_its_entry(nuiitivet_app) -> None:
     enabled = State(True)
-    model = MenuBar([MenuEntry("File", submenu=[MenuEntry("Open", on_select=_noop)], enabled=enabled)])
-    app = nuiitivet_app(Text("content"), size=(800, 600), menu=model)
+    items = State([MenuEntry("File", submenu=[MenuEntry("Open", on_select=_noop)], enabled=enabled)])
+    app = nuiitivet_app(Text("content"), size=(800, 600), menu=MenuBar(items))
     assert enabled._subs
 
     # A cycle collector run would hide a subscription left to the title's garbage.
     gc.disable()
     try:
-        app.window.menu = MenuBar([MenuEntry("View", submenu=[MenuEntry("Zoom", on_select=_noop)])])
+        items.value = [MenuEntry("View", submenu=[MenuEntry("Zoom", on_select=_noop)])]
         app.settle()
         assert app.query(label="File") is None
         assert enabled._subs == []
@@ -253,19 +253,6 @@ def test_a_title_follows_its_entry_enabled_state(nuiitivet_app) -> None:
     assert top.disabled is False
     app.click(label="File")
     assert app.get(label="Open") is not None
-
-
-def test_menu_replacement_rebuilds_bar(nuiitivet_app) -> None:
-    record: List[str] = []
-    app = nuiitivet_app(Text("content"), size=(800, 600), menu=_simple_model(record))
-    assert app.get(label="File") is not None
-
-    app.window.menu = MenuBar(
-        [MenuEntry("View", submenu=[MenuEntry("Zoom", on_select=lambda: None)])]
-    )
-    app.settle()
-    assert app.query(label="File") is None
-    assert app.get(label="View") is not None
 
 
 def test_submenu_survives_overlay_restack(nuiitivet_app) -> None:
