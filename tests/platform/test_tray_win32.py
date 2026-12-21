@@ -45,12 +45,13 @@ windows_only = pytest.mark.skipif(sys.platform != "win32", reason="Win32 tray ba
 def test_plan_maps_each_action_to_its_own_command_id() -> None:
     open_entry = MenuEntry("Open", on_select=lambda: None)
     child = MenuEntry("Child", on_select=lambda: None)
+    more_entry = MenuEntry("More", submenu=[child])
     quit_entry = MenuEntry.quit()
     items, commands = plan_menu(
         [
             open_entry,
             MenuEntry.separator(),
-            MenuEntry("More", submenu=[child]),
+            more_entry,
             quit_entry,
         ]
     )
@@ -60,9 +61,9 @@ def test_plan_maps_each_action_to_its_own_command_id() -> None:
     assert (separator.flags, separator.command_id) == (MF_SEPARATOR, 0)
     assert (more.flags, more.command_id) == (MF_STRING | MF_POPUP, 0)
     assert commands == {
-        open_item.command_id: open_entry,
-        more.children[0].command_id: child,
-        quit_item.command_id: quit_entry,
+        open_item.command_id: (open_entry,),
+        more.children[0].command_id: (more_entry, child),
+        quit_item.command_id: (quit_entry,),
     }
     # 0 is what TrackPopupMenu returns for a dismissed menu.
     assert 0 not in commands
@@ -112,7 +113,7 @@ def test_plan_reads_the_entries_of_a_state() -> None:
     (recent,), commands = plan_menu(menu)
     assert recent.flags == MF_STRING | MF_POPUP
     assert [child.label for child in recent.children] == ["a"]
-    assert list(commands.values()) == list(entries.value)
+    assert list(commands.values()) == [(menu[0], entries.value[0])]
 
 
 def test_plan_escapes_ampersand() -> None:

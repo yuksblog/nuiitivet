@@ -112,10 +112,19 @@ def test_native_bridge_collapses_in_app_slots(nuiitivet_app) -> None:
     controller: MenuBarController = app.window._menubar_controller
     stub = _StubBridge()
     coordinator = MenuBarFocusCoordinator.attach(app.app)
-    coordinator._bridge_factory = lambda _controller, _app_name: cast(Any, stub)
+    coordinator._bridge_factory = lambda _controller, _app_name, _quit_app: cast(Any, stub)
     controller._coordinator = coordinator
     coordinator.window_created(app.window)
     controller._notify()
     app.settle()
     assert app.query(label="File") is None
     assert stub.installed == [model]
+
+
+def test_a_quit_entry_needs_no_window() -> None:
+    from nuiitivet.menubar.nsmenu import NSMenuBridge
+
+    exits: List[str] = []
+    bridge = NSMenuBridge(None, app_name="App", quit_app=lambda: exits.append("exit"))
+    bridge._activate(MenuEntry.quit())
+    assert exits == ["exit"]

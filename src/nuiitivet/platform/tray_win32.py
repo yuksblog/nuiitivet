@@ -417,9 +417,9 @@ class TrayWin32Bridge:
             _user32.PostMessageW(self._hwnd, _WM_NULL, 0, 0)
         finally:
             _user32.DestroyMenu(hmenu)
-        entry = commands.get(command)
-        if entry is not None:
-            self._hop(lambda: self._tray._activate_item(entry))
+        path = commands.get(command)
+        if path is not None:
+            self._hop(lambda: self._tray._activate_item(path[-1], path[:-1]))
 
     def _hop(self, fn: Callable[[], None]) -> None:
         """Run ``fn`` on the UI thread."""

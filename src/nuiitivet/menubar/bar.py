@@ -39,7 +39,7 @@ from nuiitivet.widgets.interaction import FocusNode, FocusSource
 
 from .controller import MenuBarController
 from nuiitivet.menus import MenuEntry
-from nuiitivet.menus.model import EntryReader, read_value
+from nuiitivet.menus.model import EntryReader, path_enabled
 
 from .model import MenuBar
 from .style import MenuBarStyle
@@ -142,7 +142,7 @@ class MenuBarWidget(ComposableWidget):
 
     def _make_trigger(self, item: MenuEntry, parents: Tuple[MenuEntry, ...]):
         def fire() -> None:
-            if all(read_value(parent.enabled) for parent in parents) and self._entry_reader()(item).enabled:
+            if path_enabled(parents) and self._entry_reader()(item).enabled:
                 self.activate(item)
 
         return fire
@@ -176,7 +176,7 @@ class MenuBarWidget(ComposableWidget):
         except Exception:
             exception_once(logger, "menubar_entries_exc", "Showing the changed entries of a menu bar raised")
             return
-        before, open_index, popup = self._items, self._open_index, self._popup
+        before, open_index = self._items, self._open_index
         focused = self._focused_title()
         self.rebuild()
         if focused is not None:
@@ -187,11 +187,26 @@ class MenuBarWidget(ComposableWidget):
         if place is not None and items[place].submenu is not None and items[place].resolved_enabled():
             self._refresh_open_menu()
             return
+        self._close_without_title(before, open_index)
+
+    def disable_title(self, title: "_MenuBarTopItem") -> None:
+        """Disable ``title``, close its menu if it is open, and pass its focus to the title nearest to it."""
+        focused = self._focused_title()
+        title.disabled = True
+        if focused is not None and self._top_widgets[focused[0]] is title:
+            self._focus_title(self._items, *focused)
+        index = self._open_index
+        if index is not None and self._top_widgets.get(index) is title:
+            self._close_without_title(self._items, index)
+
+    def _close_without_title(self, before: Sequence[MenuEntry], index: int) -> None:
+        """Close the menu of ``before[index]``, whose title is gone or disabled."""
         # The focus goes to the title that takes the place of the menu's.
+        popup = self._popup
         returns_focus = self._opened_from_keyboard and isinstance(popup, Menu) and popup._holds_focus()
         self._close(return_focus=False)
         if returns_focus:
-            self._focus_title(before, open_index, FocusSource.KEYBOARD)
+            self._focus_title(before, index, FocusSource.KEYBOARD)
 
     def _focused_title(self) -> Optional[Tuple[int, FocusSource]]:
         """The index of the title that holds the focus, and the source it was focused under."""
@@ -360,14 +375,11 @@ class MenuBarWidget(ComposableWidget):
             handle.close()
 
     def popup_gone(self, popup: Widget) -> None:
-        """The popup left the tree: sync the bar state on a real dismissal.
+        """The popup left the tree: clear the bar's open state if the bar did not close it itself.
 
-        An unmount alone is not a dismissal: the popup also leaves the tree when
-        the overlay's own host does, with the entry still open. Only an entry
-        whose result is settled (``handle.done()``: the outside tap) has
-        actually closed under us.
+        An outside tap closes it, and so does the end of the overlay it is shown on.
         """
-        if self._popup is popup and self._handle is not None and self._handle.done():
+        if self._popup is popup:
             self._handle = None
             self.close_menu()
 
@@ -574,24 +586,25 @@ class _MenuBarTopItem(InteractiveWidget):
         self._bar = bar
         self._index = index
         self._item = item
-        self._open_background = palette.bar_open_background
+        self._palette = palette
         label = item.label if isinstance(item.label, StateBase) else item.resolved_label()
-        text = Text(
+        disabled = not item.resolved_enabled()
+        self._text = Text(
             label,
-            style=TextStyle(color=palette.bar_foreground),
+            style=self._text_style(disabled),
             type_scale=TypeScaleToken.from_size(style.label_size),
         )
         pad = style.item_horizontal_padding
         super().__init__(
             child=Container(
-                child=text,
+                child=self._text,
                 height=Sizing.weight(),
                 padding=(pad, 0, pad, 0),
                 alignment="center",
             ),
             on_click=lambda: bar.toggle_menu(index),
             on_hover=self._handle_hover,
-            disabled=not item.resolved_enabled(),
+            disabled=disabled,
             state_layer_color=palette.bar_state_layer,
             height=Sizing.weight(),
             corner_radius=style.item_corner_radius,
@@ -600,8 +613,21 @@ class _MenuBarTopItem(InteractiveWidget):
             # Held by this widget, so no subscription outlives its mount.
             self._observe(item.enabled, self._apply_enabled)
 
+    def _text_style(self, disabled: bool) -> TextStyle:
+        return TextStyle(color=self._palette.bar_disabled_foreground if disabled else self._palette.bar_foreground)
+
     def _apply_enabled(self, _enabled: bool) -> None:
-        self.disabled = not self._item.resolved_enabled()
+        disabled = not self._item.resolved_enabled()
+        if disabled and not self.disabled:
+            self._bar.disable_title(self)
+        else:
+            self.disabled = disabled
+
+    def _apply_disabled(self, value: bool) -> None:
+        super()._apply_disabled(value)
+        # The text replays its last recording until it is invalidated itself.
+        self._text._style = self._text_style(self.disabled)
+        self._text.invalidate()
 
     def _handle_hover(self, hovered: bool) -> None:
         if hovered:
@@ -609,7 +635,7 @@ class _MenuBarTopItem(InteractiveWidget):
 
     def set_open(self, is_open: bool) -> None:
         """Highlight the title while its menu is open."""
-        self.bgcolor = self._open_background if is_open else None
+        self.bgcolor = self._palette.bar_open_background if is_open else None
         self.invalidate()
 
     def on_key_event(self, key: str, modifier_keys: int = 0) -> bool:

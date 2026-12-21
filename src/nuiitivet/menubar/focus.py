@@ -38,10 +38,12 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def _default_bridge_factory(controller: "MenuBarController", app_name: str) -> Any:
+def _default_bridge_factory(
+    controller: Optional["MenuBarController"], app_name: str, quit_app: Callable[[], None]
+) -> Any:
     from .nsmenu import NSMenuBridge
 
-    return NSMenuBridge(controller, app_name=app_name)
+    return NSMenuBridge(controller, app_name=app_name, quit_app=quit_app)
 
 
 class MenuBarFocusCoordinator:
@@ -63,9 +65,11 @@ class MenuBarFocusCoordinator:
         self._installed_owner: "weakref.ref[Window] | None" = None
         self._bridge: Optional[Any] = None
         self._scheduled = False
-        #: Test seam: ``(controller, app_name) -> bridge``. The default builds
-        #: the real Cocoa bridge; platform-neutral tests substitute a fake.
-        self._bridge_factory: Callable[["MenuBarController", str], Any] = _default_bridge_factory
+        #: Test seam: ``(controller, app_name, quit_app) -> bridge``. The default
+        #: builds the real Cocoa bridge; platform-neutral tests substitute a fake.
+        self._bridge_factory: Callable[[Optional["MenuBarController"], str, Callable[[], None]], Any] = (
+            _default_bridge_factory
+        )
 
     @classmethod
     def attach(cls, app: "App") -> "MenuBarFocusCoordinator":
@@ -166,29 +170,20 @@ class MenuBarFocusCoordinator:
         if self._bridge is not None and owner is installed_owner and (owner is not None or fallback_installed):
             return
 
-        if owner is None:
-            if self._bridge is None:
-                # Nothing was ever installed (no window declared a menu);
-                # leave the default menu bar alone, as before.
-                return
-            # Every window with a menu is gone while the app lives on: fall
-            # back to the bare app menu. The bridge stays bound to the last
-            # owner's controller — its window object outlives close(), and the
-            # synthesized quit() still dispatches through its App.
-            try:
-                self._bridge.install(None)
-            except Exception:
-                exception_once(logger, "menubar_focus_fallback_exc", "NSMenu bridge fallback install raised")
-                return
-            self._installed_owner = None
+        if owner is None and self._bridge is None:
+            # Nothing was ever installed (no window declared a menu);
+            # leave the default menu bar alone.
             return
 
+        # With every window that has a menu gone and the app still alive, only
+        # the application menu is left, bound to no window.
         # New bridge first, old subscriptions after: the swap is a single
         # setMainMenu_ with no intermediate state, so no flicker.
         old = self._bridge
         try:
-            bridge = self._bridge_factory(owner._menubar_controller, self._app_name(app))
-            bridge.install(owner.menu)
+            controller = owner._menubar_controller if owner is not None else None
+            bridge = self._bridge_factory(controller, self._app_name(app), self._quit_app)
+            bridge.install(owner.menu if owner is not None else None)
         except Exception:
             exception_once(logger, "menubar_focus_install_exc", "NSMenu bridge install raised")
             return
@@ -198,4 +193,14 @@ class MenuBarFocusCoordinator:
             except Exception:
                 exception_once(logger, "menubar_focus_uninstall_exc", "NSMenu bridge uninstall raised")
         self._bridge = bridge
-        self._installed_owner = weakref.ref(owner)
+        self._installed_owner = weakref.ref(owner) if owner is not None else None
+
+    def _quit_app(self) -> None:
+        """Run a Quit entry of the global bar."""
+        app = self._app()
+        if app is None:
+            return
+        try:
+            app.exit()
+        except Exception:
+            exception_once(logger, "menubar_quit_exc", "app.exit() from the global menu bar raised")

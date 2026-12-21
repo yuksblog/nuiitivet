@@ -60,7 +60,8 @@ or the global bar's key equivalents.
 ### Rules
 
 - The surface hands every entry a user chooses to
-  `MenuBarController.activate`.
+  `MenuBarController.activate`, except a Quit entry of the global bar. The
+  global bar hands that one to `App.exit`, as the bar outlives its windows.
 - The surface reads what an entry with an intent shows through
   `MenuBarController.entry_reader`.
 - `MenuBarController.contains` is true of a widget of the in-app bar, or of

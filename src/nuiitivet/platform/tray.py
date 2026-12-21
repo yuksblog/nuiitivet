@@ -21,11 +21,11 @@ import logging
 import sys
 import weakref
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Optional, Sequence, Tuple, Union
 
 from nuiitivet.common.logging_once import exception_once, warning_once
 from nuiitivet.menus import MenuEntry, MenuRole, StrOrState
-from nuiitivet.menus.model import EntriesOrState, hold_entries, read_entries
+from nuiitivet.menus.model import EntriesOrState, hold_entries, path_enabled, read_entries
 from nuiitivet.observable import State, StateBase
 from nuiitivet.widgeting.callbacks import VoidCallback, invoke_event_handler
 
@@ -215,12 +215,17 @@ class TrayIcon:
 
     # ---- Framework-internal: activation ------------------------------------
 
-    def _activate_item(self, item: MenuEntry) -> None:
+    def _activate_item(self, item: MenuEntry, parents: Sequence[MenuEntry] = ()) -> None:
         """Run a tray menu item's command; the bridges call this on the UI thread.
 
-        Mirrors ``MenuBarController.activate`` minus the window scope: update
-        the check, route ``QUIT`` to ``app.exit()``, run ``on_select``.
+        Nothing runs when the item or one of ``parents``, the submenus it is
+        under, is disabled by now: a menu that stays open shows what it did
+        when it opened. Mirrors ``MenuBarController.activate`` minus the
+        window scope: update the check, route ``QUIT`` to ``app.exit()``, run
+        ``on_select``.
         """
+        if not path_enabled((*parents, item)):
+            return
         if item.intent is not None:
             warning_once(
                 logger,

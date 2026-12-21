@@ -5,7 +5,8 @@ window, so the registered :class:`~nuiitivet.menubar.MenuBar` model is
 installed as the application's main menu. Activation calls back into the
 :class:`~nuiitivet.menubar.controller.MenuBarController`'s shared path, so
 checkable toggling and standard-item intents behave exactly as they do under
-the in-app bar; Cocoa delivers menu actions on the main thread, which is the
+the in-app bar. Quit alone goes to the App, since the bar outlives its
+windows. Cocoa delivers menu actions on the main thread, which is the
 UI thread, so no marshalling is needed.
 
 The module separates the **pure translation** (``plan_menus`` — imported and
@@ -20,7 +21,7 @@ from __future__ import annotations
 import logging
 import sys
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, List, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Any, Callable, List, Optional, Sequence, Tuple
 
 from nuiitivet.common.logging_once import exception_once
 from nuiitivet.menus import MenuEntry, MenuRole
@@ -120,8 +121,19 @@ class NSMenuBridge:
             return False
         return True
 
-    def __init__(self, controller: "MenuBarController", *, app_name: str) -> None:
+    def __init__(
+        self, controller: Optional["MenuBarController"], *, app_name: str, quit_app: Callable[[], None]
+    ) -> None:
+        """Initialize NSMenuBridge.
+
+        Args:
+            controller: The controller of the window whose menu is installed; ``None`` for
+                the application menu alone.
+            app_name: The title of the application menu.
+            quit_app: Exits the app; called for a Quit entry, which works with no window left.
+        """
         self._controller = controller
+        self._quit_app = quit_app
         self._app_name = app_name
         self._builder: Optional[NSMenuBuilder] = None
         self._reader: Optional[EntryReader] = None
@@ -139,7 +151,7 @@ class NSMenuBridge:
         for _entry in MenuEntry.walk(shown.resolved_items()):
             pass
         self.uninstall()
-        self._builder = NSMenuBuilder(self._controller.activate, self._read)
+        self._builder = NSMenuBuilder(self._activate, self._read)
 
         NSApplication = ObjCClass("NSApplication")
         NSMenu = ObjCClass("NSMenu")
@@ -187,13 +199,20 @@ class NSMenuBridge:
             if isinstance(source, StateBase):
                 self._subscriptions.append(source.subscribe(on_change))
 
+    def _activate(self, entry: MenuEntry) -> None:
+        """Run the entry the user chose."""
+        if entry.role is MenuRole.QUIT:
+            self._quit_app()
+        elif self._controller is not None:
+            self._controller.activate(entry)
+
     def _read(self, entry: MenuEntry) -> EntryState:
         """What to show for ``entry`` now.
 
         AppKit asks item by item. The items of one pass share a reader, kept
         until the next clock tick, so the tree is walked once.
         """
-        if entry.intent is None:
+        if entry.intent is None or self._controller is None:
             return entry.resolved_state()
         if self._reader is None:
             self._reader = self._controller.entry_reader()

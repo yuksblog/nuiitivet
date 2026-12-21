@@ -35,8 +35,9 @@ logger = logging.getLogger(__name__)
 
 #: Window method per standard-item role. Activation goes through the owning
 #: window (the app-scoped ``QUIT`` role through its App) even where the OS
-#: could act directly (NSMenu), so app exit paths and window
-#: management stay on the one code path.
+#: could act directly (NSMenu), so window management stays on the one code
+#: path. The macOS global bar outlives its windows and hands Quit to the App
+#: itself.
 _ROLE_ACTIONS: dict[MenuRole, "Callable[[Window], None]"] = {
     MenuRole.QUIT: lambda window: window.app.exit(),
     MenuRole.CLOSE_WINDOW: lambda window: window.close(),
