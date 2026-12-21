@@ -188,6 +188,16 @@ class _LayerStack(ComposableWidget):
     def build(self) -> Widget:
         return self._layers
 
+    def holds(self, layer: _OverlayLayer, widget: Widget | None) -> bool:
+        """Return True if ``widget`` is inside ``layer``."""
+        layer_widget = self._widget_by_layer.get(id(layer))
+        current: WidgetKernel | None = widget
+        while current is not None:
+            if current is layer_widget:
+                return True
+            current = current.parent
+        return False
+
     def is_blocked_above(self, widget: Widget) -> bool:
         """Return True if an entry that traps the keyboard is above the layer holding ``widget``.
 
@@ -196,12 +206,8 @@ class _LayerStack(ComposableWidget):
         """
         blocked = False
         for layer in reversed(self.layers):
-            layer_widget = self._widget_by_layer.get(id(layer))
-            current: WidgetKernel | None = widget
-            while current is not None:
-                if current is layer_widget:
-                    return blocked
-                current = current.parent
+            if self.holds(layer, widget):
+                return blocked
             blocked = blocked or not (layer._passthrough or layer._lets_anchor_through)
         return blocked
 
@@ -230,6 +236,8 @@ class _OverlayLayer:
         self._passthrough: bool = True
         # show(passthrough_rect=...) was given: the anchor stays usable, so the keyboard is not trapped.
         self._lets_anchor_through: bool = False
+        # show(dismiss_on_back=...).
+        self._dismiss_on_back: bool = True
 
     def build_widget(self) -> Widget:
         if self._widget is not None and getattr(self._widget, "_unmounted", False):
@@ -417,22 +425,47 @@ class Overlay(ComposableWidget):
             return None
         return layer._content_widget
 
-    def _top_entry(self) -> OverlayEntry | None:
-        """The topmost entry still open, or ``None`` while the top is exiting."""
-        layers = self._layer_stack.layers
-        if not layers:
-            return None
-        top = layers[-1]
-        return top.entry if self._entry_to_layer.get(top.entry) is top else None
+    def _is_open(self, layer: _OverlayLayer) -> bool:
+        """Whether the layer's entry is not dismissed yet, so not exiting."""
+        return self._entry_to_layer.get(layer.entry) is layer
 
-    def topmost_content_widget(self) -> Widget | None:
-        """Return the content of the topmost entry, or ``None`` when none is open.
+    def _back_entry(self) -> OverlayEntry | None:
+        """The entry a back action closes.
 
-        ``None`` also stands for a top entry that is exiting, and for one added
-        with :meth:`insert_entry`, which has no content of its own.
+        ``None`` means that no entry takes the back action, that one shown with
+        ``passthrough=False`` stops it, or that the entry it meets is exiting.
         """
-        entry = self._top_entry()
-        return self._entry_content_widget(entry) if entry is not None else None
+        for layer in reversed(self._layer_stack.layers):
+            if layer._dismiss_on_back:
+                return layer.entry if self._is_open(layer) else None
+            if not layer._passthrough:
+                return None
+        return None
+
+    def takes_back_action(self) -> bool:
+        """Return True if a back action, such as Esc, ends at an entry.
+
+        It ends at the entry it closes, even one whose ``will_pop`` refuses. It
+        also ends when an entry shown with ``passthrough=False`` is on screen,
+        until that entry's exit motion ends. Otherwise the back action belongs
+        to the content behind the overlay.
+        """
+        return self._back_entry() is not None or self.occluding_content_widget() is not None
+
+    def lets_back_action_reach(self, widget: Widget | None) -> bool:
+        """Return True if ``widget`` may take a back action before the entries do.
+
+        An open entry above ``widget`` goes first. One the back action goes
+        past, shown with ``dismiss_on_back=False`` and ``passthrough=True``,
+        does not.
+        """
+        for layer in reversed(self._layer_stack.layers):
+            if self._layer_stack.holds(layer, widget):
+                return True
+            if layer._passthrough and not layer._dismiss_on_back:
+                continue
+            return not self._is_open(layer)
+        return True
 
     def occluding_content_widget(self) -> Widget | None:
         """Return the content of the topmost entry shown with ``passthrough=False``.
@@ -521,15 +554,23 @@ class Overlay(ComposableWidget):
         return bool(result)
 
     def request_close_topmost(self) -> None:
-        """Request dismissal of the topmost entry through the will_pop pipeline."""
-        entry = self._top_entry()
+        """Close the entry a back action closes, unless its ``will_pop`` refuses.
+
+        See ``dismiss_on_back`` of :meth:`show` for which entry that is.
+        """
+        entry = self._back_entry()
         if entry is None:
             return
         self._request_dismiss_entry(entry, value=None, reason=OverlayDismissReason.CLOSED)
 
     async def async_request_close_topmost(self) -> bool:
-        """Async variant: returns True if a dismiss was handled (closed or intercepted)."""
-        entry = self._top_entry()
+        """Async variant of :meth:`request_close_topmost`.
+
+        Returns:
+            ``False`` if there was no entry to close. A close that ``will_pop``
+            refuses still returns ``True``.
+        """
+        entry = self._back_entry()
         if entry is None:
             return False
         content = self._entry_content_widget(entry)
@@ -589,6 +630,7 @@ class Overlay(ComposableWidget):
         *,
         passthrough: bool = False,
         dismiss_on_outside_tap: bool = False,
+        dismiss_on_back: bool = True,
         passthrough_rect: Callable[[], tuple[float, float, float, float] | None] | None = None,
         backdrop: bool = False,
         timeout: float | None = None,
@@ -605,6 +647,13 @@ class Overlay(ComposableWidget):
             dismiss_on_outside_tap: Whether tapping outside the content dismisses
                 the entry. Requires ``passthrough=False``. The tap asks the
                 content's ``will_pop`` first.
+            dismiss_on_back: Whether a back action, such as Esc, dismisses the
+                entry, with the reason ``CLOSED``. The back action asks the
+                content's ``will_pop`` first. ``False`` leaves the entry open
+                and does not ask ``will_pop``. The back action then stops at an
+                entry with ``passthrough=False``. It goes past one with
+                ``passthrough=True``, to the entry below and then to the
+                navigator.
             passthrough_rect: Returns a window-coordinate rect the blocking layer
                 leaves alone. A tap inside it reaches the content behind and does
                 not dismiss. Read on every hit, so it can follow a moving anchor.
@@ -713,6 +762,7 @@ class Overlay(ComposableWidget):
         layer._content_widget = content_widget
         layer._passthrough = passthrough
         layer._lets_anchor_through = passthrough_rect is not None
+        layer._dismiss_on_back = dismiss_on_back
 
         # Before insertion, so OverlayAware content has its handle by first build.
         handle: OverlayHandle[Any] = OverlayHandle(overlay=self, entry=entry)
@@ -883,6 +933,7 @@ class Overlay(ComposableWidget):
         self.invalidate()
 
     def close_topmost(self) -> None:
+        """Same as :meth:`request_close_topmost`."""
         self.request_close_topmost()
 
     def close(self, value: Any = None, target: Widget | None = None) -> None:

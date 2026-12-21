@@ -64,6 +64,7 @@ class PopupBox(Widget):
         is_open: Optional["State[bool]"] = None,
         passthrough: bool = False,
         dismiss_on_outside_tap: bool | None = None,
+        dismiss_on_back: bool = True,
         anchor_passthrough: bool = False,
         target_anchor: AlignmentLike = "bottom-left",
         content_anchor: AlignmentLike = "top-left",
@@ -83,6 +84,8 @@ class PopupBox(Widget):
             passthrough: Whether input reaches the content behind the popup.
             dismiss_on_outside_tap: Whether an outside tap closes the popup.
                 ``None`` resolves to ``not passthrough``.
+            dismiss_on_back: Whether a back action, such as Esc, closes the
+                popup.
             anchor_passthrough: Whether the anchor's rect is exempted from the
                 blocking layer, so a tap there reaches the anchor instead of
                 counting as an outside tap.
@@ -107,6 +110,7 @@ class PopupBox(Widget):
         self._transition = transition
         self._passthrough = bool(passthrough)
         self._dismiss_on_outside_tap = _resolve_dismiss_on_outside_tap(self._passthrough, dismiss_on_outside_tap)
+        self._dismiss_on_back = bool(dismiss_on_back)
         self._anchor_passthrough = bool(anchor_passthrough)
 
         # Handle returned by Overlay.show(); None when the overlay is closed.
@@ -189,6 +193,7 @@ class PopupBox(Widget):
             self._content,
             passthrough=self._passthrough,
             dismiss_on_outside_tap=self._dismiss_on_outside_tap,
+            dismiss_on_back=self._dismiss_on_back,
             passthrough_rect=self._rect_provider if self._anchor_passthrough else None,
             position=position,
             transition=self._transition,
@@ -319,6 +324,7 @@ class PopupModifier(ModifierElement):
     is_open: Optional["State[bool]"] = None
     passthrough: bool = False
     dismiss_on_outside_tap: bool | None = None
+    dismiss_on_back: bool = True
     anchor_passthrough: bool = False
     target_anchor: AlignmentLike = "bottom-left"
     content_anchor: AlignmentLike = "top-left"
@@ -342,6 +348,7 @@ class PopupModifier(ModifierElement):
             is_open=self.is_open,
             passthrough=self.passthrough,
             dismiss_on_outside_tap=self.dismiss_on_outside_tap,
+            dismiss_on_back=self.dismiss_on_back,
             anchor_passthrough=self.anchor_passthrough,
             target_anchor=self.target_anchor,
             content_anchor=self.content_anchor,
@@ -360,6 +367,7 @@ def popup(
     is_open: Optional["State[bool]"] = None,
     passthrough: bool = False,
     dismiss_on_outside_tap: bool | None = None,
+    dismiss_on_back: bool = True,
     anchor_passthrough: bool = False,
     target_anchor: AlignmentLike = "bottom-left",
     content_anchor: AlignmentLike = "top-left",
@@ -394,6 +402,9 @@ def popup(
         dismiss_on_outside_tap: Whether an outside tap closes the popup.
             ``None`` (the default) resolves to ``not passthrough``, so each of
             the two legal combinations is spellable with a single flag.
+        dismiss_on_back: Whether a back action, such as Esc, closes the popup.
+            ``False`` leaves it open: the back action does nothing, or goes
+            past the popup with ``passthrough=True``.
         anchor_passthrough: The ``passthrough`` axis scoped to the anchor's
             rect: ``True`` exempts it from the blocking layer, so a tap there
             reaches the anchor instead of counting as an outside tap. Use it
@@ -449,6 +460,7 @@ def popup(
         is_open=is_open,
         passthrough=passthrough,
         dismiss_on_outside_tap=dismiss_on_outside_tap,
+        dismiss_on_back=dismiss_on_back,
         anchor_passthrough=anchor_passthrough,
         target_anchor=target_anchor,
         content_anchor=content_anchor,

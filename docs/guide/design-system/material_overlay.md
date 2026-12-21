@@ -44,10 +44,10 @@ lookup rules.
 | Shortcut | `show()` call | Scrim |
 | -------- | ------------- | ----- |
 | `dialog()` | `show(dialog, backdrop=True, dismiss_on_outside_tap=...)` | Fade |
-| `snackbar()` | `show(widget, passthrough=True, timeout=...)` | None |
+| `snackbar()` | `show(widget, passthrough=True, dismiss_on_back=False, timeout=...)` | None |
 | `side_sheet()` | `show(sheet, backdrop=True, dismiss_on_outside_tap=...)` | Fade |
 | `bottom_sheet()` | `show(sheet, backdrop=True, dismiss_on_outside_tap=...)` | Fade |
-| `loading()` | `show(widget, passthrough=True)` | None |
+| `loading()` | `show(widget, passthrough=True, dismiss_on_back=False)` | None |
 
 Every shortcut returns an `OverlayHandle`. You can await it to receive the result after the overlay closes:
 
@@ -80,6 +80,10 @@ handle = overlay.dialog(
 )
 ```
 
+For a dialog the user must answer with one of its buttons, pass
+`dismiss_on_outside_tap=False` and `dismiss_on_back=False`. A click outside and
+Esc then leave it open. The sheets take both arguments too.
+
 `backdrop=`, `position=` and `transition=` replace the MD3 scrim, place and
 transition. [Filling the window](../overlay/dialogs.md#filling-the-window) uses
 them for a dialog that fills the window.
@@ -87,6 +91,9 @@ them for a dialog that fills the window.
 ## Snackbar
 
 Displays a brief, non-blocking message at the bottom of the screen. Background interaction remains active. Automatically dismisses after `duration` seconds.
+
+Esc does not close a snackbar. With a snackbar over a dialog, Esc closes the
+dialog.
 
 ```python
 overlay.snackbar("Item deleted")
@@ -187,7 +194,14 @@ overlay.bottom_sheet(
 
 ## Loading Indicator
 
-Displays a centered loading indicator. The overlay is pass-through — background content remains visible and interactive, and there is no dismiss gesture. Use `handle.close(None)` or `while_loading()` to dismiss it.
+Displays a centered loading indicator. The overlay is pass-through — background content remains visible and interactive. Pass `passthrough=False` to block the app while the work runs.
+
+By default, neither a tap nor Esc closes the indicator. Use
+`handle.close(None)` or `while_loading()` to dismiss it.
+
+While a pass-through indicator shows, Esc still closes a dialog below it or
+goes back one screen, and on the first screen it closes the window. With
+`passthrough=False`, Esc does nothing.
 
 ### Manual Control
 
@@ -204,6 +218,24 @@ handle.close(None)
 ```python
 async with nv.Overlay.of(self).while_loading():
     await fetch_data()
+```
+
+### Cancel with Esc
+
+To let the user cancel the work, pass `dismiss_on_back=True` to `loading()`.
+Esc closes the indicator, and `await handle` returns. The work itself keeps
+running until your code stops it:
+
+```python
+async def save(self) -> None:
+    handle = nv.Overlay.of(self).loading(passthrough=False, dismiss_on_back=True)
+    work = asyncio.create_task(upload())
+    work.add_done_callback(lambda _: handle.close(None))
+    await handle  # the upload ended, or the user pressed Esc
+    if work.done():
+        self.status.value = work.result()
+    else:
+        work.cancel()
 ```
 
 ### Custom Indicator

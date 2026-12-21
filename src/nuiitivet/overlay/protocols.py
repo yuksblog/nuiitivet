@@ -30,6 +30,7 @@ class OverlayProtocol(Protocol):
         *,
         passthrough: bool = False,
         dismiss_on_outside_tap: bool = False,
+        dismiss_on_back: bool = True,
         passthrough_rect: Callable[[], tuple[float, float, float, float] | None] | None = None,
         backdrop: bool = False,
         timeout: float | None = None,

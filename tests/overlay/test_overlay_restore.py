@@ -107,7 +107,7 @@ def test_the_handle_closes_the_re_shown_dialog() -> None:
 
     handle.close("done")
 
-    assert window.overlay._top_entry() is None
+    assert window.overlay._entry_to_layer == {}
     assert handle.done()
     result = handle.result()
     assert result is not None and result.value == "done"

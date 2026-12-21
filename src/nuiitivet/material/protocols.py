@@ -40,6 +40,7 @@ class MaterialOverlayProtocol(OverlayProtocol, Protocol):
         dialog: Widget | Any,
         *,
         dismiss_on_outside_tap: bool = True,
+        dismiss_on_back: bool = True,
         backdrop: bool = True,
         position: OverlayPosition | None = None,
         transition: TransitionSpec | None = None,
@@ -63,6 +64,7 @@ class MaterialOverlayProtocol(OverlayProtocol, Protocol):
         indicator: Widget | Any | None = None,
         *,
         passthrough: bool = True,
+        dismiss_on_back: bool = False,
         backdrop: bool = False,
         position: OverlayPosition | None = None,
         transition: TransitionSpec | None = None,
@@ -88,6 +90,7 @@ class MaterialOverlayProtocol(OverlayProtocol, Protocol):
         *,
         side: Literal["right", "left"] = "right",
         dismiss_on_outside_tap: bool = True,
+        dismiss_on_back: bool = True,
         backdrop: bool = True,
         transition: TransitionSpec | None = None,
     ) -> OverlayHandle[Any]:
@@ -99,6 +102,7 @@ class MaterialOverlayProtocol(OverlayProtocol, Protocol):
         sheet: Widget | Any,
         *,
         dismiss_on_outside_tap: bool = True,
+        dismiss_on_back: bool = True,
         backdrop: bool = True,
         transition: TransitionSpec | None = None,
     ) -> OverlayHandle[Any]:
