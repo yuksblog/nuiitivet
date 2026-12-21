@@ -15,7 +15,6 @@ import pytest
 
 from nuiitivet.common.target import is_web
 from nuiitivet.observable.switched import CancelToken
-from nuiitivet.remote import function as remote_function
 from nuiitivet.remote.function import lookup
 from nuiitivet.web import server
 from nuiitivet.web.__main__ import main
@@ -328,6 +327,3 @@ def test_a_server_function_in_the_entry_script_answers_to_the_name_the_page_call
     finally:
         sys.path.remove(str(tmp_path.resolve()))
         sys.modules.pop(entry.stem, None)
-        for name, registered in list(remote_function._functions.items()):
-            if registered.fn.__module__ == entry.stem:
-                del remote_function._functions[name]
