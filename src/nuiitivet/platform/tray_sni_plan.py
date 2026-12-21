@@ -39,19 +39,22 @@ class MenuNode:
     children: Tuple["MenuNode", ...] = ()
 
 
-def plan_menu(entries: Sequence[MenuEntry]) -> Tuple[MenuNode, Dict[int, MenuEntry]]:
+def plan_menu(entries: Sequence[MenuEntry], first_id: int = ROOT_ID + 1) -> Tuple[MenuNode, Dict[int, MenuEntry]]:
     """Plan the dbusmenu tree for ``entries`` as they are now.
 
     Ids follow the tree's order, so the same tree always yields the same ids.
 
     Args:
         entries: The tray menu's top-level entries.
+        first_id: The id of the first item. A tree of other entries takes ids
+            past those of the tree before it: the desktop may still show that
+            one, and a click on it names an id.
 
     Returns:
         The root node, and the entry each action's id activates.
     """
     commands: Dict[int, MenuEntry] = {}
-    counter = [ROOT_ID]
+    counter = [first_id - 1]
     children = _plan_level(entries, commands, counter)
     return MenuNode(ROOT_ID, {"children-display": ("s", "submenu")}, children), commands
 
@@ -73,7 +76,7 @@ def _plan_level(
         }
         if entry.submenu is not None:
             properties["children-display"] = ("s", "submenu")
-            nodes.append(MenuNode(item_id, properties, _plan_level(entry.submenu, commands, counter)))
+            nodes.append(MenuNode(item_id, properties, _plan_level(entry.resolved_submenu(), commands, counter)))
             continue
         if entry.is_checkable:
             # The desktop draws a radio mark here; the other surfaces draw a check for both forms.

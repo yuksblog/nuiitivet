@@ -39,8 +39,9 @@ nv.Window(
 ```
 
 A window-level model, never built in `build()`. An entry that acts on what the
-open screen holds names an intent, and the screen handles it. Never assign
-`window.menu` in `on_mount` to reach a screen's method; write:
+open screen holds names an intent, and the screen handles it. `window.menu` is
+read-only: to add or remove entries, give `submenu` a `State` of entries
+(below); to reach a screen's method, write:
 
 ```python
 @dataclass(frozen=True)
@@ -59,9 +60,17 @@ pass `scope=nv.ShortcutScope.FOCUS`; never keep an "active pane" `State` for it.
 take `State`s. One choice out of several is a radio group,
 `nv.MenuEntry("Small", group=size, option="small")` per option, never one
 `checked` State per entry rewritten in `on_select`. `shortcut` also fires
-window-wide, so never duplicate it with `key_shortcut`. Replace the bar with
-`window.menu = ...`; `nv.MenuBarArea()` relocates it. A window opened without `menu=` draws a later `window.menu`
-only inside a mounted `nv.MenuBarArea()`, on every platform but macOS.
+window-wide, so never duplicate it with `key_shortcut`. `nv.MenuBarArea()`
+relocates the bar.
+
+Entries that come and go are a `State` of entries, mapped from the app's own
+list. `submenu`, `nv.MenuBar` and `nv.TrayIcon(menu=...)` take one:
+
+```python
+nv.MenuEntry("Open Recent", submenu=state.recent.map(
+    lambda paths: [nv.MenuEntry(p, on_select=lambda p=p: state.open(p)) for p in paths]
+))
+```
 
 ## App icon
 

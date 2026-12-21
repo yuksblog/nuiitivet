@@ -8,8 +8,8 @@ or policy of its own. It never affects the App's exit policy; a resident app
 declares ``ExitPolicy.EXPLICIT`` itself.
 
 The menu reuses :class:`~nuiitivet.menus.MenuEntry`, so State
-``label`` / ``enabled`` / check changes propagate live to the native menu, the
-same as the menu bar. Install success is queryable through
+``label`` / ``enabled`` / check changes, and a State of entries, propagate live
+to the native menu, the same as the menu bar. Install success is queryable through
 :attr:`TrayIcon.installed`; a failure never takes the app down (the
 ``Desktop.notify`` policy: log once, stay up) — apps that treat the tray as
 essential read ``installed`` and decide for themselves.
@@ -21,10 +21,11 @@ import logging
 import sys
 import weakref
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Optional, Sequence, Tuple, Union
+from typing import TYPE_CHECKING, Any, Optional, Tuple, Union
 
 from nuiitivet.common.logging_once import exception_once, warning_once
 from nuiitivet.menus import MenuEntry, MenuRole, StrOrState
+from nuiitivet.menus.model import EntriesOrState, hold_entries, read_entries
 from nuiitivet.observable import State, StateBase
 from nuiitivet.widgeting.callbacks import VoidCallback, invoke_event_handler
 
@@ -44,7 +45,7 @@ class TrayIcon:
         *,
         icon: Optional[Union[str, Path]] = None,
         tooltip: StrOrState = "",
-        menu: Optional[Sequence[MenuEntry]] = None,
+        menu: Optional[EntriesOrState] = None,
         on_activate: Optional[VoidCallback] = None,
         dock_visibility: str = "always",
     ) -> None:
@@ -59,7 +60,7 @@ class TrayIcon:
             tooltip: Hover text; a plain string or a State of one.
             menu: The tray menu as :class:`MenuEntry` entries — actions,
                 separators, submenus and checkable items, exactly as in the menu
-                bar. ``MenuEntry.quit()`` works (a resident app should include
+                bar; a sequence, or a State of one. ``MenuEntry.quit()`` works (a resident app should include
                 it: while no window is visible the tray menu is the only exit
                 path). Window-scoped standard items (close/minimize/...) have no
                 target window here and are ignored with a warning.
@@ -76,10 +77,8 @@ class TrayIcon:
                 Windows/Linux, where the taskbar entry follows window visibility
                 by itself.
         """
-        entries: Tuple[MenuEntry, ...] = tuple(menu) if menu is not None else ()
-        for entry in entries:
-            if not isinstance(entry, MenuEntry):
-                raise TypeError("TrayIcon menu entries must be MenuEntry instances.")
+        source: EntriesOrState = hold_entries(menu) if menu is not None else ()
+        entries = read_entries(source, "TrayIcon menu entries")
         if MenuEntry.tree_intents(entries):
             raise ValueError("A TrayIcon menu belongs to no window, so its entries take on_select, not intent.")
         if dock_visibility not in _DOCK_VISIBILITIES:
@@ -88,7 +87,7 @@ class TrayIcon:
             )
         self._icon_path: Optional[Path] = Path(icon) if icon is not None else None
         self._tooltip = tooltip
-        self._menu = entries
+        self._menu = source
         self._on_activate = on_activate
         self._dock_visibility = dock_visibility
         self._installed = State(False)
@@ -109,8 +108,13 @@ class TrayIcon:
 
     @property
     def menu(self) -> Tuple[MenuEntry, ...]:
-        """The tray menu entries (empty when no menu was given)."""
-        return self._menu
+        """The tray menu entries now (empty when no menu was given)."""
+        return read_entries(self._menu, "TrayIcon menu entries")
+
+    @property
+    def _has_menu(self) -> bool:
+        """Whether a menu was given: a State counts while it holds no entries."""
+        return isinstance(self._menu, StateBase) or bool(self._menu)
 
     @property
     def dock_visibility(self) -> str:
@@ -217,6 +221,14 @@ class TrayIcon:
         Mirrors ``MenuBarController.activate`` minus the window scope: update
         the check, route ``QUIT`` to ``app.exit()``, run ``on_select``.
         """
+        if item.intent is not None:
+            warning_once(
+                logger,
+                "tray_intent",
+                "A TrayIcon menu belongs to no window, so the intent of %r is ignored; use on_select.",
+                item.resolved_label(),
+            )
+            return
         item.apply_check()
         if item.role is MenuRole.QUIT:
             app = self._app_ref() if self._app_ref is not None else None

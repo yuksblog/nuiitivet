@@ -72,13 +72,12 @@ content closes its own window:
 nv.Button("Done", on_click=lambda: nv.Window.of(self).close())
 ```
 
-The menu bar is per window too: `Window(menu=...)` (and `window.menu = ...`
-for wholesale replacement). On macOS, where the menu renders on the global
-bar, the bar follows the **focused** window; a window with `menu=None`
-shows the main window's menu, so a single-menu app needs no per-window
-declarations. Close and the other window items act on the focused window. An
-entry with an [`intent`](menu_bar.md#acting-on-the-screen) goes to the focused window first, then to the main
-window.
+The menu bar is per window too: `Window(menu=...)`. On macOS, where the menu
+renders on the global bar, the bar follows the **focused** window; a window
+with `menu=None` shows the main window's menu, so a single-menu app needs no
+per-window declarations. Close and the other window items act on the focused
+window. An entry with an [`intent`](menu_bar.md#acting-on-the-screen) goes to the focused window first, then
+to the main window.
 
 ## Parent, child, modal
 

@@ -13,16 +13,19 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Callable, Optional, Sequence, Tuple, TypeVar, Union
+from typing import Any, Callable, Iterator, Optional, Sequence, Tuple, TypeVar, Union, cast
 
 from nuiitivet.common.target import is_macos, is_web
 from nuiitivet.input.shortcut import Shortcut, ShortcutLike, to_shortcut
 from nuiitivet.observable import MutableStateBase, ReadOnlyStateProtocol, StateBase
+from nuiitivet.observable.wrapper import _untracked
 from nuiitivet.widgeting.callbacks import VoidCallback
 
 #: A property that is either a plain value or a State of it.
 StrOrState = Union[str, StateBase[str]]
 BoolOrState = Union[bool, StateBase[bool]]
+#: The entries of a menu: a sequence, or a State of one.
+EntriesOrState = Union[Sequence["MenuEntry"], ReadOnlyStateProtocol[Sequence["MenuEntry"]]]
 
 _T = TypeVar("_T")
 
@@ -39,6 +42,28 @@ def read_value(value):
     if isinstance(value, StateBase):
         return value.value
     return value
+
+
+def hold_entries(entries: EntriesOrState) -> EntriesOrState:
+    """``entries`` as a model keeps them: a State as it is, a sequence as a tuple of its own."""
+    return entries if isinstance(entries, StateBase) else tuple(cast(Sequence["MenuEntry"], entries))
+
+
+def read_entries(entries: EntriesOrState, owner: str) -> Tuple["MenuEntry", ...]:
+    """The entries ``entries`` holds now.
+
+    Args:
+        entries: A sequence, or a State of one.
+        owner: What the entries belong to, for the message of the error.
+
+    Raises:
+        TypeError: If one of them is not a MenuEntry.
+    """
+    current: Tuple[MenuEntry, ...] = tuple(read_value(entries))
+    for entry in current:
+        if not isinstance(entry, MenuEntry):
+            raise TypeError(f"{owner} must be MenuEntry instances, got {type(entry).__name__}.")
+    return current
 
 
 class MenuRole(Enum):
@@ -91,8 +116,8 @@ class MenuEntry:
     - **Radio**: ``MenuEntry("Small", group=size, option="small")``; the
       entries given the same ``group`` State show exactly one check.
 
-    ``label``, ``enabled`` and the check propagate live to whichever surface
-    renders the model.
+    ``label``, ``enabled``, the check and a ``submenu`` given as a State
+    propagate live to whichever surface renders the model.
     """
 
     label: StrOrState
@@ -103,7 +128,7 @@ class MenuEntry:
     checked: Optional[MutableStateBase[bool]]
     group: Optional[ReadOnlyStateProtocol[Any]]
     option: object
-    submenu: Optional[Tuple["MenuEntry", ...]]
+    submenu: Optional[EntriesOrState]
     role: MenuRole
     is_separator: bool
 
@@ -118,7 +143,7 @@ class MenuEntry:
         checked: Optional[MutableStateBase[bool]] = None,
         group: Optional[ReadOnlyStateProtocol[_T]] = None,
         option: _T = _NO_OPTION,
-        submenu: Optional[Sequence["MenuEntry"]] = None,
+        submenu: Optional[EntriesOrState] = None,
         _role: MenuRole = MenuRole.NONE,
         _separator: bool = False,
     ) -> None:
@@ -151,12 +176,15 @@ class MenuEntry:
                 ``on_select``.
             option: The choice this radio entry stands for. Required with
                 ``group``. Reads ``None`` on an entry that is not a radio entry.
-            submenu: Child entries. Mutually exclusive with ``on_select`` /
-                ``intent`` / ``shortcut`` / ``checked`` / ``group``.
+            submenu: Child entries; a sequence, or a State of one that adds
+                and removes them. The entry is disabled while there are none.
+                Mutually exclusive with ``on_select`` / ``intent`` /
+                ``shortcut`` / ``checked`` / ``group``.
 
         Raises:
             ValueError: If the combination of arguments is invalid.
-            TypeError: If ``group`` is not a State, or ``intent`` is a class.
+            TypeError: If ``group`` is not a State, ``intent`` is a class, or
+                a child is not a MenuEntry.
         """
         if isinstance(intent, type):
             raise TypeError(f"MenuEntry intent takes an instance: write {intent.__name__}(), not {intent.__name__}.")
@@ -170,7 +198,7 @@ class MenuEntry:
             raise TypeError(f"MenuEntry group must be a State, got {type(group).__name__}")
         self.group = group
         self.option = option
-        self.submenu = tuple(submenu) if submenu is not None else None
+        self.submenu = hold_entries(submenu) if submenu is not None else None
         self.role = _role
         self.is_separator = bool(_separator)
         self._validate()
@@ -213,9 +241,8 @@ class MenuEntry:
                 )
             if self.role is not MenuRole.NONE:
                 raise ValueError("A submenu MenuEntry cannot be a standard item.")
-            for child in self.submenu:
-                if not isinstance(child, MenuEntry):
-                    raise TypeError("submenu entries must be MenuEntry instances.")
+            # Untracked: a map() that makes this entry must not run again when the submenu's State changes.
+            _untracked(self.resolved_submenu)
             return
 
         has_action = (
@@ -238,8 +265,15 @@ class MenuEntry:
         return str(read_value(self.label))
 
     def resolved_enabled(self) -> bool:
-        """The current enabled state (reads the State if there is one)."""
-        return bool(read_value(self.enabled))
+        """The current enabled state (reads the State if there is one).
+
+        An entry whose submenu holds no entries is disabled.
+        """
+        return bool(read_value(self.enabled)) and (self.submenu is None or bool(self.resolved_submenu()))
+
+    def resolved_submenu(self) -> Tuple["MenuEntry", ...]:
+        """The child entries now (reads the State if there is one); empty for an entry with no submenu."""
+        return read_entries(self.submenu, "submenu entries") if self.submenu is not None else ()
 
     @property
     def is_checkable(self) -> bool:
@@ -263,20 +297,14 @@ class MenuEntry:
         )
 
     def live_states(self) -> Tuple[StateBase[Any], ...]:
-        """The States whose change alters how the entry renders: label, enabled, check."""
+        """The States whose change alters how the entry itself renders: label, enabled, check."""
         props = (self.label, self.enabled, self.checked, self.group)
         return tuple(prop for prop in props if isinstance(prop, StateBase))
 
     @staticmethod
     def tree_intents(entries: Sequence["MenuEntry"]) -> Tuple[object, ...]:
         """The intents of the entries under ``entries``, submenus included."""
-        found: list[object] = []
-        for entry in entries:
-            if entry.intent is not None:
-                found.append(entry.intent)
-            if entry.submenu is not None:
-                found.extend(MenuEntry.tree_intents(entry.submenu))
-        return tuple(found)
+        return tuple(entry.intent for entry in MenuEntry.walk(entries) if entry.intent is not None)
 
     @staticmethod
     def tree_live_states(entries: Sequence["MenuEntry"]) -> Tuple[StateBase[Any], ...]:
@@ -285,17 +313,25 @@ class MenuEntry:
         The radio entries of a group share one State; a surface that redraws
         the whole menu on a change subscribes to it once.
         """
-        found: dict[int, StateBase[Any]] = {}
-
-        def walk(level: Sequence["MenuEntry"]) -> None:
-            for entry in level:
-                for state in entry.live_states():
-                    found.setdefault(id(state), state)
-                if entry.submenu is not None:
-                    walk(entry.submenu)
-
-        walk(entries)
+        found = {id(state): state for entry in MenuEntry.walk(entries) for state in entry.live_states()}
         return tuple(found.values())
+
+    @staticmethod
+    def tree_entry_lists(entries: EntriesOrState) -> Tuple[StateBase[Any], ...]:
+        """The States that add and remove entries under ``entries``, itself included, each State once.
+
+        A change of one of them may put others in the tree: ask again after it.
+        """
+        lists = [entries, *(entry.submenu for entry in MenuEntry.walk(read_entries(entries, "menu entries")))]
+        found = {id(value): value for value in lists if isinstance(value, StateBase)}
+        return tuple(found.values())
+
+    @staticmethod
+    def walk(entries: Sequence["MenuEntry"]) -> Iterator["MenuEntry"]:
+        """Every entry under ``entries`` as they are now, submenus included, in tree order."""
+        for entry in entries:
+            yield entry
+            yield from MenuEntry.walk(entry.resolved_submenu())
 
     def apply_check(self) -> None:
         """Update the check for an activation, before ``on_select`` runs.

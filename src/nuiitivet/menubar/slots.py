@@ -77,7 +77,7 @@ class MenuBarSlotBase(ComposableWidget):
         super().on_unmount()
 
     def menubar_changed(self, *, active: bool, model: Optional[MenuBar]) -> None:
-        """Called by the controller when the model or the active slot changed."""
+        """Called by the controller as the active slot changes, with the window's model."""
         if active == self._active and model is self._model:
             return
         self._active = active
@@ -101,9 +101,7 @@ class MenuBarArea(MenuBarSlotBase):
     shortcuts are unaffected by placement.
 
     With no menu registered it renders nothing, so conditional menus are fine.
-    A window opened without a menu has no default spot, so a menu assigned to
-    it later renders only in a ``MenuBarArea``. If several ``MenuBarArea``
-    widgets are mounted at once, only the first one
+    If several ``MenuBarArea`` widgets are mounted at once, only the first one
     renders (a warning is logged).
 
     On macOS the menu goes to the global menu bar (``NSMenu``) and the area

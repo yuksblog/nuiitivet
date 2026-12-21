@@ -101,15 +101,35 @@ Do not also register the same gesture with `key_shortcut()` — the menu item
 `label` and `enabled` accept a `State` and update the rendered menu
 live.
 
-Structure is not observable. To add or remove items, assign a whole new
-model — item properties keep updating live in between:
+## Adding and removing entries
+
+An Open Recent menu lists the files the user opened last, so its entries
+change while the app runs. Give `submenu` a `State` of entries. `map()` makes
+the entries from the list your app keeps:
 
 ```python
-nv.Window.of(self).menu = nv.MenuBar([...])
+self.recent = nv.State(["report.txt"])  # in EditorState
+
+nv.MenuEntry("Open Recent", submenu=state.recent.map(
+    lambda paths: [
+        # path=path: each entry opens its own file, not the last one of the list.
+        nv.MenuEntry(path, on_select=lambda path=path: state.open_recent(path))
+        for path in paths
+    ],
+))
 ```
 
-A window opened without `menu=` shows an assigned menu only in a mounted
-`MenuBarArea` (see [If a menu assigned later does not show](#if-a-menu-assigned-later-does-not-show)).
+Assign a new list when the user opens a file. The menu shows it at once, and
+on macOS a menu that is open shows it the next time it opens:
+
+```python
+self.recent.value = ["notes.txt", *self.recent.value]
+```
+
+Open Recent is greyed out while the list is empty.
+
+`nv.MenuBar` takes a `State` of entries too, for whole menus that come and
+go. On Windows and Linux, the bar takes no space while it has no entries.
 
 ## Check marks
 
@@ -247,18 +267,6 @@ A mounted `MenuBarArea` suppresses the automatic insertion; the model stays
 on the window either way, so menus, callbacks and shortcuts are unaffected by
 placement. An area with no registered menu renders nothing. With two areas
 mounted at once, only the first one renders. A warning is logged.
-
-### If a menu assigned later does not show
-
-A window opened without `menu=` shows no bar for a menu assigned later. A
-warning in the log names the missing `MenuBarArea`. Mount one where the bar
-should be:
-
-```python
-nv.Column([nv.MenuBarArea(), content])
-```
-
-On macOS the menu shows in the global menu bar, with or without the area.
 
 ## Keyboard
 

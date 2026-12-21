@@ -18,9 +18,9 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from nuiitivet.common.logging_once import exception_once
 from nuiitivet.input.codes import MOD_ALT, MOD_CTRL, MOD_META, MOD_SHIFT, resolve_modifiers
 from nuiitivet.input.shortcut import Shortcut
-from nuiitivet.observable import runtime
+from nuiitivet.observable import Disposable, StateBase, runtime
 
-from .model import EntryReader, MenuEntry
+from .model import EntriesOrState, EntryReader, MenuEntry, read_entries
 
 logger = logging.getLogger(__name__)
 
@@ -89,13 +89,27 @@ def key_equivalent(shortcut: Shortcut) -> Tuple[str, int]:
     return "", 0
 
 
+class _Level:
+    """What the items of one ``NSMenu`` need for as long as they are in it."""
+
+    def __init__(self) -> None:
+        self.live = True
+        self.tags: List[int] = []
+        self.subscriptions: List[Disposable] = []
+        #: Python-side references to the items, so nothing is collected while
+        #: AppKit still points at it.
+        self.retained: List[Any] = []
+        self.submenus: List[_Level] = []
+
+
 class NSMenuBuilder:
     """Builds native ``NSMenu`` trees from :class:`MenuEntry` entries.
 
     Owns everything a native menu needs beyond the model: the Objective-C
     action target, Python-side references keeping AppKit objects alive, and
     the subscriptions syncing State ``label`` / ``enabled`` / check
-    changes into the items. Shared by the global menu bar bridge and the tray
+    changes into the items, and filling a menu again when a State of its
+    entries changes. Shared by the global menu bar bridge and the tray
     icon so every native surface renders the model identically. ``activate``
     receives the :class:`MenuEntry` whose ``NSMenuItem`` fired, on the main
     thread. ``read`` says what an item shows. An entry with an intent has no
@@ -109,51 +123,82 @@ class NSMenuBuilder:
     ) -> None:
         self._activate = activate
         self._read = read
-        self._actions: List[MenuEntry] = []
-        self._subscriptions: List[Any] = []
-        #: Python-side references to every ObjC object we created, so nothing
-        #: is collected while AppKit still points at it.
-        self._retained: List[Any] = []
+        #: The entry of each item that fires, by the item's tag.
+        self._actions: Dict[int, MenuEntry] = {}
+        self._next_tag = 0
+        self._root = _Level()
         self._target: Any = None
 
-    def new_menu(self, title: str, entries: Sequence[MenuEntry]) -> Any:
-        """Create an ``NSMenu`` titled ``title`` holding ``entries``."""
+    def new_menu(self, title: str, entries: EntriesOrState) -> Any:
+        """Create an ``NSMenu`` titled ``title`` holding ``entries``, and following them if they are a State."""
+        return self._new_menu(title, entries, self._root)
+
+    def _new_menu(self, title: str, entries: EntriesOrState, parent: _Level) -> Any:
         from pyglet.libs.darwin.cocoapy import ObjCClass, get_NSString
 
-        NSMenu = ObjCClass("NSMenu")
-        menu = NSMenu.alloc().initWithTitle_(get_NSString(title))
-        menu.setAutoenablesItems_(_asks_before_use(entries))
-        self._retained.append(menu)
-        self.fill_menu(menu, entries)
+        menu = ObjCClass("NSMenu").alloc().initWithTitle_(get_NSString(title))
+        parent.retained.append(menu)
+        level = _Level()
+        parent.submenus.append(level)
+        self._fill(menu, read_entries(entries, "menu entries"), level)
+        if isinstance(entries, StateBase):
+            parent.subscriptions.append(entries.subscribe(self._refiller(menu, entries, level)))
         return menu
+
+    def _refiller(self, menu: Any, entries: EntriesOrState, level: _Level) -> Callable[[Any], None]:
+        """A State callback that fills ``menu`` again on the next clock tick, which runs on the main thread."""
+
+        def refill(_dt: float = 0.0) -> None:
+            if not level.live:
+                return
+            try:
+                current = read_entries(entries, "menu entries")
+                for _entry in MenuEntry.walk(current):  # An invalid submenu raises here, with the old items in place.
+                    pass
+                menu.removeAllItems()
+                self._empty(level)
+                self._fill(menu, current, level)
+            except Exception:
+                exception_once(logger, "nsmenu_refill_exc", "Filling a menu again raised")
+
+        def on_change(_value: Any) -> None:
+            runtime.clock.schedule_once(refill, 0.0)
+
+        return on_change
+
+    def _empty(self, level: _Level) -> None:
+        """Drop what the items of ``level`` needed."""
+        for submenu in level.submenus:
+            submenu.live = False
+            self._empty(submenu)
+        for subscription in level.subscriptions:
+            subscription.dispose()
+        for tag in level.tags:
+            self._actions.pop(tag, None)
+        level.submenus, level.subscriptions, level.tags, level.retained = [], [], [], []
 
     def retain(self, *objs: Any) -> None:
         """Keep Python-side references alive for the builder's lifetime."""
-        self._retained.extend(objs)
+        self._root.retained.extend(objs)
 
     def dispose(self) -> None:
         """Drop subscriptions and references; menus stay until replaced."""
-        subscriptions, self._subscriptions = self._subscriptions, []
-        for subscription in subscriptions:
-            dispose = getattr(subscription, "dispose", None)
-            if callable(dispose):
-                dispose()
-        self._actions = []
-        self._retained = []
+        self._empty(self._root)
         self._target = None
 
     def _activated(self, tag: int) -> None:
         """An ``NSMenuItem`` fired (click or key equivalent)."""
-        if 0 <= tag < len(self._actions):
-            self._activate(self._actions[tag])
+        entry = self._actions.get(tag)
+        if entry is not None:
+            self._activate(entry)
 
     def _validate(self, ns_item: Any) -> bool:
         """AppKit is about to use ``ns_item``: bring it up to date and say if it is enabled."""
-        tag = int(ns_item.tag())
-        if not 0 <= tag < len(self._actions):
+        entry = self._actions.get(int(ns_item.tag()))
+        if entry is None:
             return True
-        self._show(self._actions[tag], ns_item)
-        return self._read(self._actions[tag]).enabled
+        self._show(entry, ns_item)
+        return self._read(entry).enabled
 
     def _show(self, entry: MenuEntry, ns_item: Any) -> None:
         """Give ``ns_item`` the label, the enabled state and the check of ``entry``."""
@@ -165,11 +210,11 @@ class NSMenuBuilder:
         if entry.submenu is None:
             ns_item.setState_(1 if state.checked else 0)
 
-    def fill_menu(self, ns_menu: Any, entries: Sequence[MenuEntry]) -> None:
-        """Append ``entries`` (actions, separators, nested submenus) to ``ns_menu``."""
+    def _fill(self, ns_menu: Any, entries: Sequence[MenuEntry], level: _Level) -> None:
+        """Append ``entries`` (actions, separators, nested submenus) to the empty ``ns_menu``."""
         from pyglet.libs.darwin.cocoapy import ObjCClass, get_NSString, get_selector
 
-        NSMenu = ObjCClass("NSMenu")
+        ns_menu.setAutoenablesItems_(_asks_before_use(entries))
         NSMenuItem = ObjCClass("NSMenuItem")
 
         for entry in entries:
@@ -181,14 +226,11 @@ class NSMenuBuilder:
                 holder = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
                     get_NSString(entry.resolved_label()), None, get_NSString("")
                 )
-                nested = NSMenu.alloc().initWithTitle_(get_NSString(entry.resolved_label()))
-                nested.setAutoenablesItems_(_asks_before_use(entry.submenu))
-                self._retained.extend((holder, nested))
+                level.retained.append(holder)
+                holder.setSubmenu_(self._new_menu(entry.resolved_label(), entry.submenu, level))
                 holder.setEnabled_(entry.resolved_enabled())
-                self.fill_menu(nested, entry.submenu)
-                holder.setSubmenu_(nested)
                 ns_menu.addItem_(holder)
-                self._observe(entry, holder)
+                self._observe(entry, holder, level)
                 continue
 
             key, mask = ("", 0)
@@ -199,17 +241,19 @@ class NSMenuBuilder:
                 get_selector("nuiitivetMenuAction:"),
                 get_NSString(key),
             )
-            self._retained.append(ns_item)
+            level.retained.append(ns_item)
             if mask:
                 ns_item.setKeyEquivalentModifierMask_(mask)
             ns_item.setTarget_(self._ensure_target())
-            ns_item.setTag_(len(self._actions))
-            self._actions.append(entry)
+            tag, self._next_tag = self._next_tag, self._next_tag + 1
+            ns_item.setTag_(tag)
+            level.tags.append(tag)
+            self._actions[tag] = entry
             self._show(entry, ns_item)
             ns_menu.addItem_(ns_item)
-            self._observe(entry, ns_item)
+            self._observe(entry, ns_item, level)
 
-    def _observe(self, entry: MenuEntry, ns_item: Any) -> None:
+    def _observe(self, entry: MenuEntry, ns_item: Any, level: _Level) -> None:
         """Wire the entry's State properties to the NSMenuItem's setters.
 
         States may fire off the UI thread; the setter is applied on the
@@ -225,15 +269,18 @@ class NSMenuBuilder:
         def on_change(_value: Any) -> None:
             runtime.clock.schedule_once(apply, 0.0)
 
-        for prop in entry.live_states():
-            self._subscriptions.append(prop.subscribe(on_change))
+        states = list(entry.live_states())
+        if isinstance(entry.submenu, StateBase):
+            states.append(entry.submenu)  # An entry with nothing in its submenu is disabled.
+        for state in states:
+            level.subscriptions.append(state.subscribe(on_change))
 
     def _ensure_target(self) -> Any:
         if self._target is None:
             target_class = _menu_target_class()
             self._target = target_class.alloc().init()
             self._target._builder = self  # read by nuiitivetMenuAction_
-            self._retained.append(self._target)
+            self._root.retained.append(self._target)
         return self._target
 
 

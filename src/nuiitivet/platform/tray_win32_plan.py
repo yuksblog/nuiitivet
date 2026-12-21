@@ -66,7 +66,7 @@ def _plan_level(entries: Sequence[MenuEntry], commands: Dict[int, MenuEntry]) ->
         label = entry.resolved_label().replace("&", "&&")
         flags = MF_STRING if entry.resolved_enabled() else MF_STRING | MF_GRAYED
         if entry.submenu is not None:
-            children = _plan_level(entry.submenu, commands)
+            children = _plan_level(entry.resolved_submenu(), commands)
             items.append(MenuItemPlan(label, flags | MF_POPUP, children=children))
             continue
         if entry.resolved_checked():

@@ -265,26 +265,13 @@ class Window:
 
     @property
     def menu(self) -> "MenuBar | None":
-        """The registered application menu bar model, or ``None``.
+        """The menu bar model the window was made with, or ``None``.
 
-        Assigning replaces the model wholesale and rebuilds the rendered bar;
-        item *properties* (label / enabled / the check) may be States and
-        propagate live without replacement.
-
-        A window opened without a menu has no default bar. A model assigned
-        to it later renders in-app only inside a mounted ``MenuBarArea``;
-        without one a warning is logged. The macOS global bar shows it either
-        way.
+        It stays the same for the window's life. Its entries change through the
+        States given to :class:`~nuiitivet.menubar.MenuBar` and
+        :class:`~nuiitivet.menus.MenuEntry`.
         """
         return self._menubar_controller.model
-
-    @menu.setter
-    def menu(self, model: "MenuBar | None") -> None:
-        self._menubar_controller.set_model(model)
-        # Before open() the default slot is still to be inserted. A root mount
-        # checks once it has finished.
-        if self._lifecycle_state == "open" and not self._mounting_root:
-            self._menubar_controller.warn_if_unshown_soon()
 
     def _on_window_created(self) -> None:
         """Backend hook: the OS window exists now.
@@ -576,8 +563,8 @@ class Window:
                 accidental first click could commit something. No effect
                 on other platforms — they always deliver the click.
             menu: The menu bar model (:class:`~nuiitivet.menubar.MenuBar`),
-                or ``None`` for no menu bar. Replace it wholesale via
-                ``window.menu = ...``.
+                or ``None`` for no menu bar. A State given to it or to an
+                entry's ``submenu`` adds and removes entries.
             parent: The parent window, or ``None`` for a top-level window.
                 A child stacks with its parent and closes when it closes.
             modal: Whether this window blocks input to its parent chain
@@ -688,13 +675,11 @@ class Window:
 
         # Menu bar: the controller owns the registered model and the slots
         # rendering it. The default slot is inserted below the chrome (see
-        # :meth:`_wrap_with_chrome_and_scope`) only when the window holds a menu
-        # as its tree is built; a MenuBarArea in the tree takes over regardless.
+        # :meth:`_wrap_with_chrome_and_scope`) only in a window with a menu; a
+        # MenuBarArea in the tree takes over regardless.
         from nuiitivet.menubar.controller import MenuBarController
 
         self._menubar_controller: MenuBarController = MenuBarController(self, menu)
-        # True while open() or a hot reload mounts the root.
-        self._mounting_root = False
 
         # Provisional window size. An ``auto`` dimension is resolved at the end
         # of :meth:`open`, once the tree is mounted and can be measured against
@@ -1161,14 +1146,10 @@ class Window:
         # Mounting comes after every attribute a lifecycle hook might touch is
         # initialized (see ``__init__``): ``mount()`` runs on_mount for the
         # whole tree, and that user code can call straight back into the Window.
-        self._mounting_root = True
         try:
             root.mount(self)
         except Exception:
             exception_once(logger, "window_open_root_mount_exc", "root.mount(self) raised while opening a window")
-        finally:
-            self._mounting_root = False
-        self._menubar_controller.warn_if_unshown()
 
         width_sizing = parse_window_sizing(self._width_spec)
         height_sizing = parse_window_sizing(self._height_spec)
@@ -2915,14 +2896,10 @@ class Window:
         self.root = new_root
         self._navigator = content.navigator
         self._overlay = content.overlay
-        self._mounting_root = True
         try:
             new_root.mount(self)
         except Exception:
             exception_once(logger, "app_reload_mount_exc", "new root.mount() raised")
-        finally:
-            self._mounting_root = False
-        self._menubar_controller.warn_if_unshown()
 
         self._last_layout_size = None
         self._paint_dirty = True

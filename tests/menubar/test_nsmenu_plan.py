@@ -119,10 +119,3 @@ def test_native_bridge_collapses_in_app_slots(nuiitivet_app) -> None:
     app.settle()
     assert app.query(label="File") is None
     assert stub.installed == [model]
-
-    # Replacement reaches the bridge instead of any slot.
-    new_model = MenuBar([MenuEntry("View", submenu=[MenuEntry("Zoom", on_select=lambda: None)])])
-    app.window.menu = new_model
-    app.settle()
-    assert stub.installed == [model, new_model]
-    assert app.query(label="View") is None

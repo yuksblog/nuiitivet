@@ -66,8 +66,8 @@ or the global bar's key equivalents.
 - `MenuBarController.contains` is true of a widget of the in-app bar, or of
   its open menu, before the widget takes the focus.
 - A subscription that the surface or `NSMenuBuilder` makes to a `State` of
-  an entry, or of its intent's handler, is disposed when its menu stops
-  showing the entry.
+  an entry, its `submenu` included, or of its intent's handler is disposed
+  when its menu stops showing the entry.
 - Neither the surface nor `NSMenuBuilder` stores anything on a
   `MenuEntry`.
 - `MenuBarController` holds its window by a weak reference.
@@ -76,7 +76,7 @@ or the global bar's key equivalents.
 - `App._menubar_focus_coordinator` is written by
   `MenuBarFocusCoordinator.attach` alone.
 - Every AppKit object that `NSMenuBridge` or `NSMenuBuilder` allocates is
-  held by the builder until the builder is disposed.
+  held by the builder until it leaves its menu or the builder is disposed.
 - `NSMenuBridge` and `NSMenuBuilder` call AppKit on the UI thread only.
 - `menubar/nsmenu.py` and `menus/nsmenu.py` import `cocoapy` only inside
   a call.
