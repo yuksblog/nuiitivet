@@ -38,7 +38,8 @@ class MenuStyle:
     trailing_text_color: ColorSpec = ColorRole.ON_SURFACE_VARIANT
     disabled_color: ColorSpec = ColorRole.ON_SURFACE
 
-    state_layer_color: ColorSpec = ColorRole.ON_SURFACE
+    # ``None`` is the item's text color: ``selected_foreground`` when selected, else ``label_color``.
+    state_layer_color: ColorSpec | None = None
     hover_alpha: float = 0.08
     focus_alpha: float = 0.1
     pressed_alpha: float = 0.1
@@ -75,7 +76,7 @@ class MenuStyle:
             label_color=ColorRole.ON_TERTIARY_CONTAINER,
             icon_color=ColorRole.ON_TERTIARY_CONTAINER,
             trailing_text_color=ColorRole.ON_TERTIARY_CONTAINER,
-            state_layer_color=ColorRole.ON_TERTIARY_CONTAINER,
+            disabled_color=ColorRole.ON_TERTIARY_CONTAINER,
             selected_background=ColorRole.TERTIARY,
             selected_foreground=ColorRole.ON_TERTIARY,
             selected_disabled_background_opacity=None,

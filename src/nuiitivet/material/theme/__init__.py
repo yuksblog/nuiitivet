@@ -8,8 +8,12 @@ from .theme_data import MaterialThemeData
 from .material_theme import MaterialThemeFactory
 from .scheme_variant import (
     DEFAULT_CONTRAST_LEVEL,
+    DEFAULT_SPEC,
     DEFAULT_VARIANT,
+    SchemeSpec,
+    SchemeSpecLike,
     SchemeVariant,
+    SchemeVariantLike,
 )
 
 __all__ = [
@@ -18,7 +22,11 @@ __all__ = [
     "FormFactorLike",
     "MaterialThemeData",
     "MaterialThemeFactory",
+    "SchemeSpec",
+    "SchemeSpecLike",
     "SchemeVariant",
+    "SchemeVariantLike",
+    "DEFAULT_SPEC",
     "DEFAULT_VARIANT",
     "DEFAULT_CONTRAST_LEVEL",
 ]

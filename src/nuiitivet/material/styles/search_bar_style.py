@@ -67,7 +67,9 @@ class SearchBarStyle:
 
     # Cursor & selection
     cursor_color: ColorSpec = ColorRole.PRIMARY
-    selection_color: ColorSpec = ColorRole.PRIMARY_CONTAINER
+    # MD3 names no role for selected text. Behind ON_SURFACE text, PRIMARY at 30% keeps at least 3:1
+    # in every scheme; PRIMARY_CONTAINER does not.
+    selection_color: ColorSpec = (ColorRole.PRIMARY, 0.3)
 
     # State layer / focus indicator
     state_layer_color: ColorSpec = ColorRole.ON_SURFACE

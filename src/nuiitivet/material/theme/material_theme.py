@@ -14,8 +14,10 @@ from nuiitivet.material.theme.theme_data import MaterialThemeData
 from nuiitivet.material.theme.palette import from_seed
 from nuiitivet.material.theme.scheme_variant import (
     DEFAULT_CONTRAST_LEVEL,
+    DEFAULT_SPEC,
     DEFAULT_VARIANT,
-    SchemeVariant,
+    SchemeSpecLike,
+    SchemeVariantLike,
 )
 
 
@@ -82,19 +84,30 @@ class MaterialThemeFactory:
         mode: str = "light",
         name: str = "",
         *,
-        variant: SchemeVariant = DEFAULT_VARIANT,
+        variant: SchemeVariantLike = DEFAULT_VARIANT,
         contrast_level: float = DEFAULT_CONTRAST_LEVEL,
+        spec: SchemeSpecLike = DEFAULT_SPEC,
         form_factor: Optional[FormFactorLike] = None,
     ) -> Theme:
         """Create a Material theme from a seed color.
 
-        `variant` and `contrast_level` default to the Material 3 defaults; see
-        `nuiitivet.material.theme.palette.from_seed`.
+        `variant` derives the colors from the seed: `"tonal_spot"`,
+        `"neutral"`, `"monochrome"`, `"vibrant"`, `"expressive"`,
+        `"fidelity"`, `"content"`, `"rainbow"`, `"fruit_salad"` or a
+        `SchemeVariant`. Omitted, it is `"tonal_spot"`.
+        `contrast_level` runs from -1.0 to 1.0. Omitted, it is 0.0.
+        `spec` is the edition of the Material 3 color spec: `"2021"`,
+        `"2025"` or a `SchemeSpec`. Omitted, it is `"2021"`.
         `form_factor` sets the component sizes: `"desktop"`, `"mobile"` or a
         `FormFactor`. Omitted, it is `"desktop"`.
+
+        Raises:
+            ValueError: If `seed_color` is not a valid color, `contrast_level`
+                is out of range, `variant`, `spec` or `form_factor` is an
+                unknown name, or `spec` does not define `variant`.
         """
         roles = from_seed(
-            seed_color, dark=(mode == "dark"), variant=variant, contrast_level=contrast_level
+            seed_color, dark=(mode == "dark"), variant=variant, contrast_level=contrast_level, spec=spec
         )
 
         resolved_form_factor = default_form_factor() if form_factor is None else FormFactor.of(form_factor)
@@ -114,26 +127,38 @@ class MaterialThemeFactory:
     def light(
         seed_color: str,
         *,
-        variant: SchemeVariant = DEFAULT_VARIANT,
+        variant: SchemeVariantLike = DEFAULT_VARIANT,
         contrast_level: float = DEFAULT_CONTRAST_LEVEL,
+        spec: SchemeSpecLike = DEFAULT_SPEC,
         form_factor: Optional[FormFactorLike] = None,
     ) -> Theme:
         """Create the light Material theme of a seed color; see :meth:`from_seed`."""
         return MaterialThemeFactory.from_seed(
-            seed_color, mode="light", variant=variant, contrast_level=contrast_level, form_factor=form_factor
+            seed_color,
+            mode="light",
+            variant=variant,
+            contrast_level=contrast_level,
+            spec=spec,
+            form_factor=form_factor,
         )
 
     @staticmethod
     def dark(
         seed_color: str,
         *,
-        variant: SchemeVariant = DEFAULT_VARIANT,
+        variant: SchemeVariantLike = DEFAULT_VARIANT,
         contrast_level: float = DEFAULT_CONTRAST_LEVEL,
+        spec: SchemeSpecLike = DEFAULT_SPEC,
         form_factor: Optional[FormFactorLike] = None,
     ) -> Theme:
         """Create the dark Material theme of a seed color; see :meth:`from_seed`."""
         return MaterialThemeFactory.from_seed(
-            seed_color, mode="dark", variant=variant, contrast_level=contrast_level, form_factor=form_factor
+            seed_color,
+            mode="dark",
+            variant=variant,
+            contrast_level=contrast_level,
+            spec=spec,
+            form_factor=form_factor,
         )
 
     @staticmethod
@@ -141,8 +166,9 @@ class MaterialThemeFactory:
         seed_color: str,
         name: str = "",
         *,
-        variant: SchemeVariant = DEFAULT_VARIANT,
+        variant: SchemeVariantLike = DEFAULT_VARIANT,
         contrast_level: float = DEFAULT_CONTRAST_LEVEL,
+        spec: SchemeSpecLike = DEFAULT_SPEC,
         form_factor: Optional[FormFactorLike] = None,
     ) -> Tuple[Theme, Theme]:
         """Create light and dark themes from a seed color."""
@@ -153,6 +179,7 @@ class MaterialThemeFactory:
                 name=name,
                 variant=variant,
                 contrast_level=contrast_level,
+                spec=spec,
                 form_factor=form_factor,
             ),
             MaterialThemeFactory.from_seed(
@@ -161,6 +188,7 @@ class MaterialThemeFactory:
                 name=name,
                 variant=variant,
                 contrast_level=contrast_level,
+                spec=spec,
                 form_factor=form_factor,
             ),
         )

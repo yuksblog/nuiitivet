@@ -60,7 +60,9 @@ class TextFieldStyle:
     # Cursor & Selection
     cursor_color: ColorSpec = ColorRole.PRIMARY
     error_cursor_color: ColorSpec = ColorRole.ERROR
-    selection_color: ColorSpec = ColorRole.PRIMARY_CONTAINER  # Usually with opacity
+    # MD3 names no role for selected text. Behind ON_SURFACE text, PRIMARY at 30% keeps at least 3:1
+    # in every scheme; PRIMARY_CONTAINER does not.
+    selection_color: ColorSpec = (ColorRole.PRIMARY, 0.3)
 
     # Shape
     border_radius: float = 4.0  # Top corners for filled, all for outlined
