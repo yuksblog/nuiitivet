@@ -11,9 +11,8 @@ The roles of the menu bar, and who reaches whom.
 
 ```mermaid
 flowchart LR
-    code[the app's code]
+    callers[the callers]
     window[the window]
-    tray[the tray icon]
     appkit[AppKit]
     rest[the rest of the framework]
     subgraph M[the menu bar]
@@ -21,19 +20,20 @@ flowchart LR
         controller["menubar/<br>controller.py"]
         surface[the surface]
         native["menus/<br>nsmenu.py"]
+        handlers[the intent handlers]
     end
 
     surface <--> controller
     surface --> native
+    controller --> handlers
     controller & surface & native --> model
 
-    code --> M
+    callers --> M
     window <--> M
-    tray --> M
     M --> appkit & rest
 
     classDef endpoint fill:none
-    class code,window,tray,appkit,rest endpoint
+    class callers,window,appkit,rest endpoint
 ```
 
 | Box | Role |
@@ -42,11 +42,11 @@ flowchart LR
 | `menubar/controller.py` | `MenuBarController`, the menu of one window, which the surface shows and activates its entries through |
 | the surface | the window's menu on screen, the in-app bar or the macOS global bar: `menubar/slots.py`, `menubar/bar.py`, `menubar/focus.py` and `menubar/nsmenu.py` |
 | `menus/nsmenu.py` | `NSMenuBuilder`, which builds an AppKit menu from a list of entries, follows their `State`s and hands back the entry whose item fired |
-| the app's code | the app's own code, which declares the menu and places a `MenuBarArea` where the in-app bar renders |
-| the window | the window and its app, which hold a window's menu and run a standard entry's command, and the lookup that finds a widget's window: `runtime/window.py`, `runtime/app.py` and `widgeting/context_lookup.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
-| the tray icon | the tray icon, whose menu is made of entries and whose macOS menu `NSMenuBuilder` builds: `platform/tray.py`, `platform/tray_cocoa.py`, `platform/tray_sni.py`, `platform/tray_sni_plan.py`, `platform/tray_win32.py` and `platform/tray_win32_plan.py` ([TRAY_ICON.md](TRAY_ICON.md)) |
+| the intent handlers | what decides which widget on screen takes an entry's intent: `modifiers/on_intent.py` and `runtime/intent_dispatch.py` |
+| the callers | the code that declares a menu, handles an intent or shows entries of its own: the app's code, and the tray icon in `platform/tray.py`, `platform/tray_cocoa.py`, `platform/tray_sni.py`, `platform/tray_sni_plan.py`, `platform/tray_win32.py` and `platform/tray_win32_plan.py` ([TRAY_ICON.md](TRAY_ICON.md)) |
+| the window | the window and its app, which hold a window's menu, run a standard entry's command and know the widget focused last, and the lookup that finds a widget's window: `runtime/window.py`, `runtime/app.py` and `widgeting/context_lookup.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
 | AppKit | AppKit's menus and their items, the main menu among them, reached through pyglet's `cocoapy` |
-| the rest of the framework | the framework's other code that the menu bar calls, such as `material/menu.py`, `overlay/overlay.py` and `observable/runtime.py` ([MATERIAL.md](MATERIAL.md), [OVERLAY.md](OVERLAY.md), [OBSERVABLE.md](OBSERVABLE.md), [THEME.md](THEME.md), [KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md), [MODIFIER.md](MODIFIER.md), [LAYOUT.md](LAYOUT.md), [BOX.md](BOX.md), [ERROR_HANDLING.md](ERROR_HANDLING.md)) |
+| the rest of the framework | the framework's other code that the menu bar calls, such as `material/menu.py`, `widgets/interaction.py` and `observable/runtime.py` ([MATERIAL.md](MATERIAL.md), [OVERLAY.md](OVERLAY.md), [OBSERVABLE.md](OBSERVABLE.md), [THEME.md](THEME.md), [KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md), [INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md), [MODIFIER.md](MODIFIER.md), [LAYOUT.md](LAYOUT.md), [BOX.md](BOX.md), [ERROR_HANDLING.md](ERROR_HANDLING.md)) |
 
 ### Platforms
 
@@ -61,8 +61,13 @@ or the global bar's key equivalents.
 
 - The surface hands every entry a user chooses to
   `MenuBarController.activate`.
-- A subscription that the surface or `NSMenuBuilder` makes to an entry's
-  `State` is disposed when its menu stops showing the entry.
+- The surface reads what an entry with an intent shows through
+  `MenuBarController.entry_reader`.
+- `MenuBarController.contains` is true of a widget of the in-app bar, or of
+  its open menu, before the widget takes the focus.
+- A subscription that the surface or `NSMenuBuilder` makes to a `State` of
+  an entry, or of its intent's handler, is disposed when its menu stops
+  showing the entry.
 - Neither the surface nor `NSMenuBuilder` stores anything on a
   `MenuEntry`.
 - `MenuBarController` holds its window by a weak reference.
@@ -116,6 +121,6 @@ flowchart LR
 
 ### Rules
 
-- `bar.py` is imported only inside a call.
+- `bar.py` is imported only inside a call or for type checking.
 - Inside the framework, only a bridge that `MenuBarFocusCoordinator`
   created sets the main menu.

@@ -1,11 +1,12 @@
 """One shared menu command acting on whichever pane is focused.
 
-A shared "Save" entry must save the document the user is working in. The app
-owns an ``active`` State: each pane writes it when it gains focus, and
-the entry's ``on_select`` reads it. The entry's label binds to the same
-State, so the menu itself shows which document the command will hit.
+A shared "Save" entry must save the document the user is working in. The entry
+names the command with an intent, ``Save``. Each pane handles it in the
+``FOCUS`` scope, so the focused pane takes it, and the pane's label replaces
+the entry's: the menu itself shows which document it will save.
 
 Interactions:
+    - Open File before clicking into a pane: Save is disabled.
     - Click into either editor, then File > Save (or Accel+S): the log names
       the focused pane's document.
     - Refocus the other pane and open File again: the Save label followed.
@@ -13,9 +14,16 @@ Interactions:
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import nuiitivet.material as nv
 
 _MUTED = nv.TextStyle(color=nv.ColorRole.ON_SURFACE_VARIANT)
+
+
+@dataclass(frozen=True)
+class Save:
+    """The user asked to save."""
 
 
 class Document:
@@ -26,89 +34,73 @@ class Document:
         self.text = nv.State("")
 
 
-class AppState:
-    """App-level state: the shared Save entry reads ``active`` instead of
-    hard-wiring a document; each pane writes it on focus."""
-
-    def __init__(self) -> None:
-        self.notes = Document("notes.txt")
-        self.draft = Document("draft.txt")
-        self.active = nv.State(self.notes)
-        self.log = nv.State("Click into a pane, then File > Save (or Accel+S).")
-
-    def save(self) -> None:
-        document = self.active.value
-        self.log.value = f"Saved {document.name} ({len(document.text.value)} characters)."
-
-
-def _menu(state: AppState) -> nv.MenuBar:
-    return nv.MenuBar(
-        [
-            nv.MenuEntry(
-                "File",
-                submenu=[
-                    nv.MenuEntry(
-                        state.active.map(lambda d: f"Save {d.name}"),
-                        shortcut="Accel+S",
-                        on_select=state.save,
-                    ),
-                    nv.MenuEntry.separator(),
-                    nv.MenuEntry.quit(),
-                ],
-            ),
-        ]
-    )
-
-
 class Pane(nv.ComposableWidget):
-    def __init__(self, state: AppState, document: Document) -> None:
+    def __init__(self, document: Document, log: nv.State[str]) -> None:
         super().__init__()
-        self.state = state
         self.document = document
+        self.log = log
 
     def build(self) -> nv.Widget:
-        return nv.TextField(
-            value=self.document.text,
-            label=self.document.name,
-            on_focus_change=self._on_focus_change,
+        return nv.TextField(value=self.document.text, label=self.document.name).modifier(
+            nv.on_intent(
+                Save,
+                self._save,
+                label=f"Save {self.document.name}",
+                scope=nv.ShortcutScope.FOCUS,
+            )
         )
 
-    def _on_focus_change(self, focused: bool, source: nv.FocusSource) -> None:
-        if focused:
-            self.state.active.value = self.document
+    def _save(self, intent: Save) -> None:
+        self.log.value = f"Saved {self.document.name} ({len(self.document.text.value)} characters)."
 
 
 class Screen(nv.ComposableWidget):
-    def __init__(self, state: AppState) -> None:
+    def __init__(self) -> None:
         super().__init__()
-        self.state = state
+        self.notes = Document("notes.txt")
+        self.draft = Document("draft.txt")
+        self.log = nv.State("Click into a pane, then File > Save (or Accel+S).")
 
     def build(self) -> nv.Widget:
         return nv.Column(
             children=[
                 nv.Row(
                     children=[
-                        Pane(self.state, self.state.notes),
-                        Pane(self.state, self.state.draft),
+                        Pane(self.notes, self.log),
+                        Pane(self.draft, self.log),
                     ],
                     gap=12,
                 ),
-                nv.Text(self.state.log, style=_MUTED),
+                nv.Text(self.log, style=_MUTED),
             ],
             gap=12,
             padding=24,
         )
 
 
+def build_root() -> nv.Widget:
+    return Screen()
+
+
 def main(png: str = ""):
-    state = AppState()
     app = nv.App(
         nv.Window(
-            content=lambda: Screen(state),
+            content=build_root,
             title="menu_bar_active_pane",
             width=560,
             height=240,
-            menu=_menu(state),
+            menu=nv.MenuBar(
+                [
+                    nv.MenuEntry(
+                        "File",
+                        submenu=[
+                            nv.MenuEntry("Save", intent=Save(), shortcut="Accel+S"),
+                            nv.MenuEntry.separator(),
+                            nv.MenuEntry.quit(),
+                        ],
+                    ),
+                ]
+            ),
         )
     )
     if png:

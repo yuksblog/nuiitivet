@@ -31,13 +31,15 @@ Runnable demos:
 
 `menu=` takes the same `MenuEntry` entries as [the menu bar](menu_bar.md): actions,
 separators, nested submenus, checkable items, and `State` `label` /
-`enabled` / check marks that update the native menu live. Two differences:
+`enabled` / check marks that update the native menu live. Three differences:
 
 - **Include `MenuEntry.quit()`.** For a resident app the tray menu is the
   only exit path while no window is visible; nothing is injected for you.
 - **Window-scoped standard items** (`close_window()`, `minimize()`, ...) have
   no target window in a tray menu and are ignored with a warning. `quit()`
   works — it is app-scoped.
+- **Entries take `on_select`, not `intent`.** A tray menu belongs to no window,
+  so no screen can handle the intent.
 
 The tray menu always renders **natively** — a Win32 popup on Windows, the
 desktop shell's menu on Linux, `NSMenu` on macOS — because it must work while

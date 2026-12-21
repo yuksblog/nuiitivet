@@ -8,6 +8,7 @@ from typing import Any, Callable, Literal, Mapping, Optional, Tuple, TypeVar, Un
 
 from nuiitivet.common.contained import report_contained
 from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
+from nuiitivet.common.type_name import type_qualname
 from nuiitivet.widgeting.callbacks import spawn_task
 from nuiitivet.widgeting.context_lookup import find_provider, find_window, raise_if_premature_lookup
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
@@ -56,11 +57,6 @@ class _PushDescriptor:
 
     intent: Any
     type_qualname: str
-
-
-def _type_qualname(tp: type[Any]) -> str:
-    """Fully-qualified name of ``tp`` (``module.QualName``), stable across reload."""
-    return f"{tp.__module__}.{tp.__qualname__}"
 
 
 class _DefaultNavigationLayerComposer:
@@ -302,13 +298,13 @@ class Navigator(ComposableWidget):
         """Return the restore record for a ``push`` input; ``None`` for a widget, which has no factory."""
         if isinstance(screen, Widget):
             return None
-        return _PushDescriptor(intent=screen, type_qualname=_type_qualname(type(screen)))
+        return _PushDescriptor(intent=screen, type_qualname=type_qualname(type(screen)))
 
     def _resolve_descriptor_to_route(self, descriptor: _PushDescriptor) -> Route | None:
         """Rebuild a route from a descriptor; ``None`` when its intent is no longer registered."""
         factory = None
         for intent_type, builder in self._intent_routes.items():
-            if _type_qualname(intent_type) == descriptor.type_qualname:
+            if type_qualname(intent_type) == descriptor.type_qualname:
                 factory = builder
                 break
         if factory is None:

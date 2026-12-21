@@ -8,6 +8,7 @@ coordinator directly (``install_platform_bridge`` would refuse off-macOS).
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any, List, Optional
 
 from nuiitivet.layout.container import Container
@@ -16,7 +17,9 @@ from nuiitivet.menubar.controller import MenuBarController
 from nuiitivet.menubar.focus import MenuBarFocusCoordinator
 from nuiitivet.menubar.model import MenuBar
 from nuiitivet.menus import MenuEntry
+from nuiitivet.modifiers.on_intent import on_intent
 from nuiitivet.runtime.window import Window
+from nuiitivet.widgeting.widget import Widget
 
 
 def _model(title: str) -> MenuBar:
@@ -58,8 +61,8 @@ class _Fixture:
         window._menubar_controller._coordinator = self.coordinator
         self.coordinator.window_created(window)
 
-    def open_window(self, menu: Optional[MenuBar]) -> Window:
-        window = Window(content=Container(), width=200, height=200, menu=menu).open()
+    def open_window(self, menu: Optional[MenuBar], content: Optional[Widget] = None) -> Window:
+        window = Window(content=content or Container(), width=200, height=200, menu=menu).open()
         self.attach(window)
         return window
 
@@ -217,3 +220,44 @@ def test_attached_controller_reports_native_and_no_slot(nuiitivet_app) -> None:
         assert controller.active_slot() is None
     second.close()
     app.settle()
+
+
+@dataclass(frozen=True)
+class Save:
+    pass
+
+
+def _saver(name: str, seen: List[str]) -> Widget:
+    return Text(name).modifier(on_intent(Save, lambda _: seen.append(name), label=f"Save {name}"))
+
+
+def test_a_borrowed_menu_sends_its_intents_to_the_focused_window(nuiitivet_app) -> None:
+    seen: List[str] = []
+    save = MenuEntry("Save", intent=Save())
+    menu = MenuBar([MenuEntry("File", submenu=[save])])
+    app = nuiitivet_app(_saver("main", seen), size=(400, 300), menu=menu)
+    fx = _Fixture(app)
+    document = fx.open_window(None, _saver("second", seen))
+    palette = fx.open_window(None)
+    controller = app.window._menubar_controller
+
+    # A palette that handles no Save leaves it to the window with the menu.
+    for window, name in ((app.window, "main"), (document, "second"), (palette, "main")):
+        window._set_os_active(True)
+        app.settle()
+        assert controller.entry_reader()(save).label == f"Save {name}"
+        controller.activate(save)
+    assert seen == ["main", "second", "main"]
+
+
+def test_a_borrowed_menu_closes_the_focused_window(nuiitivet_app) -> None:
+    close = MenuEntry.close_window()
+    app = nuiitivet_app(Text("x"), size=(400, 300), menu=MenuBar([MenuEntry("File", submenu=[close])]))
+    fx = _Fixture(app)
+    second = fx.open_window(None)
+    second._set_os_active(True)
+    app.settle()
+
+    app.window._menubar_controller.activate(close)
+    app.settle()
+    assert app.app.windows == (app.window,)

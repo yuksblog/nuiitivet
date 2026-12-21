@@ -42,6 +42,7 @@ from ..widgets.interaction import (
     FocusSource,
     FocusTraversalBlocker,
     InteractionHostMixin,
+    InteractionNode,
     ShortcutNode,
     one_stop_per_group,
 )
@@ -49,7 +50,8 @@ from nuiitivet.input.shortcut import ShortcutBinding, ShortcutScope, produces_te
 from nuiitivet.platform.ime import IMEManager
 from .semantics_tree import SemanticsTree, build_semantics_tree, perform_semantics_action
 from ..widgets.semantics import SemanticsAction
-from .shortcut_dispatch import is_foreground
+from .intent_dispatch import IntentTargets
+from .shortcut_dispatch import is_foreground, is_self_or_descendant
 from nuiitivet.common.contained import report_contained
 from nuiitivet.common.logging_once import debug_once, exception_once, exception_once_per_exc, warning_once
 from .app_events import (
@@ -101,6 +103,7 @@ _window_ids = itertools.count(1)
 RootFactory = Callable[[], Widget]
 
 _Method = TypeVar("_Method", bound=Callable[..., Any])
+_NodeT = TypeVar("_NodeT", bound=InteractionNode)
 
 
 def _batched(method: _Method) -> _Method:
@@ -750,6 +753,8 @@ class Window:
         # The nodes the focus left since the last trap sync, oldest first: the
         # invoker of an entry whose content focused itself as it mounted.
         self._focus_left: list[Optional[FocusNode]] = []
+        # The node focused last outside the menu bar. See :meth:`_intent_origin`.
+        self._intent_focus: Optional[weakref.ref[FocusNode]] = None
         # How the user is driving the app right now. A widget that takes focus on
         # its own (a menu focusing its first item when it opens) inherits it, so a
         # mouse-opened menu does not come up wearing a keyboard focus ring.
@@ -1870,6 +1875,8 @@ class Window:
 
         # Focus new node
         self._focused_node = node
+        if node is not None and node.owner is not None and not self._menubar_controller.contains(node.owner):
+            self._intent_focus = weakref.ref(node)
         if node:
             node._set_focused(True, source)
             # Also update legacy target if the node belongs to a widget
@@ -2358,7 +2365,7 @@ class Window:
         if self._dispatch_focus_scoped_shortcut(key, modifier_keys):
             return True
 
-        nodes = self._collect_shortcut_nodes()
+        nodes = self._collect_nodes(ShortcutNode)
         if self._dispatch_unordered_shortcut(nodes, key, modifier_keys, ShortcutScope.FOREGROUND):
             return True
         return self._dispatch_unordered_shortcut(nodes, key, modifier_keys, ShortcutScope.MOUNT)
@@ -2453,25 +2460,25 @@ class Window:
         node.trigger(binding)
         return True
 
-    def _collect_shortcut_nodes(self) -> list[ShortcutNode]:
-        """Collect every ShortcutNode in the widget tree, in tree order."""
-        res: list[ShortcutNode] = []
+    def _collect_nodes(self, node_type: type[_NodeT]) -> list[_NodeT]:
+        """Collect every ``node_type`` node in the widget tree, in tree order."""
+        res: list[_NodeT] = []
 
         def walk(w: Widget) -> None:
             try:
                 if isinstance(w, InteractionHostMixin):
-                    node = w.get_node(ShortcutNode)
-                    if isinstance(node, ShortcutNode):
+                    node = w.get_node(node_type)
+                    if isinstance(node, node_type):
                         res.append(node)
             except Exception:
-                exception_once(logger, "app_collect_shortcut_nodes_walk_exc", "Collecting ShortcutNodes raised")
+                exception_once(logger, "app_collect_nodes_walk_exc", "Collecting interaction nodes raised")
             try:
                 for c in w.children_snapshot():
                     walk(c)
             except Exception:
                 exception_once(
                     logger,
-                    "app_collect_shortcut_nodes_children_exc",
+                    "app_collect_nodes_children_exc",
                     "Traversing children_snapshot raised",
                 )
             try:
@@ -2481,7 +2488,7 @@ class Window:
             except Exception:
                 exception_once(
                     logger,
-                    "app_collect_shortcut_nodes_built_child_exc",
+                    "app_collect_nodes_built_child_exc",
                     "Traversing built_child raised",
                 )
 
@@ -2490,8 +2497,25 @@ class Window:
             if root is not None:
                 walk(root)
         except Exception:
-            exception_once(logger, "app_collect_shortcut_nodes_root_exc", "Collecting ShortcutNodes from root raised")
+            exception_once(logger, "app_collect_nodes_root_exc", "Collecting interaction nodes from root raised")
         return res
+
+    def _intent_targets(self) -> IntentTargets:
+        """The intent handlers of the tree as it is now, for one look."""
+        return IntentTargets(self)
+
+    def _intent_origin(self) -> Optional[Widget]:
+        """The widget a ``FOCUS`` intent handler is looked for around, or ``None``.
+
+        The one focused last outside the menu bar: opening a menu moves the
+        focus, and must not change what its entries act on. ``None`` once that
+        widget has left the tree.
+        """
+        node = self._intent_focus() if self._intent_focus is not None else None
+        owner = node.owner if node is not None else None
+        if owner is None or self._root is None:
+            return None
+        return owner if is_self_or_descendant(owner, self._root) else None
 
     @_batched
     def _dispatch_key_release(self, key, modifier_keys=0) -> bool:

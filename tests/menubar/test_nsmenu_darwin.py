@@ -10,13 +10,17 @@ hence a test that drives the real ``sendAction:to:from:`` dispatch.
 from __future__ import annotations
 
 import sys
-from typing import List
+from dataclasses import dataclass
+from typing import Any, List
 
 import pytest
 
+from nuiitivet.layout.column import Column
 from nuiitivet.material.text import Text
 from nuiitivet.menubar.model import MenuBar
 from nuiitivet.menus import MenuEntry
+from nuiitivet.modifiers.on_intent import on_intent
+from nuiitivet.modifiers.visible import visible
 from nuiitivet.observable import State
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="NSMenu bridge is macOS-only")
@@ -140,3 +144,84 @@ def test_radio_entries_agree_with_the_in_app_bar(nuiitivet_app) -> None:
         # The in-app popup draws its check from the same read.
         assert [entry.label for entry in entries if entry.resolved_checked()] == [pick]
         assert ns_checked() == [pick]
+
+
+@dataclass(frozen=True)
+class Save:
+    pass
+
+
+def _save_shortcut_event() -> Any:
+    from pyglet.libs.darwin.cocoapy import NSPoint, ObjCClass, get_NSString
+
+    key_down, command = 10, 1 << 20
+    make = (
+        "keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_"
+        "characters_charactersIgnoringModifiers_isARepeat_keyCode_"
+    )
+    text = get_NSString("s")
+    return getattr(ObjCClass("NSEvent"), make)(
+        key_down, NSPoint(0, 0), command, 0.0, 0, None, text, text, False, 1
+    )
+
+
+def test_appkit_asks_for_the_handler_of_an_intent_entry(nuiitivet_app) -> None:
+    """The handler comes, changes and goes with no State of the entry changing."""
+    record: List[Save] = []
+    shown, able, checked = State(False), State(True), State(False)
+    model = MenuBar(
+        [
+            MenuEntry(
+                "File",
+                submenu=[
+                    MenuEntry("Save", intent=Save(), shortcut="Accel+S"),
+                    MenuEntry("Recent", submenu=[MenuEntry("a.txt", on_select=lambda: None)], enabled=False),
+                ],
+            )
+        ]
+    )
+    content = Column(
+        [
+            Text("pane").modifier(
+                on_intent(Save, record.append, enabled=able, checked=checked, label="Save pane")
+                | visible(shown)
+            )
+        ]
+    )
+    app = nuiitivet_app(content, size=(400, 300), menu=model)
+    app.window._menubar_controller.install_platform_bridge()
+
+    from pyglet.libs.darwin.cocoapy import ObjCClass, cfstring_to_string
+
+    main = ObjCClass("NSApplication").sharedApplication().mainMenu()
+    file_menu = main.itemAtIndex_(1).submenu()
+    save, recent = file_menu.itemAtIndex_(0), file_menu.itemAtIndex_(1)
+
+    def look() -> tuple[str, bool, bool]:
+        app.settle()
+        file_menu.update()  # What AppKit does as the menu opens.
+        assert not recent.isEnabled()
+        return cfstring_to_string(save.title()), bool(save.isEnabled()), int(save.state()) == 1
+
+    def press() -> None:
+        app.settle()
+        main.performKeyEquivalent_(_save_shortcut_event())
+
+    assert look() == ("Save", False, False)
+    press()
+    assert record == []
+
+    # The shortcut works with the menu not opened since the handler appeared.
+    shown.value = True
+    press()
+    assert record == [Save()]
+    assert look() == ("Save pane", True, False)
+
+    able.value, checked.value = False, True
+    press()
+    assert record == [Save()]
+    assert look() == ("Save pane", False, True)
+
+    shown.value = False
+    assert look() == ("Save", False, False)
+    app.settle()

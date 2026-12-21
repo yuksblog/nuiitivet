@@ -148,6 +148,12 @@ RULES: list[tuple[re.Pattern[str], str, str]] = [
      "(State[bool]) reports whether the icon actually shows. Resident app: "
      "exit_policy=nv.ExitPolicy.EXPLICIT + Window(close_action=tray.installed.map(...)) "
      "+ win.hide()/show(). Never import pystray directly."),
+    (re.compile(r"\bCallbackAction\b|\bActions\s*\(\s*actions\b|\bfocusedSceneValue\b|\bFocusedValue\b|"
+                r"\bRoutedCommand\b|\bCommandBinding\b"),
+     "Flutter / SwiftUI / WPF command routing",
+     "A menu entry names an intent, nv.MenuEntry(\"Save\", intent=Save()), and the screen "
+     "handles it: .modifier(nv.on_intent(Save, self._save, enabled=...)); "
+     "scope=nv.ShortcutScope.FOCUS when the focused pane decides."),
     (re.compile(r"\bpyglet\.options\.dpi_scaling\b|\bSetProcessDpiAwareness(?:Context)?\s*\(|\bQT_SCALE_FACTOR\b"),
      "overriding the OS display scaling",
      "The UI scale is built in: nv.App(win, ui_scale=1.0) draws one logical pixel per "

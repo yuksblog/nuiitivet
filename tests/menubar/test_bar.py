@@ -534,11 +534,11 @@ def test_each_popup_level_decides_its_own_leading_space(nuiitivet_app) -> None:
     def reserved(entries: list) -> dict[str, bool]:
         return {entry.label: entry._reserve_leading_icon for entry in entries}
 
-    view = bar._build_popup_entries(view_entries)
+    view = bar._build_popup_entries(view_entries, MenuEntry.resolved_state)
     assert reserved(view) == {"Word Wrap": True, "More": True}
     assert reserved(view[1]._submenu_items) == {"Zoom": False}
 
-    edit = bar._build_popup_entries(edit_entries)
+    edit = bar._build_popup_entries(edit_entries, MenuEntry.resolved_state)
     assert reserved(edit) == {"Undo": False, "Mode": False}
     assert reserved(edit[1]._submenu_items) == {"Fast": True, "Slow": True}
 

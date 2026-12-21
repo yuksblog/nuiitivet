@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Mapping, Protocol
 
+from nuiitivet.common.type_name import type_qualname
 from nuiitivet.widgeting.widget import Widget
 
 
@@ -14,10 +15,6 @@ class IntentResolver(Protocol):
     """Resolves an intent object to the widget the overlay presents."""
 
     def resolve(self, intent: Any) -> Widget: ...
-
-
-def _type_qualname(tp: type[Any]) -> str:
-    return f"{tp.__module__}.{tp.__qualname__}"
 
 
 class MappingIntentResolver:
@@ -47,8 +44,8 @@ class MappingIntentResolver:
         """
         factory = self._factories.get(type(intent))
         if factory is None:
-            qualname = _type_qualname(type(intent))
-            factory = next((f for tp, f in self._factories.items() if _type_qualname(tp) == qualname), None)
+            qualname = type_qualname(type(intent))
+            factory = next((f for tp, f in self._factories.items() if type_qualname(tp) == qualname), None)
         if factory is None:
             raise RuntimeError(f"No overlay intent is registered: {type(intent).__name__}")
         return factory(intent)

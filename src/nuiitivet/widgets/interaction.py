@@ -13,13 +13,14 @@ from ..input.cursor import MouseCursor
 from ..input.events import FileDropEvent
 from ..input.pointer import PointerEvent, PointerEventType
 from ..input.shortcut import Shortcut, ShortcutBinding, ShortcutScope
-from ..observable import Disposable, StateBase
+from ..observable import Disposable, ReadOnlyStateProtocol, StateBase
 from ..widgeting.context_lookup import find_window
 from ..widgeting.widget import Widget
 from ..rendering.sizing import SizingLike
 from nuiitivet.common.back_reference import back_reference, is_bound_to, weak_method_call
 from nuiitivet.common.logging_once import exception_once
-from nuiitivet.widgeting.callbacks import invoke_event_handler, VoidCallback, BoolCallback
+from nuiitivet.common.type_name import type_qualname
+from nuiitivet.widgeting.callbacks import invoke_event_handler, VoidCallback, BoolCallback, ValueCallback
 
 # PointerEvent-specific callback aliases (defined here to avoid circular imports).
 PointerEventCallback = Union[
@@ -1639,6 +1640,65 @@ class ShortcutNode(InteractionNode):
             error_key="shortcut_trigger_callback",
             error_msg="Shortcut trigger callback raised",
             owner_name=owner_name,
+        )
+
+
+@dataclass(frozen=True)
+class IntentBinding:
+    """One ``on_intent()``: the handler, what a menu shows for it, and its scope."""
+
+    handler: ValueCallback[Any]
+    enabled: Union[bool, ReadOnlyStateProtocol[bool]] = True
+    checked: Optional[ReadOnlyStateProtocol[bool]] = None
+    label: Union[str, ReadOnlyStateProtocol[str], None] = None
+    scope: ShortcutScope = ShortcutScope.FOREGROUND
+
+    def is_enabled(self) -> bool:
+        """Whether the handler takes the intent now."""
+        return bool(self.enabled.value if isinstance(self.enabled, StateBase) else self.enabled)
+
+    def current_checked(self) -> Optional[bool]:
+        """Whether the check shows now, or ``None`` for no check."""
+        return None if self.checked is None else bool(self.checked.value)
+
+    def current_label(self) -> Optional[str]:
+        """The label that stands in for the entry's now, or ``None``."""
+        if self.label is None:
+            return None
+        return str(self.label.value if isinstance(self.label, StateBase) else self.label)
+
+    def live_states(self) -> Tuple[StateBase[Any], ...]:
+        """The States among ``enabled``, ``checked`` and ``label``."""
+        return tuple(value for value in (self.enabled, self.checked, self.label) if isinstance(value, StateBase))
+
+
+class IntentNode(InteractionNode):
+    """Holds the intent handlers attached to a widget subtree.
+
+    An intent's class is known by its qualified name: a menu built in
+    ``main()`` outlives a hot reload, which replaces the class.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._bindings: dict[tuple[str, ShortcutScope], IntentBinding] = {}
+
+    def bind(self, intent_type: type, binding: IntentBinding) -> None:
+        """Add ``binding``, replacing the one this node has for ``intent_type`` in the same scope."""
+        self._bindings[type_qualname(intent_type), binding.scope] = binding
+
+    def match(self, intent: object, scope: ShortcutScope) -> Optional[IntentBinding]:
+        """Return this node's binding for the class of ``intent`` in ``scope``."""
+        return self._bindings.get((type_qualname(type(intent)), scope))
+
+    def trigger(self, binding: IntentBinding, intent: object) -> None:
+        """Call ``binding``'s handler with ``intent``, containing any exception it raises."""
+        invoke_event_handler(
+            binding.handler,
+            intent,
+            error_key="intent_handler",
+            error_msg="Intent handler raised",
+            owner_name=type(self.owner).__name__ if self.owner is not None else "<none>",
         )
 
 

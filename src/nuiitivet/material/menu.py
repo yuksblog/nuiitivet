@@ -1155,6 +1155,19 @@ class Menu(InteractiveWidget):
             return self._focus_index
         return None
 
+    def _contains(self, widget: Widget) -> bool:
+        """True if ``widget`` is in this menu or in a submenu it has built."""
+        current: Widget | None = widget
+        while current is not None:
+            if current is self:
+                return True
+            current = getattr(current, "_parent", None)
+        return any(
+            item._submenu is not None and item._submenu._contains(widget)
+            for item in self.items
+            if isinstance(item, SubMenuItem)
+        )
+
     def _holds_focus(self) -> bool:
         """True if the focus is anywhere in this menu — the surface included."""
         return self.state.focused or self._holds_item_focus()

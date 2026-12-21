@@ -17,12 +17,15 @@ slot with no registered menu) renders nothing and takes no space.
 from __future__ import annotations
 
 import logging
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from nuiitivet.layout.spacer import Spacer
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
 
 from .model import MenuBar
+
+if TYPE_CHECKING:
+    from .bar import MenuBarWidget
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +49,14 @@ class MenuBarSlotBase(ComposableWidget):
 
             return MenuBarWidget(self._model)
         return Spacer(width=0, height=0)
+
+    @property
+    def bar(self) -> Optional["MenuBarWidget"]:
+        """The bar this slot renders now, or ``None``."""
+        from .bar import MenuBarWidget
+
+        built = self.built_child
+        return built if isinstance(built, MenuBarWidget) else None
 
     def on_mount(self) -> None:
         super().on_mount()

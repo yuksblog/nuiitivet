@@ -13,6 +13,7 @@ The roles of a keyboard shortcut, and who reaches whom.
 flowchart LR
     callers[the callers]
     window[the window]
+    handlers[the intent handlers]
     nodes[the interaction nodes]
     overlay[the overlay]
     ancestors[the ancestors]
@@ -23,21 +24,23 @@ flowchart LR
 
     callers --> S
     window --> S
+    handlers --> S
     S --> nodes & overlay & ancestors
 
     classDef endpoint fill:none
-    class callers,window,nodes,overlay,ancestors endpoint
+    class callers,window,handlers,nodes,overlay,ancestors endpoint
 ```
 
 | Box | Role |
 | --- | --- |
 | `modifiers/key_shortcut.py` | the modifier that puts a gesture's binding on a widget's `ShortcutNode` |
-| `runtime/shortcut_dispatch.py` | the test that says whether a binding's widget is on the topmost interactable layer |
+| `runtime/shortcut_dispatch.py` | the test that says whether a widget is on the topmost interactable layer |
 | the callers | the code that binds a gesture to a command on a widget, such as the app's code and `menubar/bar.py` ([MENU_BAR.md](MENU_BAR.md)) |
 | the window | the entry of every key press, which offers a key the focused widget declines to the bindings of its tree: `runtime/window.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
+| the intent handlers | the lookup of the widget a menu entry's intent goes to, which asks whether a handler's widget is in the foreground: `runtime/intent_dispatch.py` ([MENU_BAR.md](MENU_BAR.md)) |
 | the interaction nodes | the nodes a widget takes input through, a binding's `ShortcutNode` among them: `widgets/interaction.py` ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
 | the overlay | the entries a window shows above its content, and those among them the keyboard reaches: `overlay/overlay.py` ([OVERLAY.md](OVERLAY.md)) |
-| the ancestors | the widgets above a binding's widget, each asked whether it hides it: the children it mounts, in `widgeting/widget_children.py`, a `FocusTraversalBlocker` such as `layout/collapsible.py` and `modifiers/block_focus_traversal.py`, and `widgeting/hit_participation.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [LAYOUT.md](LAYOUT.md), [MODIFIER.md](MODIFIER.md), [HIT_TESTING.md](HIT_TESTING.md)) |
+| the ancestors | the widgets above the widget asked about, each asked whether it hides it: the children it mounts, in `widgeting/widget_children.py`, a `FocusTraversalBlocker` such as `layout/collapsible.py` and `modifiers/block_focus_traversal.py`, and `widgeting/hit_participation.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [LAYOUT.md](LAYOUT.md), [MODIFIER.md](MODIFIER.md), [HIT_TESTING.md](HIT_TESTING.md)) |
 
 ### Rules
 
