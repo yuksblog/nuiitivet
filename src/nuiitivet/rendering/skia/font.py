@@ -9,7 +9,7 @@ import logging
 import locale
 import sys
 import weakref
-from typing import Optional, Tuple
+from typing import Callable, Optional, Tuple
 
 from nuiitivet.common.logging_once import debug_once, exception_once
 
@@ -775,10 +775,11 @@ def make_text_blob(text: str, font, tracking: float = 0.0) -> Optional[object]:
         return None
 
 
-_EXTRA_CACHE_CLEARERS: list = []
+# Each clearer with the name of the module that registered it, for the pytest plugin's restore.
+_EXTRA_CACHE_CLEARERS: list[tuple[str, Callable[[], None]]] = []
 
 
-def register_typeface_cache_clearer(fn) -> None:
+def register_typeface_cache_clearer(fn: Callable[[], None]) -> None:
     """Register a callback invoked by :func:`_clear_typeface_caches_for_tests`.
 
     Lets higher layers (e.g. ``material.icon``) hook their own typeface caches
@@ -787,7 +788,7 @@ def register_typeface_cache_clearer(fn) -> None:
     registered fonts.
     """
 
-    _EXTRA_CACHE_CLEARERS.append(fn)
+    _EXTRA_CACHE_CLEARERS.append((sys._getframe(1).f_globals.get("__name__", "?"), fn))
 
 
 def _clear_typeface_caches_for_tests() -> None:
@@ -805,7 +806,7 @@ def _clear_typeface_caches_for_tests() -> None:
         _DEFAULT_FALLBACKS_CACHE = None
         _measure_text_width_cached.cache_clear()
         _measure_text_ink_bounds_cached.cache_clear()
-        for clearer in _EXTRA_CACHE_CLEARERS:
+        for _module, clearer in _EXTRA_CACHE_CLEARERS:
             clearer()
     except Exception:
         exception_once(logger, "clear_typeface_caches_exc", "Failed to clear typeface caches")

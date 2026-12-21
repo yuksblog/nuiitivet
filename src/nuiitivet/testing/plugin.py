@@ -26,9 +26,23 @@ from __future__ import annotations
 import asyncio
 import importlib
 import inspect
+import sys
 import threading
 import warnings
-from typing import Any, Coroutine, Dict, Iterator, List, Optional, Tuple
+from types import ModuleType
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Callable,
+    Coroutine,
+    Dict,
+    Iterator,
+    List,
+    NamedTuple,
+    Optional,
+    Set,
+    Tuple,
+)
 
 import pytest
 
@@ -39,6 +53,9 @@ from nuiitivet.testing import _support
 from nuiitivet.testing._contained import CALLBACK_ERROR_LEVELS
 from nuiitivet.testing._leaks import LEAK_CHECK_LEVELS, track_subscriptions
 from nuiitivet.testing.clock import HarnessClock, NuiitivetClockWarning, PendingCallback
+
+if TYPE_CHECKING:
+    from nuiitivet.remote.function import RemoteFunction
 
 
 _CONFIG_KEYS = ("clock", "isolate", "wait_timeout", "leak_check", "callback_errors")
@@ -265,17 +282,60 @@ def _restore_rebindable_globals(saved: Tuple[Any, ...]) -> None:
 # erase what the app registered, nor rebound, so each is saved and put back in place.
 
 
-def _save_registries() -> Dict[str, str]:
+class _SavedRegistries(NamedTuple):
+    fonts: Dict[str, str]
+    cache_clearers: List[Tuple[str, Callable[[], None]]]
+    remote_functions: Dict[str, RemoteFunction[Any, Any]]
+    server_only: Set[str]
+    modules: Dict[str, ModuleType]
+
+
+def _save_registries() -> _SavedRegistries:
+    from nuiitivet.remote import function, scope
     from nuiitivet.rendering.skia import font
 
-    return font._save_font_registry_for_tests()
+    return _SavedRegistries(
+        fonts=font._save_font_registry_for_tests(),
+        cache_clearers=list(font._EXTRA_CACHE_CLEARERS),
+        remote_functions=dict(function._functions),
+        server_only=set(scope._server_only),
+        modules=dict(sys.modules),
+    )
 
 
-def _restore_registries(saved: Dict[str, str]) -> None:
+def _imported_during_test(module: str, saved: _SavedRegistries) -> bool:
+    """Whether *module* was imported during the test, a first time or afresh, and is still imported.
+
+    Such a module registered its entries at import and does not run again, so
+    they stay. An entry from a module imported before the test was added by the
+    test's own code.
+    """
+    loaded = sys.modules.get(module)
+    return loaded is not None and loaded is not saved.modules.get(module)
+
+
+def _restore_registries(saved: _SavedRegistries) -> None:
+    from nuiitivet.remote import function, scope
     from nuiitivet.rendering.skia import font
 
-    # Clears the typeface caches too when a test registered a font.
-    font._restore_font_registry_for_tests(saved)
+    # First, so a cache the test hooked in is cleared too when it registered a font.
+    font._restore_font_registry_for_tests(saved.fonts)
+    font._EXTRA_CACHE_CLEARERS[:] = saved.cache_clearers + [
+        entry
+        for entry in font._EXTRA_CACHE_CLEARERS
+        if entry not in saved.cache_clearers and _imported_during_test(entry[0], saved)
+    ]
+    kept_functions = {
+        name: registered
+        for name, registered in function._functions.items()
+        if _imported_during_test(registered.fn.__module__, saved)
+    }
+    function._functions.clear()
+    function._functions.update(saved.remote_functions)
+    function._functions.update(kept_functions)
+    kept_server_only = {module for module in scope._server_only if _imported_during_test(module, saved)}
+    scope._server_only.clear()
+    scope._server_only.update(saved.server_only, kept_server_only)
 
 
 # -- the per-test fixture --------------------------------------------------

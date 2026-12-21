@@ -62,7 +62,7 @@ sequenceDiagram
     participant S as the module-level state
 
     T->>P: sets up the test
-    P->>S: saves the hooks, the switches and the font registry
+    P->>S: saves the hooks, the switches and the registries
     P->>S: clears the containers
     P->>K: starts tracking the subscriptions
     T->>P: builds a harness through a fixture
@@ -77,7 +77,7 @@ sequenceDiagram
     end
     P->>K: stops tracking the subscriptions
     P->>S: clears the containers
-    P->>S: restores the hooks, the switches and the font registry
+    P->>S: restores the hooks, the switches and the registries
 ```
 
 ### Rules
@@ -92,10 +92,14 @@ sequenceDiagram
   test can set, the clock and the subscription tracker aside, is saved by
   `testing/plugin.py` before a test without `isolate=False`, and restored
   after every harness of the test has closed.
-- `_FONT_REGISTRY` of `rendering/skia/font.py`, which an app fills at
-  import or at startup, is copied by `testing/plugin.py` before a test
-  without `isolate=False`, and put back in place after every harness of the
-  test has closed.
+- Each registry that a module fills at import or at startup,
+  `_FONT_REGISTRY` and `_EXTRA_CACHE_CLEARERS` of `rendering/skia/font.py`,
+  `_functions` of `remote/function.py` and `_server_only` of
+  `remote/scope.py`, is copied by `testing/plugin.py` before a test without
+  `isolate=False`, and put back in place after every harness of the test has
+  closed. An entry of `_EXTRA_CACHE_CLEARERS`, `_functions` or `_server_only`
+  that a module registered while the test imported it stays while that
+  module stays imported.
 - `testing/plugin.py` starts tracking a test's subscriptions before the
   test's own fixtures run, and stops after every harness of the test has
   run its leak check.

@@ -245,6 +245,102 @@ def test_fonts_registered_in_a_test_are_dropped_after_it(pytester: pytest.Pytest
     result.assert_outcomes(passed=2)
 
 
+def test_remote_functions_and_cache_clearers_a_test_registers_are_dropped_after_it(pytester: pytest.Pytester):
+    registers_at_import = """
+        from nuiitivet.remote.function import server
+        from nuiitivet.remote.worker import worker
+        from nuiitivet.rendering.skia.font import register_typeface_cache_clearer
+
+        @server
+        def on_server(text: str) -> str:
+            return text
+
+        @worker
+        def on_worker(text: str) -> str:
+            return text
+
+        CACHE = {}
+
+        register_typeface_cache_clearer(CACHE.clear)
+        """
+    backend = """
+        from nuiitivet.remote.scope import server_only
+
+        server_only()
+        """
+    pytester.makepyfile(
+        early=registers_at_import,
+        early_backend=backend,
+        late=registers_at_import,
+        late_backend=backend,
+        gone=registers_at_import,
+        again=registers_at_import,
+        test_registries="""
+        import importlib
+        import sys
+        from pathlib import Path
+
+        import again
+        import early
+        import early_backend
+        from nuiitivet.material import icon
+        from nuiitivet.remote.function import lookup, server
+        from nuiitivet.remote.scope import is_server_only, server_only
+        from nuiitivet.rendering.fonts import Fonts
+        from nuiitivet.rendering.skia import font
+
+        CLEARED = []
+        GONE = []
+
+        def shout(text: str) -> str:
+            return text
+
+        def clear_in_test():
+            CLEARED.append("cleared")
+
+        def clearers():
+            return [clearer for _module, clearer in font._EXTRA_CACHE_CLEARERS]
+
+        def test_registers_them():
+            # Imported here and kept imported: their registrations stay.
+            importlib.import_module("late")
+            importlib.import_module("late_backend")
+            del sys.modules["again"]
+            importlib.import_module("again")
+            # Imported here and unloaded: its registrations go.
+            GONE.append(importlib.import_module("gone"))
+            del sys.modules["gone"]
+            # Made by the test's own code: they go.
+            server(shout)
+            server_only()
+            font.register_typeface_cache_clearer(clear_in_test)
+            Fonts.register(str(Path(icon.__file__).parent / "symbols" / "MaterialIcons-Regular.ttf"), "Brand")
+            assert lookup("gone.on_server") is not None
+            assert lookup("test_registries.shout") is not None
+            assert is_server_only("test_registries")
+
+        def test_next_keeps_only_what_a_loaded_module_registered_at_import():
+            for name in ("early", "late", "again"):
+                module = sys.modules[name]
+                assert lookup(name + ".on_server").fn is module.on_server.__wrapped__
+                assert lookup(name + ".on_worker").fn is module.on_worker.__wrapped__
+                assert module.CACHE.clear in clearers()
+            assert is_server_only("early_backend")
+            assert is_server_only("late_backend")
+            assert lookup("gone.on_server") is None
+            assert lookup("gone.on_worker") is None
+            assert GONE[0].CACHE.clear not in clearers()
+            assert lookup("test_registries.shout") is None
+            assert not is_server_only("test_registries")
+            assert clear_in_test not in clearers()
+            # The test's font went, and the cache the test hooked in went with it.
+            assert CLEARED == ["cleared"]
+        """,
+    )
+    result = pytester.runpytest_inprocess("-p", "no:asyncio")
+    result.assert_outcomes(passed=2)
+
+
 def test_armed_timer_is_swept_between_tests(pytester: pytest.Pytester):
     pytester.makepyfile(
         """
