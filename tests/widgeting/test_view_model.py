@@ -245,6 +245,7 @@ def test_closing_the_harness_stops_it() -> None:
 def test_closing_the_window_stops_it() -> None:
     log: List[str] = []
     _ = App(Window(content=Container()))
+    _._build_windows()
     window = Window(content=lambda: _Screen(log)).open()
     assert log == ["start", "build"]
 
@@ -267,6 +268,7 @@ def _open_with_a_removed_screen(log: List[str]) -> Window:
 def test_the_start_of_a_frame_runs_a_pending_stop() -> None:
     log: List[str] = []
     _ = App(Window(content=Container()))
+    _._build_windows()
     window = _open_with_a_removed_screen(log)
     try:
         window._flush_frame_queues()
@@ -279,6 +281,7 @@ def test_the_start_of_a_frame_runs_a_pending_stop() -> None:
 def test_a_settle_after_an_action_runs_a_pending_stop() -> None:
     log: List[str] = []
     _ = App(Window(content=Container()))
+    _._build_windows()
     window = _open_with_a_removed_screen(log)
     try:
         settle(window)
@@ -292,6 +295,7 @@ def test_a_one_shot_render_stops_what_it_started() -> None:
     log: List[str] = []
     window = Window(content=lambda: _Screen(log), width=200, height=100)
     _ = App(window)
+    _._build_windows()
     window.root.unmount()
     flush_view_model_stops()
     del log[:]
@@ -307,6 +311,7 @@ def test_a_screenshot_of_a_live_window_stops_what_its_build_took_out() -> None:
     window = App(
         Window(content=lambda: Column.builder(items, lambda _item, _index: _Screen(log)), width=200, height=100)
     ).main_window
+    window.app._build_windows()
     window.root.mount(window)
     try:
         window._render_to_png_bytes()
@@ -335,6 +340,7 @@ def test_an_owner_unmounted_on_an_idle_app_stops_at_the_frame_it_asks_for() -> N
     log: List[str] = []
     screen = _Screen(log)
     _ = App(Window(content=Container()))
+    _._build_windows()
     window = Window(content=lambda: Column(children=[screen])).open()
     loop = _Loop()
     window._event_loop = loop
@@ -446,6 +452,7 @@ def test_a_pass_that_raises_still_runs_the_pending_stops() -> None:
 def test_a_reload_stops_the_old_tree_before_the_new_one_starts() -> None:
     log: List[str] = []
     window = App(Window(content=lambda: _Screen(log))).main_window
+    window.app._build_windows()
     window.root.mount(window)
     try:
         del log[:]

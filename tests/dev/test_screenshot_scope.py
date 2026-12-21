@@ -136,7 +136,8 @@ def boxed_app() -> Any:
     box = nv.Box(width=80, height=40, background_color="#ff0000", key="box")
     content = nv.Stack([nv.Box(box, padding=(100, 50, 0, 0))])
     window = Window(content=content, background="#0000ff", width=300, height=200)
-    return App(window).main_window
+    App(window)._build_windows()
+    return window
 
 
 def _rgb(img: Any, x: int, y: int) -> tuple[int, int, int]:

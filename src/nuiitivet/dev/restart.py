@@ -362,7 +362,7 @@ class Restarter:
         windows: list[dict[str, Any]] = []
         values = 0
         for window in self._start_windows:
-            if window not in app.windows or window.root is None:
+            if window not in app.windows or getattr(window, "root", None) is None:
                 windows.append({"root": None, "size": None, "states": {}})
                 continue
             states: dict[Path, bytes] = {}

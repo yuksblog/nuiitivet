@@ -260,11 +260,11 @@ def test_rebuild_remounts_freshly_built_instances() -> None:
     assert calls == ["mount", "unmount", "mount"]
 
 
-# --- Before the loop runs ---------------------------------------------------
+# --- The App's first build ---------------------------------------------------
 
 
 class _Polling(ComposableWidget):
-    """A root whose async on_mount is spawned when the App is constructed."""
+    """A root whose async on_mount is spawned as its window's tree is built."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -277,47 +277,36 @@ class _Polling(ComposableWidget):
         return _make_widget().modifier(on_mount(self._poll))
 
 
-def _enter_loop() -> None:
-    from nuiitivet.widgeting.callbacks import start_pending_tasks
-
-    async def _run() -> None:
-        start_pending_tasks()
-        await asyncio.sleep(0)
-
-    asyncio.run(_run())
-
-
-def test_root_async_mount_callback_runs_once_the_loop_starts() -> None:
-    """App construction mounts the root before the runner has a loop."""
+def test_the_app_mounts_no_root_before_its_windows_are_built() -> None:
     from nuiitivet.runtime.app import App
     from nuiitivet.runtime.window import Window
 
     root = _Polling()
     app = App(Window(content=root, width=200, height=100))
-    assert app.main_window.root._mounted is True
-    assert root.ran == []
 
-    _enter_loop()
+    assert app.main_window._root is None
+    assert root._app is None
+    with pytest.raises(RuntimeError, match="app.run\\(\\) builds it"):
+        app.main_window.root
 
-    assert root.ran == ["started"]
 
-
-def test_an_app_built_after_a_run_ended_keeps_its_root_mount_work() -> None:
-    """The previous App's run refused work spawned with no loop; a new App is a new run to come."""
+def test_a_root_built_inside_the_loop_starts_its_async_mount_work() -> None:
     from nuiitivet.runtime.app import App
     from nuiitivet.runtime.window import Window
-    from nuiitivet.widgeting.callbacks import refuse_pending_tasks
 
-    refuse_pending_tasks()
     root = _Polling()
-    App(Window(content=root, width=200, height=100))
+    app = App(Window(content=root, width=200, height=100))
 
-    _enter_loop()
+    async def _run() -> None:
+        app._build_windows()
+        await asyncio.sleep(0)
+
+    asyncio.run(_run())
 
     assert root.ran == ["started"]
 
 
-def test_root_unmounted_before_the_loop_never_runs_its_mount_work(recwarn) -> None:
+def test_a_root_built_with_no_loop_drops_its_async_mount_work(recwarn) -> None:
     import warnings
 
     from nuiitivet.runtime.app import App
@@ -326,9 +315,8 @@ def test_root_unmounted_before_the_loop_never_runs_its_mount_work(recwarn) -> No
     warnings.simplefilter("always")
     root = _Polling()
     app = App(Window(content=root, width=200, height=100))
+    app._build_windows()
 
-    app.main_window.close()
-    _enter_loop()
-
+    assert app.main_window.root._mounted is True
     assert root.ran == []
     assert not [w for w in recwarn.list if issubclass(w.category, RuntimeWarning)]

@@ -346,6 +346,7 @@ def test_a_node_mark_paints_only_in_its_own_window(monkeypatch: pytest.MonkeyPat
 
     main_content = Container(width=50, height=40)
     app = App(Window(content=main_content, width=300, height=200))
+    app._build_windows()
     second = Window(content=Container(), width=300, height=200).open()
     main_win = app.main_window
     main_win.root.layout(300, 200)

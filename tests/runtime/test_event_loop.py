@@ -292,6 +292,9 @@ class _StubPlatformLoopRunnable(_StubPlatformLoop):
     def start(self):
         return None
 
+    def notify(self):
+        return None
+
     def stop(self):
         return None
 
@@ -350,33 +353,60 @@ def test_idle_collects_only_when_a_wait_is_ahead():
     assert record == [], "a wake due now leaves no time to collect"
 
 
-def test_run_async_starts_the_work_spawned_before_it(monkeypatch):
-    """A root widget's async on_mount is spawned at App construction, before any loop."""
+def test_run_async_calls_on_start_inside_its_loop_before_the_first_frame(monkeypatch):
+    """The runner builds the windows' trees there, so their on_mount can start async work."""
     import asyncio
 
     import pyglet
-
-    from nuiitivet.widgeting.callbacks import spawn_task
 
     monkeypatch.setattr(pyglet.app, "platform_event_loop", _StubPlatformLoopRunnable(), raising=False)
     monkeypatch.setattr(pyglet.app, "windows", [], raising=False)
     monkeypatch.setattr(pyglet.app, "event_loop", None, raising=False)
 
-    loop = ResponsiveEventLoop(_noop_draw, draw_fps=None, keep_running_without_windows=lambda: True)
-    ran = []
+    record = []
+
+    def _draw(dt: float) -> None:
+        record.append("frame")
+
+    def _start() -> None:
+        asyncio.get_running_loop().create_task(_work())
+        record.append("start")
 
     async def _work() -> None:
-        ran.append(True)
+        record.append("work")
         loop.exit()
 
-    pending = spawn_task(_work(), owner_name="test.before_loop")
-    assert pending.done() is False
-    assert ran == []
+    loop = ResponsiveEventLoop(_draw, draw_fps=None, keep_running_without_windows=lambda: True, on_start=_start)
 
     asyncio.run(loop.run_async())
 
-    assert ran == [True]
-    assert pending.done() is True
+    assert record[:2] == ["start", "frame"]
+    assert "work" in record
+
+
+def test_the_sync_loop_calls_on_start_with_no_asyncio_loop(monkeypatch):
+    import asyncio
+
+    import pyglet
+
+    monkeypatch.setattr(pyglet.app, "platform_event_loop", _StubPlatformLoopRunnable(), raising=False)
+    monkeypatch.setattr(pyglet.app, "windows", [], raising=False)
+    monkeypatch.setattr(pyglet.app, "event_loop", None, raising=False)
+    monkeypatch.setenv("NUIITIVET_PYGLET_SYNC", "1")
+
+    loops = []
+
+    def _start() -> None:
+        try:
+            loops.append(asyncio.get_running_loop())
+        except RuntimeError:
+            loops.append(None)
+
+    loop = ResponsiveEventLoop(_noop_draw, draw_fps=None, on_start=_start)
+
+    loop.run()
+
+    assert loops == [None]
 
 
 def test_run_async_owns_the_collector_while_it_runs(monkeypatch):

@@ -66,6 +66,7 @@ def test_bare_letter_shortcut_is_withheld_while_a_field_has_focus() -> None:
     canvas = _box().modifier(key_shortcut("b", on_trigger=lambda: fired.append("brush")))
     field = EditableText()
     app = App(Window(content=Column([canvas, field]))).main_window
+    app.app._build_windows()
 
     _focus_widget(app, field)
     _type(app, "brush")
@@ -80,6 +81,7 @@ def test_shift_letter_shortcut_is_withheld_too() -> None:
     canvas = _box().modifier(key_shortcut("Shift+B", on_trigger=lambda: fired.append("brush")))
     field = EditableText()
     app = App(Window(content=Column([canvas, field]))).main_window
+    app.app._build_windows()
 
     _focus_widget(app, field)
     _type(app, "B", MOD_SHIFT)
@@ -92,6 +94,7 @@ def test_bare_letter_shortcut_fires_with_nothing_focused() -> None:
     fired: list[str] = []
     canvas = _box().modifier(key_shortcut("b", on_trigger=lambda: fired.append("brush")))
     app = App(Window(content=Column([canvas, EditableText()]))).main_window
+    app.app._build_windows()
 
     assert app._focused_node is None
     assert app._dispatch_key_press("b", 0) is True
@@ -105,6 +108,7 @@ def test_bare_letter_shortcut_fires_while_a_non_text_widget_has_focus() -> None:
     canvas = _box().modifier(key_shortcut("b", on_trigger=lambda: fired.append("brush")))
     other = _plain_focusable()
     app = App(Window(content=Column([canvas, other]))).main_window
+    app.app._build_windows()
 
     _focus(app, other)
     assert app._dispatch_key_press("b", 0) is True
@@ -117,6 +121,7 @@ def test_accel_shortcut_still_reaches_the_tier_through_a_focused_field() -> None
     canvas = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: saved.append("save")))
     field = EditableText()
     app = App(Window(content=Column([canvas, field]))).main_window
+    app.app._build_windows()
 
     _focus_widget(app, field)
 
@@ -130,6 +135,7 @@ def test_function_key_shortcut_still_reaches_the_tier_through_a_focused_field() 
     canvas = _box().modifier(key_shortcut("F5", on_trigger=lambda: fired.append("refresh")))
     field = EditableText()
     app = App(Window(content=Column([canvas, field]))).main_window
+    app.app._build_windows()
 
     _focus_widget(app, field)
     assert app._dispatch_key_press("f5", 0) is True
@@ -143,6 +149,7 @@ def test_field_keeps_owning_its_editing_combos() -> None:
     canvas = _box().modifier(key_shortcut("Accel+A", on_trigger=lambda: fired.append("all")))
     field = EditableText()
     app = App(Window(content=Column([canvas, field]))).main_window
+    app.app._build_windows()
 
     _focus_widget(app, field)
     _type(app, "ab")
@@ -159,6 +166,7 @@ def test_alt_shortcut_is_withheld_while_a_field_has_focus() -> None:
     canvas = _box().modifier(key_shortcut("Alt+B", on_trigger=lambda: fired.append("brush")))
     field = EditableText()
     app = App(Window(content=Column([canvas, field]))).main_window
+    app.app._build_windows()
 
     _focus_widget(app, field)
     app._dispatch_key_press("b", MOD_ALT)
@@ -177,6 +185,7 @@ def test_altgr_spelling_is_withheld_while_a_field_has_focus() -> None:
     canvas = _box().modifier(key_shortcut("Ctrl+Alt+Q", on_trigger=lambda: fired.append("q")))
     field = EditableText()
     app = App(Window(content=Column([canvas, field]))).main_window
+    app.app._build_windows()
 
     _focus_widget(app, field)
     app._dispatch_key_press("q", MOD_CTRL | MOD_ALT)
@@ -191,6 +200,7 @@ def test_text_field_without_on_submit_lets_enter_reach_a_shortcut() -> None:
     canvas = _box().modifier(key_shortcut("Enter", on_trigger=lambda: fired.append("default action")))
     field = mv.TextField()
     app = App(Window(content=Column([canvas, field]))).main_window
+    app.app._build_windows()
 
     _focus_material_field(app, field)
     app._dispatch_key_press("enter", 0)
@@ -204,6 +214,7 @@ def test_text_field_with_on_submit_keeps_enter_for_itself() -> None:
     canvas = _box().modifier(key_shortcut("Enter", on_trigger=lambda: fired.append("default action")))
     field = mv.TextField(on_submit=submitted.append)
     app = App(Window(content=Column([canvas, field]))).main_window
+    app.app._build_windows()
 
     _focus_material_field(app, field)
     _type(app, "hi")

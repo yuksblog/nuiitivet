@@ -472,12 +472,11 @@ class SubMenuItem(MenuItem):
     def _arm_submenu_tick(self) -> None:
         """Start polling the interaction state, unless already polling.
 
-        Deliberately *not* called from ``on_mount``: a menu built into the App's
-        widget tree mounts while ``App()`` is still being constructed, before the
-        backend installs a UI clock, so the tick would land on the fallback thread
-        clock and stay there for the life of the process — opening the submenu off
-        the UI thread. Every caller here is a pointer or focus event, which
-        can only arrive once the loop is running.
+        Deliberately *not* called from ``on_mount``: a menu can mount before the
+        backend installs a UI clock, as in ``render_to_png()``, so the tick would
+        land on the fallback thread clock and stay there for the life of the
+        process — opening the submenu off the UI thread. Every caller here is a
+        pointer or focus event, which can only arrive once the loop is running.
         """
         if self._submenu_tick is not None:
             return

@@ -11,7 +11,7 @@ from ..common.logging_once import exception_once, exception_once_per_exc
 from ..observable.protocols import OwnedSubscription, StateBase, SubscriptionOwner
 from ..runtime.threading import assert_ui_thread
 from .binding_probe import notify_binding_probe
-from .callbacks import PendingTask, VoidCallback, invoke_event_handler
+from .callbacks import VoidCallback, invoke_event_handler
 from .context_lookup import forget_app_scope
 from .held_subscription import HeldSubscription, detach_all, hold
 
@@ -77,7 +77,7 @@ class LifecycleHostMixin(SubscriptionOwner):
     _mount_callbacks: List[VoidCallback]
     _unmount_callbacks: List[VoidCallback]
     _dispose_callbacks: List[Callable[[], None]]
-    _mount_tasks: List["asyncio.Task[None] | PendingTask"]
+    _mount_tasks: List["asyncio.Task[None]"]
 
     def __init__(self, *args, **kwargs) -> None:  # type: ignore[override]
         super().__init__(*args, **kwargs)
@@ -364,7 +364,7 @@ class LifecycleHostMixin(SubscriptionOwner):
         self._mount_tasks.append(task)
         task.add_done_callback(self._discard_mount_task)
 
-    def _discard_mount_task(self, task: "asyncio.Task[None] | PendingTask") -> None:
+    def _discard_mount_task(self, task: "asyncio.Task[None]") -> None:
         try:
             self._mount_tasks.remove(task)
         except ValueError:

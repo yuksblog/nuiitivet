@@ -508,13 +508,7 @@ def _run(args: argparse.Namespace) -> int:
 
         # App.run() hands the app to the session instead of blocking.
         with startup_calls.at_start():
-            if pending is None:
-                entry()
-            else:
-                with pending.mounting() as roots:
-                    entry()
-                    if session.app is not None:
-                        pending.show(session.app)
+            entry()
 
         if not session.attached or session.app is None or session.root_factory is None:
             print(
@@ -525,10 +519,21 @@ def _run(args: argparse.Namespace) -> int:
             return 1
 
         app = session.app
-        restarter.started(app)
-        if pending is not None:
-            for line in report_lines(pending.finish(app, roots)):
-                print(f"[nuiitivet.dev] {line}", file=sys.stderr)
+
+        def _build_windows() -> None:
+            # Inside the loop, as App.run() builds them; the trees' first build runs at the start too.
+            with startup_calls.at_start():
+                if pending is None:
+                    app._build_windows()
+                else:
+                    with pending.mounting() as roots:
+                        app._build_windows()
+                        pending.show(app)
+            restarter.started(app)
+            if pending is not None:
+                for line in report_lines(pending.finish(app, roots)):
+                    print(f"[nuiitivet.dev] {line}", file=sys.stderr)
+
         # The controller reloads the other windows through app.windows.
         host = app.main_window
         journal = ReloadJournal()
@@ -595,7 +600,7 @@ def _run(args: argparse.Namespace) -> int:
         )
         error: Optional[BaseException] = None
         try:
-            run_app(app, draw_fps=session.draw_fps, renderer=session.renderer)
+            run_app(app, draw_fps=session.draw_fps, renderer=session.renderer, build_windows=_build_windows)
         except BaseException as exc:
             error = exc
         finally:

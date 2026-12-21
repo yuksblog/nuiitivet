@@ -55,6 +55,7 @@ async def test_escape_pops_navigator_when_no_overlay_entries(nuiitivet_app) -> N
 @pytest.mark.asyncio
 async def test_back_event_is_unhandled_when_nothing_to_pop_or_close() -> None:
     app = App(Window(content=Container())).main_window
+    app.app._build_windows()
     overlay = app.overlay
     navigator = app.navigator
 
@@ -121,6 +122,7 @@ async def test_escape_respects_will_pop_cancel(nuiitivet_app) -> None:
 @pytest.mark.asyncio
 async def test_back_queue_pops_multiple_routes_even_during_transition() -> None:
     app = App(Window(content=Container())).main_window
+    app.app._build_windows()
     navigator = app.navigator
     navigator.push(Container())
     navigator.push(Container())
@@ -140,6 +142,7 @@ async def test_back_queue_pops_multiple_routes_even_during_transition() -> None:
 async def test_back_queue_is_cleared_when_will_pop_cancels_midway() -> None:
     cancel_pop = will_pop(on_will_pop=lambda: False)
     app = App(Window(content=Container())).main_window
+    app.app._build_windows()
     navigator = app.navigator
     navigator.push(Container())
     navigator.push(Container().modifier(cancel_pop))
@@ -175,6 +178,7 @@ async def test_async_on_will_pop_allow() -> None:
 
     scope_mod = will_pop(on_will_pop=on_will_pop)
     app = App(Window(content=Container())).main_window
+    app.app._build_windows()
     navigator = app.navigator
     navigator.push(Container().modifier(scope_mod))
 
@@ -193,6 +197,7 @@ async def test_async_on_will_pop_cancel() -> None:
 
     scope_mod = will_pop(on_will_pop=on_will_pop)
     app = App(Window(content=Container())).main_window
+    app.app._build_windows()
     navigator = app.navigator
     navigator.push(Container().modifier(scope_mod))
 
@@ -210,6 +215,7 @@ async def test_async_on_will_pop_exception_fails_open() -> None:
 
     scope_mod = will_pop(on_will_pop=on_will_pop)
     app = App(Window(content=Container())).main_window
+    app.app._build_windows()
     navigator = app.navigator
     navigator.push(Container().modifier(scope_mod))
 
@@ -228,6 +234,7 @@ async def test_async_on_will_pop_handling_flag_released_on_exception() -> None:
 
     scope_mod = will_pop(on_will_pop=on_will_pop)
     app = App(Window(content=Container())).main_window
+    app.app._build_windows()
     navigator = app.navigator
     navigator.push(Container().modifier(scope_mod))
     navigator.push(Container())
@@ -256,6 +263,7 @@ async def test_sync_on_will_pop_still_works() -> None:
 
     scope_mod = will_pop(on_will_pop=on_will_pop)
     app = App(Window(content=Container())).main_window
+    app.app._build_windows()
     navigator = app.navigator
     navigator.push(Container().modifier(scope_mod))
 

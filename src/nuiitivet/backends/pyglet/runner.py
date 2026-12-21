@@ -11,7 +11,7 @@ import math
 import os
 import sys
 import time
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 import ctypes
 import pyglet
@@ -47,7 +47,6 @@ from nuiitivet.common.contained import report_contained
 from nuiitivet.common.logging_once import debug_once, exception_once, exception_once_per_exc, warning_once
 from nuiitivet.runtime.renderer import RendererError, RendererMode
 from nuiitivet.runtime.ui_scale import resolve_ui_scale
-from nuiitivet.widgeting.callbacks import allow_pending_tasks, refuse_pending_tasks
 
 logger = logging.getLogger(__name__)
 
@@ -108,20 +107,29 @@ def _dev_consumed(app: Any, hook: str, *args: Any) -> bool:
     return False
 
 
-def run_app(app: Any, draw_fps: Optional[float] = None, renderer: RendererMode = "auto") -> None:
+def run_app(
+    app: Any,
+    draw_fps: Optional[float] = None,
+    renderer: RendererMode = "auto",
+    *,
+    build_windows: Optional[Callable[[], None]] = None,
+) -> None:
     """Run an interactive window for the given App-like object.
 
     ``renderer`` selects the drawing backend: ``"auto"`` (GPU with raster
     fallback), ``"gpu"`` (require GPU; raise on failure), or ``"cpu"`` (always
     raster). See :class:`nuiitivet.runtime.renderer.RendererMode`.
 
+    Inside the asyncio loop, before the first event, the open windows' trees
+    are built and mounted, then each gets its OS window.
+
+    ``build_windows`` replaces ``app._build_windows`` for that build; the dev
+    runner wraps it.
+
     When it returns, the app holds neither the ended loop nor its realize
     hook. No open window holds its OS window or the loop in ``_window`` or
-    ``_event_loop`` then. Async work spawned with no running asyncio loop,
-    from the end of its loop until the next call, is dropped.
+    ``_event_loop`` then.
     """
-
-    allow_pending_tasks()
 
     # Import here so unit tests can monkeypatch a minimal `pyglet` module
     # for raster-frame helpers without needing `pyglet.app.EventLoop`.
@@ -178,11 +186,40 @@ def run_app(app: Any, draw_fps: Optional[float] = None, renderer: RendererMode =
 
         return getattr(app, "exit_policy", None) is ExitPolicy.EXPLICIT
 
+    def _realize(win: Any) -> None:
+        _realize_window(app, win, event_loop, renderer)
+
+    def _start() -> None:
+        build = build_windows if build_windows is not None else getattr(app, "_build_windows", None)
+        if callable(build):
+            build()
+        # Windows opened while the loop runs are realized immediately through
+        # this hook; the ones already open (the main window, and any opened
+        # before run() or while the trees mounted) are realized here, in open order.
+        setattr(app, "_realize_window_hook", _realize)
+        for win in list(getattr(app, "windows", ()) or ()):
+            _realize(win)
+
+        try:
+            install_tray = getattr(app, "_install_tray", None)
+            if callable(install_tray):
+                install_tray()
+        except Exception:
+            exception_once(logger, "pyglet_install_tray_exc", "Tray icon install raised")
+
+        try:
+            install_badge = getattr(app, "_install_badge", None)
+            if callable(install_badge):
+                install_badge(lambda: _main_window_handle(app))
+        except Exception:
+            exception_once(logger, "pyglet_install_badge_exc", "App badge install raised")
+
     previous_loop = getattr(pyglet.app, "event_loop", None)
     event_loop = ResponsiveEventLoop(
         _draw_windows,
         effective_draw_fps,
         keep_running_without_windows=_keep_running_without_windows,
+        on_start=_start,
     )
     setattr(app, "_event_loop", event_loop)
 
@@ -193,39 +230,10 @@ def run_app(app: Any, draw_fps: Optional[float] = None, renderer: RendererMode =
     except Exception:
         exception_once(logger, "pyglet_set_event_loop_clock_exc", "set_clock(event_loop.clock) failed")
 
-    def _realize(win: Any) -> None:
-        _realize_window(app, win, event_loop, renderer)
-
-    # Windows opened while the loop runs are realized immediately through this
-    # hook; the ones already open (the main window, and any opened before
-    # run()) are realized here, in open order.
-    setattr(app, "_realize_window_hook", _realize)
-    for win in list(getattr(app, "windows", ()) or ()):
-        _realize(win)
-
-    try:
-        install_tray = getattr(app, "_install_tray", None)
-        if callable(install_tray):
-            install_tray()
-    except Exception:
-        exception_once(logger, "pyglet_install_tray_exc", "Tray icon install raised")
-
-    try:
-        install_badge = getattr(app, "_install_badge", None)
-        if callable(install_badge):
-            install_badge(lambda: _main_window_handle(app))
-    except Exception:
-        exception_once(logger, "pyglet_install_badge_exc", "App badge install raised")
-
     try:
         event_loop.run()
     finally:
-        try:
-            _clean_up_run(app, event_loop, previous_loop)
-        finally:
-            # Last, so what the uninstalls spawn is dropped with the rest, and
-            # what the app spawns after run() returns does not wait for a next run.
-            refuse_pending_tasks()
+        _clean_up_run(app, event_loop, previous_loop)
 
 
 def _clean_up_run(app: Any, event_loop: Any, previous_loop: Any) -> None:

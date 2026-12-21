@@ -48,13 +48,10 @@ import functools
 import inspect
 import logging
 import threading
-from typing import TYPE_CHECKING, Any, Awaitable, Callable, Optional, Sequence, TypeVar, Union
+from typing import Any, Awaitable, Callable, Optional, Sequence, TypeVar, Union
 
 from nuiitivet.common.contained import boundary, listening, report_contained
 from nuiitivet.common.logging_once import exception_once_per_exc
-
-if TYPE_CHECKING:
-    from nuiitivet.widgeting.callbacks import PendingTask
 
 from ._sentinel import UNSET, _Unset
 from .protocols import ReadOnlyStateProtocol
@@ -171,7 +168,7 @@ class SwitchMappedState(SourceSubscribingState[TIn, TOut]):
         self._initial = initial
         self._lock = threading.Lock()
         self._current_token: Optional[CancelToken] = None
-        self._current_task: Optional["asyncio.Task[Any] | PendingTask"] = None
+        self._current_task: Optional["asyncio.Task[Any]"] = None
         self._pending_result: TOut | _Unset = UNSET
         super().__init__(source)
 

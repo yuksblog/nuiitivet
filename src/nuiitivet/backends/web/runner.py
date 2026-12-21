@@ -260,9 +260,9 @@ _app: Any = None
 def prepare() -> None:
     """Install the CanvasKit adapter as ``skia``, the UI thread and the browser clock.
 
-    The page calls this before it runs the app module. A widget mounted while
-    the App is constructed arms its timers at once, and the fallback clock
-    would start a thread for them, which a browser refuses.
+    The page calls this before it runs the app module. Code the module runs
+    before ``App.run()`` can arm timers, and the fallback clock would start a
+    thread for them, which a browser refuses.
     """
     global _loop
     if _loop is None:
@@ -316,6 +316,8 @@ def run_app(app: Any, draw_fps: Optional[float] = None) -> None:
         loop.attach(win)
 
     app._event_loop = loop
+    # Pyodide's asyncio loop is running here, so on_mount code can start async work.
+    app._build_windows()
     app._realize_window_hook = realize
     for win in list(app.windows):
         realize(win)

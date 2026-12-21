@@ -27,7 +27,9 @@ def _theme_with(**theme_data_fields) -> Theme:
 
 
 def _auto_app(content: Widget, theme: Theme) -> App:
-    return App(Window(content=content, width="auto", height="auto"), theme=theme)
+    app = App(Window(content=content, width="auto", height="auto"), theme=theme)
+    app._build_windows()
+    return app
 
 
 def test_root_is_mounted_by_the_time_construction_returns() -> None:
@@ -65,6 +67,7 @@ def test_auto_size_sees_styles_adopted_at_mount() -> None:
 
 def test_explicit_window_size_is_not_measured() -> None:
     app = App(Window(content=Container(child=Text(_PROBE)), width=321, height=234), theme=_theme_with())
+    app._build_windows()
 
     assert (app.main_window.width, app.main_window.height) == (321, 234)
 
@@ -104,6 +107,7 @@ class _WrappingProbe(Widget):
 
 def test_auto_height_is_measured_within_a_fixed_width() -> None:
     app = App(Window(content=_WrappingProbe(), width=100, height="auto"), theme=_theme_with())
+    app._build_windows()
 
     assert app.main_window.width == 100
     assert app.main_window.height == 60

@@ -25,7 +25,6 @@ from nuiitivet.platform.badge import BadgeBinding, BadgeValue, WindowHandle
 from nuiitivet.platform.tray import TrayIcon
 from nuiitivet.theme.manager import ThemeManager
 from nuiitivet.theme.plain_theme import PlainTheme
-from ..widgeting.callbacks import allow_pending_tasks
 from ..widgeting.context_lookup import find_app_scope, raise_if_premature_lookup
 from ..widgeting.widget import Widget
 from .proxy import AppProxy
@@ -111,7 +110,10 @@ class App:
         tray: Optional[TrayIcon] = None,
         ui_scale: Optional[float] = None,
     ):
-        """Initialize the App (and open its main window).
+        """Initialize the App and open its main window.
+
+        The window's tree is not built yet: :meth:`run` builds and mounts it
+        inside the event loop, so ``on_mount`` code can start async work.
 
         Args:
             window: The main :class:`Window`.
@@ -157,9 +159,12 @@ class App:
         self._ui_scale.subscribe(self._on_ui_scale_changed)
         self._windows: list[Window] = []
         self._main_window: Window | None = None
+        # False until the first build of the windows: before it, Window.open()
+        # only registers the window, and the build mounts its tree.
+        self._windows_built = False
         # Set by the running backend so a Window opened mid-run gets its OS
-        # window immediately; ``None`` before run() (open() then only builds
-        # the tree, and run() realizes every open window).
+        # window immediately; ``None`` before run() (open() then does not
+        # create the OS window, and run() realizes every open window).
         self._realize_window_hook: Optional[Callable[[Window], None]] = None
         # Dev-only seam: the dev runner installs per-window instrumentation
         # (comment mode, source jump, interaction recorder) through this; it runs once for
@@ -181,8 +186,6 @@ class App:
         global _current_app_ref
         _current_app_ref = weakref.ref(self)
 
-        # The mount work of this App's tree waits for its run, though an earlier App's run has ended.
-        allow_pending_tasks()
         self._main_window = window
         window._attach_app(self)
         window.open()
@@ -202,11 +205,24 @@ class App:
         """A snapshot of the currently open windows, in open order."""
         return tuple(self._windows)
 
+    def _build_windows(self) -> None:
+        """Build and mount the tree of every open window that has none, in open order.
+
+        From then on :meth:`Window.open` builds at once. The backend calls it
+        inside its event loop as :meth:`run` starts, before it creates the OS
+        windows; a test harness calls it to mount the tree now.
+        """
+        self._windows_built = True
+        for window in list(self._windows):
+            if window._lifecycle_state == "open" and window._root is None:
+                window._build_content()
+
     def _register_window(self, window: Window) -> None:
         """Track an opened window and report the change of visible windows.
 
-        Call once the window's root is mounted and its size resolved: a running
-        loop realizes it at once, after the report.
+        Call once the window is open, and when its tree is built, once that is
+        mounted and its size resolved: a running loop realizes it at once,
+        after the report.
         """
         if window not in self._windows:
             self._windows.append(window)
@@ -306,7 +322,7 @@ class App:
         from nuiitivet.theme.dependency import invalidate_theme_readers
 
         for window in list(self._windows):
-            root = window.root
+            root = window._root
             if root is not None:
                 try:
                     invalidate_theme_readers(root)
@@ -504,16 +520,20 @@ class App:
                 exception_once(logger, "app_set_draw_fps_exc", "Event loop set_draw_fps raised")
 
     def render_to_png(self, path: str) -> None:
-        """Render the main window to a PNG file (the headless counterpart of
-        :meth:`run`; other windows render through their own
-        :meth:`Window.render_to_png`)."""
+        """Render the main window to a PNG file.
+
+        The headless counterpart of :meth:`run`. Other windows render through
+        their own :meth:`Window.render_to_png`, which says what a render
+        before :meth:`run` does to the tree.
+        """
         self.main_window.render_to_png(path)
 
     def run(self, draw_fps: Optional[float] = None, *, renderer: RendererMode = "auto"):
         """Run the application on the platform's backend.
 
-        Realizes an OS window for every open :class:`Window`, runs the event
-        loop, and returns when the exit policy says so (see
+        Starts the event loop. Inside it, builds and mounts the tree of every
+        open :class:`Window`, so ``on_mount`` code can start async work, then
+        creates each OS window. Returns when the exit policy says so (see
         :class:`ExitPolicy`).
 
         Args:

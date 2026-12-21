@@ -133,6 +133,7 @@ def test_overlay_of_falls_back_to_the_app_overlay():
     screen at all."""
     content = Container()
     app = App(Window(content=content)).main_window
+    app.app._build_windows()
     app.root.mount(app)
 
     assert Overlay.of(content) is app.overlay
@@ -144,6 +145,7 @@ def test_overlay_of_prefers_a_nested_overlay_over_the_app_one():
     widget = DummyWidget()
     nested.add_child(widget)
     app = App(Window(content=nested)).main_window
+    app.app._build_windows()
     app.root.mount(app)
 
     assert Overlay.of(widget) is nested
@@ -170,6 +172,7 @@ def test_overlay_of_root_flag():
     """Test that Overlay.of() with root=True returns the App's overlay."""
     content = Container()
     app = App(Window(content=content)).main_window
+    app.app._build_windows()
     app.root.mount(app)
 
     found = Overlay.of(content, root=True)

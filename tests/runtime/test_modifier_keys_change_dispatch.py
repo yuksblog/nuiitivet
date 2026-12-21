@@ -121,6 +121,7 @@ def _hovered_parent(seen: list[int]) -> Window:
 def test_modifier_press_over_a_modal_blocked_window_reaches_no_handler():
     seen: list[int] = []
     _ = App(Window(content=Container()))
+    _._build_windows()
     parent = _hovered_parent(seen)
     modal = Window(content=Container(), parent=parent, modal=True).open()
 
@@ -136,6 +137,7 @@ def test_modifier_press_over_a_modal_blocked_window_reaches_no_handler():
 def test_deactivation_reset_reaches_a_handler_behind_a_modal():
     seen: list[int] = []
     _ = App(Window(content=Container()))
+    _._build_windows()
     parent = _hovered_parent(seen)
     parent._set_modifier_keys(MOD_ALT)
 

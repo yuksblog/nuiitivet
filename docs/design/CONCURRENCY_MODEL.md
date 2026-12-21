@@ -24,7 +24,7 @@ flowchart LR
     end
 
     backend & observable & tree & slowcalls & threads --> U
-    backend --> observable & aio & tasks & threads
+    backend --> observable & aio & threads
     tree & observable --> tasks
     threads --> observable & aio
     tasks --> aio
@@ -41,7 +41,7 @@ flowchart LR
 | the widget tree | the code that works on the widgets an app shows, such as `runtime/window.py`, `widgeting/widget_kernel.py` and `navigation/navigator.py` ([APP_WINDOW.md](APP_WINDOW.md), [WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [NAVIGATION.md](NAVIGATION.md)) |
 | `dev/slow_calls.py` | the dev bridge's report of a slow call ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 | the framework's threads | the framework's code outside `observable/` that runs on a thread other than the UI thread, such as `remote/`, `platform/tray_win32.py` and `backends/pyglet/accessibility.py` ([WORKER_AND_SERVER_FUNCTIONS.md](WORKER_AND_SERVER_FUNCTIONS.md), [TRAY_ICON.md](TRAY_ICON.md), [ACCESSIBILITY.md](ACCESSIBILITY.md)) |
-| the framework's tasks | the one place a task of the framework is born, the work waiting for a loop included: `widgeting/callbacks.py` ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
+| the framework's tasks | the one place a task of the framework is born: `widgeting/callbacks.py` ([ERROR_HANDLING.md](ERROR_HANDLING.md)) |
 | the asyncio loop | asyncio's event loop on the UI thread: run by the pyglet backend on the desktop, always running under Pyodide in a browser |
 
 ### Rules
@@ -59,12 +59,3 @@ flowchart LR
   such a callback drains, an event posted to the backend, or the asyncio
   loop.
 - Every coroutine the framework runs as a task is handed to `spawn_task()`.
-- A backend that runs an asyncio loop calls `start_pending_tasks()` from
-  inside it.
-- A run that no asyncio loop serves calls `drop_pending_tasks()`: the
-  backend's synchronous loop as it starts, and `Window.render_to_png()`
-  after its render.
-- A backend whose loop ends calls `allow_pending_tasks()` as its run starts
-  and `refuse_pending_tasks()` as the last step of its cleanup after the
-  loop.
-- `App()` calls `allow_pending_tasks()` before it opens its main window.

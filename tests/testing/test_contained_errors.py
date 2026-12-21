@@ -497,7 +497,9 @@ async def _close_sync(overlay: Overlay) -> None:
 async def test_a_raising_overlay_content_handle_back_event_reaches_the_test(
     close: Callable[[Overlay], Any],
 ) -> None:
-    overlay = App(Window(content=Container())).main_window.overlay
+    app = App(Window(content=Container()))
+    app._build_windows()
+    overlay = app.main_window.overlay
     overlay.show(_RaisingBack(), backdrop=True)
     with mount(Widget()) as host:
         host.layout(100, 100)

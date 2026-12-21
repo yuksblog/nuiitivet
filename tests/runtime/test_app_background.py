@@ -35,6 +35,7 @@ def test_app_background_uses_resolve_color(monkeypatch):
 
     widget = _DummyWidget()
     app = App(Window(content=widget, background="#123456")).main_window
+    app.app._build_windows()
 
     assert app._background_clear_color() == sentinel_rgba
     assert captured[-1] == ("#123456", None)
@@ -62,6 +63,7 @@ def test_app_background_updates_on_theme_change(monkeypatch):
 
         widget = _DummyWidget()
         app = App(Window(content=widget), theme=initial_theme).main_window
+        app.app._build_windows()
         app._dirty = False
         initial_color = app._background_clear_color()
 
@@ -86,4 +88,4 @@ def test_app_background_updates_on_theme_change(monkeypatch):
 def test_app_background_raises_when_unresolved():
     widget = _DummyWidget()
     with pytest.raises(ValueError):
-        App(Window(content=widget, background=None))
+        App(Window(content=widget, background=None))._build_windows()

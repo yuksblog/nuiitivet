@@ -34,6 +34,7 @@ class _ComposableFixedBox(ComposableWidget):
 
 def test_app_content_is_wrapped_in_a_navigator_and_overlay_stack() -> None:
     app = App(Window(content=_FlagWidget(label="content"))).main_window
+    app.app._build_windows()
 
     assert isinstance(app.root, AppScope)
     window_scope = app.root.children_snapshot()[0]
@@ -49,6 +50,7 @@ def test_app_content_is_wrapped_in_a_navigator_and_overlay_stack() -> None:
 def test_app_installs_root_geometry_provider() -> None:
     content = _FlagWidget(label="content")
     app = App(Window(content=content)).main_window
+    app.app._build_windows()
 
     geometry = app.root.children_snapshot()[0].children_snapshot()[0]
     assert isinstance(geometry, Geometry)
@@ -79,6 +81,7 @@ def test_app_with_intents_navigator_becomes_the_app_navigator() -> None:
             ),
         ),
     ).main_window
+    app.app._build_windows()
 
     assert isinstance(app.root, AppScope)
     window_scope = app.root.children_snapshot()[0]
@@ -94,7 +97,9 @@ def test_app_with_intents_navigator_becomes_the_app_navigator() -> None:
 def test_two_apps_resolve_their_own_navigator_and_overlay() -> None:
     """The point of per-instance roots: no process-global root to collide over."""
     first = App(Window(content=_FlagWidget(label="first"))).main_window
+    first.app._build_windows()
     second = App(Window(content=_FlagWidget(label="second"))).main_window
+    second.app._build_windows()
 
     assert first.navigator is not second.navigator
     assert first.overlay is not second.overlay
@@ -103,6 +108,7 @@ def test_two_apps_resolve_their_own_navigator_and_overlay() -> None:
 def test_a_rebuild_is_adopted_only_once_committed() -> None:
     """Building must not touch the App; only the commit hands over."""
     app = App(Window(content=_FlagWidget(label="first"))).main_window
+    app.app._build_windows()
     original_navigator = app.navigator
     original_overlay = app.overlay
 
@@ -126,6 +132,7 @@ def test_a_reload_that_fails_to_commit_leaves_the_live_tree_addressable() -> Non
     handling drives a navigator the user cannot see.
     """
     app = App(Window(content=_FlagWidget(label="first"))).main_window
+    app.app._build_windows()
     original_navigator = app.navigator
     original_overlay = app.overlay
 
@@ -149,6 +156,7 @@ def test_app_auto_window_size_measures_unmounted_composable_children() -> None:
     )
 
     app = App(Window(content=content, width="auto", height="auto")).main_window
+    app.app._build_windows()
 
     assert app.width == 232
     assert app.height == 82
@@ -156,12 +164,14 @@ def test_app_auto_window_size_measures_unmounted_composable_children() -> None:
 
 def test_app_resizable_default_true() -> None:
     app = App(Window(content=_FlagWidget())).main_window
+    app.app._build_windows()
 
     assert app.resizable is True
 
 
 def test_app_resizable_explicit_false() -> None:
     app = App(Window(content=_FlagWidget(), resizable=False)).main_window
+    app.app._build_windows()
 
     assert app.resizable is False
 
@@ -175,6 +185,7 @@ def test_app_with_intents_navigator_resizable_default_true() -> None:
             ),
         ),
     ).main_window
+    app.app._build_windows()
 
     assert app.resizable is True
 
@@ -189,17 +200,20 @@ def test_app_with_intents_navigator_resizable_explicit_false() -> None:
             resizable=False,
         ),
     ).main_window
+    app.app._build_windows()
 
     assert app.resizable is False
 
 
 def test_material_app_resizable_default_true() -> None:
     app = MaterialApp(MaterialWindow(content=_FlagWidget())).main_window
+    app.app._build_windows()
 
     assert app.resizable is True
 
 
 def test_material_app_resizable_explicit_false() -> None:
     app = MaterialApp(MaterialWindow(content=_FlagWidget(), resizable=False)).main_window
+    app.app._build_windows()
 
     assert app.resizable is False

@@ -25,6 +25,7 @@ async def test_overlay_async_close_topmost_respects_will_pop_cancel() -> None:
     """async_request_close_topmost returns True (handled) but does not remove the entry
     when will_pop returns False."""
     app = App(Window(content=Container())).main_window
+    app.app._build_windows()
     overlay = app.overlay
     overlay.show(Container(width=100, height=100).modifier(will_pop(on_will_pop=lambda: False)), backdrop=True)
 
@@ -36,6 +37,7 @@ async def test_overlay_async_close_topmost_respects_will_pop_cancel() -> None:
 @pytest.mark.asyncio
 async def test_overlay_async_close_topmost_proceeds_when_will_pop_allows() -> None:
     app = App(Window(content=Container())).main_window
+    app.app._build_windows()
     overlay = app.overlay
     overlay.show(Container(width=100, height=100).modifier(will_pop(on_will_pop=lambda: True)), backdrop=True)
 
@@ -51,6 +53,7 @@ async def test_overlay_async_close_topmost_respects_async_will_pop_cancel() -> N
         return False
 
     app = App(Window(content=Container())).main_window
+    app.app._build_windows()
     overlay = app.overlay
     overlay.show(Container(width=100, height=100).modifier(will_pop(on_will_pop=deny)), backdrop=True)
 
