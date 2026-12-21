@@ -857,10 +857,10 @@ class Window:
         overlay = self._overlay
         if overlay is not None:
             try:
-                if overlay.has_entries():
+                if overlay.takes_back_action():
                     return True
             except Exception:
-                exception_once(logger, "app_overlay_has_entries_exc", "overlay.has_entries() failed")
+                exception_once(logger, "app_overlay_takes_back_action_exc", "overlay.takes_back_action() failed")
 
         navigator = self._navigator
         if navigator is not None:
@@ -876,7 +876,8 @@ class Window:
         """Return the node on the focused chain that takes a back action now, or ``None``.
 
         An open overlay entry the claimant is not inside goes first: a popup
-        that left focus in a field closes before the field's edit is undone.
+        that left focus in a field closes before the field's edit is undone. One
+        a back action passes by, such as a snackbar, does not.
         """
         node = self._focused_node
         if node is None:
@@ -886,13 +887,9 @@ class Window:
             overlay = self._overlay
             if claimant is None or overlay is None:
                 return claimant
-            top = overlay.topmost_content_widget()
-            if top is None:
-                return claimant
-            widget = claimant.region
-            while widget is not None and widget is not top:
-                widget = getattr(widget, "_parent", None)
-            return claimant if widget is top else None
+            region = claimant.region
+            holder = region if isinstance(region, Widget) else None
+            return claimant if overlay.lets_back_action_reach(holder) else None
         except Exception:
             exception_once(logger, "app_back_claimant_exc", "Focused chain back claim raised")
             return None
@@ -902,15 +899,15 @@ class Window:
 
         Priority:
         - The focused chain: a node that claims it, such as a field undoing its edit
-        - Overlay: close topmost entry if any
+        - Overlay: close the topmost entry that takes a back action
         - Navigator: pop one route if possible
 
-        A back action never reaches past a blocking layer. If the overlay had
-        nothing left to close but is still painting one -- a dialog already
-        dismissed and animating out is the case that reaches here -- the event
-        stops, rather than popping the screen the user can still see behind it.
-        This is the keyboard half of what ``Overlay.hit_test`` does for the
-        pointer; a pass-through layer (toast, banner) blocks neither.
+        A back action never reaches past a blocking layer. If the overlay has
+        nothing to close but is painting one -- a dialog shown with
+        ``dismiss_on_back=False``, or one already dismissed and animating out --
+        the event stops, rather than popping the screen the user can still see
+        behind it. This is the keyboard half of what ``Overlay.hit_test`` does
+        for the pointer; a pass-through layer (a snackbar) blocks neither.
         """
 
         claimant = self._back_claimant()
@@ -921,13 +918,9 @@ class Window:
         overlay = self._overlay
         if overlay is not None:
             try:
-                has_entries = bool(overlay.has_entries())
-                if has_entries:
-                    handled = bool(await overlay.async_request_close_topmost())
-                    if handled:
-                        return True
-                    if overlay.occluding_content_widget() is not None:
-                        return True
+                if overlay.takes_back_action():
+                    await overlay.async_request_close_topmost()
+                    return True
             except Exception:
                 exception_once(logger, "app_overlay_close_topmost_exc", "overlay.close_topmost() failed")
 

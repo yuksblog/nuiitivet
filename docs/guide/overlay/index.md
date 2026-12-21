@@ -51,12 +51,13 @@ Two `App` instances in one process each get their own.
 
 ## The primitive
 
-`Overlay` exposes one primitive, `show()`, parameterised by three independent flags:
+`Overlay` exposes one primitive, `show()`, parameterised by independent flags:
 
 | Flag | Concern | Effect |
 | ---- | ------- | ------ |
 | `passthrough` | Input | Whether the app behind the overlay stays usable |
 | `dismiss_on_outside_tap` | Input | Whether a tap outside the content closes the overlay |
+| `dismiss_on_back` | Input | Whether Esc closes the overlay |
 | `passthrough_rect` | Input | A rect the blocking layer leaves alone — a tap there reaches the app and never dismisses (how `popup(anchor_passthrough=True)` exempts its anchor) |
 | `backdrop` | Appearance | Whether a backdrop is painted behind the content |
 
@@ -65,7 +66,8 @@ Common shapes fall out of the combinations:
 | Shape | Call |
 | ----- | ---- |
 | Dialog | `show(x, backdrop=True, dismiss_on_outside_tap=True)` |
-| Toast | `show(x, passthrough=True, timeout=3.0)` |
+| Must-choose dialog | `show(x, backdrop=True, dismiss_on_back=False)` |
+| Toast | `show(x, passthrough=True, dismiss_on_back=False, timeout=3.0)` |
 | Menu | `show(x, dismiss_on_outside_tap=True)` |
 
 See [Primitives](primitives.md) for full documentation and usage examples.

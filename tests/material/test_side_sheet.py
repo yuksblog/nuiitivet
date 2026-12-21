@@ -140,7 +140,7 @@ def _side_sheet_overlay():
 
 def _presented_content(overlay):
     """Return the built content widget of the overlay's topmost entry."""
-    entry = overlay._top_entry()
+    entry = overlay.open_entries[-1]
     return overlay._entry_content_widget(entry)
 
 

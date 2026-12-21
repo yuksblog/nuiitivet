@@ -1,6 +1,6 @@
 # Overlay Primitives
 
-The base `Overlay` exposes one primitive, `show()`, for displaying content above the widget tree. Instead of a scenario name, you pick the behaviour with three independent flags. See [Overview](index.md) for context.
+The base `Overlay` exposes one primitive, `show()`, for displaying content above the widget tree. Instead of a scenario name, you pick the behaviour with independent flags. See [Overview](index.md) for context.
 
 ## `show`
 
@@ -25,34 +25,45 @@ result = await handle   # OverlayResult[Any]
 | `content` | `Widget` | required | Widget to display |
 | `passthrough` | `bool` | `False` | Whether input reaches the content behind the overlay |
 | `dismiss_on_outside_tap` | `bool` | `False` | Dismiss when a tap lands outside the content |
+| `dismiss_on_back` | `bool` | `True` | Dismiss on a back action, such as Esc |
 | `passthrough_rect` | rect provider `\| None` | `None` | A window rect the blocking layer leaves alone — a tap there reaches the app behind and never dismisses |
 | `backdrop` | `bool` | `False` | Whether the design system paints a backdrop behind the content |
 | `timeout` | `float \| None` | `None` | Auto-dismiss after seconds |
 | `position` | `OverlayPosition \| None` | `None` (center) | Positioning strategy |
 | `transition` | `TransitionSpec \| None` | `None` | Entry/exit transition |
 
-Three of these are about **input** and one is about **appearance**:
+The flags are about **input**, except `backdrop`, which is about **appearance**:
 
 - `passthrough` decides whether the app behind the overlay stays usable — for pointer *and* keyboard.
 - `dismiss_on_outside_tap` decides whether a tap outside the content closes the overlay. Any button dismisses, not just the primary one.
+- `dismiss_on_back` decides whether Esc closes the overlay. With `False`,
+  the overlay stays open, and `passthrough` decides what Esc does. With
+  `passthrough=False`, as for a dialog, Esc does nothing. With
+  `passthrough=True`, as for a toast, Esc closes the dialog below the toast.
+  With no dialog open, Esc goes back one screen, and on the first screen it
+  closes the window.
 - `passthrough_rect` carves one window-coordinate rect out of the blocking layer: a tap inside it is neither blocked nor an outside tap. It is a zero-argument callable returning `(x, y, w, h)` (or `None`), so the rect can track a moving anchor. This is how `popup(anchor_passthrough=True)` keeps a tap on its anchor from dismissing. Inert with `passthrough=True`.
 - `backdrop` only decides whether a dimming layer is painted. It never blocks input on its own; that is `passthrough`'s job. `backdrop=True, passthrough=True` (dimmed but clickable through) is legal.
 
 ### Common combinations
 
 ```python
-# Dialog: blocks the app, dims it, closes on an outside tap
+# Dialog: blocks the app, dims it, closes on an outside tap or Esc
 overlay.show(dialog, backdrop=True, dismiss_on_outside_tap=True)
 
-# Toast: floats above the UI without blocking it, auto-dismisses
+# Toast: floats above the UI without blocking it or taking Esc, auto-dismisses
 overlay.show(
     nv.Text("Operation complete"),
     passthrough=True,
+    dismiss_on_back=False,
     timeout=3.0,
     position=nv.OverlayPosition.aligned("bottom-center", offset=(0, -24)),
 )
 
-# Menu: blocks the app without dimming it, closes on an outside tap
+# Must-choose dialog: closes only through its buttons
+overlay.show(dialog, backdrop=True, dismiss_on_back=False)
+
+# Menu: blocks the app without dimming it, closes on an outside tap or Esc
 overlay.show(
     MenuWidget(),
     dismiss_on_outside_tap=True,
@@ -82,7 +93,7 @@ print(result.reason)    # OverlayDismissReason.CLOSED
 
 | Reason | Trigger |
 | ------ | ------- |
-| `CLOSED` | `handle.close(value)` called explicitly |
+| `CLOSED` | `handle.close(value)` called explicitly, or Esc pressed (`dismiss_on_back=True`) |
 | `OUTSIDE_TAP` | User tapped outside (`dismiss_on_outside_tap=True`) |
 | `TIMEOUT` | `timeout` elapsed |
 | `DISPOSED` | Entry removed without explicit close |

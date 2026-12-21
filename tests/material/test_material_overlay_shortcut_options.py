@@ -124,6 +124,21 @@ def test_loading_defaults_to_a_centred_passthrough_indicator_with_no_transition(
     assert shown["position"].alignment_key == "center"
 
 
+def test_a_back_action_dismisses_dialogs_and_sheets_but_no_snackbar_or_indicator_by_default() -> None:
+    overlay = _SpyOverlay()
+
+    overlay.dialog(Text("x"))
+    overlay.side_sheet(SideSheet(Text("x"), headline="Sheet"))
+    overlay.bottom_sheet(BottomSheet(Text("x"), headline="Sheet"))
+    overlay.snackbar("Saved")
+    overlay.loading()
+    overlay.loading(passthrough=False)
+    with overlay.while_loading():
+        pass
+
+    assert [shown["dismiss_on_back"] for shown in overlay.shows] == [True, True, True, False, False, False, False]
+
+
 def test_sheets_default_to_a_scrim_and_their_md3_transition() -> None:
     overlay = _SpyOverlay()
 
@@ -142,8 +157,8 @@ def _calls() -> list[tuple[str, Callable[[MaterialOverlay], Any], dict[str, Any]
     return [
         (
             "dialog",
-            lambda o: o.dialog(Text("x"), backdrop=False, position=TOP, transition=FADE),
-            {"backdrop": False, "position": TOP, "transition": FADE},
+            lambda o: o.dialog(Text("x"), dismiss_on_back=False, backdrop=False, position=TOP, transition=FADE),
+            {"dismiss_on_back": False, "backdrop": False, "position": TOP, "transition": FADE},
         ),
         (
             "snackbar",
@@ -152,18 +167,24 @@ def _calls() -> list[tuple[str, Callable[[MaterialOverlay], Any], dict[str, Any]
         ),
         (
             "loading",
-            lambda o: o.loading(passthrough=False, backdrop=True, position=TOP, transition=FADE),
-            {"passthrough": False, "backdrop": True, "position": TOP, "transition": FADE},
+            lambda o: o.loading(
+                passthrough=False, dismiss_on_back=True, backdrop=True, position=TOP, transition=FADE
+            ),
+            {"passthrough": False, "dismiss_on_back": True, "backdrop": True, "position": TOP, "transition": FADE},
         ),
         (
             "side_sheet",
-            lambda o: o.side_sheet(SideSheet(Text("x"), headline="Sheet"), backdrop=False, transition=FADE),
-            {"backdrop": False, "transition": FADE},
+            lambda o: o.side_sheet(
+                SideSheet(Text("x"), headline="Sheet"), dismiss_on_back=False, backdrop=False, transition=FADE
+            ),
+            {"dismiss_on_back": False, "backdrop": False, "transition": FADE},
         ),
         (
             "bottom_sheet",
-            lambda o: o.bottom_sheet(BottomSheet(Text("x"), headline="Sheet"), backdrop=False, transition=FADE),
-            {"backdrop": False, "transition": FADE},
+            lambda o: o.bottom_sheet(
+                BottomSheet(Text("x"), headline="Sheet"), dismiss_on_back=False, backdrop=False, transition=FADE
+            ),
+            {"dismiss_on_back": False, "backdrop": False, "transition": FADE},
         ),
     ]
 
@@ -247,6 +268,26 @@ def test_an_intent_sheet_keeps_its_transition_and_scrim_across_a_reload(
 
     shown = _spy(window).shows[-1]
     assert (shown["backdrop"], shown["transition"]) == (False, FADE)
+
+
+@pytest.mark.parametrize(
+    "show",
+    [
+        lambda o: o.dialog(_EditorIntent("Edit"), dismiss_on_back=False),
+        lambda o: o.side_sheet(_SettingsIntent("Settings"), dismiss_on_back=False),
+        lambda o: o.bottom_sheet(_OptionsIntent("Options"), dismiss_on_back=False),
+    ],
+    ids=["dialog", "side_sheet", "bottom_sheet"],
+)
+def test_an_intent_entry_keeps_ignoring_a_back_action_across_a_reload(
+    show: Callable[[MaterialOverlay], Any],
+) -> None:
+    window = _window()
+    show(_spy(window))
+
+    assert _reload(window) == 1
+
+    assert _spy(window).shows[-1]["dismiss_on_back"] is False
 
 
 def test_an_intent_dialog_anchored_to_a_widget_closes_on_a_reload() -> None:

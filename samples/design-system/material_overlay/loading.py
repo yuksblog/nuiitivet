@@ -6,15 +6,16 @@ Shows how to display a centered loading indicator using Overlay.loading().
 
 from __future__ import annotations
 
+import asyncio
+
 import nuiitivet.material as nv
 
 
 class LoadingDemo(nv.ComposableWidget):
-    def show_loading(self) -> None:
-        nv.Overlay.of(self).loading()
-        # handle = Overlay.of(self).loading()
-        # In real usage, dismiss when done:
-        # handle.close(None)
+    async def show_loading(self) -> None:
+        handle = nv.Overlay.of(self).loading()
+        await asyncio.sleep(3.0)  # stand-in for the work
+        handle.close(None)
 
     def build(self) -> nv.Widget:
         return nv.Container(

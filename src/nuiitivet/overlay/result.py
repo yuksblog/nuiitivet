@@ -11,7 +11,7 @@ class OverlayDismissReason(str, Enum):
     """How an overlay entry ended.
 
     Attributes:
-        CLOSED: ``close()`` was called.
+        CLOSED: ``close()`` was called, or a back action such as Esc closed it.
         OUTSIDE_TAP: The user tapped outside it.
         TIMEOUT: Its ``timeout`` elapsed.
         DISPOSED: It was removed without a close.

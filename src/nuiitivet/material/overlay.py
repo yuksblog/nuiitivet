@@ -186,6 +186,7 @@ class MaterialOverlay(Overlay):
         dialog: Widget | Any,
         *,
         dismiss_on_outside_tap: bool = True,
+        dismiss_on_back: bool = True,
         backdrop: bool = True,
         position: OverlayPosition | None = None,
         transition: TransitionSpec | None = None,
@@ -201,6 +202,9 @@ class MaterialOverlay(Overlay):
                 :class:`BasicDialogIntent`).
             dismiss_on_outside_tap: Whether tapping outside the dialog
                 dismisses it. Defaults to ``True``.
+            dismiss_on_back: Whether a back action, such as Esc, dismisses the
+                dialog. Defaults to ``True``. With ``False``, the back action does
+                nothing.
             backdrop: Whether a scrim is painted behind the dialog. Defaults
                 to ``True``.
             position: Where the dialog sits. ``None`` centres it.
@@ -219,6 +223,7 @@ class MaterialOverlay(Overlay):
             self._resolve(dialog),
             backdrop=backdrop,
             dismiss_on_outside_tap=dismiss_on_outside_tap,
+            dismiss_on_back=dismiss_on_back,
             position=position,
             transition=transition if transition is not None else MaterialTransitions.dialog(),
         )
@@ -227,6 +232,7 @@ class MaterialOverlay(Overlay):
             replay = partial(
                 MaterialOverlay.dialog,
                 dismiss_on_outside_tap=dismiss_on_outside_tap,
+                dismiss_on_back=dismiss_on_back,
                 backdrop=backdrop,
                 position=position,
                 transition=transition,
@@ -249,6 +255,9 @@ class MaterialOverlay(Overlay):
     ) -> OverlayHandle[None]:
         """Display a brief, non-blocking Material snackbar.
 
+        A back action, such as Esc, does not close it: it goes to the entry
+        below, then to the navigator.
+
         Args:
             message: The message text, or a pre-built :class:`Snackbar` widget.
             duration: Seconds before the snackbar auto-dismisses. Defaults to ``3.0``.
@@ -265,6 +274,7 @@ class MaterialOverlay(Overlay):
         return self.show(
             widget,
             passthrough=True,
+            dismiss_on_back=False,
             timeout=float(duration),
             position=(
                 position
@@ -279,6 +289,7 @@ class MaterialOverlay(Overlay):
         indicator: Widget | Any | None = None,
         *,
         passthrough: bool = True,
+        dismiss_on_back: bool = False,
         backdrop: bool = False,
         position: OverlayPosition | None = None,
         transition: TransitionSpec | None = None,
@@ -293,6 +304,11 @@ class MaterialOverlay(Overlay):
             passthrough: Whether input reaches the app behind the indicator.
                 Defaults to ``True``. ``False`` blocks it until the indicator
                 closes; a tap outside does not close it.
+            dismiss_on_back: Whether a back action, such as Esc, closes the
+                indicator. Defaults to ``False``: the back action goes past the
+                indicator, or does nothing with ``passthrough=False``. ``True``
+                lets the user cancel: the handle then completes with
+                ``CLOSED``, and the app stops the work.
             backdrop: Whether a scrim is painted behind the indicator.
                 Defaults to ``False``.
             position: Where the indicator sits. ``None`` centres it.
@@ -307,6 +323,7 @@ class MaterialOverlay(Overlay):
         return self.show(
             self._resolve(LoadingIntent() if indicator is None else indicator),
             passthrough=passthrough,
+            dismiss_on_back=dismiss_on_back,
             backdrop=backdrop,
             timeout=None,
             position=position if position is not None else OverlayPosition.aligned("center"),
@@ -333,7 +350,9 @@ class MaterialOverlay(Overlay):
                 await fetch_data()
 
         Internally delegates show/close to :meth:`loading`, which documents
-        the other parameters.
+        the other parameters. A back action, such as Esc, does not close the
+        indicator. To let the user cancel, use
+        :meth:`loading` with ``dismiss_on_back=True``.
 
         Args:
             indicator: Widget or intent to display as the loading indicator.
@@ -357,6 +376,7 @@ class MaterialOverlay(Overlay):
         *,
         side: Literal["right", "left"] = "right",
         dismiss_on_outside_tap: bool = True,
+        dismiss_on_back: bool = True,
         backdrop: bool = True,
         transition: TransitionSpec | None = None,
     ) -> OverlayHandle[Any]:
@@ -373,6 +393,9 @@ class MaterialOverlay(Overlay):
                 Defaults to ``"right"``.
             dismiss_on_outside_tap: Whether tapping outside the sheet
                 dismisses it. Defaults to ``True``.
+            dismiss_on_back: Whether a back action, such as Esc, dismisses the
+                sheet. Defaults to ``True``. With ``False``, the back action does
+                nothing.
             backdrop: Whether a scrim is painted behind the sheet. Defaults
                 to ``True``.
             transition: How the sheet enters and leaves. ``None`` is the MD3
@@ -401,6 +424,7 @@ class MaterialOverlay(Overlay):
             widget.modifier(corner_radius(radius)),
             backdrop=backdrop,
             dismiss_on_outside_tap=bool(dismiss_on_outside_tap),
+            dismiss_on_back=dismiss_on_back,
             position=OverlayPosition.aligned(alignment),
             transition=transition if transition is not None else MaterialTransitions.side_sheet(side=side),
         )
@@ -409,6 +433,7 @@ class MaterialOverlay(Overlay):
                 MaterialOverlay.side_sheet,
                 side=side,
                 dismiss_on_outside_tap=dismiss_on_outside_tap,
+                dismiss_on_back=dismiss_on_back,
                 backdrop=backdrop,
                 transition=transition,
             )
@@ -420,6 +445,7 @@ class MaterialOverlay(Overlay):
         sheet: Widget | Any,
         *,
         dismiss_on_outside_tap: bool = True,
+        dismiss_on_back: bool = True,
         backdrop: bool = True,
         transition: TransitionSpec | None = None,
     ) -> OverlayHandle[Any]:
@@ -433,6 +459,9 @@ class MaterialOverlay(Overlay):
                 resolver.
             dismiss_on_outside_tap: Whether tapping outside the sheet
                 dismisses it. Defaults to ``True``.
+            dismiss_on_back: Whether a back action, such as Esc, dismisses the
+                sheet. Defaults to ``True``. With ``False``, the back action does
+                nothing.
             backdrop: Whether a scrim is painted behind the sheet. Defaults
                 to ``True``.
             transition: How the sheet enters and leaves. ``None`` is the MD3
@@ -454,6 +483,7 @@ class MaterialOverlay(Overlay):
             widget,
             backdrop=backdrop,
             dismiss_on_outside_tap=bool(dismiss_on_outside_tap),
+            dismiss_on_back=dismiss_on_back,
             position=OverlayPosition.aligned("bottom-center"),
             transition=transition if transition is not None else MaterialTransitions.bottom_sheet(),
         )
@@ -461,6 +491,7 @@ class MaterialOverlay(Overlay):
             replay = partial(
                 MaterialOverlay.bottom_sheet,
                 dismiss_on_outside_tap=dismiss_on_outside_tap,
+                dismiss_on_back=dismiss_on_back,
                 backdrop=backdrop,
                 transition=transition,
             )
@@ -480,6 +511,7 @@ class MaterialOverlayProxy(OverlayProxy[MaterialOverlay]):
         dialog: Widget | Any,
         *,
         dismiss_on_outside_tap: bool = True,
+        dismiss_on_back: bool = True,
         backdrop: bool = True,
         position: OverlayPosition | None = None,
         transition: TransitionSpec | None = None,
@@ -491,6 +523,7 @@ class MaterialOverlayProxy(OverlayProxy[MaterialOverlay]):
         return overlay.dialog(
             dialog,
             dismiss_on_outside_tap=dismiss_on_outside_tap,
+            dismiss_on_back=dismiss_on_back,
             backdrop=backdrop,
             position=position,
             transition=transition,
@@ -515,6 +548,7 @@ class MaterialOverlayProxy(OverlayProxy[MaterialOverlay]):
         indicator: Widget | Any | None = None,
         *,
         passthrough: bool = True,
+        dismiss_on_back: bool = False,
         backdrop: bool = False,
         position: OverlayPosition | None = None,
         transition: TransitionSpec | None = None,
@@ -526,6 +560,7 @@ class MaterialOverlayProxy(OverlayProxy[MaterialOverlay]):
         return overlay.loading(
             indicator,
             passthrough=passthrough,
+            dismiss_on_back=dismiss_on_back,
             backdrop=backdrop,
             position=position,
             transition=transition,
@@ -557,6 +592,7 @@ class MaterialOverlayProxy(OverlayProxy[MaterialOverlay]):
         *,
         side: Literal["right", "left"] = "right",
         dismiss_on_outside_tap: bool = True,
+        dismiss_on_back: bool = True,
         backdrop: bool = True,
         transition: TransitionSpec | None = None,
     ) -> OverlayHandle[Any]:
@@ -568,6 +604,7 @@ class MaterialOverlayProxy(OverlayProxy[MaterialOverlay]):
             sheet,
             side=side,
             dismiss_on_outside_tap=dismiss_on_outside_tap,
+            dismiss_on_back=dismiss_on_back,
             backdrop=backdrop,
             transition=transition,
         )
@@ -577,6 +614,7 @@ class MaterialOverlayProxy(OverlayProxy[MaterialOverlay]):
         sheet: Widget | Any,
         *,
         dismiss_on_outside_tap: bool = True,
+        dismiss_on_back: bool = True,
         backdrop: bool = True,
         transition: TransitionSpec | None = None,
     ) -> OverlayHandle[Any]:
@@ -587,6 +625,7 @@ class MaterialOverlayProxy(OverlayProxy[MaterialOverlay]):
         return overlay.bottom_sheet(
             sheet,
             dismiss_on_outside_tap=dismiss_on_outside_tap,
+            dismiss_on_back=dismiss_on_back,
             backdrop=backdrop,
             transition=transition,
         )

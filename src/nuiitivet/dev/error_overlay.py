@@ -22,7 +22,7 @@ from typing import Any, Optional
 logger = logging.getLogger(__name__)
 
 # The banner shown for a given app, so it can be dismissed later. Keyed by
-# id(app); the value is (overlay, banner) so we only close the banner while its
+# id(app); the value is (overlay, handle) so we only close the banner while its
 # original overlay is still the live root — a successful reload rebuilds the tree
 # (and the overlay), which discards the banner on its own.
 _active_banner: dict[int, tuple[Any, Any]] = {}
@@ -54,6 +54,8 @@ def _build_banner(message: str, hint: Optional[str]) -> Any:
 def show_reload_error(app: Any, message: str, *, hint: Optional[str] = None) -> None:
     """Report a reload error to stderr and (best-effort) as an on-screen banner.
 
+    A back action, such as Esc, closes the banner before anything of the app.
+
     Args:
         app: The window whose overlay shows the banner.
         message: The traceback.
@@ -68,8 +70,7 @@ def show_reload_error(app: Any, message: str, *, hint: Optional[str] = None) -> 
         overlay = app.overlay
         clear_reload_error(app)
         banner = _build_banner(message, hint)
-        overlay.show(banner, passthrough=True)
-        _active_banner[id(app)] = (overlay, banner)
+        _active_banner[id(app)] = (overlay, overlay.show(banner, passthrough=True))
     except Exception:
         # A visible banner is a nicety; stderr already carried the report.
         logger.debug("hot reload: failed to show error banner", exc_info=True)
@@ -80,15 +81,14 @@ def clear_reload_error(app: Any) -> None:
 
     Only closes it while the banner's original overlay is still the App's live
     one. A successful reload rebuilds the tree (and overlay), which discards the
-    banner already — attempting to close it against the new overlay would be a
-    no-op that logs a spurious "no active overlay entry" warning.
+    banner already.
     """
     entry: Optional[tuple[Any, Any]] = _active_banner.pop(id(app), None)
     if entry is None:
         return
-    overlay, banner = entry
+    overlay, handle = entry
     try:
         if app.overlay is overlay:
-            overlay.close(target=banner)
+            handle.close()
     except Exception:
         logger.debug("hot reload: failed to clear error banner", exc_info=True)

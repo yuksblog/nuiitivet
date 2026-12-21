@@ -9,7 +9,7 @@ Pick the one that matches how the content opens and closes:
 | Modifier | Opens when | Anchored to | Closes when |
 | --- | --- | --- | --- |
 | [`popup`](#popup) | you set your `State[bool]` to `True` | the widget's rect | you set it back to `False`, an outside click, or Escape |
-| [`tooltip`](#tooltip) | the pointer rests on the widget or focus arrives | the widget's rect | the pointer or focus leaves, or the widget is clicked |
+| [`tooltip`](#tooltip) | the pointer rests on the widget or focus arrives | the widget's rect | the pointer or focus leaves, the widget is clicked, or Escape |
 | [`context_menu`](#context_menu) | the widget is right-clicked | the click point | you set its `State[bool]` to `False`, an outside click, or Escape |
 
 The samples of this page are in `samples/modifiers/popup/`.
@@ -59,7 +59,9 @@ nv.popup(info_panel, is_open=is_open, passthrough=True)
 
 ![popup Modifier (passthrough)](../../assets/modifier_popup_passthrough.png)
 
-The user clicks the widgets behind the panel while it stays up.
+The user clicks the widgets behind the panel while it stays up. Esc closes it.
+Over a dialog, that Esc does not reach the dialog. Pass `dismiss_on_back=False`
+as well, and Esc closes the dialog instead.
 
 ### Let clicks reach the widget
 
