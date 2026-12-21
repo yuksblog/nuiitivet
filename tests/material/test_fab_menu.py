@@ -121,6 +121,7 @@ def test_fab_click_toggles_open():
 
     menu = _menu()
     app = App(Window(content=Container(padding=24, child=menu), title="t", width=300, height=300)).main_window
+    app.app._build_windows()
     app.root.mount(app)
     try:
         app.root.layout(300, 300)
@@ -309,6 +310,7 @@ def test_fab_corner_radius_tracks_shape_morph():
 
     menu = _menu(style=FabStyle.primary("s"))
     app = App(Window(content=Container(padding=8, child=menu), title="t", width=200, height=200)).main_window
+    app.app._build_windows()
     app.root.mount(app)
     try:
         app.root.layout(200, 200)

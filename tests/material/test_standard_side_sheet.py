@@ -306,6 +306,7 @@ def _layout_in_row(sheet: StandardSideSheet, width: int = 800, height: int = 600
 
     row = LayoutRow([Box(width="wt", height="wt"), sheet], width=width, height=height)
     app = App(Window(content=row, width=width, height=height)).main_window
+    app.app._build_windows()
     app.root.mount(app)
     app.root.layout(width, height)
     rect = sheet.layout_rect

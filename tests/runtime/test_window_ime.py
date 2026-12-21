@@ -69,6 +69,7 @@ def test_the_focused_field_is_the_cursor_source_until_it_loses_focus() -> None:
     field = EditableText()
     other = EditableText()
     window = App(Window(content=field)).main_window
+    window.app._build_windows()
 
     _focus(window, field)
     assert window.ime._cursor_source == field._ime_caret_rect
@@ -84,6 +85,7 @@ def test_the_focused_field_is_the_cursor_source_until_it_loses_focus() -> None:
 def test_os_focus_loss_commits_pending_composition() -> None:
     field = EditableText()
     window = App(Window(content=field)).main_window
+    window.app._build_windows()
     _focus(window, field)
     window._set_os_active(True)
 
@@ -100,6 +102,7 @@ def test_os_focus_loss_commits_pending_composition() -> None:
 def test_os_focus_loss_without_composition_changes_nothing() -> None:
     field = EditableText()
     window = App(Window(content=field)).main_window
+    window.app._build_windows()
     _focus(window, field)
     window._set_os_active(True)
     window._dispatch_text("a")
@@ -115,6 +118,7 @@ def test_os_focus_loss_is_safe_without_a_text_focus() -> None:
     box = Box(width=Sizing.fixed(50), height=Sizing.fixed(50)).modifier(focusable())
     assert isinstance(box, InteractionRegion)
     window = App(Window(content=box)).main_window
+    window.app._build_windows()
     node = box.get_node(FocusNode)
     assert isinstance(node, FocusNode)
     window.request_focus(node)

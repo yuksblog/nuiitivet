@@ -163,6 +163,7 @@ def test_material_overlay_app_snackbar() -> None:
     """A screen reaches the App's overlay through the fallback, with its type kept."""
     content = Container()
     app = MaterialApp(MaterialWindow(content=content)).main_window
+    app.app._build_windows()
 
     MaterialOverlay.of(content).snackbar("App snackbar")
 

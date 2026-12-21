@@ -53,7 +53,9 @@ def _overlay_factory(version: int, *intent_types: type[Any]) -> Callable[[], Mat
 
 
 def _window(overlay: Callable[[], MaterialOverlay]) -> Window:
-    return App(MaterialWindow(content=Container, overlay=overlay)).main_window
+    window = App(MaterialWindow(content=Container, overlay=overlay)).main_window
+    window.app._build_windows()
+    return window
 
 
 def _reload(window: Window, overlay: Callable[[], MaterialOverlay]) -> int:
@@ -140,6 +142,7 @@ def test_an_instance_overlay_closes_widget_dialogs_and_re_shows_intent_ones() ->
     ask = _intent_class("Ask")
     overlay = _overlay_factory(1, ask)()
     window = App(MaterialWindow(content=Container, overlay=overlay)).main_window
+    window.app._build_windows()
     shown = overlay.dialog(ask("kept"))
     closed = overlay.dialog(_Card(1, "widget"))
 

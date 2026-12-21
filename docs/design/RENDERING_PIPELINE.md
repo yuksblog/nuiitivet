@@ -46,7 +46,7 @@ flowchart LR
 | the window | the window a frame is drawn for, with its app and the runner that runs them: `runtime/window.py`, `runtime/app.py`, `backends/pyglet/runner.py` and pyglet on the desktop, `backends/web/runner.py` in a browser ([APP_WINDOW.md](APP_WINDOW.md), [WEB_TARGET.md](WEB_TARGET.md)) |
 | the widgets | every widget class, the base they share included, such as `widgeting/widget_kernel.py`, `layout/row.py` and `widgets/box.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [LAYOUT.md](LAYOUT.md), [BOX.md](BOX.md)) |
 | the dev tools | the code that drives and inspects a running app from outside its tree, such as `dev/comment_overlay.py`, `_interaction/action.py` and `dev/patcher.py` ([DEV_MODES.md](DEV_MODES.md), [DEV_BRIDGE.md](DEV_BRIDGE.md), [HOT_RELOAD.md](HOT_RELOAD.md)) |
-| the rest of the framework | the other code the pipeline calls: Skia and its wrapper `rendering/skia/`, OpenGL, CPython's collector, the colour a theme resolves in `theme/resolver.py`, and asyncio's event loop on the UI thread with the work a mount spawned for it in `widgeting/callbacks.py` ([THEME.md](THEME.md), [CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md), [ERROR_HANDLING.md](ERROR_HANDLING.md)) |
+| the rest of the framework | the other code the pipeline calls: Skia and its wrapper `rendering/skia/`, OpenGL, CPython's collector, the colour a theme resolves in `theme/resolver.py`, and asyncio's event loop on the UI thread ([THEME.md](THEME.md), [CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md)) |
 
 ### Platforms
 

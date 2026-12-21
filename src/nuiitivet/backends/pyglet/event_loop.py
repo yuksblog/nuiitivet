@@ -13,7 +13,6 @@ import pyglet
 from nuiitivet.common.logging_once import exception_once
 from nuiitivet.runtime.gc_pacing import GcPacer
 from nuiitivet.runtime.renderer import RendererError
-from nuiitivet.widgeting.callbacks import drop_pending_tasks, start_pending_tasks
 from nuiitivet.widgeting.frame_clock import DEFAULT_FRAME_INTERVAL, begin_frame, end_frame, set_frame_interval
 from nuiitivet.widgeting.idle_work import run_idle_work
 
@@ -48,9 +47,20 @@ class ResponsiveEventLoop(pyglet.app.EventLoop):
         draw_fps: Optional[float] = 30.0,
         *,
         keep_running_without_windows: Optional[Callable[[], bool]] = None,
+        on_start: Optional[Callable[[], None]] = None,
     ) -> None:
+        """Initialize the loop.
+
+        Args:
+            draw_callback: Renders every open window; called with the frame's ``dt``.
+            draw_fps: The upper bound of the frame rate; ``None`` draws on demand only.
+            keep_running_without_windows: Whether the loop goes on with no window open.
+            on_start: Called once as the loop starts, inside the asyncio loop
+                when there is one, before the first event is dispatched.
+        """
         super().__init__()
         self._keep_running_without_windows = keep_running_without_windows
+        self._on_start = on_start
         self._draw_callback = draw_callback
         self._draw_interval = self._normalise_interval(draw_fps)
         self._next_draw_deadline: Optional[float] = None
@@ -107,9 +117,8 @@ class ResponsiveEventLoop(pyglet.app.EventLoop):
         Defaults to the asyncio-driven loop. To force the synchronous loop (e.g. for debugging),
         set `NUIITIVET_PYGLET_SYNC=1`.
 
-        Under the synchronous loop no async handler runs: work spawned before
-        it is dropped as it starts, and work spawned during it is dropped when
-        the runner's cleanup after the loop is over.
+        Under the synchronous loop no async handler runs: the async work it
+        spawns is dropped, with a log line per owner.
         """
         raw = os.environ.get("NUIITIVET_PYGLET_SYNC", "").strip().lower()
         use_sync = raw in {"1", "true", "yes", "on", "enable", "enabled"}
@@ -121,23 +130,26 @@ class ResponsiveEventLoop(pyglet.app.EventLoop):
         import asyncio
 
         try:
-            asyncio.run(self.run_async())
-        except RendererError:
-            raise
+            asyncio.get_running_loop()
         except RuntimeError:
-            logger.warning(
-                "Async event loop is already running. "
-                "Falling back to synchronous loop. "
-                "Consider calling `await app.run_async()` instead."
-            )
-            self._run_sync()
+            asyncio.run(self.run_async())
+            return
+        logger.warning(
+            "Async event loop is already running. "
+            "Falling back to synchronous loop. "
+            "Consider calling `await app.run_async()` instead."
+        )
+        self._run_sync()
+
+    def _start(self) -> None:
+        on_start, self._on_start = self._on_start, None
+        if on_start is not None:
+            on_start()
 
     def _run_sync(self) -> None:
         from pyglet.window import Window
 
-        # No asyncio loop will ever run here, so the waiting work is dropped
-        # with its diagnostic rather than held for a start that never comes.
-        drop_pending_tasks()
+        self._start()
         self._draw_pending = True
         self._next_draw_deadline = time.perf_counter() if self._draw_interval is not None else None
 
@@ -217,6 +229,8 @@ class ResponsiveEventLoop(pyglet.app.EventLoop):
         import asyncio
         from pyglet.window import Window
 
+        # First, so the trees on_start mounts can start async work on this loop.
+        self._start()
         self._draw_pending = True
         self._next_draw_deadline = time.perf_counter() if self._draw_interval is not None else None
 
@@ -234,9 +248,6 @@ class ResponsiveEventLoop(pyglet.app.EventLoop):
         self.is_running = True
         self._gc_pacer.install()
         self._publish_frame_interval()
-        # The windows were mounted before this loop existed; their async
-        # mount work has been waiting for it.
-        start_pending_tasks()
 
         try:
             while not self.has_exit:

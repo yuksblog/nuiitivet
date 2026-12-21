@@ -103,9 +103,8 @@ class AppHarness(_HarnessBase):
 
         width, height = size
         super().__init__(leak_check=leak_check, callback_errors=callback_errors)
-        # Before the App exists: constructing one mounts the whole tree, and
-        # anything it schedules on the way must land on a clock we can pump
-        # rather than on the fallback clock's servicing thread.
+        # Before the tree mounts: anything it schedules on the way must land on
+        # a clock we can pump rather than on the fallback clock's servicing thread.
         self._ensure_clock()
         try:
             self._app = app(
@@ -119,6 +118,8 @@ class AppHarness(_HarnessBase):
                 ),
                 theme=theme,
             )
+            # What run() does inside its loop; an async test is inside pytest-asyncio's.
+            self._app._build_windows()
         except BaseException:
             # Nothing else will: the harness never reached the open-harness
             # registry, so no teardown sweep knows about its task observer.
@@ -465,7 +466,7 @@ class AppHarness(_HarnessBase):
         return self._host.overlay
 
     def _teardown(self) -> None:
-        root = getattr(self._host, "root", None)
+        root = getattr(self._host, "_root", None)
         if root is not None:
             root.unmount()
 

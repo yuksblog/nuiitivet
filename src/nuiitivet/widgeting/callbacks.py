@@ -27,7 +27,7 @@ def set_handler_task_listener(
     """Install the function told of each task an async handler runs in, or clear it with ``None``.
 
     The listener receives the task, what the framework calls the handler, and
-    the app's function. Work spawned before the event loop runs is not told.
+    the app's function.
 
     Args:
         listener: Called on the UI thread, before the task's first step.
@@ -45,8 +45,8 @@ class UnschedulableAsyncWork(BaseException):
     """Async work was requested with no event loop to run it on.
 
     Raised only while a test harness is observing (see :data:`_task_observers`).
-    In production the same work waits for the loop, and is logged and dropped
-    only where no loop will run it. A test that carries on would be asserting
+    In production the same work is closed and logged once per owner. A test
+    that carries on would be asserting
     against a handler that never ran, which is the failure this exists to remove.
 
     **A BaseException on purpose.** Containment does not live at one layer: an
@@ -61,104 +61,18 @@ class UnschedulableAsyncWork(BaseException):
     """
 
 
-class PendingTask:
-    """Async work spawned while no event loop runs.
-
-    The runner starts it as a task when it enters the loop, in spawn order.
-    Until then ``cancel()`` closes the coroutine, so the work never runs, and
-    ``done()`` reports that. Once started, both forward to the task. Work
-    spawned after a run has ended comes back already closed.
-    """
-
-    __slots__ = ("_coro", "_owner_name", "_task", "_closed", "_done_callbacks")
-
-    def __init__(self, coro: "Coroutine[Any, Any, Any]", owner_name: str) -> None:
-        self._coro = coro
-        self._owner_name = owner_name
-        self._task: Optional["asyncio.Task[Any]"] = None
-        self._closed = False
-        self._done_callbacks: list[Callable[["PendingTask"], None]] = []
-
-    @property
-    def owner_name(self) -> str:
-        """Who spawned the work, as given to :func:`spawn_task`."""
-        return self._owner_name
-
-    def cancel(self) -> bool:
-        """Cancel the work. Returns ``False`` when it had already finished."""
-        if self._task is not None:
-            return self._task.cancel()
-        if self._closed:
-            return False
-        _pending.remove(self)
-        self._close()
-        return True
-
-    def done(self) -> bool:
-        """Whether the work has finished, or was cancelled before it started."""
-        if self._task is not None:
-            return self._task.done()
-        return self._closed
-
-    def add_done_callback(self, fn: Callable[["PendingTask"], None]) -> None:
-        """Call *fn* with this handle when the work finishes or is cancelled.
-
-        Called at once when it already has.
-        """
-        if self._task is not None:
-            self._forward_done(self._task, fn)
-        elif self._closed:
-            fn(self)
-        else:
-            self._done_callbacks.append(fn)
-
-    def _forward_done(self, task: "asyncio.Task[Any]", fn: Callable[["PendingTask"], None]) -> None:
-        def _done(_task: "asyncio.Future[Any]") -> None:
-            fn(self)
-
-        task.add_done_callback(_done)
-
-    def _start(self, loop: "asyncio.AbstractEventLoop") -> "asyncio.Task[Any]":
-        task = loop.create_task(self._coro)
-        self._task = task
-        callbacks, self._done_callbacks = self._done_callbacks, []
-        for fn in callbacks:
-            self._forward_done(task, fn)
-        return task
-
-    def _close(self) -> None:
-        self._closed = True
-        self._coro.close()
-        callbacks, self._done_callbacks = self._done_callbacks, []
-        for fn in callbacks:
-            fn(self)
-
-
-#: Work spawned while no loop was running, in spawn order. The runner drains it
-#: on entering the loop, or when it knows no loop will come.
-_pending: list[PendingTask] = []
-
-#: Set from the end of a run until the next run starts: no loop is coming for
-#: work spawned then, so it is closed at once instead of joining ``_pending``.
-_pending_refused = False
-
-
-def spawn_task(
-    coro: "Coroutine[Any, Any, Any]", *, owner_name: str = "<unknown>"
-) -> "asyncio.Task[Any] | PendingTask":
-    """Schedule framework-owned async work.
+def spawn_task(coro: "Coroutine[Any, Any, Any]", *, owner_name: str = "<unknown>") -> "asyncio.Task[Any] | None":
+    """Schedule framework-owned async work on the running event loop.
 
     Args:
-        coro: The coroutine to run. Always consumed: scheduled, kept until the
-            loop runs, or closed.
+        coro: The coroutine to run. Always consumed: scheduled, or closed.
         owner_name: Who asked, for the diagnostic when the work is dropped.
 
     Returns:
-        The scheduled task, or a :class:`PendingTask` when no event loop is
-        running. That one waits for the next run's loop, or, between the end
-        of a run and the start of the next (see :func:`refuse_pending_tasks`),
-        is closed at once and logged once per owner. Callers that need to
-        cancel the work later (e.g. on unmount) should keep it.
+        The scheduled task. ``None`` when no event loop is running, as in
+        ``render_to_png()`` or after ``run()`` has returned: the work is
+        closed, never to run, and logged once per owner. Callers that need to
+        cancel the work later (e.g. on unmount) should keep the task.
 
     Raises:
         UnschedulableAsyncWork: No running loop, *and* a test harness is
@@ -167,10 +81,10 @@ def spawn_task(
     try:
         loop = asyncio.get_running_loop()
     except RuntimeError:
+        # Closed, or it is collected unawaited and Python blames framework
+        # code for a warning the caller cannot see.
+        coro.close()
         if _task_observers:
-            # Closed, or it is collected unawaited and Python blames framework
-            # code for a warning the caller cannot see.
-            coro.close()
             raise UnschedulableAsyncWork(
                 f"async work from {owner_name} could not be scheduled: no event loop "
                 "is running, so it never ran and never will. The test would be "
@@ -178,72 +92,17 @@ def spawn_task(
                 "and 'await app.idle()' after the action -- the harness runs it on a "
                 "real loop, exactly as production does."
             )
-        pending = PendingTask(coro, owner_name)
-        if _pending_refused:
-            _drop(pending)
-        else:
-            _pending.append(pending)
-        return pending
+        warning_once(
+            logger,
+            f"unschedulable_async_work:{owner_name}",
+            "Async work from %s was dropped: no event loop is running.",
+            owner_name,
+        )
+        return None
     task = loop.create_task(coro)
     for observe in tuple(_task_observers):
         observe(task)
     return task
-
-
-def start_pending_tasks() -> None:
-    """Start the work spawned before the loop ran, in spawn order.
-
-    Called by the runner from inside the running loop. Work spawned by the
-    started tasks goes straight to the loop, so one pass empties the list.
-    """
-    loop = asyncio.get_running_loop()
-    pending, _pending[:] = list(_pending), []
-    for item in pending:
-        task = item._start(loop)
-        for observe in tuple(_task_observers):
-            observe(task)
-
-
-def drop_pending_tasks() -> None:
-    """Close the work waiting for a loop, because no loop will run it.
-
-    Logged once per owner.
-    """
-    pending, _pending[:] = list(_pending), []
-    for item in pending:
-        _drop(item)
-
-
-def allow_pending_tasks() -> None:
-    """Keep the work spawned with no running loop for :func:`start_pending_tasks`, as before the first run.
-
-    Called by a backend as its run starts, and by ``App()`` before it opens
-    its main window. Ends :func:`refuse_pending_tasks`.
-    """
-    global _pending_refused
-    _pending_refused = False
-
-
-def refuse_pending_tasks() -> None:
-    """Close the work waiting for a loop, and from now on the work spawned with no running loop.
-
-    Called by a backend whose loop ends, as the last step of its cleanup
-    after the loop. Lasts until :func:`allow_pending_tasks`. Logged once per
-    owner.
-    """
-    global _pending_refused
-    _pending_refused = True
-    drop_pending_tasks()
-
-
-def _drop(item: PendingTask) -> None:
-    item._close()
-    warning_once(
-        logger,
-        f"unschedulable_async_work:{item.owner_name}",
-        "Async work from %s was dropped: no event loop will run it.",
-        item.owner_name,
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -278,7 +137,7 @@ def invoke_event_handler(
     error_msg: str,
     owner_name: str = "<unknown>",
     kind: CallKind = "event handler",
-) -> "asyncio.Task[None] | PendingTask | None":
+) -> "asyncio.Task[None] | None":
     """Invoke an event handler, scheduling it as a task if it is async.
 
     An exception the handler raises never reaches the caller. It is logged once
@@ -295,9 +154,9 @@ def invoke_event_handler(
         kind: What a dev session calls the handler when it reports it as slow.
 
     Returns:
-        The scheduled task when *cb* is async, a :class:`PendingTask` when it
-        is async and the loop has not started yet, otherwise ``None``. Callers
-        that need to cancel the handler later (e.g. on unmount) should keep it.
+        The scheduled task when *cb* is async and an event loop is running,
+        otherwise ``None``. Callers that need to cancel the handler later (e.g.
+        on unmount) should keep it.
 
     Raises:
         UnschedulableAsyncWork: *cb* is async, no event loop is running, and a
@@ -340,7 +199,7 @@ def schedule_handler(
     error_msg: str,
     owner_name: str = "<unknown>",
     kind: CallKind = "event handler",
-) -> "asyncio.Task[None] | PendingTask":
+) -> "asyncio.Task[None] | None":
     """Schedule what an async handler returned, as :func:`invoke_event_handler` does.
 
     Args:
@@ -352,8 +211,8 @@ def schedule_handler(
         kind: What a dev session calls the handler when it reports it as slow.
 
     Returns:
-        The scheduled task, or a :class:`PendingTask` when the loop has not
-        started yet.
+        The scheduled task, or ``None`` when no event loop is running and the
+        work was dropped (see :func:`spawn_task`).
 
     Raises:
         UnschedulableAsyncWork: No event loop is running, and a test harness is
@@ -369,11 +228,10 @@ def schedule_handler(
         # inside it and never started, so it needs closing on its own.
         _close_unstarted(awaitable)
         raise
-    if isinstance(task, PendingTask):
-        # Same nesting: a wrapper closed before the loop ran leaves the
-        # handler's coroutine unstarted. After a run the close is a no-op.
-        task.add_done_callback(lambda _pending: _close_unstarted(awaitable))
-        return task
+    if task is None:
+        # Same nesting: the closed wrapper leaves the handler's coroutine unstarted.
+        _close_unstarted(awaitable)
+        return None
     listener = _handler_task_listener
     if listener is not None:
         try:

@@ -18,7 +18,7 @@ from nuiitivet.rendering.padding import PaddingLike
 from nuiitivet.rendering.sizing import SizingLike
 from nuiitivet.rendering.skia import make_raster_image, make_rect
 from nuiitivet.rendering.skia.skia_module import get_skia
-from nuiitivet.widgeting.callbacks import PendingTask, spawn_task
+from nuiitivet.widgeting.callbacks import spawn_task
 from nuiitivet.widgeting.context_lookup import find_window
 from nuiitivet.widgeting.paint_replay import replay_safe
 from nuiitivet.widgeting.widget import Widget
@@ -75,7 +75,7 @@ class RasterSurface(Widget):
         # Set by a thread whose result the UI thread never takes, as when the surface was
         # unmounted; the UI thread ends that run at its next render.
         self._landing_lost = threading.Event()
-        self._task: "asyncio.Task[Any] | PendingTask | None" = None
+        self._task: "asyncio.Task[Any] | None" = None
         # Orders a thread run's hand-over against the unmount: no hand-back is armed after it.
         self._hand_lock = threading.Lock()
         self._live: bool = True
@@ -331,6 +331,11 @@ class RasterSurface(Widget):
             if inspect.iscoroutine(pixels):
                 pixels.close()
             raise
+        if self._task is None:
+            # No loop: dropped the same way, and the next request starts a run of its own.
+            self._running = False
+            if inspect.iscoroutine(pixels):
+                pixels.close()
 
     async def _await(self, pixels: Awaitable[Any], size: tuple[int, int]) -> None:
         try:

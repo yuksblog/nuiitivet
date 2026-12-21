@@ -34,6 +34,7 @@ def _focus_node(widget) -> FocusNode:
 
 def _mounted_app(root) -> Window:
     app = App(Window(content=root)).main_window
+    app.app._build_windows()
     root.mount(app)
     return app
 
@@ -47,6 +48,7 @@ def test_non_traversable_node_is_not_a_tab_stop() -> None:
     b = Clickable(traversable=False)
     c = Clickable()
     app = App(Window(content=Column([a, b, c]))).main_window
+    app.app._build_windows()
 
     nodes = app._collect_focus_nodes()
 
@@ -65,6 +67,7 @@ def test_non_traversable_node_still_focuses_and_receives_keys() -> None:
     node = _focus_node(widget)
     node.add_key_handler(_on_key)
     app = App(Window(content=Column([widget]))).main_window
+    app.app._build_windows()
 
     app.request_focus(node, FocusSource.KEYBOARD)
     app._dispatch_key_press("enter")
@@ -78,6 +81,7 @@ def test_unrelated_widgets_keep_one_tab_stop_each() -> None:
     button = Checkbox()
     slider = HorizontalSlider(value=0.5, min_value=0.0, max_value=1.0)
     app = App(Window(content=Column([button, slider]))).main_window
+    app.app._build_windows()
 
     nodes = app._collect_focus_nodes()
 
@@ -97,6 +101,7 @@ def _menu(**kwargs) -> Menu:
 def _menu_in_overlay(menu: Menu) -> Window:
     """Show ``menu`` the way it is really used: as a laid-out overlay entry."""
     app = App(Window(content=Container(width=400, height=400))).main_window
+    app.app._build_windows()
     assert app.root is not None
     app.root.mount(app)
     app.overlay.show(menu, passthrough=True)
@@ -181,6 +186,7 @@ def test_focused_item_is_not_marked_selected() -> None:
 def _popup_menu_opened_with(menu: Menu, source: FocusSource) -> Window:
     """Open ``menu`` as a popup as if the user had opened it with ``source``."""
     app = App(Window(content=Container(width=400, height=400))).main_window
+    app.app._build_windows()
     assert app.root is not None
     app.root.mount(app)
     app._last_input_source = source

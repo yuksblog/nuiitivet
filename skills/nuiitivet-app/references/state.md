@@ -455,6 +455,8 @@ tree** — async loading — goes in an `on_mount()` override, which runs once p
 instance: a rebuild replaces the built subtree, not the host.
 
 ```python
+import asyncio
+
 class DashboardScreen(nv.ComposableWidget):
     def __init__(self):
         super().__init__()
@@ -462,7 +464,10 @@ class DashboardScreen(nv.ComposableWidget):
 
     def on_mount(self):
         super().on_mount()                # REQUIRED: this is what runs build()
-        self._load()                      # once; the tree is reachable here
+        self._loading = asyncio.create_task(self._load())  # once; keep the task, or it may be collected
+
+    async def _load(self):
+        self.rows.value = await fetch_rows()
 ```
 
 **Never omit that `super()` call.** It is what invokes `build()`; without it the

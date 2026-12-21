@@ -191,6 +191,7 @@ def test_overlay_app_toast():
     """Test toast() resolved against the App's overlay."""
     content = Container()
     app = MaterialApp(MaterialWindow(content=content)).main_window
+    app.app._build_windows()
 
     MaterialOverlay.of(content).snackbar("App toast")
 

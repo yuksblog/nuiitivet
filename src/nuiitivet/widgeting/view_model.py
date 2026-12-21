@@ -271,7 +271,8 @@ class ViewModel(SubscriptionOwner, metaclass=_ViewModelMeta):
                 owner_name=type(self).__name__,
                 kind="start function",
             )
-            self.__stops.append(task.cancel)
+            if task is not None:
+                self.__stops.append(task.cancel)
         elif callable(result):
             self.__stops.append(result)
         elif callable(getattr(result, "dispose", None)):

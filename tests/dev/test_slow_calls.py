@@ -683,6 +683,7 @@ def test_a_one_shot_render_tells_the_probe_of_its_frame_starts() -> None:
     )
     window = Window(content=Container(), width=200, height=100)
     _ = App(window)
+    _._build_windows()
     window.root.unmount()
 
     set_call_probe(probe)  # type: ignore[arg-type]

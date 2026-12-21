@@ -20,7 +20,7 @@ import weakref
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Callable, Iterator, Optional, Sequence, Tuple, TypeVar, cast
 
-from ..widgeting.callbacks import drop_pending_tasks, spawn_task
+from ..widgeting.callbacks import spawn_task
 from ..widgeting.view_model import flush_view_model_stops
 from ..widgeting.context_lookup import find_provider, raise_if_premature_lookup
 from ..widgeting.widget import Widget
@@ -164,6 +164,14 @@ class WindowScope(Widget):
             child.set_layout_rect(0, 0, width, height)
 
 
+class _TreeNotBuiltError(RuntimeError, AttributeError):
+    """``Window.root`` read before the tree is built.
+
+    An ``AttributeError`` too, so ``getattr(window, "root", None)`` still
+    answers ``None`` for a window with no tree.
+    """
+
+
 @dataclass(frozen=True)
 class _ContentRoot:
     """A built-but-not-installed content root and the pieces it is made of.
@@ -185,16 +193,37 @@ class Window:
     """One OS window: its widget tree, services, and lifecycle.
 
     Construction builds a model only — no OS window, no mounted tree.
-    :meth:`open` realizes it (and registers it with the running
+    :meth:`open` opens it (and registers it with the
     :class:`~nuiitivet.runtime.app.App`); :meth:`close` destroys it. One
     object is one window lifetime: a closed Window is finished, and showing
     the same content again means constructing a new one. State that must
     survive a window lives in app-layer States passed into the content.
     """
 
-    # The wrapped, mounted root tree. Assigned by :meth:`open` (and swapped by
-    # the hot-reload commit); absent while the window is only constructed.
-    root: Widget
+    # The wrapped, mounted root tree. Assigned by :meth:`_build_content` (and
+    # swapped by the hot-reload commit); ``None`` until the tree is built.
+    _root: Optional[Widget] = None
+
+    @property
+    def root(self) -> Widget:
+        """The window's mounted tree: the content inside the chrome and the scopes.
+
+        Raises:
+            RuntimeError: If the tree is not built yet. ``app.run()`` builds
+                it inside the event loop; reading it between ``App()`` and
+                ``run()`` is too early.
+        """
+        root = self._root
+        if root is None:
+            raise _TreeNotBuiltError(
+                "Window has no widget tree yet: app.run() builds it inside the event loop. "
+                "Read it from on_mount, an event handler, or a test harness."
+            )
+        return root
+
+    @root.setter
+    def root(self, widget: Widget) -> None:
+        self._root = widget
 
     # Set when a CustomChrome is in use (see :meth:`_wrap_with_chrome_and_scope`).
     _window_drag_area: Optional[WindowDragArea] = None
@@ -214,10 +243,10 @@ class Window:
         """This window's root :class:`~nuiitivet.navigation.Navigator`.
 
         Raises:
-            RuntimeError: If the window has no content root yet.
+            RuntimeError: If the window's tree is not built yet; see :attr:`root`.
         """
         if self._navigator is None:
-            raise RuntimeError("Window has no navigator yet; its content root is not built.")
+            raise RuntimeError("Window has no navigator yet: app.run() builds its tree inside the event loop.")
         return self._navigator
 
     @property
@@ -225,10 +254,10 @@ class Window:
         """This window's root :class:`~nuiitivet.overlay.Overlay`.
 
         Raises:
-            RuntimeError: If the window has no content root yet.
+            RuntimeError: If the window's tree is not built yet; see :attr:`root`.
         """
         if self._overlay is None:
-            raise RuntimeError("Window has no overlay yet; its content root is not built.")
+            raise RuntimeError("Window has no overlay yet: app.run() builds its tree inside the event loop.")
         return self._overlay
 
     @property
@@ -1055,11 +1084,12 @@ class Window:
         return self.app._theme_manager
 
     def open(self) -> "Window":
-        """Realize the window: build and mount the tree, register with the App.
+        """Open the window and register it with the App.
 
-        The OS window itself is created by the running backend — immediately
-        when the loop is already running, or when ``app.run()`` starts for
-        windows opened before it.
+        Before ``app.run()`` the window only waits: ``run()`` builds and
+        mounts its tree inside the event loop, then creates its OS window.
+        While the app runs, the tree is built and mounted now, and the running
+        backend creates the OS window at once.
 
         Returns:
             ``self``, for chaining.
@@ -1086,46 +1116,51 @@ class Window:
         if self._parent is not None and self._parent._lifecycle_state != "open":
             raise RuntimeError("Window.open(): the parent window is not open.")
 
-        content_root = self._root_factory()
-        if not isinstance(content_root, Widget):
-            raise TypeError("root factory must return a Widget instance.")
+        if not app._windows_built:
+            self._lifecycle_state = "open"
+            self._is_open_obs.value = True
+            app._register_window(self)
+            return self
 
-        from nuiitivet.navigation import Navigator
+        built = self._assemble_content()
+        self._lifecycle_state = "open"
+        self._is_open_obs.value = True
+        self._mount_content(built)
+        app._register_window(self)
+        return self
 
-        if isinstance(content_root, Navigator):
-            navigator = content_root
-        else:
-            navigator = self._build_default_navigator(content_root)
+    def _build_content(self) -> None:
+        """Build the tree of this open window and mount it, then resolve an ``auto`` size."""
+        self._mount_content(self._assemble_content())
 
-        built = self._build_root_navigation_stack(
-            navigator=navigator,
-            overlay_factory=self._overlay_factory,
-        )
+    def _assemble_content(self) -> _ContentRoot:
+        """Build the tree from the root factory and adopt it, unmounted."""
+        built = self._rebuild_content_root()
         # Nothing to unmount on the initial path, so adopt straight away; the
         # reload path defers this to :meth:`_commit_content_root`.
         self._navigator = built.navigator
         self._overlay = built.overlay
-
-        # Apply the chrome decoration and scope wrapping. This must precede the
-        # auto-size measurement below: the AppScope installed here is what
-        # ``Theme.of`` resolves against, so a tree measured before it exists is
-        # measured against the default theme.
-        self.root = self._wrap_with_chrome_and_scope(built.widget)
+        # Wrapped in the chrome and the scopes by the build. That precedes the
+        # auto-size measurement: the AppScope is what ``Theme.of`` resolves
+        # against, so a tree measured before it exists is measured against the
+        # default theme.
+        self._root = built.widget
 
         self._update_background_color()
         self._subscribe_title_updates()
+        return built
 
-        self._lifecycle_state = "open"
-        self._is_open_obs.value = True
-
+    def _mount_content(self, built: _ContentRoot) -> None:
+        """Mount the adopted tree, then size an ``auto`` dimension from it."""
+        root = built.widget
         # Mounting comes after every attribute a lifecycle hook might touch is
         # initialized (see ``__init__``): ``mount()`` runs on_mount for the
         # whole tree, and that user code can call straight back into the Window.
         self._mounting_root = True
         try:
-            self.root.mount(self)
+            root.mount(self)
         except Exception:
-            exception_once(logger, "window_open_root_mount_exc", "root.mount(self) raised during Window.open()")
+            exception_once(logger, "window_open_root_mount_exc", "root.mount(self) raised while opening a window")
         finally:
             self._mounting_root = False
         self._menubar_controller.warn_if_unshown()
@@ -1140,8 +1175,22 @@ class Window:
                 chrome=self.chrome,
             )
 
-        app._register_window(self)
-        return self
+    def _discard_content(self) -> None:
+        """Unmount the tree and let it go, so the next build makes it afresh."""
+        root, self._root = self._root, None
+        self._navigator = None
+        self._overlay = None
+        self._window_drag_area = None
+        self._unsubscribe_title_updates()
+        if root is not None:
+            try:
+                root.unmount()
+            except Exception as exc:
+                self._contain_root_failure(exc, "unmount", root)
+            flush_view_model_stops()
+        self._reset_interaction_state()
+        self._last_layout_size = None
+        self._paint_dirty = True
 
     def close(self) -> None:
         """Destroy the window: unmount the tree and close the OS window.
@@ -1166,7 +1215,7 @@ class Window:
         self._unsubscribe_title_updates()
 
         try:
-            root = getattr(self, "root", None)
+            root = self._root
             if root is not None:
                 root.unmount()
         except Exception:
@@ -1388,12 +1437,27 @@ class Window:
         Settles first: an interactive app reaches its final layout over the next
         frame or two (see :meth:`_settle_pending_size_changes`), which a single
         render would otherwise never draw.
+
+        Before ``app.run()`` the tree is built and mounted for the render and
+        unmounted after it, and a window it opened meanwhile is closed, so a
+        later ``run()`` builds it afresh inside the event loop. Async work it
+        starts in ``on_mount`` meanwhile is dropped, with a log line per owner,
+        unless an event loop is running.
         """
-        img = self._render_snapshot(scale=1.0, settle=True)
+        built_here = self._root is None and self._lifecycle_state == "open"
+        opened_before = self.app.windows if built_here else ()
+        if built_here:
+            self._build_content()
+        try:
+            img = self._render_snapshot(scale=1.0, settle=True)
+        finally:
+            if built_here:
+                self._discard_content()
+                # A window the tree's on_mount opened is opened again by the run's build.
+                for window in self.app.windows:
+                    if window not in opened_before:
+                        window.close()
         save_png(img, path)
-        # The headless counterpart of run(): async mount work waiting for a
-        # loop is dropped here, as no loop follows a render.
-        drop_pending_tasks()
 
     def _background_uses_theme(self) -> bool:
         from nuiitivet.theme.types import ColorToken
@@ -1497,7 +1561,7 @@ class Window:
         Snapshot-only: the live frame loop must not run user callbacks between
         layout and paint. See :meth:`_render_frame`.
         """
-        root = getattr(self, "root", None)
+        root = self._root
         if root is None:
             return
         for _ in range(self._MAX_SNAPSHOT_SETTLE_PASSES):
@@ -1512,7 +1576,7 @@ class Window:
         A failure of a step is logged and reported to a test harness, and the
         next step still runs.
         """
-        if getattr(self, "root", None) is None:
+        if self._root is None:
             return
 
         # Check if already mounted (e.g. running in App.run)
@@ -1550,8 +1614,8 @@ class Window:
                 self._contain_root_failure(exc, "unmount")
             flush_view_model_stops()
 
-    def _contain_root_failure(self, exc: Exception, site: str) -> None:
-        owner = type(self.root).__name__
+    def _contain_root_failure(self, exc: Exception, site: str, root: Optional[Widget] = None) -> None:
+        owner = type(root if root is not None else self._root).__name__
         exception_once_per_exc(
             logger, f"app_snapshot_root_exc:{site}:{owner}", "The root's %s raised (root=%s)", site, owner
         )
@@ -1971,7 +2035,7 @@ class Window:
                 )
         if reachable is not None:
             return reachable
-        root = getattr(self, "root", None)
+        root = self._root
         return [root] if root is not None else []
 
     def _focus_traversal_descendants(self, widget: Widget) -> list[Widget]:
@@ -2422,7 +2486,7 @@ class Window:
                 )
 
         try:
-            root = getattr(self, "root", None)
+            root = self._root
             if root is not None:
                 walk(root)
         except Exception:
@@ -2807,7 +2871,7 @@ class Window:
             content: A content root produced by :meth:`_rebuild_content_root`.
         """
         new_root = content.widget
-        old_root = self.root
+        old_root = self._root
         if old_root is not None and old_root is not new_root:
             try:
                 old_root.unmount()

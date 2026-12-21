@@ -71,8 +71,11 @@ flowchart LR
 - After `Window.__init__`, only `Window._dispatch_mouse_press`,
   `Window._dispatch_key_press` and `runtime/semantics_tree.py` write
   `Window._last_input_source`.
-- A runner sets `App._realize_window_hook` before it realizes the windows
-  already open, in open order.
+- A runner calls `App._build_windows()`, then sets
+  `App._realize_window_hook`, then realizes the windows already open, in
+  open order.
+- Outside `App`, only `backends/pyglet/runner.py`, `backends/web/runner.py`,
+  `dev/__main__.py` and `testing/harness.py` call `App._build_windows()`.
 - Outside `App` and `Window`, only `backends/pyglet/runner.py` and
   `backends/web/runner.py` write `App._event_loop`,
   `App._realize_window_hook`, `Window._window`, `Window._event_loop`,

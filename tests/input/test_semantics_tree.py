@@ -23,6 +23,7 @@ from nuiitivet.widgets.semantics import SemanticsAction, SemanticsRole, ToggleSt
 
 def _mounted(root) -> Window:
     window = App(Window(content=root, title="Demo")).main_window
+    window.app._build_windows()
     assert window.root is not None
     window.root.mount(window)
     window.root.layout(400, 400)
@@ -423,6 +424,7 @@ def test_an_action_the_entry_does_not_take_is_refused() -> None:
 def test_an_action_in_a_window_a_modal_child_blocks_does_nothing() -> None:
     clicks: list[bool] = []
     _ = App(Window(content=Container()))
+    _._build_windows()
     parent = Window(content=Column([Button("Save", on_click=lambda: clicks.append(True))])).open()
     assert parent.root is not None
     parent.root.layout(400, 400)

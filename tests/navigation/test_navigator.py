@@ -27,6 +27,7 @@ def test_navigator_of_falls_back_to_the_app_navigator() -> None:
     thing that makes ``Navigator.of`` work from inside a dialog.
     """
     app = App(Window(content=Container())).main_window
+    app.app._build_windows()
     app.root.mount(app)
     dialog = Container()
     app.overlay.show(dialog)

@@ -785,6 +785,7 @@ def test_a_node_payload_names_the_owning_window() -> None:
 
     main_content = Container()
     app = App(Window(content=main_content))
+    app._build_windows()
     second_content = Container()
     second = Window(content=second_content).open()
 

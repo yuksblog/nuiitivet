@@ -102,11 +102,36 @@ def build_root() -> nv.Widget:
     return nv.TextField(leading_icon="search", disabled=True, key="tinted")
 '''
 
+# The issue's screen: an on_mount override that starts async loading on the running loop.
+_MOUNT_SCREEN = '''import asyncio
+
+import nuiitivet.material as nv
+
+loaded = nv.State("waiting")
+
+
+class MountScreen(nv.ComposableWidget):
+    def on_mount(self) -> None:
+        super().on_mount()
+        try:
+            self.load_task = asyncio.get_running_loop().create_task(self.load())
+        except RuntimeError as error:
+            loaded.value = repr(error)
+
+    async def load(self) -> None:
+        await asyncio.sleep(0)
+        loaded.value = "loaded"
+
+    def build(self) -> nv.Widget:
+        return nv.Text(loaded)
+'''
+
 # A hidden screen stays mounted, paints nothing and takes no input.
 _APP = '''import nuiitivet.material as nv
 import parallel_jobs  # noqa: F401
 from dialogs_screen import FileDialogApp
 from hello import ICON, Counter
+from mount_screen import MountScreen
 from server_screen import SearchScreen as ServerScreen
 from shown import shown
 from tint_screen import build_root as tint_screen
@@ -122,6 +147,7 @@ SCREENS = {
     "wheel": wheel_screen,
     "tint": tint_screen,
     "scale": lambda: nv.RasterSurface(width=40, height=40, key="surface"),
+    "mount": MountScreen,
 }
 
 
@@ -178,6 +204,7 @@ def page_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     (root / "wheel_screen.py").write_text(_WHEEL_SCREEN)
     (root / "shown.py").write_text(_SHOWN)
     (root / "tint_screen.py").write_text(_TINT_SCREEN)
+    (root / "mount_screen.py").write_text(_MOUNT_SCREEN)
     (root / "app.py").write_text(_APP)
 
     modules = load_server_functions(root, "app.py")
@@ -628,13 +655,20 @@ js.setTimeout(create_once_callable(lambda: _spawn("timer")), 0)
 
 
 def _a_task_spawned_from_a_browser_callback_runs_at_once(app: _Page) -> None:
-    # Pyodide's loop counts as running outside a coroutine, so the work never waits as pending.
+    # Pyodide's loop counts as running outside a coroutine, so the work is never dropped.
     app.run(_SPAWN)
     app.page.wait_for_function("code => NV_PYODIDE.runPython(code)", arg="len(ran) == 2", timeout=10_000)
-    kinds, pending = json.loads(str(app.run("import json\njson.dumps([kinds, len(callbacks._pending)])")))
+    kinds = json.loads(str(app.run("import json\njson.dumps(kinds)")))
 
     assert kinds == {"evaluate": True, "timer": True}
-    assert pending == 0
+
+
+def _an_on_mount_override_of_the_first_screen_starts_async_work(app: _Page) -> None:
+    app.page.wait_for_function(
+        "code => NV_PYODIDE.runPython(code)",
+        arg="import mount_screen\nmount_screen.loaded.value == 'loaded'",
+        timeout=10_000,
+    )
 
 
 def _darkest_pixel(path: Path, rect: list[float]) -> tuple[int, ...]:
@@ -656,6 +690,8 @@ def _a_disabled_field_tints_its_icon_as_the_desktop_does(app: _Page, tmp_path: P
     namespace: dict[str, Any] = {}
     exec(_TINT_SCREEN, namespace)
     desktop = nv.App(nv.Window(content=namespace["build_root"], width=WIDTH, height=HEIGHT))
+    # Built first, so the tree stays mounted after the render for the rect read below.
+    desktop._build_windows()
     desktop.render_to_png(str(tmp_path / "tint-desktop.png"))
     [field] = find_targets(desktop.main_window.root, key="tinted")
     desktop_rect = list(field.leading_icon.global_layout_rect)
@@ -747,6 +783,7 @@ def test_the_samples_run_in_a_browser_as_on_the_desktop(
         check("entry-script worker", lambda: _a_worker_function_in_the_entry_script_runs(app))
         check("state title", lambda: _a_state_title_follows_into_the_tab(app))
         check("spawned tasks", lambda: _a_task_spawned_from_a_browser_callback_runs_at_once(app))
+        check("on_mount override", lambda: _an_on_mount_override_of_the_first_screen_starts_async_work(app))
         check("tinted icon", lambda: _a_disabled_field_tints_its_icon_as_the_desktop_does(app, tmp_path))
         check(
             "device pixel ratio",

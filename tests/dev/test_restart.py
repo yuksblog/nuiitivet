@@ -98,6 +98,7 @@ class _Screens:
             overlay=overlay,
         )
         self.app = App(window)
+        self.app._build_windows()
 
     @property
     def window(self) -> Window:

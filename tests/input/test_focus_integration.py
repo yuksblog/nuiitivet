@@ -12,6 +12,7 @@ def test_focus_traversal_and_shift_tab():
     cb3 = Checkbox()
     root = Column([cb1, cb2, cb3])
     app = App(Window(content=root)).main_window
+    app.app._build_windows()
     assert getattr(app, "_focused_target", None) is None
     handled = app._dispatch_key_press("tab")
     assert handled is True
