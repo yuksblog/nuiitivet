@@ -542,3 +542,72 @@ def test_text_field_disabled_supports_state() -> None:
     assert tf._editable.state.disabled is False
 
     tf.on_unmount()
+
+
+def _shown_text(tf: TextField) -> str:
+    semantics = tf._editable._semantics()
+    assert semantics is not None
+    return str(semantics.value)
+
+
+def test_text_field_obscure_text_follows_a_state() -> None:
+    hidden = State(True)
+    tf = TextField(value="secret", obscure_text=hidden)
+    assert tf.obscure_text is True
+
+    tf.mount(MagicMock())
+    assert _shown_text(tf) == "•" * 6
+
+    hidden.value = False
+    assert tf.obscure_text is False
+    assert _shown_text(tf) == "secret"
+
+    hidden.value = True
+    assert tf.obscure_text is True
+    assert _shown_text(tf) == "•" * 6
+
+    tf.on_unmount()
+
+
+def test_text_field_obscure_text_state_starts_unmasked() -> None:
+    hidden = State(False)
+    tf = TextField(value="secret", obscure_text=hidden)
+    assert tf.obscure_text is False
+
+    tf.mount(MagicMock())
+    hidden.value = True
+    assert tf.obscure_text is True
+
+    tf.on_unmount()
+
+
+def test_text_field_obscure_text_state_follows_across_unmount_and_mount() -> None:
+    hidden = State(True)
+    tf = TextField(value="secret", obscure_text=hidden)
+
+    hidden.value = False
+    tf.mount(MagicMock())
+    assert tf.obscure_text is False
+
+    tf.unmount()
+    hidden.value = True
+    assert tf.obscure_text is False
+    tf.mount(MagicMock())
+    assert tf.obscure_text is True
+
+    hidden.value = False
+    assert tf.obscure_text is False
+
+    tf.unmount()
+
+
+def test_text_field_deferred_obscure_text_follows_a_state() -> None:
+    hidden = State(True)
+    tf = TextField.deferred("secret", on_commit=lambda _text: None, obscure_text=hidden)
+    tf.mount(MagicMock())
+    assert tf.obscure_text is True
+
+    hidden.value = False
+    assert tf.obscure_text is False
+
+    tf.on_unmount()

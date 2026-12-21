@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, patch
 from nuiitivet.input.codes import MOD_SHIFT
 from nuiitivet.material.styles.text_field_style import TextFieldStyle
 from nuiitivet.material.text_fields import TextField
+from nuiitivet.observable import State
 import pytest
 
 # The assertions below are the MD3 baseline geometry.
@@ -89,6 +90,25 @@ def test_masking_a_multiline_field_later_raises_too() -> None:
     with pytest.raises(ValueError):
         tf.obscure_text = True
     assert tf.obscure_text is False
+
+
+def test_a_masking_state_that_is_true_raises_with_multiline() -> None:
+    with pytest.raises(ValueError):
+        TextField("x", multiline=True, obscure_text=State(True))
+
+
+def test_a_masking_state_that_turns_true_leaves_a_multiline_field_unmasked(caplog: pytest.LogCaptureFixture) -> None:
+    hidden = State(False)
+    tf = TextField("x", multiline=True, obscure_text=hidden)
+    tf.mount(MagicMock())
+
+    hidden.value = True
+
+    assert tf.obscure_text is False
+    assert any(
+        record.exc_info is not None and isinstance(record.exc_info[1], ValueError) for record in caplog.records
+    )
+    tf.unmount()
 
 
 def test_a_field_squeezed_below_its_first_row_gets_no_negative_text_area() -> None:

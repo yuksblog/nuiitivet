@@ -14,7 +14,7 @@ from typing import Any, Callable, Optional, Tuple, Type, Union, TYPE_CHECKING, c
 from nuiitivet.input.cursor import MouseCursor
 from nuiitivet.input.pointer import PointerEvent
 from nuiitivet.widgeting.widget import Widget
-from nuiitivet.observable import ReadOnlyStateProtocol
+from nuiitivet.observable import ReadOnlyStateProtocol, StateBase
 from nuiitivet.rendering.sizing import SizingLike
 from nuiitivet.widgets.input_filter import InputFilterLike
 from nuiitivet.widgeting.callbacks import StrCallback, invoke_event_handler
@@ -192,7 +192,7 @@ class TextField(InteractiveWidget):
             Symbol | str | ReadOnlyStateProtocol[Symbol] | ReadOnlyStateProtocol[str] | None
         ) = None,
         on_tap_trailing_icon: Optional[Callable[[], None]] = None,
-        obscure_text: bool = False,
+        obscure_text: bool | ReadOnlyStateProtocol[bool] = False,
         supporting_text: str | ReadOnlyStateProtocol[str | None] | None = None,
         is_error: bool | ReadOnlyStateProtocol[bool] = False,
         disabled: bool | ReadOnlyStateProtocol[bool] = False,
@@ -258,8 +258,9 @@ class TextField(InteractiveWidget):
             trailing_icon: Icon displayed after the text.
             on_tap_trailing_icon: Callback invoked when the trailing icon is
                 tapped; the icon changes as for *on_tap_leading_icon*.
-            obscure_text: Whether to mask text display (password-style). Not
-                with *multiline*.
+            obscure_text: Whether each character shows as a bullet, as in a
+                password field, or the State holding it. A show-password
+                icon binds the same State. Not with *multiline*.
             supporting_text: Supporting text displayed below the field.
             is_error: Whether the field is in its error state. This is a
                 visual axis of the whole field -- outline, label, cursor and
@@ -279,7 +280,8 @@ class TextField(InteractiveWidget):
         """
         if not multiline and (min_lines is not None or max_lines is not None):
             raise ValueError("min_lines and max_lines need multiline=True")
-        if multiline and obscure_text:
+        initial_obscure_text = bool(obscure_text.value if isinstance(obscure_text, StateBase) else obscure_text)
+        if multiline and initial_obscure_text:
             raise ValueError("obscure_text cannot be combined with multiline=True")
         super().__init__(
             key=key,
@@ -395,9 +397,11 @@ class TextField(InteractiveWidget):
             selection_color=style.selection_color,
             font_size=16,  # BodyLarge
             disabled=initial_disabled,
-            obscure_text=bool(obscure_text),
+            obscure_text=initial_obscure_text,
         )
         self._editable.semantics_label = self.label
+        if isinstance(obscure_text, StateBase):
+            self._observe(obscure_text, self._set_obscure_text)
         _focus_text_on_icon_press(self._editable, self.leading_icon, self.trailing_icon)
 
         # Tab follows child order: leading icon, then the text, then trailing icon.
@@ -469,7 +473,7 @@ class TextField(InteractiveWidget):
             Symbol | str | ReadOnlyStateProtocol[Symbol] | ReadOnlyStateProtocol[str] | None
         ) = None,
         on_tap_trailing_icon: Optional[Callable[[], None]] = None,
-        obscure_text: bool = False,
+        obscure_text: bool | ReadOnlyStateProtocol[bool] = False,
         supporting_text: str | ReadOnlyStateProtocol[str | None] | None = None,
         is_error: bool | ReadOnlyStateProtocol[bool] = False,
         disabled: bool | ReadOnlyStateProtocol[bool] = False,
@@ -518,7 +522,8 @@ class TextField(InteractiveWidget):
             trailing_icon: Icon displayed after the text.
             on_tap_trailing_icon: Callback invoked when the trailing icon is
                 tapped; the icon changes as for *on_tap_leading_icon*.
-            obscure_text: Whether to mask text display. Not with *multiline*.
+            obscure_text: Whether each character shows as a bullet, or the
+                State holding it. Not with *multiline*.
             supporting_text: Supporting text displayed below the field.
             is_error: Whether the field is in its error state.
             disabled: Whether the field takes no input.
@@ -788,6 +793,9 @@ class TextField(InteractiveWidget):
         if value and self.is_multiline:
             raise ValueError("obscure_text cannot be combined with multiline=True")
         self._editable.obscure_text = bool(value)
+
+    def _set_obscure_text(self, value: Any) -> None:
+        self.obscure_text = bool(value)
 
     def _handle_editable_change(self, new_text: str) -> None:
         self._update_label_state()

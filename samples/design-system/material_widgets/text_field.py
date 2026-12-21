@@ -1,4 +1,4 @@
-"""Material Widgets - TextField filled/outlined/error/disabled/multi-line."""
+"""Material Widgets - TextField filled/outlined/password/error/disabled/multi-line."""
 
 from __future__ import annotations
 
@@ -6,6 +6,12 @@ import nuiitivet.material as nv
 
 
 def build_root() -> nv.Widget:
+    # One State masks the password and picks the eye's icon.
+    password_hidden = nv.State(True)
+
+    def toggle_password() -> None:
+        password_hidden.value = not password_hidden.value
+
     content = nv.Container(
         padding=24,
         child=nv.Column(
@@ -23,7 +29,9 @@ def build_root() -> nv.Widget:
                     value="",
                     label="Password",
                     leading_icon="lock",
-                    obscure_text=True,
+                    trailing_icon=password_hidden.map(lambda hidden: "visibility" if hidden else "visibility_off"),
+                    on_tap_trailing_icon=toggle_password,
+                    obscure_text=password_hidden,
                     width=320,
                     style=nv.TextFieldStyle.outlined(),
                 ),
