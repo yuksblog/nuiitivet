@@ -11,6 +11,7 @@ from nuiitivet.rendering.padding import parse_padding
 from nuiitivet.rendering.sizing import SizingLike
 from nuiitivet.rendering.skia import draw_round_rect, make_paint, make_rect
 from nuiitivet.theme.resolver import resolve_color_to_rgba
+from nuiitivet.widgeting.shown import WorksWhileShown
 from nuiitivet.widgeting.widget import Widget
 
 from .styles.progress_indicator_style import (
@@ -378,8 +379,8 @@ class _DeterminateProgressBase(_ProgressIndicatorBase):
         self._sync_value_from_external()
 
 
-class _IndeterminateProgressBase(_ProgressIndicatorBase):
-    """Shared behavior for indeterminate indicators with animated phase."""
+class _IndeterminateProgressBase(WorksWhileShown, _ProgressIndicatorBase):
+    """Shared behavior for indeterminate indicators, whose phase is animated while they are shown."""
 
     def __init__(
         self,
@@ -419,9 +420,10 @@ class _IndeterminateProgressBase(_ProgressIndicatorBase):
     def _start_phase_loop(self) -> None:
         duration = max(0.01, float(self._animation_motion_duration()))
 
-        if self._phase_anim is None:
-            self._phase_anim = Animatable(0.0, motion=self._animation_motion)
-            self._phase_anim.target = 1.0
+        # A loop that starts again starts at the cycle it stopped in.
+        phase = float(math.floor(self.phase))
+        self._phase_anim = Animatable(phase, motion=self._animation_motion)
+        self._phase_anim.target = phase + 1.0
 
         if self._phase_sub is not None:
             self._phase_sub.dispose()
@@ -441,11 +443,13 @@ class _IndeterminateProgressBase(_ProgressIndicatorBase):
         self._phase_timer = _advance
         runtime.clock.schedule_once(_advance, duration)
 
-    def on_mount(self) -> None:
-        super().on_mount()
-        self._start_phase_loop()
+    def _on_shown_changed(self, shown: bool) -> None:
+        if shown:
+            self._start_phase_loop()
+        else:
+            self._stop_phase_loop()
 
-    def on_unmount(self) -> None:
+    def _stop_phase_loop(self) -> None:
         if self._phase_sub is not None:
             self._phase_sub.dispose()
             self._phase_sub = None
@@ -454,8 +458,6 @@ class _IndeterminateProgressBase(_ProgressIndicatorBase):
             self._phase_timer = None
         if self._phase_anim is not None:
             self._phase_anim.stop()
-            self._phase_anim = None
-        super().on_unmount()
 
 
 class LinearProgressIndicator(_DeterminateProgressBase):

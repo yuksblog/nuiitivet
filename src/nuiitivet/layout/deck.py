@@ -1,7 +1,9 @@
 """Deck layout: display only one child at a time."""
 
 from nuiitivet.widgeting.paint_replay import replay_safe
+from nuiitivet.widgeting.shown import shown_children_changed
 from nuiitivet.widgeting.unlaid_child import warn_child_without_rect
+import weakref
 from typing import List, Optional, Sequence, Tuple, Union
 
 from ..widgeting.widget import Widget
@@ -15,7 +17,8 @@ class Deck(Widget):
     """Display only one child at a time.
 
     All children remain mounted (state preserved), but only the selected
-    child is visible and rendered.
+    child is visible and rendered. A looping indicator and a
+    ``RasterSurface`` on another page pause until it is selected.
 
     Usage:
         Deck(children=[HomeTab(), SearchTab(), ProfileTab()], index=0)
@@ -59,14 +62,14 @@ class Deck(Widget):
         # Handle index (State or plain int). The subscription itself is
         # taken on mount, not here -- see on_mount.
         self._index_state: Optional[StateBase[int]] = None
+        # The index asked for. Each reader clamps it, so a page that comes back is selected again.
         if isinstance(index, StateBase):
             self._index_state = index
             self._current_index = index.value
         else:
-            self._current_index = int(index)
-
-        # Validate initial index
-        self._validate_index()
+            self._current_index = self._clamped(int(index))
+        # The page last told as the one shown.
+        self._told_page: "Optional[weakref.ref[Widget]]" = None
 
     def on_mount(self) -> None:
         """Follow the index State while this Deck is mounted; read it again at each mount."""
@@ -81,20 +84,28 @@ class Deck(Widget):
         """Handle State index changes."""
         old_index = self._current_index
         self._current_index = new_index
-        self._validate_index()
         if old_index != self._current_index:
+            self._tell_shown_page()
             self.mark_needs_layout()
 
-    def _validate_index(self) -> None:
-        """Ensure index is within valid range."""
-        children = expand_layout_children(self.children_snapshot())
-        if not children:
-            self._current_index = 0
+    def _tell_shown_page(self) -> None:
+        """Say so when the page shown is another than the one told last."""
+        shown = self._shown_children()
+        page = shown[0] if shown else None
+        told = self._told_page() if self._told_page is not None else None
+        if page is told:
             return
+        self._told_page = weakref.ref(page) if page is not None else None
+        shown_children_changed()
 
-        if self._current_index < 0 or self._current_index >= len(children):
-            # Clamp to valid range
-            self._current_index = max(0, min(self._current_index, len(children) - 1))
+    def _clamped(self, index: int) -> int:
+        """*index* moved into the range of the children that exist; ``0`` with none."""
+        children = expand_layout_children(self.children_snapshot())
+        return max(0, min(index, len(children) - 1))
+
+    def _selected(self, children: Sequence[Widget]) -> Optional[Widget]:
+        """The selected one of the expanded *children*; ``None`` with none."""
+        return children[max(0, min(self._current_index, len(children) - 1))] if children else None
 
     @property
     def current_index(self) -> int:
@@ -105,38 +116,39 @@ class Deck(Widget):
         exists to call ``mark_needs_layout``, which only means anything in a
         tree -- so without this a Deck that had not been mounted yet, or had been
         taken out, would report a stale index to code that is entitled to ask.
+        It writes nothing: a read made before the subscription runs must not
+        hide the change from it.
         """
-        if self._index_state is not None:
-            self._current_index = self._index_state.value
-            self._validate_index()
-        return self._current_index
+        return self._clamped(self._current_index if self._index_state is None else self._index_state.value)
 
     def set_index(self, index: int) -> None:
         """Set the selected child index (for non-State usage)."""
         if self._index_state is not None:
             raise ValueError("Cannot set_index when using State index")
         old_index = self._current_index
-        self._current_index = index
-        self._validate_index()
+        self._current_index = self._clamped(index)
         if old_index != self._current_index:
+            self._tell_shown_page()
             self.mark_needs_layout()
 
     def focus_traversal_children(self) -> List[Widget]:
-        """Return only the selected page, so Tab skips the pages behind it.
+        """Return only the selected page, so Tab skips the pages behind it."""
+        return self._shown_children()
+
+    def _shown_children(self) -> List[Widget]:
+        """The selected page.
 
         The index addresses the **post-expansion** list — the same list
         ``paint`` and ``hit_test`` work on — so it is resolved on every call and
         stays correct when a ``ForEach`` child changes its item count.
         """
-        children = expand_layout_children(self.children_snapshot())
-        if not children or not (0 <= self._current_index < len(children)):
-            return []
-        return [children[self._current_index]]
+        selected = self._selected(expand_layout_children(self.children_snapshot()))
+        return [] if selected is None else [selected]
 
     def preferred_size(self, max_width: Optional[int] = None, max_height: Optional[int] = None) -> Tuple[int, int]:
-        children = expand_layout_children(self.children_snapshot())
-        if not children or self._current_index >= len(children):
-            # No children or invalid index
+        # Get size from currently selected child
+        selected_child = self._selected(expand_layout_children(self.children_snapshot()))
+        if selected_child is None:
             pad_left, pad_top, pad_right, pad_bottom = self.padding
             width = pad_left + pad_right
             height = pad_top + pad_bottom
@@ -146,8 +158,6 @@ class Deck(Widget):
                 height = min(height, int(max_height))
             return (width, height)
 
-        # Get size from currently selected child
-        selected_child = children[self._current_index]
         pad_left, pad_top, pad_right, pad_bottom = self.padding
         child_max_w: Optional[int] = None
         child_max_h: Optional[int] = None
@@ -182,6 +192,8 @@ class Deck(Widget):
         """Lay every page out, the selected one first, and position the selected one."""
         super().layout(width, height)
         children = expand_layout_children(self.children_snapshot())
+        # The page at the index changes with the children too, such as when a ForEach drops an item.
+        self._tell_shown_page()
         if not children:
             return
 
@@ -192,7 +204,7 @@ class Deck(Widget):
         # Every page is laid out, so a switch shows a page that is ready. A
         # page's rect is the whole content box, whatever its sizing. The
         # selected page goes first: the hidden ones take the time left.
-        selected_child = children[self._current_index] if 0 <= self._current_index < len(children) else None
+        selected_child = self._selected(children)
         ordered = [child for child in children if child is selected_child]
         ordered += [child for child in children if child is not selected_child]
         for child in ordered:
@@ -203,12 +215,10 @@ class Deck(Widget):
     @replay_safe
     def paint(self, canvas, x: int, y: int, width: int, height: int) -> None:
         """Paint only the selected child."""
-        children = expand_layout_children(self.children_snapshot())
-        if not children or self._current_index >= len(children):
+        selected_child = self._selected(expand_layout_children(self.children_snapshot()))
+        if selected_child is None:
             return
 
-        # Only paint the selected child
-        selected_child = children[self._current_index]
         rect = selected_child.layout_rect
         if rect is None:
             if __debug__:
@@ -236,9 +246,8 @@ class Deck(Widget):
         the selected child only (C descends into one child), routed through the
         shared hit-participation helper.
         """
-        children = expand_layout_children(self.children_snapshot())
-        if not children or self._current_index >= len(children):
+        selected_child = self._selected(expand_layout_children(self.children_snapshot()))
+        if selected_child is None:
             return None
 
-        selected_child = children[self._current_index]
         return self._resolve_hit(x, y, child_hit=selected_child.hit_test(x, y), self_opaque=False)

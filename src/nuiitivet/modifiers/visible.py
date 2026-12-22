@@ -9,13 +9,16 @@
 * :func:`block_focus_traversal` — takes the hidden subtree out of the Tab
   sequence so that keyboard focus cannot land on what nobody can see.
 
+It adds one thing the three do not: a widget that works by itself under it,
+such as a looping indicator, pauses while hidden.
+
 The wrapped widget continues to occupy its normal layout space while hidden;
 ``visible()`` no longer collapses layout to zero size. Use a layout-aware
 Widget for animated layout-size changes.
 
 When *condition* is a static ``bool`` or a ``State[bool]`` and no
-*transition* is provided, ``visible()`` collapses to ``opacity(...) |
-block_focus_traversal(...) | passthrough_pointer(...)`` exactly. With a *transition*
+*transition* is provided, ``visible()`` collapses to that composition with no
+animation driver. With a *transition*
 provided, an internal
 animation driver wires the ``opacity`` (and any pattern-driven ``scale`` /
 ``translate``) to an :class:`Animatable` retargeted on each condition change.
@@ -39,7 +42,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Optional, Tuple, Union
+from typing import TYPE_CHECKING, List, Optional, Tuple, Union
 
 from nuiitivet.animation.animatable import Animatable
 from nuiitivet.animation.transition_definition import TransitionDefinition
@@ -52,9 +55,10 @@ from nuiitivet.rendering.skia.color import save_opacity_layer
 from nuiitivet.rendering.visual_bounds import transformed_outsets
 from nuiitivet.widgeting.paint_reach import subtree_paint_bounds
 from nuiitivet.widgeting.modifier import Modifier, ModifierElement
+from nuiitivet.widgeting.shown import shown_children_changed
 from nuiitivet.widgeting.widget import Widget
 
-from .block_focus_traversal import BlockFocusTraversalBox, block_focus_traversal
+from .block_focus_traversal import BlockFocusTraversalBox
 from .passthrough_pointer import PassthroughPointerBox, passthrough_pointer
 from .transform import opacity
 from nuiitivet.widgeting.paint_replay import replay_safe
@@ -81,6 +85,27 @@ def _read_initial_condition(condition: VisibleConditionLike) -> bool:
             )
             return False
     return bool(condition)
+
+
+class _HiddenSubtreeBox(BlockFocusTraversalBox):
+    """While *active*, keeps its subtree out of the Tab sequence and shows none of it."""
+
+    def _set_active(self, value: bool) -> None:
+        super()._set_active(value)
+        shown_children_changed()
+
+    def _shown_children(self) -> Optional[List[Widget]]:
+        return [] if self._active else None
+
+
+@dataclass(slots=True)
+class _HideSubtreeModifier(ModifierElement):
+    """Wraps with a :class:`_HiddenSubtreeBox`."""
+
+    hidden: VisibleConditionLike
+
+    def apply(self, widget: Widget) -> Widget:
+        return _HiddenSubtreeBox(widget, self.hidden)
 
 
 class _AnimatedVisibleBox(Widget):
@@ -143,6 +168,7 @@ class _AnimatedVisibleBox(Widget):
         animatable = self._ensure_animatable()
         animatable.set_motion(self._active_transition.motion)
         animatable.target = 1.0 if next_visible else 0.0
+        shown_children_changed()
         self._paint_outsets_changed()
         self.invalidate()
 
@@ -154,6 +180,8 @@ class _AnimatedVisibleBox(Widget):
 
         def _on_progress(value: float) -> None:
             self._progress = float(value)
+            if self._is_gone:
+                shown_children_changed()
             self._paint_outsets_changed()
             self.invalidate()
 
@@ -175,6 +203,14 @@ class _AnimatedVisibleBox(Widget):
                 "_AnimatedVisibleBox failed to dispose animation subscription",
             )
         self._animatable_subscription = None
+
+    @property
+    def _is_gone(self) -> bool:
+        """Whether the child is hidden and its exit transition has ended."""
+        return not self._logical_visible and self._progress == 0.0
+
+    def _shown_children(self) -> Optional[List[Widget]]:
+        return [] if self._is_gone else None
 
     def _child(self) -> Optional[Widget]:
         if not self.children:
@@ -409,7 +445,9 @@ def visible(
     it is fully opaque and interactive. The widget continues to occupy its
     normal layout space in both states (use a layout-aware Widget if you need
     the layout to collapse). Pointer input and Tab stop as the condition turns
-    ``False``, before an exit transition starts.
+    ``False``, before an exit transition starts. A looping indicator and a
+    ``RasterSurface`` under it pause while hidden, once an exit transition has
+    ended.
 
     Args:
         condition: Static ``bool`` or a ``State[bool]`` driving visibility.
@@ -421,9 +459,7 @@ def visible(
             directions. Has no effect unless *transition* is also provided.
 
     Returns:
-        A :class:`ModifierElement` to apply via ``widget.modifier(...)``. With
-        no *transition* this is literally ``opacity(...) |
-        block_focus_traversal(...) | passthrough_pointer(...)``.
+        A :class:`ModifierElement` to apply via ``widget.modifier(...)``.
 
     Note:
         ``visible()`` is a paint-time / input-time convenience and does *not*
@@ -434,7 +470,7 @@ def visible(
     if transition is None:
         composed: Modifier = Modifier()
         composed = composed.then(opacity(_opacity_state(condition)))
-        composed = composed.then(block_focus_traversal(_hidden_state(condition)))
+        composed = composed.then(_HideSubtreeModifier(_hidden_state(condition)))
         composed = composed.then(passthrough_pointer(_hidden_state(condition)))
         return composed
     return _AnimatedVisibleModifier(

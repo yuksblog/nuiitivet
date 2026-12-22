@@ -12,12 +12,18 @@ import pytest
 
 from nuiitivet.layout import layout_utils
 from nuiitivet.layout.column import Column
+from nuiitivet.layout.deck import Deck
 from nuiitivet.layout.layout_utils import has_pending_layout
+from nuiitivet.layout.spacer import Spacer
+from nuiitivet.material.loading_indicator import LoadingIndicator
+from nuiitivet.navigation.navigator import Navigator
+from nuiitivet.observable import State
 from nuiitivet.rendering.sizing import Sizing
 from nuiitivet.runtime.app import App
 from nuiitivet.runtime.window import Window
 from nuiitivet.widgeting import frame_clock
 from nuiitivet.widgeting.frame_clock import begin_frame, end_frame
+from nuiitivet.widgeting.widget import Widget
 from nuiitivet.widgets.box import Box
 
 
@@ -59,7 +65,7 @@ def no_leftover_state():
     frame_clock._started_at = None
 
 
-def _window(probe: _Probe) -> Window:
+def _window(probe: Widget) -> Window:
     window = App(Window(content=Column([probe], width="wt", height="wt"), width=300, height=200)).main_window
     window.app._build_windows()
     window._window = _OsWindow(window)  # type: ignore[assignment]
@@ -131,3 +137,18 @@ def test_a_subtree_pending_in_another_window_asks_this_one_for_no_frame(monkeypa
 
     window._request_frame_for_pending_layout()
     assert not window._paint_dirty
+
+
+def test_an_indicator_mounted_during_the_paint_starts_at_the_next_frame() -> None:
+    index = State(0)
+    indicator = LoadingIndicator()
+    # A navigator mounts its first screen when it first paints.
+    window = _window(Deck([Spacer(), Navigator(indicator)], index=index))
+    _frame(window)
+
+    index.value = 1
+    _frame(window)
+    assert window._paint_dirty, "the indicator waits to hear that it is shown"
+    _frame(window)
+    assert indicator._loop_timer is not None
+    indicator.unmount()

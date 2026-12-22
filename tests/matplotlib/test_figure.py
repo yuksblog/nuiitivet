@@ -21,11 +21,14 @@ import nuiitivet.matplotlib.figure as figure_mod  # noqa: E402
 import nuiitivet.widgets.raster_surface as raster_mod  # noqa: E402
 from nuiitivet.input.codes import BUTTON_LEFT, BUTTON_RIGHT, MOD_CTRL, MOD_META, MOD_SHIFT  # noqa: E402
 from nuiitivet.input.pointer import PointerEvent, PointerEventType  # noqa: E402
+from nuiitivet.layout.deck import Deck  # noqa: E402
+from nuiitivet.layout.spacer import Spacer  # noqa: E402
 from nuiitivet.matplotlib.figure import MatplotlibFigure  # noqa: E402
 from nuiitivet.matplotlib.figure import _mpl_key  # noqa: E402
 from nuiitivet.material.theme.color_role import ColorRole  # noqa: E402
 from nuiitivet.material.theme.material_theme import MaterialThemeFactory  # noqa: E402
 from nuiitivet.observable import State  # noqa: E402
+from nuiitivet.testing import AppHarness  # noqa: E402
 from nuiitivet.theme.theme import Theme  # noqa: E402
 from nuiitivet.widgeting.widget_size_change import flush_size_change_callbacks  # noqa: E402
 from nuiitivet.widgets.interaction import FocusNode  # noqa: E402
@@ -360,3 +363,19 @@ def test_plot_follows_its_data_after_a_remount(theme: list[Theme]) -> None:
     flush_size_change_callbacks()
 
     assert plotted[-1] == 2.0
+
+
+async def test_a_figure_on_a_hidden_page_is_plotted_and_drawn_once_when_shown() -> None:
+    plotted: list[int] = []
+    data, index = State(0), State(0)
+    widget = MatplotlibFigure.plot(Figure(), data, lambda _figure, value: plotted.append(value), width=80, height=40)
+    with AppHarness(Deck([Spacer(), widget], index=index), size=(200, 200)) as app:
+        await app.idle()
+        data.value = 1
+        data.value = 2
+        widget.figure.canvas.draw_idle()
+        await app.idle()
+        assert plotted == []
+        index.value = 1
+        await app.idle()
+        assert plotted == [2]

@@ -8,10 +8,11 @@ from typing import Callable, Optional, TypeVar
 from nuiitivet.common.call_probe import run_frame_start
 from nuiitivet.common.logging_once import exception_once
 
+from .shown import flush_shown_changes, shown_changes_waiting
 from .view_model import stops_at_exit
 from .widget_binding import flush_binding_invalidations
 from .widget_builder import flush_queued_rebuilds, flush_scope_recompositions
-from .widget_size_change import flush_size_change_callbacks
+from .widget_size_change import flush_deferred_renders, flush_size_change_callbacks
 
 _logger = logging.getLogger(__name__)
 
@@ -28,8 +29,11 @@ def run_frame_queues(
     """Run what is queued for the start of a frame, told to a dev session's probe as one frame start.
 
     A frame, and each pass a settle or a one-shot render runs in place of one,
-    runs the queues here and nowhere else. The size callbacks the last layout
-    queued run first, so the States they write land in this frame's builds.
+    runs the queues here and nowhere else. The widgets that become shown hear
+    of it first, and those a size callback or a build makes shown after the
+    builds, so what they ask for runs in this frame. The size callbacks
+    the last layout queued run next, so the States they write land in this
+    frame's builds.
     The ViewModel stops run last, after a build has mounted again what it
     unmounted, also when a step raises.
 
@@ -54,6 +58,7 @@ def run_frame_queues(
         nonlocal resized
         with stops_at_exit(earlier=widget is None):
             if widget is None:
+                _run(flush_shown_changes, strict, None)
                 resized = _run(flush_size_change_callbacks, strict, False)
                 if only_if_resized and not resized:
                     return
@@ -64,6 +69,9 @@ def run_frame_queues(
                 _run(flush_queued_rebuilds, strict, None, widget)
                 _run(flush_binding_invalidations, strict, None, widget)
                 _run(flush_scope_recompositions, strict, None, widget)
+            if widget is None and shown_changes_waiting():
+                _run(flush_shown_changes, strict, None)
+                _run(flush_deferred_renders, strict, None)
 
     run_frame_start(run)
     return resized

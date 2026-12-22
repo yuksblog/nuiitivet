@@ -31,7 +31,7 @@ flowchart LR
     N <--> dsnav
     N <--> kernel
     N --> back
-    N --> rest
+    N <--> rest
 
     classDef endpoint fill:none
     class callers,window,dev,dsnav,kernel,back,rest endpoint
@@ -47,7 +47,7 @@ flowchart LR
 | the design system's navigator | the `Navigator` subclass a design system adds, with its default transition and its composer ([MATERIAL.md](MATERIAL.md)) |
 | the transition kernel | which routes enter, stay and exit, the motion of each, and the disposal of a route that leaves: `transition/stack.py`, `transition/engine.py` and `transition/spec.py` ([ANIMATION_SYSTEM.md](ANIMATION_SYSTEM.md)) |
 | the back handlers | the root of the top screen, which answers `handle_back_event`: it may refuse a pop or hand the question to its child ([MODIFIER.md](MODIFIER.md), [BOX.md](BOX.md), [WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
-| the rest of the framework | the framework's other code that navigation calls, such as `widgeting/widget_children.py`, `widgeting/context_lookup.py` and `widgeting/callbacks.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [APP_WINDOW.md](APP_WINDOW.md), [ERROR_HANDLING.md](ERROR_HANDLING.md)) |
+| the rest of the framework | the framework's other code that navigation calls or that asks which screens it shows, such as `widgeting/widget_children.py`, `widgeting/context_lookup.py`, `widgeting/callbacks.py` and `widgeting/shown.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [APP_WINDOW.md](APP_WINDOW.md), [ERROR_HANDLING.md](ERROR_HANDLING.md), [SHOWN_WIDGETS.md](SHOWN_WIDGETS.md)) |
 
 ### Rules
 

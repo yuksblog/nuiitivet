@@ -9,6 +9,7 @@ from nuiitivet.rendering.size import Size
 from nuiitivet.rendering.sizing import Sizing
 from nuiitivet.runtime.app import App
 from nuiitivet.runtime.window import Window
+from nuiitivet.widgeting.frame_start import run_frame_queues
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
 from nuiitivet.widgeting.widget_size_change import flush_size_change_callbacks
 from nuiitivet.widgets.raster_surface import RasterSurface
@@ -153,7 +154,7 @@ def test_snapshot_settling_runs_a_render_without_another_layout() -> None:
     data = State(7)
     app = _mounted_app(RasterSurface.draw(data, draw, width=200, height=100))
     app.root.layout(800, 600)
-    flush_size_change_callbacks()
+    run_frame_queues()
     data.value = 8
     layouts: list[tuple[int, int]] = []
     real_layout = app.root.layout

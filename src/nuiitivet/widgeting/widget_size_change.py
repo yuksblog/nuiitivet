@@ -99,6 +99,26 @@ def queue_deferred_publish(
         _request_flush_frame(widget)
 
 
+def flush_deferred_renders() -> None:
+    """Run the queued publishes that cannot change the layout, for the widgets a build of this frame made shown."""
+    renders = [(key, publish) for key, (publish, affects_layout) in _pending_publishes.items() if not affects_layout]
+    for key, _publish in renders:
+        del _pending_publishes[key]
+    for _key, publish in renders:
+        _run_publish(publish)
+
+
+def _run_publish(publish: Callable[[], None]) -> None:
+    try:
+        publish()
+    except Exception:
+        exception_once(
+            _logger,
+            "widget_size_change_publish_exc",
+            "Exception in a deferred layout-result publish",
+        )
+
+
 def flush_size_change_callbacks() -> bool:
     """Run queued deferred publishes, then dispatch queued size changes.
 
@@ -114,14 +134,7 @@ def flush_size_change_callbacks() -> bool:
         publishes = list(_pending_publishes.values())
         _pending_publishes.clear()
         for publish, affects_layout in publishes:
-            try:
-                publish()
-            except Exception:
-                exception_once(
-                    _logger,
-                    "widget_size_change_publish_exc",
-                    "Exception in a deferred layout-result publish",
-                )
+            _run_publish(publish)
             if affects_layout:
                 dispatched = True
     pending = list(_pending_size_changes.values())

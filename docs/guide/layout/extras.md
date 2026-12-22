@@ -112,6 +112,11 @@ contents = nv.Row(
 
 ![Deck example](../../assets/layout_extras_deck.png)
 
+Every page stays mounted, so a page you come back to is as you left it. A
+progress indicator or a `RasterSurface` on a page you left pauses, and goes
+on when you select the page again. A task or a timer of your own keeps
+running.
+
 ## Flow (Wrap Layout)
 
 Arranges elements from left to right and automatically wraps to the next line when exceeding the parent width.
@@ -218,6 +223,9 @@ Use this for expandable panels, side sheets, and accordion-style sections.
 
 - When `opened` is `False`, the child shrinks to zero size along the animated axis.
 - When `opened` is `True`, it expands back to the child's natural size.
+
+The child stays mounted while closed. A progress indicator or a
+`RasterSurface` in it pauses once it has closed, and goes on when it opens.
 
 ```python
 import nuiitivet.material as nv

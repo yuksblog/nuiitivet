@@ -21,7 +21,7 @@ from nuiitivet.rendering.skia.skia_module import get_skia
 from nuiitivet.widgeting.callbacks import spawn_task
 from nuiitivet.widgeting.context_lookup import find_window
 from nuiitivet.widgeting.paint_replay import replay_safe
-from nuiitivet.widgeting.widget import Widget
+from nuiitivet.widgeting.shown import WorksWhileShown
 from nuiitivet.widgeting.widget_size_change import queue_deferred_publish
 
 logger = logging.getLogger(__name__)
@@ -32,7 +32,7 @@ T = TypeVar("T")
 _KEEP: Any = object()
 
 
-class RasterSurface(Widget):
+class RasterSurface(WorksWhileShown):
     """Pixels the app draws itself, shown crisp at the widget's device size.
 
     The surface measures its content rect in device pixels (the logical size
@@ -45,6 +45,11 @@ class RasterSurface(Widget):
     bottom, in any object exposing the buffer protocol: Pillow, OpenCV, a
     hand-made ``bytearray``. ``None`` empties the surface. A buffer of another
     length shows nothing new, and the log says why.
+
+    Nothing is drawn while the surface is not shown: on a hidden ``Deck``
+    page, on a covered screen, under ``visible(False)`` or in a closed
+    ``Collapsible``. It keeps its last pixels, and draws once, if anything
+    changed, when it is shown; again if its size changes as it is shown.
 
     From a data source: :meth:`draw`, or :meth:`draw_in_thread` when the
     drawing takes long. A subclass that draws itself overrides
@@ -183,8 +188,10 @@ class RasterSurface(Widget):
 
         Several requests in one frame produce one render. While the surface
         has no size, the request waits for the layout that gives it one.
+        While it is not shown, the request waits until it is.
         """
-        if self._wanted_px == (0, 0):
+        if self._wanted_px == (0, 0) or self._is_hidden():
+            # A render is owed: the next layout, or being shown, asks again.
             self._requested_px = None
             return
         self._requested_px = self._wanted_px
@@ -243,9 +250,36 @@ class RasterSurface(Widget):
         self._again = False
         super().on_unmount()
 
+    def _is_hidden(self) -> bool:
+        # A surface no window owns hears of nothing and draws, as in an offscreen paint.
+        return self._app is not None and not self._shown
+
+    def _on_shown_changed(self, shown: bool) -> None:
+        if shown:
+            self._render_owed()
+
+    def _render_owed(self) -> None:
+        """Ask for the render put off while hidden, once the layout has reached the surface.
+
+        A page a frame ran out of time for holds the size of an earlier layout.
+        """
+        if self._unmounted or self._is_hidden() or self._requested_px == self._wanted_px:
+            return
+        widget: Any = self
+        while widget is not None and not widget._layout_pending:
+            widget = widget._parent
+        if widget is None:
+            self.request_render()
+        else:
+            queue_deferred_publish(self, self._render_owed, affects_layout=False, widget=self)
+
     def _render(self) -> None:
         size = self._wanted_px
         if size == (0, 0) or self._unmounted:
+            return
+        if self._is_hidden():
+            # Hidden since the request.
+            self._requested_px = None
             return
         if self._landing_lost.is_set():
             self._landing_lost.clear()
