@@ -220,7 +220,7 @@ and spacing stay widget *parameters*, not modifiers.
 | Focus + key handling | `focusable` | `focusable(on_key=handler)` |
 | Hover handling | `hoverable` | `hoverable(on_hover)` |
 | Mouse cursor shape while hovered | `cursor` | `cursor(MouseCursor.RESIZE_LEFT_RIGHT)`; `cursor(shape_state)` when the shape changes |
-| Tooltip on hover | `tooltip` | `tooltip(Tooltip("Submit"))` |
+| Tooltip on hover, on a disabled widget too: apply it to the widget itself, never to a wrapper. Tab opens it only on a widget that takes focus itself, such as a button | `tooltip` | `tooltip(Tooltip("Submit"))` |
 | Screen-reader label for a control with no words (an icon button, a bare checkbox) | `semantics` | `semantics(label="Close")` |
 | Receive OS file drops | `drop_target` | `drop_target(on_drop)` |
 | React to this widget's own measured size (adaptive placement, responsive reflow) | `on_size_changed` | `on_size_changed(self._on_size)` |

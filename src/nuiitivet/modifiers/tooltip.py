@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Callable, Optional, Tuple
+from typing import TYPE_CHECKING, Callable, Optional, Sequence, Tuple
 
-from nuiitivet.input.pointer import PointerEvent, PointerType
+from nuiitivet.input.codes import is_primary_button
+from nuiitivet.input.pointer import PointerEvent, PointerEventType, PointerType
 from nuiitivet.layout.alignment import AlignmentLike
 from nuiitivet.modifiers.popup import PopupBox
 from nuiitivet.observable import runtime
@@ -15,6 +16,7 @@ from nuiitivet.widgeting.widget import Widget
 from nuiitivet.widgets.interaction import (
     FocusNode,
     InteractionHostMixin,
+    InteractionNode,
     ensure_interaction_region,
     FocusSource,
 )
@@ -23,12 +25,93 @@ if TYPE_CHECKING:
     from nuiitivet.transition.spec import TransitionSpec
 
 
+class _TooltipPointerNode(InteractionNode):
+    """Tells a :class:`TooltipBox` what the pointer does on its anchor, and takes no event.
+
+    It hears the pointer while the anchor is disabled too. Every event goes on
+    to the anchor's other nodes and to its parents as if the node were not
+    there, so of two tooltips one inside the other both would hear it: the
+    inner one tells the enclosing one to pass the event over. A press there
+    still hides the enclosing tooltip.
+    """
+
+    def __init__(
+        self,
+        *,
+        on_hover_change: Callable[[bool], None],
+        on_press: Callable[[PointerEvent], None],
+        on_inner_press: Callable[[], None],
+        on_release: Callable[[PointerEvent], None],
+        enclosing: Callable[[], Optional["_TooltipPointerNode"]],
+    ) -> None:
+        super().__init__()
+        self._on_hover_change = on_hover_change
+        self._on_press = on_press
+        self._on_inner_press = on_inner_press
+        self._on_release = on_release
+        self._enclosing = enclosing
+        self._hovered = False
+        self._passed_over: Optional[PointerEvent] = None
+        # The last event was over an inner tooltip.
+        self._over_inner = False
+
+    def handle_pointer_event(self, event: PointerEvent, bounds: Optional[Sequence[float]] = None) -> bool:
+        """Report ``event`` to the tooltip. Always returns False."""
+        # A handler that ran earlier in this dispatch may have unmounted the anchor.
+        if self.owner is None:
+            return False
+        enclosing = self._enclosing()
+        if enclosing is not None:
+            enclosing._passed_over = event
+        kind = event.type
+        if event is self._passed_over:
+            self._over_inner = True
+            self._set_hovered(False)
+            if kind == PointerEventType.PRESS and is_primary_button(event.button):
+                self._on_inner_press()
+            return False
+
+        if kind == PointerEventType.MOVE and self._over_inner:
+            # A drag goes straight to the widget that took the press, past the inner tooltip.
+            return False
+        self._over_inner = False
+        if kind == PointerEventType.PRESS:
+            if is_primary_button(event.button) and (bounds is None or self._inside(event, bounds)):
+                self._on_press(event)
+        elif kind in (PointerEventType.RELEASE, PointerEventType.CANCEL):
+            self._on_release(event)
+        elif event.pointer_type == PointerType.TOUCH:
+            # A finger only presses. No leave follows its lift, so a hover would never end.
+            return False
+        elif kind == PointerEventType.ENTER:
+            self._set_hovered(True)
+        elif kind == PointerEventType.LEAVE:
+            self._set_hovered(False)
+        elif kind in (PointerEventType.HOVER, PointerEventType.MOVE):
+            self._set_hovered(self._inside(event, bounds))
+        return False
+
+    def _inside(self, event: PointerEvent, bounds: Optional[Sequence[float]]) -> bool:
+        if bounds is None:
+            return False
+        x, y, width, height = bounds
+        return x <= event.x <= x + width and y <= event.y <= y + height
+
+    def _set_hovered(self, hovered: bool) -> None:
+        if self._hovered == hovered:
+            return
+        self._hovered = hovered
+        self._on_hover_change(hovered)
+
+
 class TooltipBox(PopupBox):
     """PopupBox variant that opens and hides a tooltip from pointer, touch and focus events.
 
     Its one child is the widget ``tooltip`` was applied to when that widget
     takes input itself, an ``InteractionHostMixin``. Any other widget is first
-    wrapped in an ``InteractionRegion``, which becomes the child.
+    wrapped in an ``InteractionRegion``, which becomes the child. The box hears
+    the pointer through a node of its own on the child, so a disabled child
+    opens the tooltip as an enabled one does.
     """
 
     def __init__(
@@ -87,15 +170,17 @@ class TooltipBox(PopupBox):
         self._open_callback: Optional[Callable[[float], None]] = None
         self._close_callback: Optional[Callable[[float], None]] = None
         self._is_hovered = False
-        # Keyboard focus only: focus from a pointer press does not hold a tooltip.
+        # Keyboard focus only, until a press: focus from a pointer does not hold a tooltip.
         self._is_focused = False
         self._active_touch_pointer_id: Optional[int] = None
         self._user_dismissed: bool = False
         self._dismiss_reset_callback: Optional[Callable[[float], None]] = None
+        # On the anchor from construction to unmount, and made again at a remount.
+        self._pointer_node: Optional[_TooltipPointerNode] = None
         self._install_interactions()
 
     def on_mount(self) -> None:
-        """Put back the listeners the last unmount took off the anchor."""
+        """Put back the pointer node and the focus listener the last unmount took off the anchor."""
         super().on_mount()
         self._install_interactions()
 
@@ -116,14 +201,18 @@ class TooltipBox(PopupBox):
             # This guard prevents wiring callbacks to a detached wrapper.
             return
         region = self._child
-        region.add_hover_listener(self._on_hover_change)
-        region.add_press_listener(self._on_press)
-        region.add_release_listener(self._on_release)
+        if self._pointer_node is None:
+            self._pointer_node = _TooltipPointerNode(
+                on_hover_change=self._on_hover_change,
+                on_press=self._on_press,
+                on_inner_press=self._hide_for_press,
+                on_release=self._on_release,
+                enclosing=self._enclosing_pointer_node,
+            )
+            region.add_node(self._pointer_node)
 
+        # The anchor's own node only: one added here would be a Tab stop of its own.
         focus_node = region.get_node(FocusNode)
-        if focus_node is None:
-            focus_node = FocusNode()
-            region.add_node(focus_node)
         if isinstance(focus_node, FocusNode):
             focus_node.add_focus_change_listener(self._on_focus_change)
 
@@ -131,12 +220,16 @@ class TooltipBox(PopupBox):
         if not isinstance(self._child, InteractionHostMixin):
             return
         region = self._child
-        region.remove_hover_listener(self._on_hover_change)
-        region.remove_press_listener(self._on_press)
-        region.remove_release_listener(self._on_release)
+        if self._pointer_node is not None:
+            region.remove_node(self._pointer_node)
+            self._pointer_node = None
         focus_node = region.get_node(FocusNode)
         if isinstance(focus_node, FocusNode):
             focus_node.remove_focus_change_listener(self._on_focus_change)
+
+    def _enclosing_pointer_node(self) -> Optional[_TooltipPointerNode]:
+        enclosing = self.find_ancestor(TooltipBox)
+        return enclosing._pointer_node if enclosing is not None else None
 
     def _on_closed_externally(self) -> None:
         if self._is_hovered:
@@ -160,8 +253,12 @@ class TooltipBox(PopupBox):
         if not focused:
             self._schedule_close(self.hide_delay)
 
-    def _on_press(self, event: PointerEvent) -> None:
+    def _hide_for_press(self) -> None:
+        self._is_focused = False
         self._hide()
+
+    def _on_press(self, event: PointerEvent) -> None:
+        self._hide_for_press()
         if event.pointer_type == PointerType.TOUCH:
             self._active_touch_pointer_id = event.id
             self._schedule_open(self.touch_show_delay)
@@ -318,10 +415,13 @@ def tooltip(
 ) -> TooltipModifier:
     """Attach a transient tooltip to any widget.
 
-    The tooltip opens when the pointer rests on the widget, when keyboard focus
-    arrives, or when a touch is held on it. It hides when the pointer or focus
-    leaves, and after the touch lifts. A press on the widget hides it. After a
-    mouse or pen press it stays hidden until the pointer leaves and comes back.
+    The tooltip opens when the pointer rests on the widget, and when keyboard
+    focus arrives on a widget that takes the focus itself, such as a button.
+    It adds no Tab stop: on a plain text, a ``TextField`` or a disabled widget
+    it opens for the pointer only. It hides when the pointer or focus leaves.
+    A press on the widget hides it until the pointer leaves and comes back.
+    The tooltip takes no click or hover from the widget or from a parent, and
+    one inside another tooltip's widget opens alone.
     The tooltip is display-only: the pointer leaving the widget for it hides
     it. Show a ``RichTooltip`` with action buttons through ``popup()`` instead.
 
@@ -333,8 +433,10 @@ def tooltip(
         hide_delay: Seconds after the pointer or keyboard focus leaves before
             the tooltip hides.
         touch_show_delay: Seconds a touch is held on the widget before the
-            tooltip opens.
-        touch_hide_delay: Seconds the tooltip stays after the touch lifts.
+            tooltip opens. No backend reports a touch yet: a browser sends a
+            finger as a mouse.
+        touch_hide_delay: Seconds the tooltip stays after a touch lifts on the
+            widget.
         target_anchor: Reference point on the anchor widget.
         content_anchor: Reference point on the tooltip content.
         offset: Additional ``(dx, dy)`` offset in pixels.

@@ -746,11 +746,11 @@ def test_a_remount_puts_the_listeners_back() -> None:
 
 
 def test_a_remount_hears_the_focus_once() -> None:
-    box = tooltip(_FixedWidget(20, 20)).apply(_FixedWidget(10, 10))
+    box = tooltip(_FixedWidget(20, 20)).apply(Clickable(child=_FixedWidget(10, 10)))
     assert isinstance(box, TooltipBox)
-    region = box._child
-    assert isinstance(region, InteractionRegion)
-    node = region.get_node(FocusNode)
+    anchor = box._child
+    assert isinstance(anchor, Clickable)
+    node = anchor.get_node(FocusNode)
     assert isinstance(node, FocusNode)
     app = _DummyApp()
 
