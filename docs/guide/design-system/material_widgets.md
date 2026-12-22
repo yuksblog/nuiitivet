@@ -19,7 +19,8 @@ A line or a paragraph of text, styled by a role of the theme's type scale.
 
 ## Icon
 
-A Material Symbols icon, named by its symbol name.
+A Material Symbols icon, named by its symbol name, drawn outlined or, with
+`fill`, filled.
 
 ![Icon](../../assets/material_widgets_icon.png)
 
@@ -49,7 +50,8 @@ A button that flips between selected and unselected on each click.
 
 ## IconButton
 
-A compact button that shows only an icon, such as a toolbar action.
+A compact button that shows only an icon, such as a toolbar action. The
+toggle variant, `IconToggleButton`, fills its icon while selected.
 
 ![IconButton](../../assets/material_widgets_icon_button.png)
 

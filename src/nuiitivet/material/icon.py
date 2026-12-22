@@ -14,10 +14,13 @@ from nuiitivet.rendering.skia import (
     make_font,
     make_text_blob,
     register_typeface_cache_clearer,
+    registered_typeface,
     typeface_from_bytes,
     typeface_from_file,
+    typeface_with_variations,
 )
 from nuiitivet.rendering.sizing import SizingLike, parse_sizing
+from nuiitivet.material.styles.icon_style import clamp_fill
 from nuiitivet.material.symbols import Symbol, Symbols
 from nuiitivet.observable import ReadOnlyStateProtocol
 from nuiitivet.widgeting.paint_replay import replay_safe
@@ -96,6 +99,7 @@ class Icon(IconBase):
         *,
         size: SizingLike = 24,
         padding: Optional[Tuple[int, int, int, int] | Tuple[int, int] | int] = None,
+        fill: Optional[float] = None,
         style: Optional["IconStyle"] = None,
         key: Optional[str] = None,
     ):
@@ -106,11 +110,16 @@ class Icon(IconBase):
                 or a State that yields either.
             size: Logical pixel size of the icon (font size used for the glyph).
             padding: Insets from the allocated rect to the glyph.
+            fill: How filled the glyph is drawn, from 0.0 (outlined) to 1.0
+                (filled), as the font's ``FILL`` axis; clamped to that range.
+                Wins over ``IconStyle.fill``. ``None`` takes the style's.
             style: IconStyle for customization (defaults to theme style).
             key: Stable widget identity for dev-bridge targeting and hot reload.
         """
         # Store style (use provided or get from theme lazily)
         self._style = style
+        #: The fill the caller passed, or ``None`` to follow the style.
+        self._fill: Optional[float] = None if fill is None else clamp_fill(fill)
 
         # Treat `size` as a SizingLike and use it for layout via the
         # base Widget's width/height. Also compute a pixel fallback stored
@@ -135,8 +144,10 @@ class Icon(IconBase):
 
         self._size = _pixel_size_from_sizing(size)
         self._font_file_candidates: Tuple[str, ...] = ("MaterialIcons-Regular.ttf",)
-        # Cache typeface to avoid repeated _load_typeface calls on every paint
+        # The typeface _load_typeface resolved, with the family and custom font
+        # it was resolved for, so a paint loads it again only when either moves.
         self._cached_typeface: Optional[object] = None
+        self._cached_typeface_for: Optional[Tuple[str, Optional[str]]] = None
 
     _paint_dependencies: Tuple[str, ...] = ("name",)
 
@@ -172,6 +183,16 @@ class Icon(IconBase):
             return str(self.style.family)
         except Exception:
             return "outlined"
+
+    @property
+    def fill(self) -> float:
+        """How filled the glyph is drawn: the ``fill`` passed, else the style's."""
+        if self._fill is not None:
+            return self._fill
+        try:
+            return float(self.style.fill)
+        except Exception:
+            return 0.0
 
     def on_mount(self) -> None:
         super().on_mount()
@@ -412,6 +433,14 @@ class Icon(IconBase):
                 exception_once(logger, "icon_listdir_fonts_exc", "os.listdir failed while scanning fonts")
                 continue
 
+        # A custom font registered with Fonts.register comes before the
+        # packaged ones.
+        custom = self.style.custom_font_family
+        if custom:
+            tf = registered_typeface(custom)
+            if tf is not None:
+                return tf
+
         # If packaged symbols are available, try loading them by resource
         # name before attempting filesystem lookups. This covers the case
         # where fonts are bundled inside the package (wheel/zip).
@@ -462,11 +491,19 @@ class Icon(IconBase):
         if draw_size <= 0:
             return
 
-        # Use cached typeface if available, otherwise load and cache it
+        # Use the cached typeface while the family and the custom font stay;
+        # otherwise load and cache it.
+        try:
+            resolved_for: Optional[Tuple[str, Optional[str]]] = (self.family, self.style.custom_font_family)
+        except Exception:
+            resolved_for = None
         tf = self._cached_typeface
-        if tf is None:
+        if tf is None or resolved_for != self._cached_typeface_for:
             tf = self._load_typeface()
             self._cached_typeface = tf
+            self._cached_typeface_for = resolved_for
+        if tf is not None:
+            tf = typeface_with_variations(tf, {"FILL": self.fill})
         # Prefer the resolved typeface. If none was found, try to load a
         # packaged legacy MaterialIcons font before falling back to a
         # Font constructed without an explicit typeface.

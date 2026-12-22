@@ -11,6 +11,19 @@
 - Five interactive states documented for color variants: Enabled, Disabled, Hovered, Focused, and Pressed.
 - Toggle icon button selected and unselected states are included where present in the MD3 token set.
 - Values and source tokens were scraped from the live token viewer payload for the Default / Light context.
+- A toggle icon button draws its icon outlined while unselected and filled while selected. The guidelines state it; no token carries it (see Guidelines, collected 2026-12-22).
+
+## Guidelines
+
+Collected 2026-12-22 from the page's content JSON (`_dsm/content/m3/`), the same source as the token viewer.
+
+| Category | Item | Value | Source | Notes |
+|---|---|---|---|---|
+| Icon | Toggle icon, unselected / selected | Outlined unselected, filled selected | [Guidelines › Icon](https://m3.material.io/components/icon-buttons/guidelines) | "Toggle buttons should use an outlined icon when unselected, and a filled version of the icon when selected." The Overview's key points repeat it. |
+| Icon | Default (non-toggle) icon | Filled | [Guidelines › Icon](https://m3.material.io/components/icon-buttons/guidelines) | "Default icon buttons should use filled icons." |
+| Icon | Selected icon with no filled version | Semibold weight, bold if semibold is not enough | [Guidelines › Icon accessibility requirements](https://m3.material.io/components/icon-buttons/guidelines) | Selection must show in at least two properties, not color alone. The rule does not apply to default buttons. |
+| Behavior | Selection | The icon becomes filled | [Guidelines › Selection](https://m3.material.io/components/icon-buttons/guidelines) | The figure caption: "the icon transitions from outlined (unselected) to filled (selected)". No duration or easing is given. |
+| Icon | Fill axis | 0 (unfilled) to 1 (filled) | [Styles › Icons › Applying icons](https://m3.material.io/styles/icons/applying-icons) | Material Symbols' `FILL` axis; "A fill attribute can be used to convey a state of transition, such as unfilled and filled states." |
 
 ## Tokens & Specs
 

@@ -15,6 +15,8 @@ loads as its own typeface.
 from __future__ import annotations
 
 import math
+import struct
+from types import SimpleNamespace
 from typing import Any, Iterable, Optional, Sequence
 
 import js
@@ -408,9 +410,59 @@ class FontStyle:
         return self._weight
 
 
+class _VariationPosition:
+    """The axis positions a typeface clone is set at, as skia-python's ``FontArguments.VariationPosition``."""
+
+    class Coordinate:
+        def __init__(self, axis: int, value: float) -> None:
+            self.axis, self.value = int(axis), float(value)
+
+    class Coordinates(list):
+        pass
+
+    def __init__(self, coordinates: Iterable["_VariationPosition.Coordinate"]) -> None:
+        self.coordinates = list(coordinates)
+
+
+class FontArguments:
+    VariationPosition = _VariationPosition
+
+    def __init__(self) -> None:
+        self._position: Optional[_VariationPosition] = None
+
+    def setVariationDesignPosition(self, position: _VariationPosition) -> None:
+        self._position = position
+
+
+def _fvar_axes(data: bytes) -> list[SimpleNamespace]:
+    """The variation axes the font's ``fvar`` table declares: ``tag``, ``min``, ``def`` and ``max`` each."""
+    if len(data) < 12:
+        return []
+    (count,) = struct.unpack_from(">H", data, 4)
+    for index in range(count):
+        tag, _checksum, offset, _length = struct.unpack_from(">4sIII", data, 12 + 16 * index)
+        if tag != b"fvar":
+            continue
+        _major, _minor, axes_at, _reserved, axis_count, axis_size = struct.unpack_from(">HHHHHH", data, offset)
+        axes = []
+        for axis in range(axis_count):
+            at = offset + axes_at + axis * axis_size
+            axis_tag, low, default, high = struct.unpack_from(">Iiii", data, at)
+            position = {"tag": axis_tag, "min": low / 65536, "def": default / 65536, "max": high / 65536}
+            axes.append(SimpleNamespace(**position))
+        return axes
+    return []
+
+
 class Typeface:
-    def __init__(self, handle: Any) -> None:
+    def __init__(self, handle: Any, data: bytes = b"", variations: tuple[tuple[int, float], ...] = ()) -> None:
         self._t = handle
+        self._data = data
+        #: The axis positions of a clone, as (tag, value); empty for the font's defaults.
+        self._variations = variations
+        #: The typeface this one was cloned from, itself for a loaded one: its clones share its font provider.
+        self._base: Typeface = self
+        self._provider: Any = None
 
     @staticmethod
     def MakeFromName(family: Any, style: Any = None) -> "Typeface":
@@ -422,8 +474,33 @@ class Typeface:
 
     @staticmethod
     def MakeFromData(data: Any, index: int = 0) -> Optional["Typeface"]:
-        handle = H.typeface(to_js(_raw(data)))
-        return Typeface(handle) if handle else None
+        raw = _raw(data)
+        handle = H.typeface(to_js(raw))
+        return Typeface(handle, raw) if handle else None
+
+    def getVariationDesignParameters(self) -> list[SimpleNamespace]:
+        return _fvar_axes(self._data)
+
+    def makeClone(self, args: FontArguments) -> "Typeface":
+        """The same glyphs, drawn at the variation position ``args`` sets.
+
+        CanvasKit sets an axis only in a paragraph, so the clone keeps this
+        typeface's handle for measures and is drawn through a paragraph.
+        """
+        position = args._position
+        if position is None or not position.coordinates or not self._data:
+            return self
+        variations = tuple((c.axis, c.value) for c in position.coordinates)
+        clone = Typeface(self._t, self._data, variations)
+        clone._base = self._base
+        return clone
+
+    def _font_provider(self) -> Any:
+        """The CanvasKit font provider that holds this font, made once for the loaded typeface and its clones."""
+        base = self._base
+        if base._provider is None:
+            base._provider = H.fontProvider(to_js(base._data))
+        return base._provider
 
     @staticmethod
     def MakeFromFile(path: str, index: int = 0) -> Optional["Typeface"]:
@@ -928,6 +1005,22 @@ class Canvas:
 
     def drawTextBlob(self, blob: TextBlob, x: float, y: float, paint: Paint) -> None:
         self._sync()
+        typeface = blob._font._typeface
+        if typeface._variations and blob._xpos is None:
+            axes = [tag.to_bytes(4, "big").decode("ascii") for tag, _value in typeface._variations]
+            values = [value for _tag, value in typeface._variations]
+            H.variedText(
+                self._c,
+                typeface._font_provider(),
+                blob._text,
+                x,
+                y,
+                blob._font.getSize(),
+                to_js(axes),
+                to_js(values),
+                paint.js(),
+            )
+            return
         self._c.drawTextBlob(blob._b, x, y, paint.js())
 
     def drawImage(self, image: Image, x: float, y: float, *args: Any) -> None:

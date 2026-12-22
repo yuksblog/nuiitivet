@@ -10,6 +10,11 @@ if TYPE_CHECKING:
     from nuiitivet.theme.theme import Theme
 
 
+def clamp_fill(value: float) -> float:
+    """Clamp an icon fill to the ``FILL`` axis range, 0.0 to 1.0."""
+    return max(0.0, min(1.0, float(value)))
+
+
 @dataclass(frozen=True)
 class IconStyle:
     """Immutable style for Icon widgets (M3-compliant).
@@ -19,6 +24,10 @@ class IconStyle:
         family: Material Symbols family: "outlined", "rounded", "sharp", or
             "icons" for the legacy Material Icons font.
         color: Glyph color.
+        fill: How filled the glyph is drawn, from 0.0 (outlined) to 1.0
+            (filled), applied as the font's ``FILL`` axis. A value outside
+            the range is clamped. A custom font without the axis draws the
+            same at every value.
         font_family_priority: Font families tried in order for the glyph.
         custom_font_family: Icon font registered with :meth:`Fonts.register`;
             used in place of the built-in lookup.
@@ -34,6 +43,9 @@ class IconStyle:
 
     # Colors
     color: ColorSpec = ColorRole.ON_SURFACE
+
+    # Variable-font FILL axis position, 0.0 (outlined) to 1.0 (filled)
+    fill: float = 0.0
 
     # Material Symbols font family priority
     # Try "outlined" style first, then fall back to legacy "icons"
@@ -51,8 +63,9 @@ class IconStyle:
     style_to_family: dict[str, str] = None  # type: ignore[assignment]
 
     def __post_init__(self):
-        """Initialize style_to_family mapping."""
+        """Clamp ``fill`` and initialize the style_to_family mapping."""
         # Use object.__setattr__ because dataclass is frozen
+        object.__setattr__(self, "fill", clamp_fill(self.fill))
         object.__setattr__(
             self,
             "style_to_family",
