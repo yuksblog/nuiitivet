@@ -95,6 +95,8 @@ def measure(mode: str, draw: DrawFn, frames: int, clock: _Clock) -> tuple[list[f
     tick: State[int] = State(0)
     factory = RasterSurface.draw if mode == "draw" else RasterSurface.draw_in_thread
     surface = factory(tick, draw, width=WIDTH, height=HEIGHT)
+    # Mounted, it follows the value; no window owns it.
+    surface.mount(None)
     surface.layout(WIDTH, HEIGHT)
 
     frame_start: list[float] = []

@@ -107,6 +107,11 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
 - A container of several children takes them as
   `expand_layout_children(self.children_snapshot())`, never
   `self.children`: a provider's children stand in its place
+- A container that hides a child and keeps it mounted, as `Deck` and
+  `Collapsible` do, answers `_shown_children()` with the children it shows,
+  a child still moving in a transition among them. It calls
+  `shown_children_changed()` (`widgeting/shown.py`) at each change of the
+  answer
 - A child's sizing and alignment overrides are read through `width_sizing`,
   `height_sizing`, `layout_align` and `cross_align`, never their private
   fields
@@ -140,6 +145,10 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
   `mark_needs_layout()`
 - A value that moves over time is an `Animatable`; the widget never steps
   it on the clock itself
+- A widget that works with no user action, as a looping indicator does,
+  inherits `WorksWhileShown` (`widgeting/shown.py`). It starts and stops the
+  work in `_on_shown_changed`, never in `on_mount`, and stopped it leaves
+  nothing on the clock
 - Each `Animatable` the widget runs lands in `on_unmount`:
   `anim.snap_to(anim.target)`, or `stop()` for a loop. The clock's ticker
   holds a running one until it lands, and through it the widget. A change
@@ -331,5 +340,6 @@ class MyWidget(Widget):
 - [ ] A user-set value is published as `value`; a composite `value`'s shape was reviewed
 - [ ] Every `State` and animation the widget follows is subscribed with its own method; a test mounts, unmounts and mounts the widget, then changes the `State`
 - [ ] Each `Animatable` lands in `on_unmount`; a test removes the widget mid-animation and finds no interval on the clock
+- [ ] A container that hides a mounted child answers `_shown_children()` and calls `shown_children_changed()`; a widget that works with no user action inherits `WorksWhileShown`, and a test hides it and finds nothing left on the clock
 - [ ] Exported in the right `__init__.py`
 - [ ] Test file created and passing (`uv run pytest tests/...`)

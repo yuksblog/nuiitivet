@@ -30,6 +30,7 @@ from .renderer import RendererError
 from nuiitivet.input.cursor import MouseCursor
 from nuiitivet.input.pointer import PointerEvent, PointerEventType, PointerType
 from ..widgeting.frame_start import run_frame_queues
+from ..widgeting.shown import flush_shown_changes, shown_changes_waiting
 
 from ..rendering.skia import make_raster_surface, require_skia, rgba_to_skia_color, save_png
 from nuiitivet.observable import State, batch
@@ -1923,7 +1924,9 @@ class Window:
             yield from self._iter_subtree(child)
 
     def _finish_layout(self, *, strict: bool = False) -> None:
-        """Settle focus against the layout just made; every frame path runs it between layout and paint.
+        """Settle focus, and which widgets are shown, against the layout just made.
+
+        Every frame path runs it between layout and paint.
 
         A settle that stands in for a frame runs it at the same place. ``strict``
         lets an exception reach the caller; off, each step logs it once.
@@ -1931,6 +1934,7 @@ class Window:
         if strict:
             self._release_focus_if_blocked()
             self._reveal_focus()
+            flush_shown_changes()
             return
         try:
             self._release_focus_if_blocked()
@@ -1940,6 +1944,7 @@ class Window:
             self._reveal_focus()
         except Exception:
             exception_once(logger, "app_reveal_focus_exc", "_reveal_focus raised")
+        flush_shown_changes()
 
     def _reveal_focus(self) -> None:
         """Scroll the keyboard-focused widget on screen; run after a layout pass.
@@ -2797,12 +2802,13 @@ class Window:
             exception_once(logger, "app_window_draw_flip_exc", "Window draw/flip raised")
 
     def _request_frame_for_pending_layout(self) -> None:
-        """Ask for the next frame while a subtree of this window waits to be laid out; a frame's last step.
+        """Ask for the next frame while a subtree waits to be laid out, or a widget to hear it is shown.
 
+        A frame's last step. A widget mounted during the paint waits so.
         The frame just drawn cleared the dirty flags, so a request made
         earlier in it would re-blit the frame with the blank in it.
         """
-        if has_pending_layout(self):
+        if has_pending_layout(self) or shown_changes_waiting():
             self.invalidate()
 
     def _flush_frame_queues(self) -> None:

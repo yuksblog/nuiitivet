@@ -185,6 +185,10 @@ class MatplotlibFigure(InteractionHostMixin, RasterSurface):
     ) -> _FigureWidget:
         """Create a widget replotted from *data* on every change.
 
+        While the widget is not shown, as on a hidden ``Deck`` page, *plot*
+        does not run, and *figure* holds the last value plotted. Being shown
+        runs it with the newest.
+
         Args:
             figure: The figure *plot* draws into.
             plot: Called as ``plot(figure, value)`` with the current value

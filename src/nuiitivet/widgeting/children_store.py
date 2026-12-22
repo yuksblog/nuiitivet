@@ -38,6 +38,17 @@ def _detach_parent(child, owner, *, context: str) -> None:
         )
 
 
+def tell_if_moved(child, owner) -> None:
+    """Say that what is shown may change when ``child``, mounted already, is about to get ``owner`` as its parent.
+
+    No mount says so: a widget mounted to the same app does not mount again.
+    """
+    if getattr(child, "_mounted", False) and getattr(child, "_parent", None) is not owner:
+        from .shown import shown_children_changed  # shown imports the widget, which imports this module
+
+        shown_children_changed()
+
+
 class ChildrenStore:
     """Ownership container for Widget children.
 
@@ -209,6 +220,7 @@ class ChildrenStore:
     def _link_and_mount(self, w) -> None:
         """Point ``w`` at the owner, and mount it when the owner has an app."""
         owner = self.owner
+        tell_if_moved(w, owner)
         try:
             w._parent = owner
         except Exception:

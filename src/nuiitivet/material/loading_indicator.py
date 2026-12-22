@@ -6,7 +6,7 @@ This is a Skia-based implementation that morphs between a sequence of shapes.
 from __future__ import annotations
 
 import logging
-from math import cos, pi, sin
+from math import cos, floor, pi, sin
 from typing import Any, List, Optional, Sequence, Tuple
 
 from nuiitivet.common.logging_once import exception_once
@@ -22,7 +22,7 @@ from nuiitivet.animation import Animatable
 from nuiitivet.observable import runtime
 from nuiitivet.rendering.padding import parse_padding
 from nuiitivet.theme.types import ColorSpec
-from nuiitivet.widgeting.widget import Widget
+from nuiitivet.widgeting.shown import WorksWhileShown
 
 from .shapes import (
     MaterialShapeId,
@@ -84,12 +84,14 @@ class ShapeMorphSequence:
         return lerp_points(self._points_for(a_id), self._points_for(b_id), t)
 
 
-class LoadingIndicator(Widget):
+class LoadingIndicator(WorksWhileShown):
     """M3 Expressive loading indicator.
 
     This widget is intended for short, indeterminate waits. A style with a
     ``background`` paints a circular container behind the shape, as
-    ``LoadingIndicatorStyle.contained()`` does.
+    ``LoadingIndicatorStyle.contained()`` does. It animates only while it is
+    shown, not on a hidden ``Deck`` page or a covered screen, nor under
+    ``visible(False)`` or in a closed ``Collapsible``.
     """
 
     @classmethod
@@ -154,11 +156,13 @@ class LoadingIndicator(Widget):
             h = min(h, int(max_height))
         return (w, h)
 
-    def on_mount(self) -> None:
-        super().on_mount()
-        self._start_loop()
+    def _on_shown_changed(self, shown: bool) -> None:
+        if shown:
+            self._start_loop()
+        else:
+            self._stop_loop()
 
-    def on_unmount(self) -> None:
+    def _stop_loop(self) -> None:
         if self._anim_sub is not None:
             self._anim_sub.dispose()
             self._anim_sub = None
@@ -167,17 +171,16 @@ class LoadingIndicator(Widget):
             self._loop_timer = None
         if self._phase_anim is not None:
             self._phase_anim.stop()
-            self._phase_anim = None
-        super().on_unmount()
 
     def _start_loop(self) -> None:
         motion = self.style.motion
         # Duration for one shape transition (A->B)
         duration = getattr(motion, "duration", 0.2)
 
-        # Start from 0.0
-        self._phase_anim = Animatable(0.0, motion=motion)
-        self._phase_anim.target = 1.0
+        # A loop that starts again starts at the shape it stopped in.
+        phase = float(floor(self._phase_anim.value)) if self._phase_anim is not None else 0.0
+        self._phase_anim = Animatable(phase, motion=motion)
+        self._phase_anim.target = phase + 1.0
 
         if self._anim_sub is not None:
             self._anim_sub.dispose()

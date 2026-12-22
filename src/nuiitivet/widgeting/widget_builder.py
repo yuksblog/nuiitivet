@@ -16,6 +16,7 @@ from nuiitivet.common.call_probe import call_probe
 from nuiitivet.common.contained import report_contained
 from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
 from nuiitivet.layout.measure import preferred_size as measure_preferred_size
+from nuiitivet.widgeting.children_store import tell_if_moved
 
 _logger = logging.getLogger(__name__)
 
@@ -597,6 +598,7 @@ class BuilderHostMixin:
         """
         if built is self:
             return
+        tell_if_moved(built, self)
         try:
             built._parent = self  # type: ignore[assignment]
         except Exception:

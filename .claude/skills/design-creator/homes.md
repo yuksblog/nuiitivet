@@ -10,6 +10,7 @@ The concept pages, whose diagrams need not draw a module homed on them:
 
 - CONCURRENCY_MODEL
 - ERROR_HANDLING
+- SHOWN_WIDGETS
 - UI_SCALE
 
 | Module | Home |
@@ -290,6 +291,7 @@ The concept pages, whose diagrams need not draw a module homed on them:
 | `widgeting/modifier.py` | MODIFIER |
 | `widgeting/paint_reach.py` | WIDGET_ARCHITECTURE |
 | `widgeting/paint_replay.py` | RENDERING_PIPELINE |
+| `widgeting/shown.py` | SHOWN_WIDGETS |
 | `widgeting/unlaid_child.py` | - |
 | `widgeting/view_model.py` | VIEW_MODEL |
 | `widgeting/widget.py` | WIDGET_ARCHITECTURE |

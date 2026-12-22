@@ -111,6 +111,10 @@ The function takes the `State`'s value and the widget's size in device
 pixels, and returns the RGBA pixels for that size. It runs again when either
 changes. [API Reference](../../api/widgets.md#nuiitivet.widgets.RasterSurface)
 
+On a hidden `Deck` page, under `visible(False)`, in a closed `Collapsible` or
+on a screen another one covers, the function does not run. When the surface is
+shown again it runs once, with the newest value.
+
 Pick the call by how long the drawing takes:
 
 | The drawing | Write |

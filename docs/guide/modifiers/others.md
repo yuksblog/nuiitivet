@@ -156,7 +156,8 @@ The `visible()` modifier conditionally shows or hides a widget.
 It is a thin composition of `opacity()`, `block_focus_traversal()` and `passthrough_pointer()`:
 while hidden the widget is rendered fully transparent, ignores all pointer input and is
 skipped by Tab traversal, but it **retains its normal layout space** — the surrounding
-layout is not affected.
+layout is not affected. A progress indicator or a `RasterSurface` inside pauses while hidden;
+under `opacity(0)` it keeps running.
 
 ### Basic usage
 

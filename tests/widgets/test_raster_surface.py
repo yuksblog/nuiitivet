@@ -11,9 +11,17 @@ from unittest.mock import MagicMock
 import pytest
 
 import nuiitivet.widgets.raster_surface as raster_mod
+from nuiitivet.layout.collapsible import Collapsible
 from nuiitivet.layout.column import Column
+from nuiitivet.layout.deck import Deck
+from nuiitivet.layout.layout_utils import leave_pending
+from nuiitivet.layout.spacer import Spacer
+from nuiitivet.layout.stack import Stack
+from nuiitivet.modifiers.visible import visible
 from nuiitivet.observable import State, runtime
+from nuiitivet.rendering.sizing import Sizing
 from nuiitivet.testing import AppHarness
+from nuiitivet.widgeting.frame_start import run_frame_queues
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
 from nuiitivet.widgeting.widget_size_change import flush_size_change_callbacks
 from nuiitivet.widgets.raster_surface import RasterSurface
@@ -1034,3 +1042,157 @@ def test_a_surface_away_during_a_scale_change_asks_at_the_new_scale_when_it_come
 
         assert fake_skia[-1] == (200, 100)
         assert surface.pixel_ratio == 2.0
+
+
+# --- While it is not shown ------------------------------------------------------
+
+
+def _recording(calls: list[tuple[int, int, int]]) -> Callable[[int, int, int], bytes]:
+    def draw(value: int, w: int, h: int) -> bytes:
+        calls.append((value, w, h))
+        return _pixels(w, h)
+
+    return draw
+
+
+@pytest.mark.parametrize("make", [RasterSurface.draw, RasterSurface.draw_in_thread])
+async def test_a_surface_on_a_hidden_page_draws_once_when_its_page_is_selected(
+    make: Callable[..., RasterSurface], fake_skia: list[tuple[int, int]]
+) -> None:
+    calls: list[tuple[int, int, int]] = []
+    data, index = State(0), State(0)
+    surface = make(data, _recording(calls), width="wt", height="wt")
+    deck = Deck([Spacer(), surface], index=index, width="wt", height="wt")
+    with AppHarness(deck, size=(400, 300)) as app:
+        await app.idle()
+        data.value = 1
+        await app.idle()
+        app.resize(500, 400)
+        await app.idle()
+        assert calls == []
+
+        index.value = 1
+        await app.wait_for(lambda: surface._image is not None)
+        await app.idle()
+        assert calls == [(1, 500, 400)]
+
+
+async def test_a_hidden_surface_keeps_its_pixels_and_draws_nothing_new_when_nothing_changed(
+    fake_skia: list[tuple[int, int]],
+) -> None:
+    calls: list[tuple[int, int, int]] = []
+    condition = State(True)
+    surface = RasterSurface.draw(State(7), _recording(calls), width=80, height=40)
+    with AppHarness(surface.modifier(visible(condition)), size=(80, 40)) as app:
+        await app.idle()
+        pixels = _painted(surface, 80, 40)
+        condition.value = False
+        await app.idle()
+        assert _painted(surface, 80, 40) is pixels
+        condition.value = True
+        await app.idle()
+        assert calls == [(7, 80, 40)]
+
+
+async def test_the_frame_that_shows_a_surface_paints_its_new_pixels(fake_skia: list[tuple[int, int]]) -> None:
+    calls: list[tuple[int, int, int]] = []
+    data, index = State(0), State(0)
+    surface = RasterSurface.draw(data, _recording(calls), width=80, height=40)
+    with AppHarness(Deck([Spacer(), surface], index=index), size=(80, 40)) as app:
+        await app.idle()
+        index.value = 1
+        # The start of a frame, before its layout and its paint.
+        app.window._flush_frame_queues()
+        assert calls == [(0, 80, 40)]
+
+
+async def test_a_surface_the_frame_start_makes_shown_is_drawn_before_that_frame_paints(
+    fake_skia: list[tuple[int, int]],
+) -> None:
+    calls: list[tuple[int, int, int]] = []
+    index = State(0)
+    surface = RasterSurface.draw(State(0), _recording(calls), width=80, height=40)
+    with AppHarness(Deck([Spacer(), surface], index=index), size=(80, 40)) as app:
+        await app.idle()
+        # ``before`` runs where a size callback's writes land: after the first telling, before the builds.
+        run_frame_queues(before=lambda: index.set(1))
+        assert calls == [(0, 80, 40)]
+
+
+async def test_a_surface_shown_before_its_page_is_laid_out_again_draws_once(fake_skia: list[tuple[int, int]]) -> None:
+    calls: list[tuple[int, int, int]] = []
+    index = State(0)
+    surface = RasterSurface.draw(State(0), _recording(calls), width=Sizing.weight(), height=Sizing.weight())
+    page = Stack([surface], width=Sizing.weight(), height=Sizing.weight())
+    deck = Deck([Spacer(), page], index=index, width=Sizing.weight(), height=Sizing.weight())
+    with AppHarness(deck, size=(80, 40)) as app:
+        await app.idle()
+        # A frame that ran out of time leaves the page with the size it had.
+        app.window.width, app.window.height = 100, 50
+        leave_pending(page)
+        index.value = 1
+        app.window._flush_frame_queues()
+        assert calls == []
+        await app.idle()
+        assert calls == [(0, 100, 50)]
+
+
+async def test_a_surface_in_a_collapsible_draws_once_as_it_opens(fake_skia: list[tuple[int, int]]) -> None:
+    calls: list[tuple[int, int, int]] = []
+    data, opened = State(0), State(False)
+    surface = RasterSurface.draw(data, _recording(calls), width=80, height=40)
+    with AppHarness(Collapsible(surface, opened=opened), size=(80, 40)) as app:
+        await app.idle()
+        data.value = 1
+        data.value = 2
+        await app.idle()
+        assert calls == []
+        opened.value = True
+        # The start of the frame that opens it, before its layout and its paint.
+        app.window._flush_frame_queues()
+        assert calls == [(2, 80, 40)]
+
+
+async def test_a_render_requested_before_the_surface_is_hidden_waits_until_it_is_shown(
+    fake_skia: list[tuple[int, int]],
+) -> None:
+    calls: list[tuple[int, int, int]] = []
+    data, index = State(0), State(0)
+    surface = RasterSurface.draw(data, _recording(calls), width=80, height=40)
+    with AppHarness(Deck([surface, Spacer()], index=index), size=(80, 40)) as app:
+        await app.idle()
+        calls.clear()
+        data.value = 1
+        index.value = 1
+        await app.idle()
+        assert calls == []
+        data.value = 2
+        index.value = 0
+        await app.idle()
+        assert calls == [(2, 80, 40)]
+
+
+async def test_a_call_in_flight_as_the_surface_is_hidden_starts_no_other(fake_skia: list[tuple[int, int]]) -> None:
+    calls: list[int] = []
+    release = asyncio.Event()
+
+    async def draw(value: int, w: int, h: int) -> bytes:
+        calls.append(value)
+        await release.wait()
+        return _pixels(w, h)
+
+    data, index = State(0), State(0)
+    surface = RasterSurface.draw(data, draw, width=80, height=40)
+    with AppHarness(Deck([surface, Spacer()], index=index), size=(80, 40)) as app:
+        await app.idle()
+        data.value = 1
+        await app.idle()
+        index.value = 1
+        await app.idle()
+        release.set()
+        await app.wait_for(lambda: surface._image is not None)
+        await app.idle()
+        assert calls == [0]
+        index.value = 0
+        await app.idle()
+        assert calls == [0, 1]

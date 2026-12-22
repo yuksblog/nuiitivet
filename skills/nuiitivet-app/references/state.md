@@ -483,6 +483,8 @@ outlives the rebuild (the ViewModel). A flag on that widget dies with it.
 
 No `on_appear()` / `on_disappear()` exists — a covered route stays mounted and
 nothing fires. Pause/resume from the caller side, or a `nv.Deck` index `State`.
+The looping indicators and `RasterSurface` pause by themselves while hidden: do
+not unmount them or pass them a "shown" `State`.
 
 ## Separate logic into a ViewModel
 

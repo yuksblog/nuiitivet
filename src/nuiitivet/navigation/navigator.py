@@ -11,6 +11,7 @@ from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
 from nuiitivet.common.type_name import type_qualname
 from nuiitivet.widgeting.callbacks import spawn_task
 from nuiitivet.widgeting.context_lookup import find_provider, find_window, raise_if_premature_lookup
+from nuiitivet.widgeting.shown import shown_children_changed
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
 
 from nuiitivet.transition.engine import TransitionEngine, TransitionHandle
@@ -245,6 +246,9 @@ class Navigator(ComposableWidget):
         handle = self._transition_handle
         self._transition_handle = None
         self._transition = None
+        shown_children_changed()
+        # The caller may raise before it shows another screen; the stack still settles on screen.
+        self.invalidate()
         exiting = self._exiting_route
         self._exiting_route = None
         if exiting is not None:
@@ -381,8 +385,7 @@ class Navigator(ComposableWidget):
         else:
             self._transition = None
 
-        self.mark_needs_layout()
-        self.invalidate()
+        self._shown_screens_changed()
 
     @property
     def stack(self) -> tuple[Widget, ...]:
@@ -444,8 +447,7 @@ class Navigator(ComposableWidget):
             self._route_widget(route)
             restored += 1
         if restored:
-            self.mark_needs_layout()
-            self.invalidate()
+            self._shown_screens_changed()
         return restored
 
     def pop(self) -> None:
@@ -602,8 +604,7 @@ class Navigator(ComposableWidget):
                 on_complete=self._finish_pop,
                 motion=self._get_motion(outgoing, TransitionPhase.EXIT, back=True),
             )
-            self.mark_needs_layout()
-            self.invalidate()
+            self._shown_screens_changed()
             return True
 
         self._stack.mark_exiting(outgoing)
@@ -615,6 +616,7 @@ class Navigator(ComposableWidget):
     def _finish_transition(self) -> None:
         self._transition_handle = None
         self._transition = None
+        shown_children_changed()
         self.invalidate()
 
     def _finish_pop_once(self) -> None:
@@ -636,8 +638,7 @@ class Navigator(ComposableWidget):
             self.remove_child(widget)
         except Exception:
             exception_once(_logger, "navigator_remove_child_exc", "Failed to remove popped route widget")
-        self.mark_needs_layout()
-        self.invalidate()
+        self._shown_screens_changed()
 
     def _finish_pop(self) -> None:
         self._finish_pop_once()
@@ -645,6 +646,19 @@ class Navigator(ComposableWidget):
             self._drain_pending_pops(),
             owner_name=f"{type(self).__name__}._drain_pending_pops",
         )
+
+    def _shown_screens_changed(self) -> None:
+        shown_children_changed()
+        self.mark_needs_layout()
+        self.invalidate()
+
+    def _shown_children(self) -> list[Widget]:
+        """The top screen; while a transition runs, the two screens it moves."""
+        transition = self._transition
+        if transition is not None:
+            return [transition.from_widget, transition.to_widget]
+        top = self._top_route()
+        return [] if top is None else [top.widget]
 
     def focus_traversal_children(self) -> list[Widget]:
         """Return only the top screen, so Tab never reaches a covered one.
@@ -744,6 +758,12 @@ class Navigator(ComposableWidget):
 
     def on_unmount(self) -> None:
         self._transition_engine.dispose()
+        # Nothing ends the motion now, so it ends here: the next mount shows a settled stack.
+        if self._transition is not None:
+            if self._transition.kind == "pop":
+                self._finish_pop_once()
+            else:
+                self._finish_transition()
         super().on_unmount()
 
 

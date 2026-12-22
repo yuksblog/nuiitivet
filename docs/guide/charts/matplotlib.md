@@ -78,6 +78,10 @@ changes from one value to the next, `figure.clear()` and plot again.
 Every change draws the whole figure again, about 30 ms for a chart like this
 one. Values that arrive within one frame are drawn once, with the latest.
 
+On a hidden `Deck` page, under `visible(False)`, in a closed `Collapsible` or
+on a screen another one covers, the function does not run. A `savefig()` made
+then saves the last chart plotted.
+
 ### Handle events with `mpl_connect`
 
 `mpl_connect` is matplotlib's way to register an event handler:

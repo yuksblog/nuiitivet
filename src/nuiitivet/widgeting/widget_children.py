@@ -71,6 +71,16 @@ class ChildContainerMixin:
         """
         return self.children_snapshot()
 
+    def _shown_children(self) -> Optional[List]:
+        """The children this widget shows now, or ``None`` when it hides none.
+
+        A container that hides a child and keeps it mounted, as ``Deck`` does,
+        overrides this, and calls ``shown_children_changed()`` when the answer
+        changes. A child still on screen in a transition is shown. Reading it
+        mounts nothing.
+        """
+        return None
+
     def clear_children(self) -> None:
         """Remove every child and clear its parent link. A child that has an app unmounts."""
         try:

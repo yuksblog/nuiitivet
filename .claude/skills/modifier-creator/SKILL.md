@@ -65,6 +65,9 @@ An input modifier:
   `FocusTraversalBlocker`
 - A modifier that hides a subtree from the pointer wraps it in a
   `HitParticipationBox` with both axes off
+- A modifier that hides a subtree and keeps it mounted, as `visible()` does,
+  answers `_shown_children()` in its wrapper, by the widget-creator line on
+  a container that hides a child
 
 ### 3. Registration
 

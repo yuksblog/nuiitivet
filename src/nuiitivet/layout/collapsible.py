@@ -31,7 +31,7 @@ Usage::
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Literal, Optional, Tuple, Union
+from typing import TYPE_CHECKING, List, Literal, Optional, Tuple, Union
 
 from nuiitivet.rendering.padding import PaddingLike
 from nuiitivet.animation.animatable import Animatable
@@ -43,6 +43,7 @@ from nuiitivet.layout.measure import preferred_size as measure_preferred_size
 from nuiitivet.observable.protocols import StateBase
 from nuiitivet.rendering.skia.geometry import clip_rect, make_rect
 from nuiitivet.widgets.interaction import FocusTraversalBlocker
+from nuiitivet.widgeting.shown import shown_children_changed
 from nuiitivet.widgeting.widget import Widget
 from nuiitivet.widgeting.paint_replay import replay_safe
 
@@ -83,7 +84,8 @@ class Collapsible(FocusTraversalBlocker, Widget):
     The child is always mounted and laid out at its own natural size; the
     *allocated* rectangle reported to the parent is interpolated per axis.
     The animated rectangle is clipped internally, so the child never overflows
-    its allocated bounds.
+    its allocated bounds. A looping indicator and a ``RasterSurface`` in it
+    pause once it has closed, until it opens.
 
     ``preferred_size`` only *reports* that interpolated rectangle: measuring is
     speculative and repeated, so it never retargets. ``layout`` owns the
@@ -167,6 +169,21 @@ class Collapsible(FocusTraversalBlocker, Widget):
         """
         return not _read_opened(self._opened)
 
+    # --- Being shown -------------------------------------------------------
+    @property
+    def _is_closed(self) -> bool:
+        """Whether it is closed and its closing motion has ended; its size and its room do not count."""
+        if _read_opened(self._opened):
+            return False
+        # Both rest at zero before the first layout, and the one of an axis not animated always does.
+        # Within the tolerance ``_retarget`` leaves alone: a stopped motion may rest just off zero.
+        return all(
+            anim.target <= _EPSILON and anim.value == anim.target for anim in (self._width_anim, self._height_anim)
+        )
+
+    def _shown_children(self) -> Optional[List[Widget]]:
+        return [] if self._is_closed else None
+
     # --- Lifecycle ---------------------------------------------------------
     def on_mount(self) -> None:
         super().on_mount()
@@ -210,10 +227,13 @@ class Collapsible(FocusTraversalBlocker, Widget):
                 )
 
     def _on_tick(self, _: float) -> None:
+        if self._is_closed:
+            shown_children_changed()
         self.mark_needs_layout()
         self.invalidate()
 
     def _on_opened_changed(self, _: bool) -> None:
+        shown_children_changed()
         # Re-measure and retarget on the next layout pass.
         self.mark_needs_layout()
         self.invalidate()
@@ -256,6 +276,8 @@ class Collapsible(FocusTraversalBlocker, Widget):
         motion = self._motion_in if target >= anim.target else self._motion_out
         anim.set_motion(motion)
         anim.target = target
+        # A target set where the value already rests brings no tick that says so.
+        shown_children_changed()
 
     def _sync_targets(self, natural_w: int, natural_h: int) -> None:
         """Sync animation targets to current natural size / opened state.
