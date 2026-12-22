@@ -30,7 +30,7 @@ if _typing.TYPE_CHECKING:
 # Layout
 from nuiitivet.layout.column import Column
 from nuiitivet.layout.row import Row
-from nuiitivet.layout.stack import Stack
+from nuiitivet.layout.stack import Stack, StackItem
 from nuiitivet.layout.container import Container
 from nuiitivet.layout.flow import Flow
 from nuiitivet.layout.uniform_flow import UniformFlow
@@ -218,6 +218,7 @@ __all__: list[str] = [
     "Column",
     "Row",
     "Stack",
+    "StackItem",
     "Container",
     "Flow",
     "UniformFlow",

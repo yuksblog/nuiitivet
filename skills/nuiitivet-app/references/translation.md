@@ -146,6 +146,7 @@ a widget, not widgets in their own right.** This kills Flutter's nesting hell.
 | `alignment="baseline"` / `"fill"` (CSS) | not supported — position with `start`/`center`/`end`, size with `width`/`height` |
 | `.map((e) => Widget(e)).toList()` for dynamic lists | `nv.Column.builder(items, lambda item, i: ...)` |
 | `ListView.builder(itemBuilder: ...)` | `nv.Column.builder(...)` / `Row.builder` / `Flow.builder` |
+| `Positioned(left: x, top: y, child: X)` (Flutter) / `left=x, top=y` on a Stack child (Flet) | `nv.StackItem(X, offset=(x, y))`, or `offset=obs` for a position that changes; a corner: `nv.StackItem(X, target_anchor="bottom-right")` |
 | `nv.Stack.builder(sel.map(lambda v: [v] if v is not None else []), ...)`: a list of zero or one item | `nv.Slot(sel, lambda v: Panel(v) if v is not None else None)` |
 | `AnimatedSwitcher(child: ...)` (Flutter) / `AnimatedContent` / `Crossfade` (Compose) | `nv.Slot(obs, builder, transition=nv.FadeIn())`; pages that keep their state: `nv.Deck(index=obs, children=[...], transition=nv.FadeIn())` |
 | `ExpansionTile(title: ..., children: [...])` (Flutter) | `nv.ExpandableListItem("More", [nv.ListItem("Bell")], expanded=obs)` inside `nv.ListGroup([...])` |

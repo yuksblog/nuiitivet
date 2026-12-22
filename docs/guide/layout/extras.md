@@ -54,6 +54,80 @@ for boxes that must nest inside each other, as above.
 
 ![Stack example](../../assets/layout_extras_stack.png)
 
+### Placing a Stack child at a point
+
+On a board of cards you drag around, each card sits at its own point of
+the Stack, not where `alignment` puts it. Wrap the card in `nv.StackItem`
+and give it an `offset` from the Stack's top-left. Pass a `State` as the
+offset to move the card. The card below writes that State as the pointer
+moves:
+
+```python
+import nuiitivet.material as nv
+
+
+class DraggableCard(nv.ComposableWidget):
+    def __init__(self, title: str, x: float, y: float) -> None:
+        super().__init__()
+        self.title = title
+        self.position = nv.State((x, y))  # the offset the StackItem reads
+        self._grab: tuple[float, float, float, float] | None = None
+
+    def _on_press(self, e: nv.PointerEvent) -> None:
+        x, y = self.position.value
+        self._grab = (e.x, e.y, x, y)
+
+    def _on_move(self, e: nv.PointerEvent) -> None:
+        if self._grab is None:
+            return
+        pointer_x, pointer_y, x, y = self._grab
+        self.position.value = (x + e.x - pointer_x, y + e.y - pointer_y)  # moves the card
+
+    def _on_release(self, e: nv.PointerEvent) -> None:
+        self._grab = None
+
+    def build(self) -> nv.Widget:
+        card = nv.Card(nv.Text(self.title), width=160, height=96, padding=16).modifier(
+            nv.pointer_input(on_press=self._on_press, on_move=self._on_move, on_release=self._on_release)
+        )
+        return nv.StackItem(card, offset=self.position)  # places the card at its offset
+```
+
+Read `e.x` and `e.y`. With `local_x`, the card runs away from the
+pointer.
+
+Put the cards on a Stack that fills the window:
+
+```python
+nv.Stack(
+    width="wt",
+    height="wt",
+    children=[
+        DraggableCard("Write the release notes", 24, 24),
+        DraggableCard("Review the pull request", 232, 120),
+    ],
+)
+```
+
+![StackItem example](../../assets/layout_extras_stack_item.png)
+
+The full sample is `samples/layout/extras/stack_item_demo.py`.
+
+Size the Stack to the area the cards move in. A card dragged past its
+edge cannot be grabbed back.
+
+#### Anchors
+
+Measure the offset from a corner or the center of the Stack. Positive
+values move the child right and down:
+
+| You want | Write |
+| --- | --- |
+| A card at (x, y) | `nv.StackItem(card, offset=position)` |
+| A node centered on (x, y) | `nv.StackItem(node, content_anchor="center", offset=position)` |
+| A label in the bottom-right corner | `nv.StackItem(label, target_anchor="bottom-right")` |
+| A label 16 px in from the bottom-right corner | `nv.StackItem(label, target_anchor="bottom-right", offset=(-16, -16))` |
+
 ## Deck (Conditional Display)
 
 A component that displays **only one** child at a time from multiple children.
