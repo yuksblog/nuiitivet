@@ -299,6 +299,19 @@ def _x11_frame_extents(window: Any, xlib: Any) -> FrameExtents | None:
 
 
 def _x11_cardinals(xlib: Any, display: Any, xwindow: Any, name: bytes) -> list[int]:
+    return x11_long_property(xlib, display, xwindow, name, _XA_CARDINAL)
+
+
+def x11_long_property(xlib: Any, display: Any, xwindow: Any, name: bytes, property_type: int) -> list[int]:
+    """Return a 32-bit X11 window property as integers, or ``[]`` when the window has none.
+
+    Args:
+        xlib: pyglet's ``xlib`` module.
+        display: The X display.
+        xwindow: The X window to read.
+        name: The property's atom name, such as ``b"_NET_WM_STATE"``.
+        property_type: The property's type atom: ``XA_CARDINAL`` (6) or ``XA_ATOM`` (4).
+    """
     atom = xlib.XInternAtom(display, name, True)
     if not atom:
         return []
@@ -314,7 +327,7 @@ def _x11_cardinals(xlib: Any, display: Any, xwindow: Any, name: bytes) -> list[i
         0,
         64,
         False,
-        _XA_CARDINAL,
+        property_type,
         ctypes.byref(actual_type),
         ctypes.byref(actual_format),
         ctypes.byref(count),
@@ -339,4 +352,5 @@ __all__ = [
     "client_location",
     "frame_extents_of",
     "work_area_of",
+    "x11_long_property",
 ]

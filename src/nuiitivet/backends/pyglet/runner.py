@@ -637,8 +637,7 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
 
     if show_on_create:
         try:
-            window.set_visible(True)
-            window.activate()
+            win._show_os_window()
         except Exception:
             exception_once(logger, "pyglet_show_window_exc", "Failed to show the window")
 

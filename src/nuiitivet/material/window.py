@@ -52,6 +52,7 @@ class MaterialWindow(Window):
         chrome: "OSChrome | CustomChrome | None" = _UNSET,  # type: ignore[assignment]
         overlay: "Overlay | Callable[[], Overlay] | None" = None,
         window_position: WindowPositionLike | None = None,
+        maximized: bool = False,
         resizable: bool = True,
         accepts_first_mouse: bool = True,
         menu: "MenuBar | None" = None,
@@ -77,6 +78,10 @@ class MaterialWindow(Window):
             window_position: Initial window position — an alignment string or
                 a :class:`~nuiitivet.runtime.window_sizing.WindowPosition`;
                 see :class:`~nuiitivet.runtime.window.Window`.
+            maximized: Open maximized, before the first show; ``width``,
+                ``height`` and ``window_position`` stay the geometry
+                ``restore()`` returns to. See
+                :class:`~nuiitivet.runtime.window.Window`.
             resizable: Whether the window can be resized.
             accepts_first_mouse: macOS only — deliver the click that
                 activates this window while inactive; ``False`` restores
@@ -97,6 +102,7 @@ class MaterialWindow(Window):
             background=background,
             overlay=overlay,
             window_position=window_position,
+            maximized=maximized,
             resizable=resizable,
             accepts_first_mouse=accepts_first_mouse,
             menu=menu,
