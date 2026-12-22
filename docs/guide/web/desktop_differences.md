@@ -21,6 +21,7 @@ desktop too.
 | `nv.Window(maximized=True)` | No effect: the main window already fills the canvas |
 | A second `nv.Window(...).open()` | Not shown; the console warns once |
 | `nv.App(ui_scale=...)` | The page follows the browser's zoom |
+| `nv.App(on_exit=...)` | Never called: a closing tab gives Python no time to run it. Save each value as it changes |
 | `App.run(draw_fps=..., renderer=...)` | No effect: frames come with the display's refresh, drawn by CanvasKit |
 | `nv.FileDialog.open_file(title=..., initial_dir=...)` | The browser's picker has its own title and opens where it last did |
 | `nv.Desktop.notify(...)` | Nothing |

@@ -39,7 +39,7 @@ skill front-loads the correct idioms and provides a linter to catch leaks.
 6. **`App` takes its main `Window`; the root is a factory, not an instance.**
    The entry point is `nv.App(nv.Window(content=...))` — every window keyword
    (`title`, `width`, `menu`, ...) lives on `nv.Window`; `nv.App` takes only the
-   window plus `theme=`, `exit_policy=`, and `tray=`. There is no
+   window plus `theme=`, `exit_policy=`, `on_exit=`, and `tray=`. There is no
    `App(content=...)` form.
    Pass a zero-arg callable or a `Widget` subclass as `content` **without
    calling it** — `Window(content=build_root)` or `Window(content=Counter)`,

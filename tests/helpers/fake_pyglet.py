@@ -26,6 +26,9 @@ class FakePygletWindow:
         self.width = width
         self.height = height
         self.handlers: dict[str, Callable[..., Any]] = {}
+        # pyglet's window drops its context on close().
+        self._context: Any = object()
+        self.cursors: list[Any] = []
 
     def event(self, fn: Callable[..., Any]) -> Callable[..., Any]:
         self.handlers[fn.__name__] = fn
@@ -53,10 +56,10 @@ class FakePygletWindow:
         return name
 
     def set_mouse_cursor(self, cursor: Any) -> None:
-        pass
+        self.cursors.append(cursor)
 
     def close(self) -> None:
-        pass
+        self._context = None
 
 
 Realize = Callable[[Window, str], FakePygletWindow]

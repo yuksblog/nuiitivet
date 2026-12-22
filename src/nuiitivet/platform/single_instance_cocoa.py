@@ -7,11 +7,8 @@ the delegate's class, once per process, through pyglet's bundled cocoapy.
 While no handler is set, the method lets AppKit do what it does without one.
 
 AppKit dispatches Apple Events, the reopen event among them, only to an
-event pump that asks for every event: ``NSUIntegerMax``. cocoapy's
-``NSAnyEventMask``, which pyglet's pump asks with, is ``0xFFFFFFFF``, so
-the first handler also widens it. From then on the quit event (the Dock's
-Quit, logout) reaches ``NSApp terminate:`` too, as pyglet's own Quit menu
-item does.
+event pump that asks for every event. The pyglet runner has its pump ask so
+in every app, as it sets its quit handler (``backends/pyglet/quit_macos``).
 """
 
 from __future__ import annotations
@@ -26,9 +23,6 @@ if sys.platform != "darwin":  # pragma: no cover - guards Darwin-only ObjC use
 logger = logging.getLogger(__name__)
 
 _SELECTOR = "applicationShouldHandleReopen:hasVisibleWindows:"
-
-#: NSEventMaskAny on 64-bit AppKit: NSUIntegerMax.
-_NS_EVENT_MASK_ANY = 0xFFFFFFFFFFFFFFFF
 
 _handler: Optional[Callable[[], None]] = None
 # Must stay referenced for the process lifetime: the ctypes trampoline behind the added IMP.
@@ -45,7 +39,6 @@ def set_reopen_handler(handler: Optional[Callable[[], None]]) -> None:
     if handler is not None:
         if not _add_method():
             return
-        _widen_event_mask()
     _handler = handler
 
 
@@ -58,13 +51,6 @@ def _should_handle_reopen(self: Any, cmd: Any, sender: Any, has_visible_windows:
     except Exception:
         logger.exception("The reopen handler raised")
     return False
-
-
-def _widen_event_mask() -> None:
-    """Have pyglet's event pump ask AppKit for every event, so that Apple Events are dispatched."""
-    from pyglet.libs.darwin import cocoapy
-
-    cocoapy.NSAnyEventMask = _NS_EVENT_MASK_ANY
 
 
 def _add_method() -> bool:

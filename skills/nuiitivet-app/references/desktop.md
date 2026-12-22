@@ -21,7 +21,8 @@ nv.Window(content=lambda: Palette(state), title="Palette").open()
 - The first click into an inactive window acts, on every platform.
   `accepts_first_mouse=False` makes that click activate-only (a macOS-only
   effect).
-- Exit timing: `nv.App(win, exit_policy=nv.ExitPolicy...)`.
+- Exit timing: `nv.App(win, exit_policy=nv.ExitPolicy...)`. Cleanup at exit:
+  `nv.App(win, on_exit=release)`, never code after `run()`.
 
 ## Application menu bar
 

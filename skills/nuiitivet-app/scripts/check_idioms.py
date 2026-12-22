@@ -492,6 +492,49 @@ def find_missing_super_on_mount(text: str) -> list[tuple[int, str]]:
     return findings
 
 
+# Cleanup at exit written around `app.run()`. Under `python -m nuiitivet.dev run`
+# run() hands the app over and returns at once, so the `finally:` runs at startup
+# while the window stays open. `atexit` waits for every non-daemon thread first.
+_TRY = re.compile(r"^([ \t]*)try\s*:")
+_FINALLY = re.compile(r"^([ \t]*)finally\s*:")
+_APP_RUN = re.compile(r"(?<!asyncio)(?<!subprocess)\.run\s*\(")
+_ATEXIT = re.compile(r"\batexit\.register\b")
+
+_CLEANUP_AT_EXIT_FIX = (
+    "Release at exit in nv.App(win, on_exit=release): it runs once when the app's loop ends, "
+    "under python -m nuiitivet.dev run too, where run() returns at once and code after it runs "
+    "at startup. atexit runs only after every non-daemon thread has ended."
+)
+
+
+def find_cleanup_at_exit(text: str) -> list[tuple[int, str]]:
+    """``(lineno, source)`` for a ``finally:`` after ``app.run()``, and for ``atexit.register``."""
+    raw_lines = text.splitlines()
+    lines = [strip_comment(raw) for raw in raw_lines]
+    findings = []
+    try_indent: int | None = None
+    ran = False
+    for index, line in enumerate(lines):
+        if not line.strip():
+            continue
+        if _ATEXIT.search(line):
+            findings.append((index + 1, raw_lines[index].strip()))
+        if try_indent is not None and _indent_of(line) <= try_indent:
+            closing = _FINALLY.match(line)
+            if closing and len(closing.group(1)) == try_indent and ran:
+                findings.append((index + 1, raw_lines[index].strip()))
+            if not (closing or line.strip().startswith(("except", "else"))):
+                try_indent = None
+            ran = False if closing else ran
+        opening = _TRY.match(line)
+        if opening:
+            try_indent = len(opening.group(1))
+            ran = False
+        elif try_indent is not None and _indent_of(line) > try_indent and _APP_RUN.search(line):
+            ran = True
+    return findings
+
+
 def iter_py_files(targets: list[str]):
     for t in targets:
         p = Path(t)
@@ -552,6 +595,11 @@ def main(argv: list[str]) -> int:
             findings += 1
             print(f"{path}:{lineno}: [Rx habit] {source}")
             print(f"    -> {_DEAD_CHAIN_FIX}")
+
+        for lineno, source in find_cleanup_at_exit(text):
+            findings += 1
+            print(f"{path}:{lineno}: [cleanup at exit] {source}")
+            print(f"    -> {_CLEANUP_AT_EXIT_FIX}")
 
         for lineno, source in find_bound_methods_in_init(text):
             findings += 1

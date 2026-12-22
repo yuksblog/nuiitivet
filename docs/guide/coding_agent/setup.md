@@ -21,8 +21,8 @@ Set up connects your coding agent to your running app. Once per project.
 
 ## 2. Install the skills
 
-[The skills](skills.md) says what each of the three does for you. Install all
-three, by whichever route fits your agent:
+[The skills](skills.md) says what each of the three does for you. Install all three, by
+whichever route fits your agent:
 
 === "From the package"
 
@@ -54,9 +54,8 @@ three, by whichever route fits your agent:
 
 === "By hand"
 
-    The skills live in the Nuiitivet repository under
-    [`skills/`](https://github.com/yuksblog/nuiitivet/tree/main/skills). From
-    a checkout, copy the three directories into your agent's skills
+    The skills live in the Nuiitivet repository under [`skills/`](https://github.com/yuksblog/nuiitivet/tree/main/skills). From a
+    checkout, copy the three directories into your agent's skills
     directory; the example is Claude's:
 
     ```bash
@@ -144,8 +143,7 @@ Write the factory as a function at the top level of the file. Write it as a
     ```
 
     A function defined inside `main()` works the same way.
-    [Keep an object alive across saves](hot_reload.md#keep-an-object-alive-across-saves)
-    goes through this way.
+    [Keep an object alive across saves](hot_reload.md#keep-an-object-alive-across-saves) goes through this way.
 
 ## 5. Launch under the dev runner
 
@@ -187,6 +185,10 @@ Write the factory as a function at the top level of the file. Write it as a
 
 `python app.py` still runs the app as before.
 
+Under the dev runner, `app.run()` returns at once, and the code after it
+runs while the window opens. Release what the app holds in [`on_exit`](../window/multi_window.md#run-code-when-the-app-exits), which
+runs at exit under both.
+
 ## 6. Confirm the connection
 
 Run `python -m nuiitivet.dev status`, or ask the agent to call `status`. It
@@ -195,6 +197,6 @@ app" error means the app is not up under the dev runner.
 
 ## Next Steps
 
-- [Hot Reload](hot_reload.md) — what a save does to the running window, and
-  what it does not restore.
+- [Hot Reload](hot_reload.md) — what a save does to the running window, and what it does not
+  restore.
 - [With a coding agent](index.md) — the section overview.

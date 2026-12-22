@@ -229,6 +229,8 @@ def run_app(
         on_start=_start,
     )
     setattr(app, "_event_loop", event_loop)
+    # After the platform loop has started, when AppKit has set its own quit handler.
+    event_loop.push_handlers(on_enter=lambda: _set_quit_handler(app.exit))
 
     # IMPORTANT: align observable runtime clock with the actual event-loop clock
     # that is ticked in ResponsiveEventLoop.run()/run_async().
@@ -243,7 +245,55 @@ def run_app(
         _clean_up_run(app, event_loop, previous_loop)
 
 
+def _set_quit_handler(handler: Callable[[], None]) -> None:
+    """macOS: route Cmd+Q, the Dock's Quit and a logout to ``handler``."""
+    if sys.platform != "darwin":
+        return
+    try:
+        from .quit_macos import set_quit_handler
+
+        set_quit_handler(handler)
+    except Exception:
+        exception_once(logger, "pyglet_set_quit_handler_exc", "Setting the macOS quit handler raised")
+
+
+def _begin_quit_exit() -> None:
+    """macOS: from now on Ctrl+C and SIGTERM end the process, and a quit Apple Event waits for the exit's reply."""
+    if sys.platform != "darwin":
+        return
+    try:
+        from .quit_macos import begin_exit
+
+        begin_exit()
+    except Exception:
+        exception_once(logger, "pyglet_begin_quit_exit_exc", "Clearing the macOS quit handler raised")
+
+
+def _resume_quit_events() -> None:
+    """macOS: reply to the quit Apple Events the app held while it exited, a logout's among them."""
+    if sys.platform != "darwin":
+        return
+    try:
+        from .quit_macos import resume_quit_events
+
+        resume_quit_events()
+    except Exception:
+        exception_once(logger, "pyglet_resume_quit_events_exc", "Replying to the macOS quit events raised")
+
+
 def _clean_up_run(app: Any, event_loop: Any, previous_loop: Any) -> None:
+    """Call the app's ``on_exit``, then release what the run holds, even when ``on_exit`` raises."""
+    # First: a Ctrl+C or a SIGTERM while on_exit runs ends the process; a logout then waits for on_exit.
+    _begin_quit_exit()
+    try:
+        run_on_exit = getattr(app, "_run_on_exit", None)
+        if callable(run_on_exit):
+            run_on_exit()
+    finally:
+        _release_run(app, event_loop, previous_loop)
+
+
+def _release_run(app: Any, event_loop: Any, previous_loop: Any) -> None:
     """Release the single-instance lock, uninstall the badge and the tray, detach the ended loop, restore pyglet's."""
     try:
         uninstall_single_instance = getattr(app, "_uninstall_single_instance", None)
@@ -281,6 +331,8 @@ def _clean_up_run(app: Any, event_loop: Any, previous_loop: Any) -> None:
             pyglet.app.event_loop = _DefaultEventLoop()
     except Exception:
         exception_once(logger, "pyglet_restore_event_loop_exc", "Failed to restore pyglet.app.event_loop")
+    # Last: a logout that waits on the reply goes on once the app's exit work is done.
+    _resume_quit_events()
 
 
 def _main_window_handle(app: Any) -> Optional[int]:
@@ -520,6 +572,9 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
     _apply_app_icon(owner_app, window)
 
     def _show_mouse_cursor(cursor: MouseCursor) -> None:
+        # pyglet's close() drops the context: a press that closed the window still resets its cursor after.
+        if window._context is None:
+            return
         native = macos_mouse_cursor(cursor)
         if native is None:
             native = window.get_system_mouse_cursor(PYGLET_CURSOR_NAMES[cursor])
