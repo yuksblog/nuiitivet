@@ -168,6 +168,7 @@ nv.Geometry(Pane(), width="wt", height="wt")   # filling: defines the scope
 | --- | --- |
 | Collection fixed at build time | plain list comprehension in `children=[...]` |
 | Collection changes at runtime | `builder()` |
+| One child for a value, or none (the panel of the selected item) | `nv.Slot(obs, lambda v: Panel(v) if v is not None else None)` |
 | A grid | `nv.UniformFlow.builder(items, fn, columns=3, main_gap=8, cross_gap=8)` |
 
 `Row`, `Column`, `Stack`, `Flow`, and `UniformFlow` expose a `builder()` class

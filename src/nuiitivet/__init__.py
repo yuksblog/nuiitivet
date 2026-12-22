@@ -38,6 +38,7 @@ from nuiitivet.layout.grid import Grid, GridItem
 from nuiitivet.layout.spacer import Spacer
 from nuiitivet.layout.cross_aligned import CrossAligned
 from nuiitivet.layout.deck import Deck
+from nuiitivet.layout.slot import Slot
 from nuiitivet.layout.collapsible import Collapsible
 from nuiitivet.layout.scrollable import VerticalScrollable, HorizontalScrollable
 from nuiitivet.layout.for_each import ForEach
@@ -225,6 +226,7 @@ __all__: list[str] = [
     "Spacer",
     "CrossAligned",
     "Deck",
+    "Slot",
     "Collapsible",
     "VerticalScrollable",
     "HorizontalScrollable",

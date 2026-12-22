@@ -55,6 +55,8 @@ SAMPLES = [
     ("samples/layout/extras/flow_minimal_demo.py", "layout_extras_flow.png"),
     ("samples/layout/extras/uniform_flow_minimal_demo.py", "layout_extras_uniform_flow.png"),
     ("samples/layout/extras/deck_demo.py", "layout_extras_deck.png"),
+    ("samples/layout/extras/slot_demo.py", "layout_extras_slot.png"),
+    ("samples/layout/extras/slot_message_demo.py", "layout_extras_slot_message.png"),
     ("samples/layout/extras/spacer_weight_demo.py", "layout_extras_spacer.png"),
     ("samples/layout/extras/container_demo.py", "layout_extras_container.png"),
     ("samples/layout/extras/collapsible.py", "layout_extras_collapsible.png"),

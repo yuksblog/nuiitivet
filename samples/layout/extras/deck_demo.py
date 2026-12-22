@@ -32,6 +32,7 @@ class DeckDemo(nv.ComposableWidget):
 
         body = nv.Deck(
             index=self.current_index,
+            transition=nv.FadeIn(duration=0.2),
             width="wt",
             height="wt",
             children=[

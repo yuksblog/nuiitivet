@@ -112,6 +112,11 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
   a child still moving in a transition among them. It calls
   `shown_children_changed()` (`widgeting/shown.py`) at each change of the
   answer
+- A container that swaps one child for another with a
+  `TransitionDefinition`, as `Deck` and `Slot` do, keeps each child's
+  progress in a `ChildTransitions` and draws a moving child with
+  `paint_with_visuals` (`layout/child_transition.py`). Pointer input and
+  Tab reach only the new child from the moment of the change
 - A child's sizing and alignment overrides are read through `width_sizing`,
   `height_sizing`, `layout_align` and `cross_align`, never their private
   fields
@@ -195,8 +200,8 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
     window's `last_input_source`
   - A subtree hidden from Tab at times: the widget inherits
     `FocusTraversalBlocker`
-  - A child kept mounted while not shown: `focus_traversal_children()`
-    returns only the shown ones, read anew on each call
+  - A child kept mounted while not shown, or leaving in a transition:
+    `focus_traversal_children()` leaves it out, read anew on each call
   - Parts the widget roves: a `FocusScope` with a policy; the parts' nodes
     are `traversable=False`, the owner's `FocusNode` is the one Tab stop, a
     disabled part is no member; a policy whose members are indices names
