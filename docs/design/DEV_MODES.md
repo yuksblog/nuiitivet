@@ -49,7 +49,7 @@ flowchart LR
 | the glass | what the dev input layers show over a frame: `dev/comment_overlay.py`, `dev/layout_edit_overlay.py`, `dev/hud.py`, `dev/toolbar.py` and `dev/inline_field.py` |
 | the hot reload | the command `python -m nuiitivet.dev`, which gives each window its dev input layers and carries what the dev modes hold across each reload: `dev/__main__.py`, `dev/controller.py`, `dev/snapshot.py` and `dev/reloader.py` ([HOT_RELOAD.md](HOT_RELOAD.md)) |
 | the dev bridge | the coding agent's way into the running app, and the interaction core that says which widget is under a point, where it is and what it is named: `dev/bridge.py`, `dev/interaction.py`, `_interaction/perception.py` and `_interaction/tree.py` ([DEV_BRIDGE.md](DEV_BRIDGE.md)) |
-| the rest of the framework | the framework's other code that the dev modes call or that calls them: the windows and their backend, the widgets and their containers, the text edits, the fonts and the clock, such as `backends/pyglet/runner.py`, `runtime/window.py` and `widgeting/widget.py` ([APP_WINDOW.md](APP_WINDOW.md), [RENDERING_PIPELINE.md](RENDERING_PIPELINE.md), [WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [LAYOUT.md](LAYOUT.md), [TEXT_EDITING.md](TEXT_EDITING.md), [TYPOGRAPHY.md](TYPOGRAPHY.md), [OBSERVABLE.md](OBSERVABLE.md), [TESTING.md](TESTING.md)) |
+| the rest of the framework | the framework's other code that the dev modes call or that calls them: the windows and their backend, the widgets and their containers, the menu bar, the text edits, the fonts and the clock, such as `backends/pyglet/runner.py`, `runtime/window.py` and `widgeting/widget.py` ([APP_WINDOW.md](APP_WINDOW.md), [RENDERING_PIPELINE.md](RENDERING_PIPELINE.md), [WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [LAYOUT.md](LAYOUT.md), [MENU_BAR.md](MENU_BAR.md), [TEXT_EDITING.md](TEXT_EDITING.md), [TYPOGRAPHY.md](TYPOGRAPHY.md), [OBSERVABLE.md](OBSERVABLE.md), [TESTING.md](TESTING.md)) |
 | the app's code | the app's source files, which the dev modes read, open at a line in the human's editor through the OS's handler of a URL, and rewrite |
 
 ### Rules
@@ -82,8 +82,9 @@ flowchart LR
 - A live marked widget's brackets on the glass, and the rect the coding
   agent reads of it, are its `visible_rect`, read anew at each paint and
   each read.
-- Only `dev/source.py` replaces `Widget.__init__`, between its `install`
-  and its `uninstall`.
+- Only `dev/source.py` replaces `Widget.__init__` and `MenuEntry.__init__`,
+  between its `install` and its `uninstall`.
+- Besides `dev/source.py`, only `menubar/bar.py` writes `_source_site`.
 - Besides its own module, only `testing/plugin.py` writes `_template` of
   `dev/editor.py`.
 

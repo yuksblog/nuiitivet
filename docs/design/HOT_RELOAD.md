@@ -62,6 +62,8 @@ flowchart LR
 - A framework class the app subclasses defines no `__init_subclass__`.
 - Each search of the heap through `gc` in `dev/` runs inside `_thawed()` of
   `dev/patcher.py`.
+- The reload calls `record_edit` of `dev/source.py` for each module it
+  gives a new text, before it changes any code of that module.
 - When the reload counts the objects of the old classes, no module of
   `dev/` holds an object of the old tree.
 - In a start that restores, `dev/__main__.py` starts the bridge only after

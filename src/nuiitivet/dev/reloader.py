@@ -25,6 +25,7 @@ from typing import Callable, Optional
 
 from .fold import reexecute
 from .patcher import Unpatchable, changed_constructors, patch_bodies, runs_source
+from .source import record_edit
 
 logger = logging.getLogger(__name__)
 
@@ -367,6 +368,9 @@ class Reloader:
             if classes:
                 before_apply(classes)
 
+        # Before any code changes: the functions still on the old text are the ones a save leaves on it.
+        for name in sorted(sources):
+            record_edit(files[name], self._ran.get(name), sources[name])
         edited = {name for name, source in sources.items() if not self._only_bodies_differ(name, source)}
         for name in sorted(set(sources) - edited):
             try:
@@ -379,7 +383,7 @@ class Reloader:
                 result.patched.append(name)
 
         result.edited = sorted(edited)
-        self._reexecute(edited, files, result)
+        self._reexecute(edited, files, set(sources), result)
         result.patched = [name for name in result.patched if name not in result.reloaded]
         if old_factory is not None:
             result.new_factory = _refetch_factory(old_factory)
@@ -430,8 +434,11 @@ class Reloader:
             visit(name, frozenset())
         return ordered
 
-    def _reexecute(self, edited: set[str], files: dict[str, str], result: ReloadResult) -> None:
-        """Re-execute ``edited``, then each importer that binds a name whose object changed, each after its imports."""
+    def _reexecute(self, edited: set[str], files: dict[str, str], recorded: set[str], result: ReloadResult) -> None:
+        """Re-execute ``edited``, then each importer that binds a name whose object changed, each after its imports.
+
+        ``recorded`` names the modules whose edit :func:`record_edit` was told of.
+        """
         order = self._with_importers(edited, files)
         lost: dict[str, set[str]] = {}
         for index, name in enumerate(order):
@@ -440,7 +447,11 @@ class Reloader:
                 continue
             if name not in edited and not _binds_any(name, files[name], source, lost):
                 continue
-            old_source = self._ran.get(name) or ""
+            ran = self._ran.get(name)
+            old_source = ran or ""
+            if name not in recorded and ran != source:
+                # Before the new text runs: a site captured while it runs is on that text.
+                record_edit(files[name], ran, source)
             try:
                 replaced = result.replaced.setdefault(name, [])
                 lost[name] = reexecute(sys.modules[name], old_source, source, replaced, result.rewritten)
