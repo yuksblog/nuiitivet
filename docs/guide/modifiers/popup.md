@@ -110,6 +110,11 @@ nv.IconButton("delete", on_click=delete).modifier(nv.tooltip(nv.Tooltip("Delete"
 
 ![tooltip Modifier](../../assets/modifier_popup_tooltip.png)
 
+The tooltip also opens on a disabled widget, so a greyed-out button can still
+say what it is. Tab opens it only on a widget that takes the focus itself, such
+as a button. On a plain text, a text field or a disabled widget it opens for
+the pointer only.
+
 ### If the tooltip hides before its button is clicked
 
 On a `tooltip`, a `RichTooltip` hides as the pointer moves onto its button.

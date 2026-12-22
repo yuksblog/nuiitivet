@@ -218,45 +218,6 @@ class PointerInputNode(InteractionNode):
         if on_release is not None:
             self._release_callbacks = [self._kept(on_release)]
 
-    def add_hover_listener(self, callback: BoolCallback) -> None:
-        """Add a hover listener without replacing existing ones."""
-        self._hover_enabled = True
-        if callback not in self._hover_callbacks:
-            self._hover_callbacks.append(self._kept(callback))
-
-    def remove_hover_listener(self, callback: BoolCallback) -> None:
-        """Remove a previously added hover listener. No-op if not found."""
-        try:
-            self._hover_callbacks.remove(callback)
-        except ValueError:
-            pass
-
-    def add_press_listener(self, callback: PointerEventCallback) -> None:
-        """Additively register a press listener without replacing existing ones."""
-        self._click_enabled = True
-        if callback not in self._press_callbacks:
-            self._press_callbacks.append(self._kept(callback))
-
-    def remove_press_listener(self, callback: PointerEventCallback) -> None:
-        """Remove a previously added press listener. No-op if not found."""
-        try:
-            self._press_callbacks.remove(callback)
-        except ValueError:
-            pass
-
-    def add_release_listener(self, callback: PointerEventCallback) -> None:
-        """Additively register a release listener without replacing existing ones."""
-        self._click_enabled = True
-        if callback not in self._release_callbacks:
-            self._release_callbacks.append(self._kept(callback))
-
-    def remove_release_listener(self, callback: PointerEventCallback) -> None:
-        """Remove a previously added release listener. No-op if not found."""
-        try:
-            self._release_callbacks.remove(callback)
-        except ValueError:
-            pass
-
     def _invoke_callback(self, cb: Callable[..., Any], *args: Any, error_key: str, error_msg: str) -> None:
         owner_name = type(self.owner).__name__ if self.owner is not None else "<none>"
         invoke_event_handler(cb, *args, error_key=error_key, error_msg=error_msg, owner_name=owner_name)
@@ -1727,6 +1688,12 @@ class InteractionHostMixin:
         node.attach(cast(Widget, self))
         self._nodes.append(node)
 
+    def remove_node(self, node: InteractionNode) -> None:
+        """Take ``node`` off this host. No-op if it is not here."""
+        if node in self._nodes:
+            self._nodes.remove(node)
+            node.detach()
+
     def get_node(self, node_type: type) -> Optional[InteractionNode]:
         for node in self._nodes:
             if isinstance(node, node_type):
@@ -1801,30 +1768,6 @@ class InteractionHostMixin:
         else:
             self.add_node(FileDropNode(on_drop=on_drop))
 
-    def add_hover_listener(self, callback: BoolCallback) -> None:
-        """Add a hover listener without replacing existing ones."""
-        self._pointer_node.add_hover_listener(callback)
-
-    def remove_hover_listener(self, callback: BoolCallback) -> None:
-        """Remove a previously added hover listener. No-op if not found."""
-        self._pointer_node.remove_hover_listener(callback)
-
-    def add_press_listener(self, callback: PointerEventCallback) -> None:
-        """Additively register a press listener without replacing existing ones."""
-        self._pointer_node.add_press_listener(callback)
-
-    def remove_press_listener(self, callback: PointerEventCallback) -> None:
-        """Remove a previously added press listener. No-op if not found."""
-        self._pointer_node.remove_press_listener(callback)
-
-    def add_release_listener(self, callback: Callable[[PointerEvent], None]) -> None:
-        """Additively register a release listener without replacing existing ones."""
-        self._pointer_node.add_release_listener(callback)
-
-    def remove_release_listener(self, callback: Callable[[PointerEvent], None]) -> None:
-        """Remove a previously added release listener. No-op if not found."""
-        self._pointer_node.remove_release_listener(callback)
-
     def request_focus_from_pointer(self) -> None:
         """Focus this host's ``FocusNode``, as a pointer focus."""
         focus_node = self.get_node(FocusNode)
@@ -1837,14 +1780,14 @@ class InteractionHostMixin:
         # space the event's coordinates are in.
         consumed = False
         bounds = getattr(self, "global_visual_rect", None)
-        for node in self._nodes:
+        for node in list(self._nodes):
             consumed = node.handle_pointer_event(event, bounds) or consumed
         return consumed
 
     def on_file_drop_event(self, event: FileDropEvent) -> bool:
         consumed = False
         bounds = getattr(self, "global_visual_rect", None)
-        for node in self._nodes:
+        for node in list(self._nodes):
             consumed = node.handle_file_drop(event, bounds) or consumed
         return consumed
 
@@ -1857,7 +1800,7 @@ class InteractionHostMixin:
         """
         consumed = False
         bounds = getattr(self, "global_visual_rect", None)
-        for node in self._nodes:
+        for node in list(self._nodes):
             consumed = node.handle_modifier_keys_change(event, bounds) or consumed
         return consumed
 
