@@ -41,6 +41,9 @@ def main() -> None:
     nv.App(nv.Window(content=lambda: CatalogScreen(catalog))).run()
 ```
 
+A save does not run the app's [`on_exit`](../window/multi_window.md#run-code-when-the-app-exits), so the object stays open. Release
+it there.
+
 Keep the object's class in a file of its own that imports nothing from
 `app.py`. Then no save to `app.py` asks for a restart because of it. The
 sample's `Catalog` is in `catalog.py`.
@@ -128,9 +131,10 @@ dialogs shown from intents and the window size. Try it on
 `restart` prints what did not come back, with the reason. A dialog whose
 result your code awaits does not come back. Neither does a `State` value
 whose class gained a field with no default. `main()` runs again, so the
-objects it makes are made again. A connection opened in `main()` opens
-again. A connection opened from a button stays closed until the button is
-pressed again.
+objects it makes are made again. The old process runs the app's `on_exit`
+before the new one starts, so a device released there is free again. A
+connection opened in `main()` opens again. A connection opened from a
+button stays closed until the button is pressed again.
 
 A handler still running at the snapshot does not run again after the
 restart. Each `State` it set returns to its value from before the press:

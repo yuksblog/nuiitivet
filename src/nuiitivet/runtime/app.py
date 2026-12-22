@@ -11,6 +11,7 @@ The window is constructed separately and passed in:
 
 from __future__ import annotations
 
+import inspect
 import logging
 import sys
 import weakref
@@ -18,7 +19,8 @@ from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Optional, Union
 
-from nuiitivet.common.logging_once import exception_once, warning_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once, exception_once_per_exc, warning_once
 from nuiitivet.common.target import is_web
 from nuiitivet.observable import State
 from nuiitivet.platform.badge import BadgeBinding, BadgeValue, WindowHandle
@@ -108,6 +110,7 @@ class App:
         *,
         theme: Optional[Any] = None,
         exit_policy: ExitPolicy = ExitPolicy.LAST_WINDOW_CLOSED,
+        on_exit: Optional[Callable[[], None]] = None,
         icon: Optional[Union[str, Path]] = None,
         tray: Optional[TrayIcon] = None,
         ui_scale: Optional[float] = None,
@@ -121,6 +124,9 @@ class App:
             window: The main :class:`Window`.
             theme: Theme to install, app-wide.
             exit_policy: When :meth:`run` returns; see :class:`ExitPolicy`.
+            on_exit: Called with no arguments, once, when the app's loop
+                ends: the place to release what the app holds (disconnect
+                a device, save settings). See :meth:`run` for when it runs.
             icon: Path to the app's icon image (PNG recommended). Shown in the
                 Dock (macOS), on the window and its taskbar button (Windows),
                 as the X11 window icon (Linux) and as the page's favicon (web),
@@ -133,7 +139,8 @@ class App:
             ui_scale: The initial value of :attr:`ui_scale`.
 
         Raises:
-            TypeError: If ``ui_scale`` is not a number or ``None``.
+            TypeError: If ``ui_scale`` is not a number or ``None``, or if
+                ``on_exit`` is not callable or is an ``async`` function.
             ValueError: If ``ui_scale`` is not positive and finite.
         """
         if not isinstance(window, Window):
@@ -149,6 +156,12 @@ class App:
         self._theme_registry: dict[str, Any] = {}
 
         self.exit_policy = exit_policy
+        if on_exit is not None and not callable(on_exit):
+            raise TypeError("App(on_exit=...) takes a function with no arguments.")
+        if inspect.iscoroutinefunction(on_exit):
+            # The asyncio loop has ended by the time it is called.
+            raise TypeError("App(on_exit=...) cannot be async: it runs after the event loop has ended.")
+        self._on_exit = on_exit
         if icon is not None and not isinstance(icon, (str, Path)):
             raise TypeError("App(icon=...) takes a path to an image file.")
         self._icon_path: Optional[Path] = Path(icon) if icon is not None else None
@@ -381,6 +394,8 @@ class App:
     def exit(self, exit_code: int = 0) -> None:
         """Exit the application: close every window, then stop the loop.
 
+        ``on_exit`` runs once the loop has ended; see :meth:`run`.
+
         Args:
             exit_code: The process exit status. When it is not ``0``,
                 :meth:`run` raises ``SystemExit`` with it once the loop has
@@ -452,13 +467,14 @@ class App:
 
         The lock covers one user's session: another user, or on Windows
         another session of the same user, runs an instance of their own.
-        It is held until :meth:`run` returns, or until the process exits
-        when :meth:`run` never starts. A process that dies releases it. A
-        launch that arrives before :meth:`run` starts its loop is handed on
-        once the loop runs. When the running instance does not answer,
-        because it is exiting, this launch takes the lock once it is free
-        and the call returns ``True``. A second call with the same ``name``
-        returns ``True`` and replaces ``on_second_instance``.
+        It is held until :meth:`run` returns, so through ``on_exit``, or
+        until the process exits when :meth:`run` never starts. A process
+        that dies releases it. A launch that arrives before :meth:`run`
+        starts its loop is handed on once the loop runs. When the running
+        instance does not answer, because it is exiting, this launch takes
+        the lock once it is free and the call returns ``True``. A second
+        call with the same ``name`` returns ``True`` and replaces
+        ``on_second_instance``.
 
         In a browser each tab is an app of its own: the call returns
         ``True`` and does nothing.
@@ -509,8 +525,24 @@ class App:
         if self._single_instance is not None:
             self._single_instance.start(self._handle_second_instance)
 
+    def _run_on_exit(self) -> None:
+        """Backend hook: call ``on_exit`` once the loop has ended; what it raises is logged.
+
+        Only the desktop runner calls it: under the dev runner too, and never in a browser.
+        """
+        handler = self._on_exit
+        if handler is None:
+            return
+        # Called directly, not through invoke_event_handler: no frame waits on it, so the
+        # dev session's slow-call timing would report a save at exit as a frozen UI.
+        try:
+            handler()
+        except Exception as exc:
+            exception_once_per_exc(logger, "app_on_exit_exc", "on_exit raised")
+            report_contained(exc, owner="App", site="app_on_exit")
+
     def _uninstall_single_instance(self) -> None:
-        """Backend hook: release the lock when the loop stops, so that the next launch runs."""
+        """Backend hook: release the lock once the loop has stopped and ``on_exit`` has run, for the next launch."""
         instance, self._single_instance = self._single_instance, None
         if instance is not None:
             instance.close()
@@ -680,6 +712,16 @@ class App:
         In a browser the method starts the frame loop and returns as well: the
         browser's event loop drives the app, and ``draw_fps`` and ``renderer``
         have no effect.
+
+        Release what the app holds in ``App(on_exit=...)``, not in code after
+        ``run()``: under the dev runner that code runs at startup. ``on_exit``
+        runs once, on the UI thread, when the loop ends, there and in
+        production alike: on the exit policy, :meth:`exit`, Cmd+Q, the Dock's
+        Quit or a logout on macOS, a dev runner ``restart``, and the loop
+        ending with an exception. It runs after the windows have closed and
+        before the single-instance lock is released and ``run()`` returns.
+        A hot reload does not run it, nor a process that is killed, nor a
+        browser. What it raises is logged, and the exit goes on.
 
         Raises:
             SystemExit: Once the loop has ended, when :meth:`exit` was called

@@ -23,6 +23,7 @@ to write the left column, write the right column instead.
 | `from nuiitivet.widgets import Column, Text` (scattered imports) | `import nuiitivet.material as nv`, then `nv.Column`, `nv.Text` — one import root |
 | `runApp(MyApp())` (Flutter) | `nv.App(nv.Window(content=build_root)).run()` — pass a **factory** for hot reload |
 | `MaterialApp(home=...)` (Flutter) | `nv.App(nv.Window(content=...))`; theming via `nv.App(win, theme=nv.ThemeFactory...)` |
+| `try: app.run()` then `finally: release()`, or `atexit.register(release)` — cleanup at exit | `nv.App(win, on_exit=release)`: it runs once when the app's loop ends, under `python -m nuiitivet.dev run` too. There `run()` returns at once, so code after it runs at startup. `atexit` runs only after every non-daemon thread has ended |
 | `nv.Window(content=CounterApp())` — a widget **instance** as the root | `nv.Window(content=CounterApp)`, or `nv.Window(content=lambda: CounterApp(cfg))` when the constructor takes arguments — a **factory**. An instance root makes hot reload inert: every rebuild returns the same object, so edits never reach that window |
 
 ```python

@@ -30,8 +30,7 @@ app-level options (`theme`, `exit_policy`). Every window-flavored keyword
 `nv.Window` — the same constructor whether it builds the main window or a
 secondary one.
 
-A runnable demo is at
-[`samples/window/multi_window.py`](https://github.com/yuksblog/nuiitivet/blob/main/samples/window/multi_window.py).
+A runnable demo is at [`samples/window/multi_window.py`](https://github.com/yuksblog/nuiitivet/blob/main/samples/window/multi_window.py).
 
 ## One object, one window lifetime
 
@@ -76,8 +75,8 @@ The menu bar is per window too: `Window(menu=...)`. On macOS, where the menu
 renders on the global bar, the bar follows the **focused** window; a window
 with `menu=None` shows the main window's menu, so a single-menu app needs no
 per-window declarations. Close and the other window items act on the focused
-window. An entry with an [`intent`](menu_bar.md#acting-on-the-screen) goes to the focused window first, then
-to the main window.
+window. An entry with an [`intent`](menu_bar.md#acting-on-the-screen) goes to the focused window first, then to
+the main window.
 
 ## Parent, child, modal
 
@@ -119,8 +118,8 @@ This is a macOS-only parameter — other platforms always deliver the click.
 
 The window-management verbs are methods on the window: `maximize()`,
 `minimize()`, `restore()`, `full_screen()`, `center()`, `move_to(x, y)`,
-`resize(w, h)`, `close()` — see [Window Operations](operations.md). Exiting
-the whole application is `App.of(context).exit()`. Menu-bar standard items
+`resize(w, h)`, `close()` — see [Window Operations](operations.md). Exiting the whole
+application is `App.of(context).exit()`. Menu-bar standard items
 (`MenuEntry.close_window()`, `MenuEntry.quit()`, ...) call the right method
 on the right scope themselves.
 
@@ -135,6 +134,31 @@ on the right scope themselves.
 | `nv.ExitPolicy.EXPLICIT` | Only `app.exit()` exits; the app keeps running with zero windows, so keep some way to reopen one. |
 
 `app.exit()` always closes every window and exits, under any policy.
+
+## Run code when the app exits
+
+Saving settings or disconnecting a device belongs at exit. Code after
+`app.run()` is the wrong place: under `python -m nuiitivet.dev run`, `run()`
+returns at once, and that code runs while the window opens. Pass the work to
+`nv.App` as `on_exit`. The runnable demo, [`samples/window/save_on_exit.py`](https://github.com/yuksblog/nuiitivet/blob/main/samples/window/save_on_exit.py),
+saves a count and starts from it at the next launch. `load_count`,
+`save_count` and `Counter` are the sample's own code.
+
+```python
+count = nv.State(load_count())
+app = nv.App(
+    nv.Window(content=lambda: Counter(count)),
+    on_exit=lambda: save_count(count.value),
+)
+app.run()
+```
+
+`on_exit` takes no arguments. It runs once, however the app exits: its last
+window closed, `app.exit()`, or Ctrl+C in the terminal. On macOS, Cmd+Q,
+the Dock's Quit and a logout run it too. A dev runner `restart` runs it
+before the app starts again. A hot reload does not run it.
+
+`on_exit` does not run when the process is killed, nor in a browser.
 
 ## Theme
 

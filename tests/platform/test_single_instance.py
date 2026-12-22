@@ -585,9 +585,6 @@ def cocoa(monkeypatch: pytest.MonkeyPatch, load_module: Callable[[str], Any]) ->
         patch.setattr(sys, "platform", "darwin")
         module = load_module("nuiitivet.platform.single_instance_cocoa")
     monkeypatch.setattr(module, "_add_method", lambda: True)
-    if sys.platform != "darwin":
-        # pyglet's cocoapy loads only on macOS; the mask itself is checked by a macOS-only test.
-        monkeypatch.setattr(module, "_widen_event_mask", lambda: None)
     return module
 
 
@@ -633,19 +630,6 @@ class _FakeServer:
 
     def close(self) -> None:
         pass
-
-
-@pytest.mark.skipif(sys.platform != "darwin", reason="The Cocoa event mask is macOS-only")
-def test_a_reopen_handler_has_pyglet_ask_appkit_for_every_event(cocoa: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    # Under cocoapy's 32-bit mask AppKit dispatches no Apple Event, the reopen event included.
-    from pyglet.libs.darwin import cocoapy
-
-    monkeypatch.setattr(cocoapy, "NSAnyEventMask", 0xFFFFFFFF)
-
-    cocoa.set_reopen_handler(lambda: None)
-    cocoa.set_reopen_handler(None)
-
-    assert cocoapy.NSAnyEventMask == 2**64 - 1
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="AppKit is macOS-only")

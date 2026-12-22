@@ -12,7 +12,6 @@ import logging
 from pathlib import Path
 from typing import Any, Optional
 
-import pyglet
 import pytest
 
 from nuiitivet.backends.pyglet import runner
@@ -21,32 +20,7 @@ from nuiitivet.runtime.app import App, ExitPolicy
 from nuiitivet.runtime.window import Window
 from nuiitivet.widgeting.callbacks import spawn_task
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
-
-# Steps of the platform loop before the stand-in ends a run that nothing ended.
-_MAX_STEPS = 2000
-
-
-class _PlatformLoop:
-    def __init__(self) -> None:
-        self.steps = 0
-
-    def start(self) -> None:
-        return None
-
-    def stop(self) -> None:
-        return None
-
-    def dispatch_posted_events(self) -> None:
-        return None
-
-    def notify(self) -> None:
-        return None
-
-    def step(self, timeout: Optional[float] = None) -> bool:
-        self.steps += 1
-        if self.steps >= _MAX_STEPS:
-            pyglet.app.event_loop.exit()
-        return True
+from tests.helpers.headless_run import stand_in_display
 
 
 @pytest.fixture
@@ -58,14 +32,7 @@ def realized(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Window, bool]]:
         root = win._root
         seen.append((win, root is not None and root._app is win))
 
-    monkeypatch.setattr(runner, "_realize_window", _realize)
-    monkeypatch.setattr(runner, "set_ui_thread", lambda: None)
-    monkeypatch.setattr(runner, "set_clock", lambda _clock: None)
-    monkeypatch.setattr(runner, "_patch_pyglet_cocoa_view", lambda: None)
-    monkeypatch.setattr(pyglet.options, "dpi_scaling", pyglet.options.dpi_scaling)
-    monkeypatch.setattr(pyglet.app, "platform_event_loop", _PlatformLoop(), raising=False)
-    monkeypatch.setattr(pyglet.app, "windows", [], raising=False)
-    monkeypatch.setattr(pyglet.app, "event_loop", None, raising=False)
+    stand_in_display(monkeypatch, _realize)
     return seen
 
 

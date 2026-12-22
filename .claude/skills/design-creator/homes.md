@@ -35,6 +35,7 @@ The concept pages, whose diagrams need not draw a module homed on them:
 | `backends/pyglet/ime/macos.py` | TEXT_EDITING |
 | `backends/pyglet/ime/windows.py` | TEXT_EDITING |
 | `backends/pyglet/mouse_cursor_macos.py` | - |
+| `backends/pyglet/quit_macos.py` | APP_WINDOW |
 | `backends/pyglet/runner.py` | APP_WINDOW |
 | `backends/pyglet/text_commands_macos.py` | TEXT_EDITING |
 | `backends/pyglet/window_placement.py` | APP_WINDOW |
