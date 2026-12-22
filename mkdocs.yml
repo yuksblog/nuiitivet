@@ -181,6 +181,7 @@ nav:
           - Desktop Notifications: guide/window/notifications.md
           - Opening Files and Folders: guide/window/open_path.md
           - Tray Icon: guide/window/tray_icon.md
+          - Single Instance: guide/window/single_instance.md
           - Screen Reader: guide/window/screen_reader.md
       - Modifiers:
           - guide/modifiers/index.md

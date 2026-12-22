@@ -16,4 +16,5 @@ Please refer to the following sections for detailed information:
 - [Desktop Notifications](notifications.md): Raise an OS notification with `nv.Desktop.notify` — from an event handler or a worker thread.
 - [Opening Files and Folders](open_path.md): Open a file in its default app, or a folder in the file manager, with `nv.Desktop.open`.
 - [Tray Icon](tray_icon.md): Put the app in the system tray with `App(tray=nv.TrayIcon(...))` — menus, close-to-tray, and hide/show.
+- [Single Instance](single_instance.md): Keep one running instance with `app.request_single_instance_lock(...)`, and open what a later launch asked for.
 - [Screen Reader](screen_reader.md): What a screen reader reads, and the labels `nv.semantics` adds where a control has no words.

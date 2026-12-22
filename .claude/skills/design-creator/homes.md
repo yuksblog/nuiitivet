@@ -201,6 +201,10 @@ The concept pages, whose diagrams need not draw a module homed on them:
 | `platform/notification_win32.py` | TRAY_ICON |
 | `platform/notify_icon_win32.py` | - |
 | `platform/shell_open.py` | PUBLIC_ROOT |
+| `platform/single_instance.py` | SINGLE_INSTANCE |
+| `platform/single_instance_cocoa.py` | SINGLE_INSTANCE |
+| `platform/single_instance_posix.py` | SINGLE_INSTANCE |
+| `platform/single_instance_win32.py` | SINGLE_INSTANCE |
 | `platform/tray.py` | TRAY_ICON |
 | `platform/tray_cocoa.py` | TRAY_ICON |
 | `platform/tray_sni.py` | TRAY_ICON |

@@ -1268,8 +1268,9 @@ class Window:
         """Make the window visible and bring it to the front, focused.
 
         Also the "summon" action for an already-visible window: it raises
-        and refocuses. Showing a window that is not open is a no-op (a
-        closed Window is finished — construct a new one).
+        and refocuses, and brings a minimized window back; a window that
+        was maximized comes back maximized. Showing a window that is not
+        open is a no-op (a closed Window is finished — construct a new one).
         """
         if self._lifecycle_state != "open":
             return
@@ -1281,11 +1282,23 @@ class Window:
             self._notify_visibility_changed()
         if self._window is not None:
             try:
+                self._leave_minimized()
                 self._show_os_window()
             except Exception:
                 exception_once(logger, "window_show_exc", "Window.show failed")
             if was_hidden:
                 self.invalidate(immediate=True)
+
+    def _leave_minimized(self) -> None:
+        """Take the OS window out of the minimized state, where the OS has a call for it.
+
+        macOS and Linux have none: the activation that follows brings the window back.
+        """
+        from nuiitivet.backends.pyglet.window_state import leave_os_window_state, os_window_state
+
+        window = self._window
+        if os_window_state(window) == "minimized":
+            leave_os_window_state(window, "minimized")
 
     def _show_os_window(self) -> None:
         """Show the OS window and bring it to the front, focused.

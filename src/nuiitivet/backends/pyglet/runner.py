@@ -214,6 +214,13 @@ def run_app(
         except Exception:
             exception_once(logger, "pyglet_install_badge_exc", "App badge install raised")
 
+        try:
+            install_single_instance = getattr(app, "_install_single_instance", None)
+            if callable(install_single_instance):
+                install_single_instance()
+        except Exception:
+            exception_once(logger, "pyglet_install_single_instance_exc", "Single-instance listener start raised")
+
     previous_loop = getattr(pyglet.app, "event_loop", None)
     event_loop = ResponsiveEventLoop(
         _draw_windows,
@@ -237,7 +244,13 @@ def run_app(
 
 
 def _clean_up_run(app: Any, event_loop: Any, previous_loop: Any) -> None:
-    """Uninstall the badge and the tray, detach the ended loop, and restore pyglet's."""
+    """Release the single-instance lock, uninstall the badge and the tray, detach the ended loop, restore pyglet's."""
+    try:
+        uninstall_single_instance = getattr(app, "_uninstall_single_instance", None)
+        if callable(uninstall_single_instance):
+            uninstall_single_instance()
+    except Exception:
+        exception_once(logger, "pyglet_uninstall_single_instance_exc", "Releasing the single-instance lock raised")
     try:
         uninstall_badge = getattr(app, "_uninstall_badge", None)
         if callable(uninstall_badge):
