@@ -1,7 +1,7 @@
 """PyInstaller support: the hook directory and the module lists the hook passes.
 
-``nuiitivet.material`` and ``nuiitivet.matplotlib`` import their exports in a
-module ``__getattr__``. PyInstaller's static analysis does not see those
+``nuiitivet``, ``nuiitivet.material`` and ``nuiitivet.matplotlib`` import some
+or all of their exports in a module ``__getattr__``. PyInstaller's static analysis does not see those
 imports, so the hook lists the modules as hidden imports.
 """
 
@@ -36,13 +36,12 @@ def hidden_imports(*, with_matplotlib: bool) -> list[str]:
     Args:
         with_matplotlib: Whether to include the modules in ``MATPLOTLIB_WIDGET_MODULES``.
     """
+    import nuiitivet
     from nuiitivet import material
     from nuiitivet import matplotlib as nv_matplotlib
 
-    modules = {
-        importlib.util.resolve_name(module if module.startswith(".") else f".{module}", material.__name__)
-        for module, _ in material._EXPORTS.values()
-    }
+    modules = set(nuiitivet._LAZY_EXPORTS.values())
+    modules.update(f"{material.__name__}.{module}" for module, _ in material._EXPORTS.values())
     modules.update(f"{nv_matplotlib.__name__}.{module}" for module in nv_matplotlib._EXPORTS.values())
     if not with_matplotlib:
         modules.difference_update(MATPLOTLIB_WIDGET_MODULES)

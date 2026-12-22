@@ -15,7 +15,17 @@ re-exports everything here plus its own widgets::
 That single import is the whole supported surface.
 Reaching into the internal modules below (``nuiitivet.layout.column``,
 ``nuiitivet.widgeting.widget``, ...) is unsupported and may break without notice.
+
+The matplotlib widgets, the names in ``_LAZY_EXPORTS``, are imported on first
+access, so that importing this package does not import matplotlib.
 """
+
+import importlib as _importlib
+import typing as _typing
+
+if _typing.TYPE_CHECKING:
+    from nuiitivet.matplotlib.controller import MatplotlibController
+    from nuiitivet.matplotlib.figure import MatplotlibFigure
 
 # Layout
 from nuiitivet.layout.column import Column
@@ -51,6 +61,9 @@ from nuiitivet.menus import MenuEntry, MenuRole
 from nuiitivet.rendering.sizing import Sizing, SizingKind, SizingLike
 from nuiitivet.widgeting.widget import Widget, ComposableWidget
 from nuiitivet.widgets.box import Box
+from nuiitivet.widgets.image import Image
+from nuiitivet.rendering.raster import Raster
+from nuiitivet.widgets.raster_surface import RasterSurface
 
 # Input filters (rules applied to text as the user types it)
 from nuiitivet.widgets.input_filter import (
@@ -236,6 +249,11 @@ __all__: list[str] = [
     "Widget",
     "ComposableWidget",
     "Box",
+    "Image",
+    "Raster",
+    "RasterSurface",
+    "MatplotlibFigure",
+    "MatplotlibController",
     # Input filters
     "InputFilter",
     "InputFilterLike",
@@ -369,3 +387,24 @@ __all__: list[str] = [
     "RendererError",
     "RendererMode",
 ]
+
+# Names in ``__all__`` that the first access imports: the name and its module.
+_LAZY_EXPORTS: dict[str, str] = {
+    "MatplotlibFigure": "nuiitivet.matplotlib.figure",
+    "MatplotlibController": "nuiitivet.matplotlib.controller",
+}
+
+
+def __getattr__(name: str) -> object:
+    """Import a name of ``_LAZY_EXPORTS`` on its first access, and keep it."""
+    module_name = _LAZY_EXPORTS.get(name)
+    if module_name is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    value = getattr(_importlib.import_module(module_name), name)
+    globals()[name] = value
+    return value
+
+
+def __dir__() -> list[str]:
+    """List the bound names and the names of ``_LAZY_EXPORTS``."""
+    return sorted(set(globals()) | set(_LAZY_EXPORTS))

@@ -8,6 +8,8 @@ Invariants:
 4. Samples import *only* ``import nuiitivet.material as nv`` — no deep imports.
 5. A class that a root class's ``__init__`` or a root function takes is
    reachable from the root, itself or a subclass.
+6. Importing either root imports no matplotlib; a name the core root binds on
+   first access is the same object on the design system root.
 
 Invariant 4 binds application code — ``samples/`` here, and apps in the wild. The
 suite deliberately does not follow it: a test imports from the module that
@@ -113,6 +115,47 @@ def test_core_root_imports_no_design_system() -> None:
     probe = "import sys, nuiitivet; print(any(m.startswith('nuiitivet.material') for m in sys.modules))"
     result = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, check=True)
     assert result.stdout.strip() == "False"
+
+
+@pytest.mark.parametrize("root", ["nuiitivet", "nuiitivet.material"])
+def test_importing_a_root_imports_no_matplotlib(root: str) -> None:
+    """The matplotlib widgets are bound on first access, so a root's import leaves matplotlib unloaded."""
+    import subprocess
+
+    pytest.importorskip("matplotlib")
+    probe = f"import sys, {root}; print(any(m.split('.')[0] == 'matplotlib' for m in sys.modules))"
+    result = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, check=True)
+    assert result.stdout.strip() == "False"
+
+
+_IMAGE_AND_CHART_NAMES = ["Image", "Raster", "RasterSurface", "MatplotlibFigure", "MatplotlibController"]
+
+
+@pytest.mark.parametrize("name", _IMAGE_AND_CHART_NAMES)
+def test_core_root_lists_and_binds_an_image_or_chart_name(name: str) -> None:
+    if name.startswith("Matplotlib"):
+        pytest.importorskip("matplotlib")
+    assert name in core.__all__
+    assert name in dir(core)
+    assert getattr(core, name).__name__ == name
+
+
+@pytest.mark.parametrize("name", _IMAGE_AND_CHART_NAMES)
+def test_material_root_binds_an_image_or_chart_name_to_the_core_object(name: str) -> None:
+    if name.startswith("Matplotlib"):
+        pytest.importorskip("matplotlib")
+    assert name in md.__all__
+    assert name in dir(md)
+    assert getattr(md, name) is getattr(core, name)
+
+
+@pytest.mark.parametrize("name", ["get_system_file_dialog_backend", "get_system_notification_backend"])
+def test_platform_package_does_not_export_a_backend_getter(name: str) -> None:
+    """An app reaches a backend through ``FileDialog`` or ``Desktop.notify``, never through its getter."""
+    import nuiitivet.platform
+
+    assert name not in nuiitivet.platform.__all__
+    assert not hasattr(nuiitivet.platform, name)
 
 
 @functools.cache
