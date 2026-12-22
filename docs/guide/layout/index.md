@@ -36,6 +36,7 @@ Refer to the following guides based on what you want to create.
 | Arrange vertically or horizontally | [Layout Basics](basics.md) | `Row`, `Column` |
 | Partitioning like header/sidebar | [Layout Grid](grid.md) | `Grid` |
 | Overlay elements (Badges, backgrounds, etc.) | [Layout Extras](extras.md) | `Stack` |
+| Place a child at a point, such as a card you drag | [Layout Extras](extras.md#placing-a-stack-child-at-a-point) | `StackItem` |
 | Create wrapping lists (Tag lists, etc.) | [Layout Extras](extras.md) | `Flow` |
 | Make scrollable | [Layout Overflow](overflow.md) | `VerticalScrollable` / `HorizontalScrollable` |
 | Create tab switching | [Layout Extras](extras.md) | `Deck` |

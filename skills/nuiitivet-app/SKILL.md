@@ -100,6 +100,7 @@ All widgets hang off `nv`. This is the working set; every symbol is importable a
 | Vertical / horizontal stack | `Column` / `Row` | `nv.Column([a, b], gap=8, padding=12)` |
 | Single-child layout box (sizing, padding, alignment) | `Container` | `nv.Container(child, width=200, padding=16)` |
 | Overlapping layers | `Stack` | `nv.Stack([base, floating])` |
+| A Stack child at a point, or at a position a State holds (a card the pointer drags, a node on a canvas, a corner label) | `StackItem` | `nv.Stack([nv.StackItem(card, offset=pos_obs)], width="wt", height="wt")`; a corner: `nv.StackItem(label, target_anchor="bottom-right", offset=(-16, -16))` |
 | Wrapping / flowing children | `Flow` / `UniformFlow` | `nv.UniformFlow.builder(items, fn, columns=3)` |
 | Switch the visible child by index (tabs, bottom-nav content, wizard steps); every page stays mounted | `Deck` | `nv.Deck(index=obs, children=[PageA(), PageB()])`; animated: `transition=nv.FadeIn()` |
 | Build the one child for a State's value, or none (the panel of the selected item, a message only while there is one) | `Slot` | `nv.Slot(obs, lambda v: Panel(v) if v is not None else None)`; animated: `transition=nv.FadeIn()` |

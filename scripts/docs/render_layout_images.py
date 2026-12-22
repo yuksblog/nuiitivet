@@ -52,6 +52,7 @@ SAMPLES = [
     ("samples/layout/grid/app_layout_grid.py", "layout_grid_final.png"),
     ("samples/layout/grid/named_areas_grid.py", "layout_grid_named.png"),
     ("samples/layout/extras/stack_demo.py", "layout_extras_stack.png"),
+    ("samples/layout/extras/stack_item_demo.py", "layout_extras_stack_item.png"),
     ("samples/layout/extras/flow_minimal_demo.py", "layout_extras_flow.png"),
     ("samples/layout/extras/uniform_flow_minimal_demo.py", "layout_extras_uniform_flow.png"),
     ("samples/layout/extras/deck_demo.py", "layout_extras_deck.png"),

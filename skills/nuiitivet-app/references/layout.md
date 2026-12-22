@@ -65,6 +65,10 @@ a = nv.Text("x", width="wt")        # size the child, not the alignment
 Use `nv.CrossAligned(child, "center")` to override cross-axis position for one
 child; its values are also `start`/`center`/`end` only.
 
+To put one Stack child at a point, or at a position a `State` holds, wrap it in
+`nv.StackItem(child, offset=obs)`. Not `translate`: it moves only the paint, and
+the child keeps taking clicks at its old place.
+
 ## Sizing
 
 A size is one of three things, and the string form is the idiom:

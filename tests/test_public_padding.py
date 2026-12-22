@@ -24,6 +24,7 @@ EXEMPT: dict[str, str] = {
     "Navigator": "host filled by its parent",
     "Overlay": "host filled by its parent",
     "MenuBarArea": "slot filled by the window chrome",
+    "StackItem": "wrapper sized as its child, which takes the padding",
 }
 
 
