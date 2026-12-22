@@ -18,13 +18,14 @@ from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Optional, Union
 
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.logging_once import exception_once, warning_once
 from nuiitivet.common.target import is_web
 from nuiitivet.observable import State
 from nuiitivet.platform.badge import BadgeBinding, BadgeValue, WindowHandle
 from nuiitivet.platform.tray import TrayIcon
 from nuiitivet.theme.manager import ThemeManager
 from nuiitivet.theme.plain_theme import PlainTheme
+from ..widgeting.callbacks import invoke_event_handler
 from ..widgeting.context_lookup import find_app_scope, raise_if_premature_lookup
 from ..widgeting.widget import Widget
 from .proxy import AppProxy
@@ -34,6 +35,7 @@ from .window import Window
 
 if TYPE_CHECKING:
     from nuiitivet.menubar.focus import MenuBarFocusCoordinator
+    from nuiitivet.platform.single_instance import SingleInstance
     from nuiitivet.theme.theme import Theme
 
     from .protocols import AppProtocol
@@ -155,6 +157,8 @@ class App:
         self._tray = tray
         self._badge: State[BadgeValue] = State(None)
         self._badge_binding: Optional[BadgeBinding] = None
+        self._single_instance: Optional["SingleInstance"] = None
+        self._on_second_instance: Optional[Callable[[list[str], str], None]] = None
         self._ui_scale: State[Optional[float]] = State(validate_ui_scale(ui_scale))
         self._ui_scale.subscribe(self._on_ui_scale_changed)
         self._windows: list[Window] = []
@@ -420,6 +424,115 @@ class App:
         """Backend hook: remove the tray icon when the loop stops."""
         if self._tray is not None:
             self._tray._uninstall()
+
+    def request_single_instance_lock(
+        self,
+        name: str,
+        *,
+        on_second_instance: Optional[Callable[[list[str], str], None]] = None,
+    ) -> bool:
+        """Make this process the one running instance of the app ``name`` for the user.
+
+        Call it before :meth:`run`, and exit when it returns ``False``::
+
+            if not app.request_single_instance_lock("my-app"):
+                sys.exit(0)
+            app.run()
+
+        A later launch that calls it with the same ``name`` gets ``False``.
+        Its ``sys.argv`` and working directory are sent to this process
+        first. Here, ``on_second_instance(argv, cwd)`` runs with them on the
+        UI thread. Passing it hands the whole reaction to the app, raising a
+        window included. Omitted, the main window is shown, or the first
+        open window once the main window is closed: see :meth:`Window.show`.
+
+        On macOS, opening the packaged ``.app`` again starts no second
+        process: it, and a click on the Dock icon, run the same reaction,
+        with ``[]`` and this process's working directory.
+
+        The lock covers one user's session: another user, or on Windows
+        another session of the same user, runs an instance of their own.
+        It is held until :meth:`run` returns, or until the process exits
+        when :meth:`run` never starts. A process that dies releases it. A
+        launch that arrives before :meth:`run` starts its loop is handed on
+        once the loop runs. When the running instance does not answer,
+        because it is exiting, this launch takes the lock once it is free
+        and the call returns ``True``. A second call with the same ``name``
+        returns ``True`` and replaces ``on_second_instance``.
+
+        In a browser each tab is an app of its own: the call returns
+        ``True`` and does nothing.
+
+        Args:
+            name: The app's name; launches with the same name share the lock.
+            on_second_instance: Receives a later launch's ``argv`` and
+                working directory.
+
+        Returns:
+            ``True`` when this process holds the lock; ``False`` when
+            another process of the user holds it.
+
+        Raises:
+            TypeError: If ``name`` is not a string.
+            ValueError: If ``name`` is empty.
+            RuntimeError: If this App already holds the lock of another name.
+            OSError: If the lock or the channel cannot be created.
+        """
+        if not isinstance(name, str):
+            raise TypeError("request_single_instance_lock() takes the app's name as a string.")
+        if not name:
+            raise ValueError("request_single_instance_lock() needs a non-empty name.")
+        if is_web():
+            return True
+        held = self._single_instance
+        if held is not None and held.name != name:
+            raise RuntimeError(f"This App already holds the single-instance lock {held.name!r}.")
+
+        from nuiitivet.platform import single_instance
+
+        instance = single_instance.acquire(name)
+        if instance is None:
+            if single_instance.send(name, list(sys.argv), single_instance.current_cwd()):
+                return False
+            # No answer: the holder may be exiting. Run as the one instance if its lock is free now.
+            instance = single_instance.acquire(name)
+            if instance is None:
+                return False
+        self._single_instance = instance
+        self._on_second_instance = on_second_instance
+        if self._event_loop is not None:
+            self._install_single_instance()
+        return True
+
+    def _install_single_instance(self) -> None:
+        """Backend hook: hand later launches to the app once the loop's clock is installed."""
+        if self._single_instance is not None:
+            self._single_instance.start(self._handle_second_instance)
+
+    def _uninstall_single_instance(self) -> None:
+        """Backend hook: release the lock when the loop stops, so that the next launch runs."""
+        instance, self._single_instance = self._single_instance, None
+        if instance is not None:
+            instance.close()
+
+    def _handle_second_instance(self, argv: list[str], cwd: str) -> None:
+        handler = self._on_second_instance
+        if handler is not None:
+            invoke_event_handler(
+                handler,
+                argv,
+                cwd,
+                error_key="app_on_second_instance",
+                error_msg="on_second_instance raised",
+                owner_name="App",
+            )
+            return
+        main = self._main_window
+        window = main if main in self._windows else next(iter(self._windows), None)
+        if window is None:
+            warning_once(logger, "app_second_instance_no_window", "A later launch found no open window to show")
+            return
+        window.show()
 
     @property
     def badge(self) -> State[BadgeValue]:

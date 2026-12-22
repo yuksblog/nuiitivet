@@ -133,6 +133,34 @@ def test_only_the_first_show_maximizes(realize: Any, monkeypatch: pytest.MonkeyP
     assert os_window.calls == ["set_visible(True)", "activate"]
 
 
+def test_show_brings_a_minimized_window_back(realize: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    win = _window()
+    os_window = realize(win, "win32")
+    monkeypatch.setattr(window_state, "os_window_state", lambda window: "minimized")
+    monkeypatch.setattr(
+        window_state, "leave_os_window_state", lambda window, state: os_window.calls.append(f"leave({state})")
+    )
+    os_window.calls.clear()
+
+    win.show()
+
+    assert os_window.calls == ["leave(minimized)", "set_visible(True)", "activate"]
+
+
+def test_show_leaves_a_maximized_window_maximized(realize: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    win = _window()
+    os_window = realize(win, "win32")
+    monkeypatch.setattr(window_state, "os_window_state", lambda window: "maximized")
+    monkeypatch.setattr(
+        window_state, "leave_os_window_state", lambda window, state: os_window.calls.append(f"leave({state})")
+    )
+    os_window.calls.clear()
+
+    win.show()
+
+    assert os_window.calls == ["set_visible(True)", "activate"]
+
+
 def test_a_maximize_before_the_first_show_is_not_repeated_by_it(realize: Any) -> None:
     win = _window(window_position="center", maximized=True)
     win.hide()

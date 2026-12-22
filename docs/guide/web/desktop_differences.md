@@ -25,6 +25,7 @@ desktop too.
 | `nv.FileDialog.open_file(title=..., initial_dir=...)` | The browser's picker has its own title and opens where it last did |
 | `nv.Desktop.notify(...)` | Nothing |
 | `nv.Desktop.open(...)` | Nothing |
+| `app.request_single_instance_lock(...)` | Returns `True`: each tab is an app of its own |
 | `nv.MenuBar` | Drawn in the page, as on the desktop |
 
 ## What you will notice
