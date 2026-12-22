@@ -9,6 +9,7 @@ event loop, exit policy, app-scoped intents) is
 :class:`nuiitivet.runtime.app.App`.
 """
 
+import ctypes
 import functools
 import itertools
 import logging
@@ -520,6 +521,7 @@ class Window:
         background: ColorSpec = PlainColorRole.SURFACE,
         overlay: "Overlay | Callable[[], Overlay] | None" = None,
         window_position: WindowPositionLike | None = None,
+        maximized: bool = False,
         resizable: bool = True,
         accepts_first_mouse: bool = True,
         menu: "MenuBar | None" = None,
@@ -555,6 +557,10 @@ class Window:
             window_position: Initial window position. Accepts a 9-point
                 alignment string (e.g. ``"center"``, ``"top-right"``) or a
                 :class:`WindowPosition` for offsets and screen selection.
+            maximized: Open maximized. Applied before the window is first
+                shown, so it never appears at its normal size. ``width``,
+                ``height`` and ``window_position`` stay the geometry
+                :meth:`restore` returns to. Ignored in the browser.
             resizable: Whether the window can be resized.
             accepts_first_mouse: macOS only. When ``True`` (default), the
                 click that activates this window while it is inactive is
@@ -689,6 +695,8 @@ class Window:
         self.width = self._resolve_window_sizing(width, preferred=0, fallback=640)
         self.height = self._resolve_window_sizing(height, preferred=0, fallback=480)
         self.window_position = None if window_position is None else parse_window_position(window_position)
+        # Consumed by the first :meth:`_show_os_window`.
+        self._maximize_on_first_show = bool(maximized)
         self.resizable = resizable
         self.accepts_first_mouse = bool(accepts_first_mouse)
 
@@ -1271,15 +1279,31 @@ class Window:
             # Before the OS window reappears, so a dock_visibility="auto"
             # tray restores the regular activation policy first.
             self._notify_visibility_changed()
-        window = self._window
-        if window is not None:
+        if self._window is not None:
             try:
-                window.set_visible(True)
-                window.activate()
+                self._show_os_window()
             except Exception:
                 exception_once(logger, "window_show_exc", "Window.show failed")
             if was_hidden:
                 self.invalidate(immediate=True)
+
+    def _show_os_window(self) -> None:
+        """Show the OS window and bring it to the front, focused.
+
+        Every show of the OS window goes through here: the backend's show after
+        it creates the window, and :meth:`show`. The first one maximizes the
+        still hidden window when ``maximized`` was given, so no frame at the
+        normal size is ever on screen. On Windows the maximize is itself the
+        show (``SW_MAXIMIZE`` shows the window maximized).
+        """
+        window = self._window
+        if window is None:
+            return
+        if self._maximize_on_first_show:
+            self._maximize_on_first_show = False
+            self.maximize()
+        window.set_visible(True)
+        window.activate()
 
     def _notify_visibility_changed(self) -> None:
         app = self._app_ref() if self._app_ref is not None else None
@@ -2950,6 +2974,7 @@ class Window:
         window = self._window
         if window is None:
             return
+        self._maximize_on_first_show = False
         try:
             # Save current window rect before maximizing
             try:
@@ -2961,12 +2986,14 @@ class Window:
 
             if sys.platform == "darwin":
                 try:
-                    import ctypes
                     from pyglet.libs.darwin import cocoapy
                     from pyglet.libs.darwin.cocoapy import cocoatypes
 
                     ns_window = window._nswindow
                     screen = ns_window.screen()
+                    if screen is None:
+                        # A window whose frame is on no screen.
+                        screen = cocoapy.ObjCClass("NSScreen").mainScreen()
                     # visibleFrame returns NSRect
                     visible_frame = cocoapy.send_message(screen, "visibleFrame", restype=cocoatypes.NSRect)
                     # setFrame:display:
@@ -2997,32 +3024,38 @@ class Window:
             exception_once(logger, "window_minimize_exc", "Window.minimize failed")
 
     def restore(self) -> None:
-        """Restore the window from maximized/minimized/full-screen state."""
+        """Restore the window from maximized/minimized/full-screen state.
+
+        From maximized the window returns to the size and place it had when
+        :meth:`maximize` ran, or the ``width``, ``height`` and
+        ``window_position`` it was opened with under ``maximized=True``.
+        """
         window = self._window
         if window is None:
             return
+        self._maximize_on_first_show = False
         try:
             if window.fullscreen:
                 window.set_fullscreen(False)
                 return
 
-            try:
-                if sys.platform == "win32":
-                    import ctypes
+            from nuiitivet.backends.pyglet.window_state import leave_os_window_state, os_window_state
 
-                    SW_RESTORE = 9
-                    hwnd = getattr(window, "_hwnd", None)
-                    if hwnd:
-                        ctypes.windll.user32.ShowWindow(hwnd, SW_RESTORE)
-            except Exception:
-                exception_once(logger, "window_restore_win32_exc", "Windows restore fallback failed")
+            state = os_window_state(window)
+            if state == "normal":
+                # Left maximized through the OS: the saved rect no longer applies.
+                self._saved_window_rect = None
+            else:
+                try:
+                    leave_os_window_state(window, state)
+                except Exception:
+                    exception_once(logger, "window_restore_os_state_exc", "Leaving the OS window state failed")
 
-            # Try to activate (restore from minimize on some platforms)
+            # Brings a minimized window back on macOS and Linux, and raises it.
             if hasattr(window, "activate"):
                 window.activate()
 
-            # Restore from maximize if we have saved state
-            if self._saved_window_rect is not None:
+            if state != "minimized" and self._saved_window_rect is not None:
                 try:
                     rx, ry, rw, rh = self._saved_window_rect
                     window.set_location(rx, ry)
@@ -3030,9 +3063,6 @@ class Window:
                     self._saved_window_rect = None
                 except Exception:
                     exception_once(logger, "window_restore_rect_exc", "Failed to restore window rect")
-
-            # Note: Pyglet doesn't have a direct 'unmaximize' or 'restore' from maximize
-            # that is consistent across platforms.
         except Exception:
             exception_once(logger, "window_restore_exc", "Window.restore failed")
 

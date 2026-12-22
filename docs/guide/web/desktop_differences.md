@@ -18,6 +18,7 @@ desktop too.
 | --- | --- |
 | `nv.Window(width=..., height=...)` | The main window fills the canvas and follows its size |
 | `nv.Window(title=...)` | The browser tab's title |
+| `nv.Window(maximized=True)` | No effect: the main window already fills the canvas |
 | A second `nv.Window(...).open()` | Not shown; the console warns once |
 | `nv.App(ui_scale=...)` | The page follows the browser's zoom |
 | `App.run(draw_fps=..., renderer=...)` | No effect: frames come with the display's refresh, drawn by CanvasKit |

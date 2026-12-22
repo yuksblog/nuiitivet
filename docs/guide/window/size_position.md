@@ -105,3 +105,26 @@ app = nv.App(
 )
 app.run()
 ```
+
+## Maximized
+
+A dashboard on a dedicated screen should open filling that screen.
+`maximized=True` opens the window maximized. No 800 × 600 window shows
+first.
+
+```python
+nv.Window(
+    content=build_root,
+    width=800,
+    height=600,
+    window_position="center",
+    maximized=True,
+)
+```
+
+On macOS the maximized window fills the screen between the menu bar and
+the Dock. It is not full screen.
+
+A restored window has the size and place you wrote. [`restore()`](operations.md#window-methods) turns this
+one into an 800 × 600 window in the center of the screen. The full sample
+is `samples/window/size_position/maximized.py`.
