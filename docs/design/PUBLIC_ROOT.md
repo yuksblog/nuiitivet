@@ -44,12 +44,18 @@ flowchart LR
 
 - A sample imports its design system's root and no other module of
   `nuiitivet`.
-- `nuiitivet/__init__.py` lists in its `__all__` every name it binds.
-- A design system's root binds every name of that `__all__`: to the core
-  root's object, or to its own under that name.
+- `nuiitivet/__init__.py` lists in its `__all__` every name it imports from
+  a core module, the keys of its `_LAZY_EXPORTS` included.
+- A design system's root binds every name of the core root's `__all__` but
+  the keys of `_LAZY_EXPORTS`: to the core root's object, or to its own
+  under that name.
+- A design system's root binds a key of `_LAZY_EXPORTS` to the core root's
+  object, read when the key is accessed.
 - A design system's root binds no core modifier's name to its own object.
 - Importing `nuiitivet/__init__.py` imports no module of a design system's
   package.
+- Importing `nuiitivet/__init__.py` or a design system's root imports no
+  matplotlib.
 - Each class that a public class's `__init__` or a public function takes is
   public, or a subclass of it is. A Protocol is exempt.
 - A call that sets process-wide configuration, such as the fonts or the

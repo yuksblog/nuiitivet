@@ -152,11 +152,7 @@ if TYPE_CHECKING:
         ModalDateRangePickerStyle,
         ModalDateInputStyle,
     )
-    from nuiitivet.widgets.image import Image
-    from nuiitivet.rendering.raster import Raster
-    from nuiitivet.widgets.raster_surface import RasterSurface
-    from ..matplotlib.figure import MatplotlibFigure
-    from ..matplotlib.controller import MatplotlibController
+    from nuiitivet import Image, MatplotlibController, MatplotlibFigure, Raster, RasterSurface
 
 __all__ = [
     "App",
@@ -466,11 +462,6 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "ScaleOut": ("transitions", "ScaleOut"),
     "SlideInVertically": ("transitions", "SlideInVertically"),
     "SlideOutVertically": ("transitions", "SlideOutVertically"),
-    "Image": ("..widgets.image", "Image"),
-    "Raster": ("..rendering.raster", "Raster"),
-    "RasterSurface": ("..widgets.raster_surface", "RasterSurface"),
-    "MatplotlibFigure": ("..matplotlib.figure", "MatplotlibFigure"),
-    "MatplotlibController": ("..matplotlib.controller", "MatplotlibController"),
 }
 
 
@@ -478,30 +469,34 @@ _EXPORTS: dict[str, tuple[str, str]] = {
 # Core names are bound eagerly here so that ``import nuiitivet.material as nv``
 # exposes ``nv.Column`` etc. Names that Material overrides (e.g. ``Navigator``
 # -> ``MaterialNavigator``) are skipped and resolved lazily via ``_EXPORTS``.
+# Names the core root binds on first access are read from it on first access
+# here too, so that importing this package does not import matplotlib.
 import nuiitivet as _core  # noqa: E402 — must follow _EXPORTS to detect overrides
+
+_CORE_LAZY_EXPORTS: frozenset[str] = frozenset(_core._LAZY_EXPORTS.keys() - _EXPORTS.keys())
 
 _reexported_core = [name for name in _core.__all__ if name not in _EXPORTS]
 for _name in _reexported_core:
-    globals()[_name] = getattr(_core, _name)
+    if _name not in _CORE_LAZY_EXPORTS:
+        globals()[_name] = getattr(_core, _name)
 
 # Extend (do not reassign) so ``__all__`` stays a literal list that static
-# analysers can read for the Material-specific exports.
-__all__.extend(_reexported_core)
+# analysers can read for the Material-specific exports and the names imported
+# under ``TYPE_CHECKING`` above.
+__all__.extend([name for name in _reexported_core if name not in __all__])
 
 del _core, _name, _reexported_core
 
 
 def __getattr__(name: str) -> Any:
+    if name in _CORE_LAZY_EXPORTS:
+        return getattr(importlib.import_module("nuiitivet"), name)
     spec = _EXPORTS.get(name)
     if spec is None:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
     module_name, attr_name = spec
-    if module_name.startswith("."):
-        module = importlib.import_module(module_name, package=__name__)
-    else:
-        module = importlib.import_module(f"{__name__}.{module_name}")
-    return getattr(module, attr_name)
+    return getattr(importlib.import_module(f"{__name__}.{module_name}"), attr_name)
 
 
 def __dir__() -> list[str]:
-    return sorted(list(globals().keys()) + list(_EXPORTS.keys()))
+    return sorted(set(globals()) | _EXPORTS.keys() | _CORE_LAZY_EXPORTS)

@@ -56,6 +56,15 @@ def _imported_by_lazy_exports(
     return imported
 
 
+def test_hook_lists_every_module_the_core_root_exports_import(monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("matplotlib")
+    imported = _imported_by_lazy_exports(
+        monkeypatch, nuiitivet, list(nuiitivet._LAZY_EXPORTS), importlib, "import_module"
+    )
+    missing = imported - set(_load_hook(monkeypatch).hiddenimports)
+    assert missing == set(), f"lazy exports import modules the PyInstaller hook misses: {sorted(missing)}"
+
+
 def test_hook_lists_every_module_the_material_exports_import(monkeypatch: pytest.MonkeyPatch) -> None:
     pytest.importorskip("matplotlib")
     imported = _imported_by_lazy_exports(monkeypatch, material, list(material._EXPORTS), importlib, "import_module")
@@ -88,7 +97,7 @@ def test_hook_leaves_out_the_matplotlib_widgets_without_matplotlib(monkeypatch: 
     assert "nuiitivet.material.window" in hook.hiddenimports
 
 
-def test_only_material_and_matplotlib_import_exports_lazily() -> None:
+def test_only_the_roots_and_matplotlib_import_exports_lazily() -> None:
     """A new module ``__getattr__`` needs its modules in ``hidden_imports``."""
     lazy: set[str] = set()
     for path in _PACKAGE_DIR.rglob("*.py"):
@@ -99,4 +108,4 @@ def test_only_material_and_matplotlib_import_exports_lazily() -> None:
         tree = ast.parse(path.read_text(encoding="utf-8"))
         if any(isinstance(node, ast.FunctionDef) and node.name == "__getattr__" for node in tree.body):
             lazy.add(module)
-    assert lazy == {"nuiitivet.material", "nuiitivet.matplotlib"}
+    assert lazy == {"nuiitivet", "nuiitivet.material", "nuiitivet.matplotlib"}

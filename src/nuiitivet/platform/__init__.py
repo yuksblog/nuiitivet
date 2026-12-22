@@ -5,19 +5,10 @@ windowing backend.
 """
 
 from .clipboard import Clipboard, get_system_clipboard
-from .file_dialog import (
-    FileDialog,
-    FileDialogBackend,
-    FileDialogError,
-    get_system_file_dialog_backend,
-)
+from .file_dialog import FileDialog, FileDialogBackend, FileDialogError
 from .ime import IMEManager, IMECursorInfo
 from .desktop import Desktop
-from .notification import (
-    NotificationBackend,
-    NotificationError,
-    get_system_notification_backend,
-)
+from .notification import NotificationBackend, NotificationError
 
 __all__ = [
     "Clipboard",
@@ -26,10 +17,8 @@ __all__ = [
     "FileDialog",
     "FileDialogBackend",
     "FileDialogError",
-    "get_system_file_dialog_backend",
     "IMEManager",
     "IMECursorInfo",
     "NotificationBackend",
     "NotificationError",
-    "get_system_notification_backend",
 ]
