@@ -22,9 +22,11 @@ from .font import (
     measure_text_width,
     typeface_from_bytes,
     typeface_from_file,
+    typeface_with_variations,
     get_default_font_fallbacks,
     register_font,
     register_typeface_cache_clearer,
+    registered_typeface,
 )
 from .geometry import (
     make_rect,
@@ -73,9 +75,11 @@ __all__ = [
     "get_typeface",
     "typeface_from_bytes",
     "typeface_from_file",
+    "typeface_with_variations",
     "get_default_font_fallbacks",
     "register_font",
     "register_typeface_cache_clearer",
+    "registered_typeface",
     "make_font",
     "make_text_blob",
     "measure_text_ink_bounds",

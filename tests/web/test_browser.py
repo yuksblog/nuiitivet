@@ -102,6 +102,14 @@ def build_root() -> nv.Widget:
     return nv.TextField(leading_icon="search", disabled=True, key="tinted")
 '''
 
+# The same symbol outlined and filled, through the font's FILL axis.
+_FILL_SCREEN = '''import nuiitivet.material as nv
+
+
+def build_root() -> nv.Widget:
+    return nv.Row([nv.Icon("star", size=48, key="outlined"), nv.Icon("star", size=48, fill=1.0, key="filled")], gap=16)
+'''
+
 # The issue's screen: an on_mount override that starts async loading on the running loop.
 _MOUNT_SCREEN = '''import asyncio
 
@@ -130,6 +138,7 @@ class MountScreen(nv.ComposableWidget):
 _APP = '''import nuiitivet.material as nv
 import parallel_jobs  # noqa: F401
 from dialogs_screen import FileDialogApp
+from fill_screen import build_root as fill_screen
 from hello import ICON, Counter
 from mount_screen import MountScreen
 from server_screen import SearchScreen as ServerScreen
@@ -146,6 +155,7 @@ SCREENS = {
     "dialogs": FileDialogApp,
     "wheel": wheel_screen,
     "tint": tint_screen,
+    "fill": fill_screen,
     "scale": lambda: nv.RasterSurface(width=40, height=40, key="surface"),
     "mount": MountScreen,
 }
@@ -204,6 +214,7 @@ def page_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     (root / "wheel_screen.py").write_text(_WHEEL_SCREEN)
     (root / "shown.py").write_text(_SHOWN)
     (root / "tint_screen.py").write_text(_TINT_SCREEN)
+    (root / "fill_screen.py").write_text(_FILL_SCREEN)
     (root / "mount_screen.py").write_text(_MOUNT_SCREEN)
     (root / "app.py").write_text(_APP)
 
@@ -701,6 +712,39 @@ def _a_disabled_field_tints_its_icon_as_the_desktop_does(app: _Page, tmp_path: P
     assert max(abs(a - b) for a, b in zip(browser, desktop_pixel)) <= 24, (browser, desktop_pixel)
 
 
+_ONE_FONT_COPY = """
+from nuiitivet.material.icon import Icon
+from nuiitivet.rendering.skia import typeface_with_variations
+
+base = Icon("star")._load_typeface()
+half = typeface_with_variations(base, {"FILL": 0.5})
+full = typeface_with_variations(base, {"FILL": 1.0})
+half is not full and half._font_provider() is full._font_provider()
+"""
+
+
+def _dark_pixels(path: Path, rect: list[float]) -> int:
+    pixels = skia.Image.open(str(path)).toarray(colorType=skia.kRGBA_8888_ColorType)
+    x, y, w, h = (int(round(v)) for v in rect)
+    region = pixels[y : y + h, x : x + w, :3].reshape(-1, 3).astype(int)
+    return int((region.sum(axis=1) < 3 * 128).sum())
+
+
+def _a_filled_icon_draws_more_ink_than_the_outlined_one(app: _Page, tmp_path: Path) -> None:
+    app.show("fill", WIDTH, HEIGHT)
+    rect_of = "import json\njson.dumps(_widget({!r}).global_layout_rect)"
+    rects = {key: json.loads(str(app.run(rect_of.format(key)))) for key in ("outlined", "filled")}
+    app.page.screenshot(path=str(tmp_path / "fill-browser.png"))
+
+    # Measured: the filled star darkens about 1.4 times the pixels of the outlined one; the same glyph, 1.0.
+    outlined = _dark_pixels(tmp_path / "fill-browser.png", rects["outlined"])
+    filled = _dark_pixels(tmp_path / "fill-browser.png", rects["filled"])
+    assert outlined > 0 and filled > 1.25 * outlined, (outlined, filled)
+
+    # Every fill of one font draws from the one copy of the font the page loaded for it.
+    assert app.run(_ONE_FONT_COPY) is True
+
+
 def _a_new_device_pixel_ratio_at_the_same_size_lays_the_window_out_again(app: _Page) -> None:
     app.show("scale", WIDTH, HEIGHT)
     app.run(
@@ -785,6 +829,7 @@ def test_the_samples_run_in_a_browser_as_on_the_desktop(
         check("spawned tasks", lambda: _a_task_spawned_from_a_browser_callback_runs_at_once(app))
         check("on_mount override", lambda: _an_on_mount_override_of_the_first_screen_starts_async_work(app))
         check("tinted icon", lambda: _a_disabled_field_tints_its_icon_as_the_desktop_does(app, tmp_path))
+        check("filled icon", lambda: _a_filled_icon_draws_more_ink_than_the_outlined_one(app, tmp_path))
         check(
             "device pixel ratio",
             lambda: _a_new_device_pixel_ratio_at_the_same_size_lays_the_window_out_again(app),

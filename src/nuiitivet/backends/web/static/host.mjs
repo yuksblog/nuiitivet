@@ -201,6 +201,29 @@ export function installHost(CK, canvas, input, fonts) {
       const copy = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
       return CK.Typeface.MakeTypefaceFromData(copy);
     },
+    // A font only a paragraph draws: CanvasKit sets variation axes nowhere else.
+    fontProvider(bytes) {
+      const copy = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+      const provider = CK.TypefaceFontProvider.Make();
+      provider.registerFont(copy, "nv-varied");
+      return provider;
+    },
+    // Text at the axis positions given, its baseline's left end at (x, y) as a text blob's.
+    variedText(c, provider, text, x, y, size, axes, values, paint) {
+      const fontVariations = axes.map((axis, i) => ({ axis, value: values[i] }));
+      const textStyle = new CK.TextStyle({ fontFamilies: ["nv-varied"], fontSize: size, fontVariations });
+      const builder = CK.ParagraphBuilder.MakeFromFontProvider(new CK.ParagraphStyle({ textStyle }), provider);
+      const none = new CK.Paint();
+      none.setColor(CK.TRANSPARENT);
+      builder.pushPaintStyle(textStyle, paint, none);
+      builder.addText(text);
+      const paragraph = builder.build();
+      paragraph.layout(1e6);
+      c.drawParagraph(paragraph, x, y - paragraph.getAlphabeticBaseline());
+      paragraph.delete();
+      builder.delete();
+      none.delete();
+    },
     metrics(f) {
       const metrics = f.getMetrics();
       return [metrics.ascent, metrics.descent, metrics.leading];

@@ -116,7 +116,7 @@ catalog below), not a job for `Container` — its box is layout-only.
 | Need | Widget | Canonical construction |
 | --- | --- | --- |
 | Text (static or bound) | `Text` | `nv.Text("Hi")` / `nv.Text(obs)` |
-| Icon glyph | `Icon` | `nv.Icon("home")` / `nv.Icon(nv.Symbols.home)` |
+| Icon glyph | `Icon` | `nv.Icon("home")` / `nv.Icon(nv.Symbols.home)`; filled: `nv.Icon("star", fill=1.0)` |
 | Picture: PNG/JPEG bytes, or decoded pixels at their own size (camera frame, Pillow image) | `Image` | `nv.Image(png_bytes)`; decoded pixels: `nv.Image(obs)`, and on any thread `obs.value = nv.Raster.rgba(rgba, w, h)` |
 | Pixels drawn by the app, crisp at device size | `RasterSurface` | `nv.RasterSurface.draw(obs, lambda value, w_px, h_px: rgba_bytes)`; a drawing that takes longer than a frame: `nv.RasterSurface.draw_in_thread(obs, fn)`, where `fn` reads only its arguments |
 | matplotlib chart, live, in the theme's colors, taking the mouse (`mpl_connect` works); pan/zoom buttons call `nv.MatplotlibController(fig).pan()` etc. | `MatplotlibFigure` | `nv.MatplotlibFigure.plot(fig, obs, lambda fig, value: line.set_ydata(value))` |

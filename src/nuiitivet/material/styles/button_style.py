@@ -22,6 +22,7 @@ from .button_size import (
     ICON_BUTTON_SIZE_TOKENS,
 )
 from ..theme.color_role import ColorRole
+from .icon_style import clamp_fill
 from nuiitivet.rendering.padding import PaddingLike
 from nuiitivet.theme.types import ColorSpec
 
@@ -79,6 +80,10 @@ class ButtonStyle:
     min_height: Optional[int] = None
     label_font_size: int = 14
     icon_size: int = 20
+    #: How filled the icon is drawn, from 0.0 (outlined) to 1.0 (filled), as
+    #: the icon font's ``FILL`` axis; clamped to that range. The icon toggle
+    #: presets fill the selected state's icon.
+    icon_fill: float = 0.0
 
     # Elevation (for elevated buttons / FAB)
     elevation: int = 0
@@ -86,6 +91,10 @@ class ButtonStyle:
     # State overlay (hover/press)
     overlay_color: Optional[ColorSpec] = None
     overlay_alpha: float = 0.0
+
+    def __post_init__(self) -> None:
+        """Clamp ``icon_fill`` to the ``FILL`` axis range."""
+        object.__setattr__(self, "icon_fill", clamp_fill(self.icon_fill))
 
     def copy_with(self: _ButtonStyleT, **changes) -> _ButtonStyleT:
         """Create a new style instance with specified fields changed.
@@ -397,17 +406,18 @@ class IconButtonStyle:
         )
 
 
-def _icon_selected_shape(style: ButtonStyle, size: ButtonSize) -> ButtonStyle:
-    """Return ``style`` with the selected (square) container shape of ``size``."""
-    return style.copy_with(corner_radius=ICON_BUTTON_SIZE_TOKENS[size]["square_corner_radius"])
+def _icon_selected(style: ButtonStyle, size: ButtonSize) -> ButtonStyle:
+    """Return ``style`` with the selected (square) container shape of ``size`` and a filled icon."""
+    return style.copy_with(corner_radius=ICON_BUTTON_SIZE_TOKENS[size]["square_corner_radius"], icon_fill=1.0)
 
 
 @dataclass(frozen=True)
 class IconToggleButtonStyle:
     """State-paired style for icon toggle button widgets.
 
-    The unselected style keeps the round container, the selected style the
-    square one; the widget morphs between them.
+    The unselected style keeps the round container and an outlined icon, the
+    selected style the square container and a filled icon
+    (:attr:`ButtonStyle.icon_fill`); the widget morphs between them.
 
     Presets: :meth:`standard`, :meth:`filled`, :meth:`outlined`, :meth:`tonal`.
     """
@@ -420,7 +430,7 @@ class IconToggleButtonStyle:
         """Return styles for the standard icon-toggle button variant."""
         base = IconButtonStyle._base(size)
         return cls(
-            selected=_icon_selected_shape(
+            selected=_icon_selected(
                 ButtonStyle(
                     background=ColorRole.SECONDARY_CONTAINER,
                     foreground=ColorRole.ON_SECONDARY_CONTAINER,
@@ -440,7 +450,7 @@ class IconToggleButtonStyle:
         """Return styles for the filled icon-toggle button variant."""
         base = IconButtonStyle._base(size)
         return cls(
-            selected=_icon_selected_shape(IconButtonStyle.filled(size), size),
+            selected=_icon_selected(IconButtonStyle.filled(size), size),
             unselected=ButtonStyle(
                 background=ColorRole.SURFACE_CONTAINER_HIGHEST,
                 foreground=ColorRole.ON_SURFACE_VARIANT,
@@ -458,7 +468,7 @@ class IconToggleButtonStyle:
         t = ICON_BUTTON_SIZE_TOKENS[size]
         base = IconButtonStyle._base(size)
         return cls(
-            selected=_icon_selected_shape(
+            selected=_icon_selected(
                 ButtonStyle(
                     background=ColorRole.INVERSE_SURFACE,
                     foreground=ColorRole.INVERSE_ON_SURFACE,
@@ -479,7 +489,7 @@ class IconToggleButtonStyle:
         """Return styles for the tonal icon-toggle button variant."""
         base = IconButtonStyle._base(size)
         return cls(
-            selected=_icon_selected_shape(
+            selected=_icon_selected(
                 ButtonStyle(
                     background=ColorRole.TERTIARY_CONTAINER,
                     foreground=ColorRole.ON_TERTIARY_CONTAINER,

@@ -29,6 +29,15 @@ def build_root() -> nv.Widget:
                         nv.Icon("favorite", size=40),
                     ],
                 ),
+                nv.Text("Fill (0 / 0.5 / 1)"),
+                nv.Row(
+                    gap=24,
+                    children=[
+                        nv.Icon("favorite", size=32, fill=0.0),
+                        nv.Icon("favorite", size=32, fill=0.5),
+                        nv.Icon("favorite", size=32, fill=1.0),
+                    ],
+                ),
                 nv.Text("Common symbols"),
                 nv.Row(
                     gap=24,
@@ -47,7 +56,7 @@ def build_root() -> nv.Widget:
 
 
 def main(png_path: str = "") -> None:
-    app = nv.App(nv.Window(content=build_root, title="Icon", width=560, height=280))
+    app = nv.App(nv.Window(content=build_root, title="Icon", width=560, height=360))
     if png_path:
         app.render_to_png(png_path)
     else:

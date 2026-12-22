@@ -185,7 +185,8 @@ def build_button_child(
             size_px = int(style.icon_size)
         else:
             size_px = _m3_icon_size_for_height(base_height)
-        icon_widget = Icon(icon, size=size_px, style=IconStyle(color=foreground))
+        icon_fill = style.icon_fill if style is not None else 0.0
+        icon_widget = Icon(icon, size=size_px, style=IconStyle(color=foreground, fill=icon_fill))
     text_widget: Any = None
     if label is not None:
         label_font_size = 14
@@ -241,8 +242,10 @@ def resolve_button_style_params(
     bw = 0.0
     fg = None
     insets: PaddingLike = 0
+    icon_fill = 0.0
 
     if style is not None:
+        icon_fill = style.icon_fill
         bg = style.background
         insets = style.content_insets
         cr = style.corner_radius
@@ -297,6 +300,7 @@ def resolve_button_style_params(
         "hover_opacity": hover_opacity,
         "pressed_opacity": pressed_opacity,
         "drag_opacity": 0.16,
+        "icon_fill": icon_fill,
     }
 
 
@@ -365,6 +369,7 @@ class MaterialButtonBase(InteractiveWidget):
         pressed_opacity: float = 0.12,
         drag_opacity: float = 0.16,
         disabled_opacity: float = 0.38,
+        icon_fill: float = 0.0,
         **kwargs,
     ):
         """Initialize MaterialButtonBase.
@@ -389,6 +394,8 @@ class MaterialButtonBase(InteractiveWidget):
             pressed_opacity: Opacity of the overlay when pressed.
             drag_opacity: Opacity of the overlay when dragged.
             disabled_opacity: Opacity of the content when disabled.
+            icon_fill: How filled the icon is drawn, from 0.0 (outlined) to
+                1.0 (filled).
             **kwargs: Additional arguments passed to the base class.
         """
         # Support old `overlay_color` arg by mapping to `state_layer_color`
@@ -440,6 +447,7 @@ class MaterialButtonBase(InteractiveWidget):
         self._applied_theme_generation: Optional[int] = None
 
         self._init_foreground_targets()
+        self._apply_icon_fill(icon_fill)
         self._update_color_targets(
             background_color=background_color,
             border_color=border_color,
@@ -539,6 +547,18 @@ class MaterialButtonBase(InteractiveWidget):
                 except Exception:
                     continue
 
+    def _apply_icon_fill(self, fill: float) -> None:
+        """Draw the button's icon at ``fill``, keeping the rest of its style."""
+        from nuiitivet.material.icon import Icon
+
+        for widget in self._foreground_targets:
+            if not isinstance(widget, Icon):
+                continue
+            icon_style = widget._style if widget._style is not None else widget.style
+            if icon_style.fill != fill:
+                widget._style = icon_style.copy_with(fill=fill)
+                widget.invalidate()
+
     def _update_color_targets(
         self,
         *,
@@ -611,6 +631,7 @@ class MaterialButtonBase(InteractiveWidget):
         self._HOVER_OPACITY = params["hover_opacity"]
         self._PRESS_OPACITY = params["pressed_opacity"]
         self._DRAG_OPACITY = params["drag_opacity"]
+        self._apply_icon_fill(params["icon_fill"])
 
         self._update_color_targets(
             background_color=params["background_color"],

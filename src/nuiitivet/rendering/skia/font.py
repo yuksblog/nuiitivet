@@ -9,7 +9,7 @@ import logging
 import locale
 import sys
 import weakref
-from typing import Callable, Optional, Tuple
+from typing import Callable, Mapping, Optional, Tuple
 
 from nuiitivet.common.logging_once import debug_once, exception_once
 
@@ -517,6 +517,24 @@ def get_typeface(
     return None
 
 
+def registered_typeface(family: str) -> Optional[object]:
+    """The typeface of a family registered with :func:`register_font`, or ``None``.
+
+    ``None`` too when the family is not registered or its file does not load;
+    no installed font stands in for it.
+    """
+    path = _FONT_REGISTRY.get(family)
+    if path is None:
+        return None
+    try:
+        return typeface_from_file(path)
+    except Exception:
+        exception_once(
+            logger, "registered_typeface_exc", "typeface_from_file failed for registered font (family=%s)", family
+        )
+        return None
+
+
 def _cache_key_for_file(path: str) -> tuple[str, str]:
     return ("file", os.path.abspath(path))
 
@@ -678,6 +696,79 @@ def typeface_from_file(path: str) -> Optional[object]:
         return None
 
 
+def _axis_tag(name: str) -> int:
+    """The OpenType tag of a four-letter axis name, such as ``"FILL"``, as Skia takes it."""
+    return int.from_bytes(name.encode("ascii"), "big")
+
+
+def _variation_axes(typeface: object) -> dict[int, tuple[float, float, float]]:
+    """Each variation axis of ``typeface`` by tag, as ``(min, default, max)``; empty for a static font."""
+    get_params = getattr(typeface, "getVariationDesignParameters", None)
+    if not callable(get_params):
+        return {}
+    try:
+        params = get_params()
+    except Exception:
+        # skia-python raises for a typeface with no axes.
+        return {}
+    return {int(p.tag): (float(p.min), float(getattr(p, "def")), float(p.max)) for p in params or ()}
+
+
+# Typefaces set at a variation position, keyed by the base typeface's id and the
+# position. The value keeps the base alive, so its id is not reused.
+_VARIATION_CACHE: dict[tuple[int, tuple[tuple[str, float], ...]], tuple[object, object]] = {}
+
+
+def typeface_with_variations(typeface: object, axes: Mapping[str, float]) -> object:
+    """Return ``typeface`` set at the given positions of its variation axes (cached).
+
+    ``axes`` maps a four-letter axis name, such as ``"FILL"``, to its position.
+    A position is clamped to the axis range. An axis the typeface lacks is
+    ignored, so a static font comes back unchanged; so does a position at
+    every axis's default.
+
+    Args:
+        typeface: The base typeface, as the font path returns it.
+        axes: The position of each axis to set.
+
+    Returns:
+        The typeface set at ``axes``, or ``typeface`` itself when nothing
+        changes or the binding cannot set the axes.
+    """
+    key = (id(typeface), tuple(sorted((name, float(value)) for name, value in axes.items())))
+    cached = _VARIATION_CACHE.get(key)
+    if cached is not None:
+        return cached[1]
+
+    result = typeface
+    available = _variation_axes(typeface)
+    coordinates: list[tuple[int, float]] = []
+    for name, value in key[1]:
+        tag = _axis_tag(name)
+        if tag not in available:
+            continue
+        low, default, high = available[tag]
+        position = max(low, min(high, value))
+        if position != default:
+            coordinates.append((tag, position))
+
+    skia = get_skia(raise_if_missing=False)
+    if coordinates and skia is not None:
+        try:
+            position_cls = skia.FontArguments.VariationPosition
+            coords = position_cls.Coordinates([position_cls.Coordinate(tag, value) for tag, value in coordinates])
+            args = skia.FontArguments()
+            args.setVariationDesignPosition(position_cls(coords))
+            clone = typeface.makeClone(args)  # type: ignore[attr-defined]
+            if clone is not None:
+                result = clone
+        except Exception:
+            exception_once(logger, "typeface_make_clone_exc", "Typeface.makeClone failed for a variation position")
+
+    _VARIATION_CACHE[key] = (typeface, result)
+    return result
+
+
 def make_font(typeface: Optional[object], size: float) -> Optional[object]:
     """Create a skia.Font.
 
@@ -802,6 +893,7 @@ def _clear_typeface_caches_for_tests() -> None:
     try:
         _TYPEFACE_CACHE.clear()
         _TYPEFACE_DIRECT_CACHE.clear()
+        _VARIATION_CACHE.clear()
         _FONT_REGISTRY.clear()
         _DEFAULT_FALLBACKS_CACHE = None
         _measure_text_width_cached.cache_clear()
