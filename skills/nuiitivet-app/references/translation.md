@@ -146,6 +146,8 @@ a widget, not widgets in their own right.** This kills Flutter's nesting hell.
 | `alignment="baseline"` / `"fill"` (CSS) | not supported — position with `start`/`center`/`end`, size with `width`/`height` |
 | `.map((e) => Widget(e)).toList()` for dynamic lists | `nv.Column.builder(items, lambda item, i: ...)` |
 | `ListView.builder(itemBuilder: ...)` | `nv.Column.builder(...)` / `Row.builder` / `Flow.builder` |
+| `nv.Stack.builder(sel.map(lambda v: [v] if v is not None else []), ...)`: a list of zero or one item | `nv.Slot(sel, lambda v: Panel(v) if v is not None else None)` |
+| `AnimatedSwitcher(child: ...)` (Flutter) / `AnimatedContent` / `Crossfade` (Compose) | `nv.Slot(obs, builder, transition=nv.FadeIn())`; pages that keep their state: `nv.Deck(index=obs, children=[...], transition=nv.FadeIn())` |
 | `ExpansionTile(title: ..., children: [...])` (Flutter) | `nv.ExpandableListItem("More", [nv.ListItem("Bell")], expanded=obs)` inside `nv.ListGroup([...])` |
 | `ListTile(leading: ..., title: ..., subtitle: ..., trailing: ...)` (Flutter) | `nv.ListItem("Wi-Fi", supporting_text="Home", leading_icon="wifi", trailing_icon="chevron_right", on_click=fn)` inside `nv.ListGroup([...])` |
 | `ListTile(selected: ...)` (Flutter) / `ListItem(selected = ...)` (Compose) for the row a detail pane shows | no `selected` on `nv.ListItem`: the list holds it, `nv.ListGroup([nv.ListItem("Crop", value="crop")], selection=nv.SingleSelection(obs, control=None))` |

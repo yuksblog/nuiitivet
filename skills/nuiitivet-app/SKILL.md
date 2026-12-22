@@ -101,7 +101,8 @@ All widgets hang off `nv`. This is the working set; every symbol is importable a
 | Single-child layout box (sizing, padding, alignment) | `Container` | `nv.Container(child, width=200, padding=16)` |
 | Overlapping layers | `Stack` | `nv.Stack([base, floating])` |
 | Wrapping / flowing children | `Flow` / `UniformFlow` | `nv.UniformFlow.builder(items, fn, columns=3)` |
-| Switch the visible child by index (tabs, bottom-nav content, wizard steps) | `Deck` | `nv.Deck(index=obs, children=[PageA(), PageB()])` |
+| Switch the visible child by index (tabs, bottom-nav content, wizard steps); every page stays mounted | `Deck` | `nv.Deck(index=obs, children=[PageA(), PageB()])`; animated: `transition=nv.FadeIn()` |
+| Build the one child for a State's value, or none (the panel of the selected item, a message only while there is one) | `Slot` | `nv.Slot(obs, lambda v: Panel(v) if v is not None else None)`; animated: `transition=nv.FadeIn()` |
 | Scroll a region | `VerticalScrollable` / `HorizontalScrollable` | `nv.VerticalScrollable(nv.Column([...]))` |
 | Override one child's cross-axis position | `CrossAligned` | `nv.CrossAligned(child, "center")` |
 | Rule / separator | `HorizontalDivider` / `VerticalDivider` | `nv.HorizontalDivider()` |

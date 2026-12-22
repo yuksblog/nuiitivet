@@ -117,6 +117,101 @@ progress indicator or a `RasterSurface` on a page you left pauses, and goes
 on when you select the page again. A task or a timer of your own keeps
 running.
 
+### Transition
+
+Pass `transition=` to animate the switch. The page you select enters with
+it, and the page you leave plays it in reverse:
+
+```python
+body = nv.Deck(
+    index=current_index,
+    transition=nv.FadeIn(duration=0.2),
+    width="wt",
+    height="wt",
+    children=[...],
+)
+```
+
+Select the page you left before it is gone, and it turns back from where
+it was. With no `width` or `height`, what sits below the Deck moves only
+once the exit ends.
+
+`transition_out=` gives the exit a transition of its own. A page cut off
+part-way goes on from where it is: a page sliding out to the left that
+you select again slides back in from the left, and a page still coming in
+when you select the next one leaves the way `transition_out=` says.
+
+> Pass `transition_out=nv.FadeIn(duration=0.1)` for a quicker fade out,
+> not `nv.FadeOut()`. `nv.FadeOut()` plays the wrong way round: the page
+> appears as it leaves.
+
+## Slot (One Child from a Value)
+
+A `Slot` shows the widget your builder makes from a `State`'s value: the
+settings panel of the selected file, a message that is there only while
+there is one. Each time `selected` changes, your lambda builds the new
+panel. Return `None`, and the Slot shows nothing:
+
+```python
+import nuiitivet.material as nv
+
+selected: nv.State[str | None] = nv.State("photo.png")
+
+panel = nv.Slot(
+    selected,
+    lambda name: settings_panel(name) if name is not None else None,  # your panel for the file
+    width="wt",
+)
+```
+
+![Slot example](../../assets/layout_extras_slot.png)
+
+Your builder gets `None` too; that is what the `if name is not None` is
+for. Select an item equal to the last one, such as a dataclass with the
+same fields, and the panel built for the first stays. To build a panel
+per item, pass a State of the item's identity, such as
+`selected.map(lambda item: item.id)`; the builder then looks the item up
+by its id.
+
+A panel you come back to is built afresh: text typed into it, its scroll
+position, a ticked checkbox are gone. A `Deck` keeps them.
+
+The full sample is `samples/layout/extras/slot_demo.py`.
+
+### Size
+
+An error message under a button pushes what is below it down while there
+is a message, and takes no room once it is `None`:
+
+```python
+error: nv.State[str | None] = nv.State("Could not reach the server.")
+
+nv.Slot(
+    error,
+    lambda text: nv.Text(text, style=nv.TextStyle(color=nv.ColorRole.ERROR)) if text is not None else None,
+)
+```
+
+![Slot message example](../../assets/layout_extras_slot_message.png)
+
+In a `Column` with `gap=`, an empty Slot still leaves two gaps where the
+message was. The sample is `samples/layout/extras/slot_message_demo.py`.
+
+### Transition
+
+`transition=` and `transition_out=` work as on a [Deck](#transition). Unlike a Deck page,
+switch back before the old panel has gone, and both show: the old one still
+fading out under a new one fading in.
+
+### Slot, Deck, visible() or builder()
+
+| You want to | Use |
+| --- | --- |
+| Show the child built for a value, or nothing | `Slot` |
+| Switch between pages that keep what was typed into them | `Deck` |
+| Hide a widget and keep its room | `visible()` |
+| Show one widget per item of a list | `Column.builder()` and the other `builder()`s |
+
 ## Flow (Wrap Layout)
 
 Arranges elements from left to right and automatically wraps to the next line when exceeding the parent width.

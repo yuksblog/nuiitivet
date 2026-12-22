@@ -47,13 +47,17 @@ from typing import TYPE_CHECKING, List, Optional, Tuple, Union
 from nuiitivet.animation.animatable import Animatable
 from nuiitivet.animation.transition_definition import TransitionDefinition
 from nuiitivet.animation.transition_pattern import TransitionVisuals
-from nuiitivet.common.contained import report_contained
-from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
+from nuiitivet.common.logging_once import exception_once
+from nuiitivet.layout.child_transition import (
+    contain_child_paint,
+    displaces,
+    has_visual_effect,
+    paint_with_visuals,
+    resolve_visuals,
+    visual_outsets,
+)
 from nuiitivet.observable import StateBase
 from nuiitivet.observable.computed import ComputedState
-from nuiitivet.rendering.skia.color import save_opacity_layer
-from nuiitivet.rendering.visual_bounds import transformed_outsets
-from nuiitivet.widgeting.paint_reach import subtree_paint_bounds
 from nuiitivet.widgeting.modifier import Modifier, ModifierElement
 from nuiitivet.widgeting.shown import shown_children_changed
 from nuiitivet.widgeting.widget import Widget
@@ -221,15 +225,7 @@ class _AnimatedVisibleBox(Widget):
         return None
 
     def _resolve_visuals(self) -> Optional[TransitionVisuals]:
-        try:
-            return self._active_transition.pattern.resolve(self._progress)
-        except Exception:
-            exception_once(
-                logger,
-                "visible_resolve_visuals_exc",
-                "TransitionPattern.resolve raised in _AnimatedVisibleBox",
-            )
-            return None
+        return resolve_visuals(self._active_transition, self._progress)
 
     def preferred_size(
         self,
@@ -270,20 +266,11 @@ class _AnimatedVisibleBox(Widget):
         child = self._child()
         inner = child.paint_outsets() if child is not None else (0, 0, 0, 0)
         visuals = self._resolve_visuals()
-        if visuals is None or not _has_visual_effect(visuals):
+        if visuals is None:
             return inner
         rect = self.layout_rect
         width, height = (rect[2], rect[3]) if rect is not None else (0, 0)
-        return transformed_outsets(
-            width,
-            height,
-            translate=_translation(visuals, width, height),
-            scale=(
-                visuals.scale_x if visuals.scale_x is not None else 1.0,
-                visuals.scale_y if visuals.scale_y is not None else 1.0,
-            ),
-            outsets=inner,
-        )
+        return visual_outsets(visuals, width, height, inner)
 
     def _drawn_outsets(self) -> Optional[Tuple[int, int, int, int]]:
         visuals = self._resolve_visuals()
@@ -291,11 +278,7 @@ class _AnimatedVisibleBox(Widget):
             return super()._drawn_outsets()
         rect = self.layout_rect
         width, height = (rect[2], rect[3]) if rect is not None else (0, 0)
-        scale = (
-            visuals.scale_x if visuals.scale_x is not None else 1.0,
-            visuals.scale_y if visuals.scale_y is not None else 1.0,
-        )
-        if scale != (1.0, 1.0) or _translation(visuals, width, height) != (0.0, 0.0):
+        if displaces(visuals, width, height):
             return None
         return super()._drawn_outsets()
 
@@ -308,96 +291,16 @@ class _AnimatedVisibleBox(Widget):
             return
 
         visuals = self._resolve_visuals()
-        if visuals is None or canvas is None or not _has_visual_effect(visuals):
+        if visuals is None or canvas is None or not has_visual_effect(visuals):
             try:
                 child.set_last_rect(x, y, width, height)
                 if hints:
                     child._give_paint_hints(hints)
                 child.paint(canvas, x, y, width, height)
             except Exception as exc:
-                _contain_child_paint(exc, child)
+                contain_child_paint(exc, child)
             return
-
-        op = _clamp_unit(visuals.opacity) if visuals.opacity is not None else 1.0
-        sx = visuals.scale_x if visuals.scale_x is not None else 1.0
-        sy = visuals.scale_y if visuals.scale_y is not None else 1.0
-        tx, ty = _translation(visuals, width, height)
-
-        layer_saved = False
-        try:
-            canvas.save()
-            if tx != 0.0 or ty != 0.0:
-                canvas.translate(tx, ty)
-            if sx != 1.0 or sy != 1.0:
-                cx = float(x) + float(width) / 2.0
-                cy = float(y) + float(height) / 2.0
-                canvas.translate(cx, cy)
-                canvas.scale(sx, sy)
-                canvas.translate(-cx, -cy)
-
-            if op < 1.0:
-                # Saved under the transform, the layer covers the child's rect and overflow wherever they land.
-                try:
-                    bounds = subtree_paint_bounds(child, x, y, width, height)
-                    layer_saved = save_opacity_layer(canvas, op, bounds)
-                except Exception:
-                    exception_once(
-                        logger,
-                        "visible_opacity_layer_exc",
-                        "_AnimatedVisibleBox failed to apply opacity layer",
-                    )
-
-            child.set_last_rect(x, y, width, height)
-            child.paint(canvas, x, y, width, height)
-        except Exception as exc:
-            _contain_child_paint(exc, child)
-        finally:
-            try:
-                if layer_saved:
-                    canvas.restore()
-                canvas.restore()
-            except Exception:
-                exception_once(
-                    logger,
-                    "visible_restore_exc",
-                    "_AnimatedVisibleBox canvas.restore failed",
-                )
-
-
-def _contain_child_paint(exc: Exception, child: Widget) -> None:
-    owner = type(child).__name__
-    exception_once_per_exc(logger, f"visible_paint_exc:{owner}", "Child paint raised (child=%s)", owner)
-    report_contained(exc, owner=owner, site="paint()")
-
-
-def _clamp_unit(value: float) -> float:
-    return max(0.0, min(1.0, float(value)))
-
-
-def _translation(visuals: TransitionVisuals, width: float, height: float) -> Tuple[float, float]:
-    """Total ``(dx, dy)`` of a transition step: absolute plus size-relative."""
-    tx = visuals.translate_x if visuals.translate_x is not None else 0.0
-    ty = visuals.translate_y if visuals.translate_y is not None else 0.0
-    if visuals.translate_x_fraction is not None:
-        tx += visuals.translate_x_fraction * float(width)
-    if visuals.translate_y_fraction is not None:
-        ty += visuals.translate_y_fraction * float(height)
-    return (tx, ty)
-
-
-def _has_visual_effect(visuals: TransitionVisuals) -> bool:
-    return any(
-        v is not None
-        for v in (
-            visuals.opacity,
-            visuals.scale_x,
-            visuals.scale_y,
-            visuals.translate_x,
-            visuals.translate_y,
-            visuals.translate_x_fraction,
-            visuals.translate_y_fraction,
-        )
-    )
+        paint_with_visuals(child, visuals, canvas, x, y, width, height)
 
 
 def _hidden_state(

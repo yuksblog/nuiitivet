@@ -45,7 +45,7 @@ skia: Any = _skia_stubbed
 
 # ``nuiitivet.modifiers`` re-exports functions under both module names.
 transform = importlib.import_module("nuiitivet.modifiers.transform")
-visible = importlib.import_module("nuiitivet.modifiers.visible")
+child_transition = importlib.import_module("nuiitivet.layout.child_transition")
 
 
 @pytest.fixture(autouse=True)
@@ -199,7 +199,7 @@ def test_a_visible_transition_keeps_the_shadow(monkeypatch: pytest.MonkeyPatch) 
     )
     box = _AnimatedVisibleBox(_shadowed(), condition=False, transition=transition)
     box._progress = 0.5
-    _assert_same_pixels(monkeypatch, visible, box, _paint_laid_out(box, 80, 60))
+    _assert_same_pixels(monkeypatch, child_transition, box, _paint_laid_out(box, 80, 60))
 
 
 def test_a_navigation_page_fading_in_keeps_its_shadow(monkeypatch: pytest.MonkeyPatch) -> None:

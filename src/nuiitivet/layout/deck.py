@@ -1,14 +1,17 @@
 """Deck layout: display only one child at a time."""
 
+from nuiitivet.common.back_reference import weak_method_call
 from nuiitivet.widgeting.paint_replay import replay_safe
 from nuiitivet.widgeting.shown import shown_children_changed
 from nuiitivet.widgeting.unlaid_child import warn_child_without_rect
 import weakref
 from typing import List, Optional, Sequence, Tuple, Union
 
+from ..animation.transition_definition import TransitionDefinition
 from ..widgeting.widget import Widget
 from ..rendering.sizing import SizingLike
 from ..observable.protocols import StateBase
+from .child_transition import ChildTransitions, paint_with_visuals
 from .measure import preferred_size as measure_preferred_size
 from .layout_utils import expand_layout_children, layout_child_if_needed, paint_pending_child
 
@@ -19,6 +22,11 @@ class Deck(Widget):
     All children remain mounted (state preserved), but only the selected
     child is visible and rendered. A looping indicator and a
     ``RasterSurface`` on another page pause until it is selected.
+
+    With a ``transition``, the page left keeps showing while it leaves, and
+    the Deck is as large as the larger of the two until it has left.
+    Pointer input and Tab reach only the selected page from the moment the
+    index changes.
 
     Usage:
         Deck(children=[HomeTab(), SearchTab(), ProfileTab()], index=0)
@@ -35,6 +43,8 @@ class Deck(Widget):
         children: Optional[Sequence[Widget]] = None,
         index: Union[int, StateBase[int]] = 0,
         *,
+        transition: Optional[TransitionDefinition] = None,
+        transition_out: Optional[TransitionDefinition] = None,
         width: SizingLike = None,
         height: SizingLike = None,
         padding: Union[int, Tuple[int, int], Tuple[int, int, int, int]] = 0,
@@ -47,6 +57,16 @@ class Deck(Widget):
             index: The index of the child to display. Can be an integer or any
                 readable State of int — a plain ``State[int]`` or a derived
                 one (e.g. ``some_state.map(...)``). Defaults to 0.
+            transition: The transition the selected page enters with, while
+                the page left plays it in reverse. A page whose transition
+                is cut short by another change goes on from where it is
+                drawn: selected again, it comes back as ``transition``
+                says; passed by, it leaves as ``transition_out`` says. The
+                switch is immediate when omitted.
+            transition_out: The transition the page left leaves with, in place
+                of ``transition`` in reverse. Its progress runs from 1 to 0, so
+                its pattern is written from hidden to shown, as
+                ``transition``'s is. Has no effect without ``transition``.
             width: The preferred width of the container. Defaults to None.
             height: The preferred height of the container. Defaults to None.
             padding: Padding to apply around the visible child. Defaults to 0.
@@ -68,8 +88,18 @@ class Deck(Widget):
             self._current_index = index.value
         else:
             self._current_index = self._clamped(int(index))
-        # The page last told as the one shown.
-        self._told_page: "Optional[weakref.ref[Widget]]" = None
+        # The pages last told as the ones shown.
+        self._told_pages: "List[weakref.ref[Widget]]" = []
+        self._transitions: Optional[ChildTransitions] = (
+            ChildTransitions(
+                transition,
+                transition_out,
+                on_step=weak_method_call(self._transition_stepped),
+                on_settled=weak_method_call(self._transition_settled),
+            )
+            if transition is not None
+            else None
+        )
 
     def on_mount(self) -> None:
         """Follow the index State while this Deck is mounted; read it again at each mount."""
@@ -80,22 +110,55 @@ class Deck(Widget):
         # The index may have moved while this Deck was out of the tree.
         self._on_index_changed(self._index_state.value)
 
+    def on_unmount(self) -> None:
+        """End every page's transition where it was going."""
+        if self._transitions is not None:
+            self._transitions.land()
+        super().on_unmount()
+
     def _on_index_changed(self, new_index: int) -> None:
         """Handle State index changes."""
-        old_index = self._current_index
-        self._current_index = new_index
-        if old_index != self._current_index:
-            self._tell_shown_page()
-            self.mark_needs_layout()
+        self._select(new_index)
 
-    def _tell_shown_page(self) -> None:
-        """Say so when the page shown is another than the one told last."""
-        shown = self._shown_children()
-        page = shown[0] if shown else None
-        told = self._told_page() if self._told_page is not None else None
-        if page is told:
+    def _select(self, index: int) -> None:
+        children = expand_layout_children(self.children_snapshot())
+        old_page = self._selected(children)
+        old_index = self._current_index
+        self._current_index = index
+        if old_index == self._current_index:
             return
-        self._told_page = weakref.ref(page) if page is not None else None
+        new_page = self._selected(children)
+        transitions = self._transitions
+        if transitions is not None and new_page is not old_page and self._mounted and not self._mounting:
+            # A page that is not moving is shown at 1 or hidden at 0.
+            if old_page is not None:
+                transitions.hide(old_page, 1.0)
+            if new_page is not None:
+                transitions.show(new_page, 0.0)
+        self._tell_shown_pages()
+        self.mark_needs_layout()
+        self.invalidate()
+
+    def _transition_stepped(self) -> None:
+        transitions = self._transitions
+        if transitions is not None and transitions.displaced():
+            self._paint_outsets_changed()
+        self.invalidate()
+
+    def _transition_settled(self, _page: Widget, _shown: bool) -> None:
+        # A page that has left no longer counts towards the size.
+        self._tell_shown_pages()
+        self._paint_outsets_changed()
+        self.mark_needs_layout()
+        self.invalidate()
+
+    def _tell_shown_pages(self) -> None:
+        """Say so when the pages shown are others than the ones told last."""
+        shown = self._shown_children()
+        told = [ref() for ref in self._told_pages]
+        if len(shown) == len(told) and all(a is b for a, b in zip(shown, told)):
+            return
+        self._told_pages = [weakref.ref(page) for page in shown]
         shown_children_changed()
 
     def _clamped(self, index: int) -> int:
@@ -106,6 +169,13 @@ class Deck(Widget):
     def _selected(self, children: Sequence[Widget]) -> Optional[Widget]:
         """The selected one of the expanded *children*; ``None`` with none."""
         return children[max(0, min(self._current_index, len(children) - 1))] if children else None
+
+    def _leaving(self, children: Sequence[Widget], selected: Optional[Widget]) -> List[Widget]:
+        """The pages of the expanded *children* still leaving, in the order they started to."""
+        if self._transitions is None:
+            return []
+        present = {id(child) for child in children}
+        return [page for page in self._transitions.leaving() if id(page) in present and page is not selected]
 
     @property
     def current_index(self) -> int:
@@ -125,31 +195,31 @@ class Deck(Widget):
         """Set the selected child index (for non-State usage)."""
         if self._index_state is not None:
             raise ValueError("Cannot set_index when using State index")
-        old_index = self._current_index
-        self._current_index = self._clamped(index)
-        if old_index != self._current_index:
-            self._tell_shown_page()
-            self.mark_needs_layout()
+        self._select(self._clamped(index))
 
     def focus_traversal_children(self) -> List[Widget]:
-        """Return only the selected page, so Tab skips the pages behind it."""
-        return self._shown_children()
+        """Return only the selected page, so Tab skips the pages behind it and a page leaving."""
+        selected = self._selected(expand_layout_children(self.children_snapshot()))
+        return [] if selected is None else [selected]
 
     def _shown_children(self) -> List[Widget]:
-        """The selected page.
+        """The selected page, and each page still leaving.
 
         The index addresses the **post-expansion** list — the same list
         ``paint`` and ``hit_test`` work on — so it is resolved on every call and
         stays correct when a ``ForEach`` child changes its item count.
         """
-        selected = self._selected(expand_layout_children(self.children_snapshot()))
-        return [] if selected is None else [selected]
+        children = expand_layout_children(self.children_snapshot())
+        selected = self._selected(children)
+        if selected is None:
+            return []
+        return self._leaving(children, selected) + [selected]
 
     def preferred_size(self, max_width: Optional[int] = None, max_height: Optional[int] = None) -> Tuple[int, int]:
-        # Get size from currently selected child
-        selected_child = self._selected(expand_layout_children(self.children_snapshot()))
-        if selected_child is None:
-            pad_left, pad_top, pad_right, pad_bottom = self.padding
+        # The selected page's size, or the larger of it and each page still leaving.
+        shown = self._shown_children()
+        pad_left, pad_top, pad_right, pad_bottom = self.padding
+        if not shown:
             width = pad_left + pad_right
             height = pad_top + pad_bottom
             if max_width is not None and self.width_sizing.kind != "fixed":
@@ -158,7 +228,6 @@ class Deck(Widget):
                 height = min(height, int(max_height))
             return (width, height)
 
-        pad_left, pad_top, pad_right, pad_bottom = self.padding
         child_max_w: Optional[int] = None
         child_max_h: Optional[int] = None
         if max_width is not None:
@@ -169,10 +238,14 @@ class Deck(Widget):
             child_max_h = max(0, int(max_height) - int(pad_top) - int(pad_bottom))
         elif self.height_sizing.kind == "fixed":
             child_max_h = max(0, int(self.height_sizing.value) - int(pad_top) - int(pad_bottom))
-        child_w, child_h = measure_preferred_size(selected_child, max_width=child_max_w, max_height=child_max_h)
+        child_w = child_h = 0
+        for page in shown:
+            page_w, page_h = measure_preferred_size(page, max_width=child_max_w, max_height=child_max_h)
+            child_w = max(child_w, int(page_w))
+            child_h = max(child_h, int(page_h))
 
-        width = int(child_w) + int(pad_left) + int(pad_right)
-        height = int(child_h) + int(pad_top) + int(pad_bottom)
+        width = child_w + int(pad_left) + int(pad_right)
+        height = child_h + int(pad_top) + int(pad_bottom)
 
         w_dim = self.width_sizing
         h_dim = self.height_sizing
@@ -193,7 +266,7 @@ class Deck(Widget):
         super().layout(width, height)
         children = expand_layout_children(self.children_snapshot())
         # The page at the index changes with the children too, such as when a ForEach drops an item.
-        self._tell_shown_page()
+        self._tell_shown_pages()
         if not children:
             return
 
@@ -212,17 +285,38 @@ class Deck(Widget):
             # A page left pending needs its rect to be laid out by a later frame.
             child.set_layout_rect(pad_left, pad_top, available_w, available_h)
 
+    def paint_outsets(self) -> Tuple[int, int, int, int]:
+        transitions = self._transitions
+        rect = self.layout_rect
+        if transitions is None or rect is None:
+            return super().paint_outsets()
+        return transitions.outsets(rect[2], rect[3])
+
+    def _drawn_outsets(self) -> Optional[Tuple[int, int, int, int]]:
+        if self._transitions is not None and self._transitions.displaced():
+            return None
+        return super()._drawn_outsets()
+
     @replay_safe
     def paint(self, canvas, x: int, y: int, width: int, height: int) -> None:
-        """Paint only the selected child."""
-        selected_child = self._selected(expand_layout_children(self.children_snapshot()))
+        """Paint each page still leaving, then the selected page over them."""
+        children = expand_layout_children(self.children_snapshot())
+        selected_child = self._selected(children)
         if selected_child is None:
             return
+        leaving = self._leaving(children, selected_child)
+        if leaving:
+            # Several pages share the clip this paint lies inside.
+            self._take_paint_hints()
+        for page in leaving:
+            self._paint_page(page, canvas, x, y)
+        self._paint_page(selected_child, canvas, x, y)
 
-        rect = selected_child.layout_rect
+    def _paint_page(self, page: Widget, canvas, x: int, y: int) -> None:
+        rect = page.layout_rect
         if rect is None:
             if __debug__:
-                warn_child_without_rect(selected_child)
+                warn_child_without_rect(page)
             self._take_paint_hints()
             return
 
@@ -230,14 +324,19 @@ class Deck(Widget):
         abs_x = x + rel_x
         abs_y = y + rel_y
 
-        if selected_child._layout_pending:
+        visuals = self._transitions.visuals(page) if self._transitions is not None else None
+        if visuals is not None and canvas is not None:
+            self._take_paint_hints()
+            paint_with_visuals(page, visuals, canvas, abs_x, abs_y, w, h)
+            return
+        if page._layout_pending:
             # Its last layout may reach beyond the clip this paint lies inside.
             self._take_paint_hints()
-            paint_pending_child(selected_child, canvas, abs_x, abs_y, w, h)
+            paint_pending_child(page, canvas, abs_x, abs_y, w, h)
             return
-        selected_child.set_last_rect(abs_x, abs_y, w, h)
-        self._pass_paint_hints(selected_child)
-        selected_child.paint(canvas, abs_x, abs_y, w, h)
+        page.set_last_rect(abs_x, abs_y, w, h)
+        self._pass_paint_hints(page)
+        page.paint(canvas, abs_x, abs_y, w, h)
 
     def hit_test(self, x: int, y: int):
         """Only allow hit testing on the selected child.

@@ -297,6 +297,13 @@ RULES: list[tuple[re.Pattern[str], str, str]] = [
     (re.compile(r"\bIndexedStack\b|\bBottomNavigationBar\b"), "Flutter",
      "No IndexedStack / BottomNavigationBar: switch children with nv.Deck(index=obs, "
      "children=[...]); left-hand nav is nv.NavigationRail."),
+    (re.compile(r"\bAnimatedSwitcher\b|\bAnimatedContent\b|\bCrossfade\s*\("), "Flutter/Compose",
+     "The child built for a value, animated as it changes: nv.Slot(obs, lambda v: Panel(v) if v is not None "
+     "else None, transition=nv.FadeIn()). Pages that keep their state: nv.Deck(index=obs, children=[...], "
+     "transition=nv.FadeIn())."),
+    (re.compile(r"lambda\s+(\w+)\s*:\s*\[\s*\1\s*\]\s+if\b[^\n]*\belse\s+\[\s*\]"), "Nuiitivet",
+     "A list of zero or one item fed to X.builder: build the one child with nv.Slot(obs, "
+     "lambda v: Panel(v) if v is not None else None)."),
 ]
 
 
