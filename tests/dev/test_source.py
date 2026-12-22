@@ -676,3 +676,87 @@ def test_a_classmethod_factory_on_the_widgets_own_class_is_part_of_its_construct
 
     assert frame is not None
     assert frame.function == "test_a_classmethod_factory_on_the_widgets_own_class_is_part_of_its_construction"
+
+
+# --- edits since the capture ---------------------------------------------------
+
+
+def _this_file() -> str:
+    with open(__file__, encoding="utf-8") as handle:
+        return handle.read()
+
+
+def test_a_site_is_read_through_an_edit_that_shifts_its_line(recording: None) -> None:
+    node = Text("AAA")
+    line = _line_above()
+    text = _this_file()
+
+    source.record_edit(source.site_of(node)[0].file, text, "# one\n# two\n" + text)
+
+    assert source.site_of(node)[0].line == line + 2
+
+
+def test_an_edit_of_another_file_leaves_a_site_alone(recording: None) -> None:
+    node = Text("AAA")
+    line = _line_above()
+
+    source.record_edit(str(Path(__file__).with_name("elsewhere.py")), "a = 1\n", "b = 0\na = 1\n")
+
+    assert source.site_of(node)[0].line == line
+
+
+def test_a_frame_on_a_line_the_edit_replaced_is_dropped(recording: None) -> None:
+    node = Text("AAA")
+    line = _line_above()
+    lines = _this_file().splitlines(keepends=True)
+    edited = "".join(lines[: line - 1] + ["    node = Text('BBB')\n"] + lines[line:])
+
+    source.record_edit(source.site_of(node)[0].file, "".join(lines), edited)
+
+    assert line not in [frame.line for frame in source.site_of(node)]
+
+
+def test_a_form_feed_inside_a_line_is_no_line_end(recording: None) -> None:
+    # page break
+    node = Text("AAA")
+    line = _line_above()
+    text = _this_file()
+    marker = "# page" + " break"
+    old = text.replace(marker, "# page\x0cbreak", 1)
+
+    source.record_edit(source.site_of(node)[0].file, old, "# one\n" + text)
+
+    assert source.site_of(node)[0].line == line + 1
+
+
+def test_unknown_old_text_loses_every_line_of_the_file(recording: None) -> None:
+    node = Text("AAA")
+
+    source.record_edit(source.site_of(node)[0].file, None, _this_file())
+
+    assert source.site_of(node) == ()
+
+
+def test_a_site_older_than_the_edits_kept_loses_its_frames_in_their_file(
+    recording: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(source, "_MAX_EDITS", 2)
+    node = Text("AAA")
+    file = source.site_of(node)[0].file
+    text = _this_file()
+
+    for _ in range(3):
+        source.record_edit(file, text, text)
+
+    assert source.site_of(node) == ()
+    assert len(source._edits) == 2
+
+
+def test_uninstall_forgets_the_edits() -> None:
+    source.install(Path(__file__).parent)
+    try:
+        source.record_edit(os.path.abspath(__file__), "a = 1\n", "b = 0\na = 1\n")
+    finally:
+        source.uninstall()
+
+    assert source._edits == []

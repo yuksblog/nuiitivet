@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Dict, List, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Dict, List, Optional, Sequence, Tuple, TypeVar
 
 from nuiitivet.common.logging_once import exception_once
 from nuiitivet.input.shortcut import ShortcutBinding, ShortcutScope
@@ -92,7 +92,7 @@ class MenuBarWidget(ComposableWidget):
         for index, item in enumerate(self._items):
             if item.is_separator:
                 continue
-            top = _MenuBarTopItem(self, index, item, self._palette, self._style)
+            top = _shows(_MenuBarTopItem(self, index, item, self._palette, self._style), item)
             self._top_widgets[index] = top
             children.append(top)
         if not children:
@@ -508,7 +508,7 @@ class MenuBarWidget(ComposableWidget):
                         trailing_text=item.shortcut.display if item.shortcut is not None else None,
                     )
                 )
-            self._shown_entries[entries[-1]] = item
+            self._shown_entries[_shows(entries[-1], item)] = item
         return entries
 
     def _make_popup_activate(self, item: MenuEntry):
@@ -531,6 +531,21 @@ class MenuBarWidget(ComposableWidget):
             corner_radius=self._style.popup_corner_radius,
             min_width=self._style.popup_min_width,
         )
+
+
+_W = TypeVar("_W", bound=Widget)
+
+
+def _shows(widget: _W, entry: MenuEntry) -> _W:
+    """``widget``, given the construction site the dev runner recorded on ``entry``, the entry it shows.
+
+    A jump from the widget then opens the ``MenuEntry(...)`` call. Nothing is
+    copied when no site was recorded.
+    """
+    site = getattr(entry, "_source_site", None)
+    if site is not None:
+        setattr(widget, "_source_site", site)
+    return widget
 
 
 def _place_of(entry: MenuEntry, index: int, entries: Sequence[MenuEntry]) -> Optional[int]:
