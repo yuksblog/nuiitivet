@@ -13,6 +13,7 @@ import pytest
 import nuiitivet.material as nv
 from nuiitivet.common.logging_once import _clear_log_once_keys_for_tests
 from nuiitivet.layout.column import Column
+from nuiitivet.observable.batching import batch
 from nuiitivet.observable.topic import Topic
 from nuiitivet.observable.value import State
 from nuiitivet.testing import HarnessClock, SubscriptionLeakError, mount
@@ -181,7 +182,7 @@ def test_a_batch_does_not_defer_a_publish() -> None:
     recorder = _Recorder()
     topic.subscribe(recorder.record)
 
-    with nv.batch():
+    with batch():
         topic.publish(1)
         assert recorder.seen == [1]
 

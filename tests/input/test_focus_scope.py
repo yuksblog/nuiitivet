@@ -6,17 +6,17 @@ from nuiitivet.input.pointer import PointerEventType
 from nuiitivet.layout.column import Column
 from nuiitivet.layout.container import Container
 from nuiitivet.layout.row import Row
-from nuiitivet.material import Checkbox, Menu, MenuItem, SubMenuItem
 from nuiitivet.material.button_group import (
     ConnectedButtonGroup,
     GroupButton,
     GroupToggleButton,
     StandardButtonGroup,
 )
+from nuiitivet.material.menu import Menu, MenuItem, SubMenuItem
 from nuiitivet.material.navigation_rail import NavigationRail, RailItem
-from nuiitivet.material.selection_controls import RadioButton
+from nuiitivet.material.selection_controls import Checkbox, RadioButton
 from nuiitivet.material.slider import HorizontalRangeSlider, HorizontalSlider
-from nuiitivet.observable import State
+from nuiitivet.observable.value import State
 from nuiitivet.runtime.app import App
 from nuiitivet.runtime.window import Window
 from nuiitivet.widgets.clickable import Clickable

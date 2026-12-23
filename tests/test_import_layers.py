@@ -18,7 +18,9 @@ into them would close the same cycle.
 
 The containers, the item providers and the scrolling sit below the window
 and every design system, which import them: an import of the runtime, a
-backend or a design system into them would close a cycle.
+backend or a design system into them would close a cycle. A container may
+import the runtime inside a function, which runs after both are loaded:
+``Scrollable.layout`` asks it whether it runs on the UI thread.
 
 The modifiers wrap widgets and serve every design system: a package below
 them that imports them, or a design system's package they import, closes a
@@ -130,6 +132,11 @@ FORBIDDEN: list[tuple[str, str]] = [
     ("common/call_probe.py", "dev"),
 ]
 
+# (importing package or module, imported package), for the imports at module top level only
+FORBIDDEN_AT_TOP_LEVEL: list[tuple[str, str]] = [
+    ("layout", "runtime"),
+]
+
 # (importing package, the framework packages it may import besides itself)
 _EDITS = frozenset({"input/codes.py", "common"})
 
@@ -152,10 +159,24 @@ def _sources(importer: str) -> list[Path]:
     return [path] if path.is_file() else sorted(path.rglob("*.py"))
 
 
-def _imported_modules(path: Path) -> list[tuple[int, str]]:
+def _imported_modules(path: Path, *, top_level_only: bool = False) -> list[tuple[int, str]]:
     package = ".".join(("nuiitivet", *path.relative_to(SRC).parent.parts))
+    tree = ast.parse(path.read_text(), filename=str(path))
+    in_functions = (
+        {
+            id(inner)
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            for statement in node.body
+            for inner in ast.walk(statement)
+        }
+        if top_level_only
+        else set()
+    )
     found: list[tuple[int, str]] = []
-    for node in ast.walk(ast.parse(path.read_text(), filename=str(path))):
+    for node in ast.walk(tree):
+        if id(node) in in_functions:
+            continue
         if isinstance(node, ast.Import):
             found.extend((node.lineno, alias.name) for alias in node.names)
         elif isinstance(node, ast.ImportFrom):
@@ -178,6 +199,20 @@ def test_package_does_not_import(importer: str, imported: str) -> None:
         if module == target or module.startswith(target + ".")
     ]
     assert not violations, f"nuiitivet.{importer} must not import {target}:\n" + "\n".join(violations)
+
+
+@pytest.mark.parametrize(("importer", "imported"), FORBIDDEN_AT_TOP_LEVEL, ids=lambda v: v)
+def test_package_does_not_import_at_top_level(importer: str, imported: str) -> None:
+    target = f"nuiitivet.{imported}"
+    violations = [
+        f"{path.relative_to(SRC)}:{lineno}: {module}"
+        for path in _sources(importer)
+        for lineno, module in _imported_modules(path, top_level_only=True)
+        if module == target or module.startswith(target + ".")
+    ]
+    assert not violations, f"nuiitivet.{importer} must not import {target} at module top level:\n" + "\n".join(
+        violations
+    )
 
 
 @pytest.mark.parametrize(("importer", "allowed"), ONLY, ids=lambda v: v if isinstance(v, str) else "")

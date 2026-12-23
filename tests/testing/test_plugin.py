@@ -814,6 +814,30 @@ def test_a_harness_left_open_is_closed_and_reported(pytester: pytest.Pytester):
     result.stdout.fnmatch_lines(["*ended with 1 harness(es) still open*"])
 
 
+def test_a_host_left_open_by_a_fully_opted_out_test_is_closed_and_reported(pytester: pytest.Pytester):
+    pytester.makepyfile(
+        """
+        import pytest
+        from nuiitivet.layout.column import Column
+        from nuiitivet.testing import mount
+
+        held = {}
+
+        @pytest.mark.nuiitivet(isolate=False, clock="real")
+        def test_forgets_to_close():
+            widget = Column([])
+            held["widget"] = widget
+            mount(widget)   # never closed
+
+        def test_it_was_closed_anyway():
+            assert held["widget"]._unmounted is True
+        """
+    )
+    result = pytester.runpytest_inprocess("-p", "no:asyncio", "-W", "default")
+    result.assert_outcomes(passed=2, warnings=1)
+    result.stdout.fnmatch_lines(["*ended with 1 harness(es) still open*"])
+
+
 def test_a_harness_the_test_closed_itself_is_not_reported(pytester: pytest.Pytester):
     pytester.makepyfile(
         """

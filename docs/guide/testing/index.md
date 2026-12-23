@@ -191,9 +191,10 @@ Mark the test `clock="real"` only when it is about real timer threads, such as
 a test of a clock you wrote. A debounce then fires on its own, on another
 thread, sometimes in the middle of an assertion.
 
-A test that asks for `nuiitivet_clock` then fails. Building a harness in it
-raises `RuntimeError`. To install a clock of your own in place of the fallback,
-see [Testing outside the harness](clock.md).
+A test that asks for `nuiitivet_clock` then fails. `AppHarness` raises
+`RuntimeError` when the test builds it. A `mount()` host raises it at its first
+`layout()`. To install a clock of your own in place of the fallback, see
+[Testing outside the harness](clock.md).
 
 ### Keep the state earlier tests left
 
