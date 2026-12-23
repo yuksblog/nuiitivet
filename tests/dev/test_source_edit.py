@@ -610,6 +610,41 @@ def test_a_failed_reload_is_blamed_on_the_pending_edit(app_file: Path) -> None:
     assert log.reload_failed("again") is None, "nothing pending, nothing to blame"
 
 
+class _Listener:
+    def __init__(self) -> None:
+        self.heard: list[bool] = []
+
+    def reloaded(self, landed: bool) -> None:
+        self.heard.append(landed)
+
+
+def test_the_listeners_hear_of_a_failed_reload_with_or_without_a_pending_edit(app_file: Path) -> None:
+    log, listener = EditLog(), _Listener()
+    log.on_reloaded(listener.reloaded)
+    log.apply(_edit(app_file, width=240))
+
+    log.reload_failed("Traceback...\nSyntaxError: invalid syntax")
+    log.reload_failed("again")
+    log.after_reload([])
+
+    assert listener.heard == [False, False, True]
+
+
+def test_the_listeners_hear_of_a_landed_reload_whose_check_raised(app_file: Path, monkeypatch: Any) -> None:
+    log, listener = EditLog(), _Listener()
+    log.on_reloaded(listener.reloaded)
+    log.apply(_edit(app_file, width=240))
+
+    def failing(pending: Any, roots: Any) -> None:
+        raise RuntimeError("check failed")
+
+    monkeypatch.setattr(EditLog, "_check", staticmethod(failing))
+    with pytest.raises(RuntimeError):
+        log.after_reload([])
+
+    assert listener.heard == [True]
+
+
 @pytest.fixture
 def recording() -> Iterator[None]:
     source.install(Path(__file__).parent)

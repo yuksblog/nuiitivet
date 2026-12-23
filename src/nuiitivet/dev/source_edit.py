@@ -1180,10 +1180,10 @@ class EditLog:
         # so the check after the reload knows which sizes to expect.
         self._pending: Optional[tuple[Edit, bool]] = None
         self.outcome: Optional[str] = None
-        # Told after every reload that landed, edit or not: a mode holding
-        # widgets of the old tree has to re-resolve them. Weak, so a closed
-        # window's mode does not outlive it here.
-        self._reloaded: list[weakref.WeakMethod[Callable[[], None]]] = []
+        # Told after every reload, landed or failed, edit or not: a mode
+        # holding widgets of the old tree has to re-resolve them. Weak, so a
+        # closed window's mode does not outlive it here.
+        self._reloaded: list[weakref.WeakMethod[Callable[[bool], None]]] = []
 
     @property
     def pending(self) -> Optional[Edit]:
@@ -1200,18 +1200,18 @@ class EditLog:
         """Whether there is an undone edit left to redo."""
         return bool(self._undone)
 
-    def on_reloaded(self, method: Callable[[], None]) -> None:
-        """Call ``method`` -- a bound method -- after each reload lands."""
+    def on_reloaded(self, method: Callable[[bool], None]) -> None:
+        """Call ``method`` -- a bound method -- after each reload, with whether it landed."""
         self._reloaded.append(weakref.WeakMethod(method))  # type: ignore[arg-type]
 
-    def _notify_reloaded(self) -> None:
+    def _notify_reloaded(self, landed: bool) -> None:
         for ref in list(self._reloaded):
             method = ref()
             if method is None:
                 self._reloaded.remove(ref)
                 continue
             try:
-                method()
+                method(landed)
             except Exception:
                 logger.debug("edit log: a reload listener failed", exc_info=True)
 
@@ -1298,9 +1298,11 @@ class EditLog:
         hand edits too.
         """
         pending, self._pending = self._pending, None
-        outcome = self._check(pending, list(roots)) if pending is not None else None
-        self.outcome = outcome
-        self._notify_reloaded()
+        try:
+            outcome = self._check(pending, list(roots)) if pending is not None else None
+            self.outcome = outcome
+        finally:
+            self._notify_reloaded(True)
         return outcome
 
     @staticmethod
@@ -1336,13 +1338,17 @@ class EditLog:
         return None
 
     def reload_failed(self, traceback_text: str) -> Optional[str]:
-        """Blame the pending edit for a failed reload; return the badge or ``None``."""
+        """Blame the pending edit for a failed reload; return the badge or ``None``.
+
+        The listeners hear of the reload whether or not an edit was pending.
+        """
         pending, self._pending = self._pending, None
-        if pending is None:
-            return None
-        last = traceback_text.strip().splitlines()[-1] if traceback_text.strip() else "unknown error"
-        self.outcome = f"reload failed: {last}"
-        return self.outcome
+        outcome = None
+        if pending is not None:
+            last = traceback_text.strip().splitlines()[-1] if traceback_text.strip() else "unknown error"
+            outcome = self.outcome = f"reload failed: {last}"
+        self._notify_reloaded(False)
+        return outcome
 
 
 def _check_aligned(host: Any, place: Mapping[str, Any]) -> Optional[str]:

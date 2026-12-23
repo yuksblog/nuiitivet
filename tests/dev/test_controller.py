@@ -25,9 +25,12 @@ from nuiitivet.dev import controller as controller_mod
 from nuiitivet.dev.comments import Comments
 from nuiitivet.dev.controller import HotReloadController
 from nuiitivet.dev.journal import ReloadJournal
+from nuiitivet.dev.layout_edit_mode import LayoutEditMode
 from nuiitivet.dev.reloader import ReloadResult
 from nuiitivet.dev.slow_calls import SlowCallReporter
 from nuiitivet.dev.snapshot import StateSnapshot
+from nuiitivet.dev.source_edit import EditLog
+from nuiitivet.input.codes import MOD_CTRL, MOD_SHIFT
 from nuiitivet.layout.column import Column
 from nuiitivet.material.overlay import MaterialOverlay
 from nuiitivet.material.window import MaterialWindow
@@ -505,6 +508,80 @@ def test_a_failed_reload_is_reported_to_the_pending_edit() -> None:
 
     assert edits.landed == []
     assert len(edits.failed) == 1 and "bad edit" in edits.failed[0]
+
+
+def _held_by_a_drag(app: _FakeApp, edits: EditLog) -> LayoutEditMode:
+    """A layout edit mode latched on ``app``, its corner drag in flight on a widget that holds a ``_Service``.
+
+    The tree is unmounted on return, and nothing but the drag holds the widget.
+    """
+    mode = LayoutEditMode(edits)
+    mode.on_key_press(app, "e", MOD_CTRL | MOD_SHIFT)
+    leaf = Text("AAA", width=100, height=40)
+    leaf.service = _Service()  # type: ignore[attr-defined]
+    with mount(Column(children=[leaf], gap=0)) as host:
+        host.layout(300, 200)
+        app.root = host.root
+        mode.on_mouse_motion(app, 50, 20)
+        mode.on_mouse_press(app, 100, 40)
+        mode.on_mouse_motion(app, 160, 40)
+    app.root = object()
+    assert mode.dragging
+    return mode
+
+
+def test_a_reload_counts_no_object_only_a_layout_edit_drag_held() -> None:
+    journal, app, edits = ReloadJournal(), _FakeApp(), EditLog()
+    controller = HotReloadController(
+        app, Path("."), _fake_factory, journal=journal, edits=edits  # type: ignore[arg-type]
+    )
+    mode = _held_by_a_drag(app, edits)
+    result = ReloadResult(reloaded=["model"], edited=["model"], replaced={"model": [weakref.ref(_Service)]})
+
+    with _patched_reload(reload=result):
+        controller._do_reload()
+
+    assert journal.recent()[-1].stale == ()
+    assert not mode.dragging
+
+
+def test_a_failed_reload_counts_no_object_only_a_layout_edit_drag_held() -> None:
+    journal, app, edits = ReloadJournal(), _FakeApp(), EditLog()
+    controller = HotReloadController(
+        app, Path("."), _fake_factory, journal=journal, edits=edits  # type: ignore[arg-type]
+    )
+    mode = _held_by_a_drag(app, edits)
+    controller._reloader.last = ReloadResult(
+        changed=["model"], edited=["model"], replaced={"model": [weakref.ref(_Service)]}
+    )
+
+    with _patched_reload(reload_side_effect=KeyError("old member")):
+        controller._do_reload()
+
+    event = journal.recent()[-1]
+    assert event.outcome == "error"
+    assert event.stale == ()
+    assert not mode.dragging
+
+
+class _RaisingEdits(_FakeEdits):
+    def reload_failed(self, traceback_text: str) -> None:
+        raise RuntimeError("edit log broke")
+
+
+def test_a_failed_reload_is_reported_though_the_edit_log_raises() -> None:
+    journal = ReloadJournal()
+    controller = HotReloadController(
+        _FakeApp(), Path("."), _fake_factory, journal=journal, edits=_RaisingEdits()  # type: ignore[arg-type]
+    )
+
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(_patched_reload(reload_side_effect=SyntaxError("bad edit")))
+        show = stack.enter_context(mock.patch.object(controller_mod, "show_reload_error"))
+        controller._do_reload()
+
+    assert journal.recent()[-1].outcome == "error"
+    show.assert_called_once()
 
 
 def test_request_reload_sets_the_flag_and_acknowledges_the_file(tmp_path: Path) -> None:
