@@ -157,3 +157,32 @@ def test_a_list_item_disabled_while_focused_hands_the_focus_to_the_next_item(nui
     app.settle()
 
     assert app.window._focused_node is _focus_node(items[1])
+
+
+def test_a_disabled_text_field_is_skipped_by_tab_and_ignores_typing(nuiitivet_app) -> None:
+    from nuiitivet.material.text_fields import TextField
+    from nuiitivet.observable import State
+
+    disabled: State[bool] = State(True)
+    value: State[str] = State("locked")
+    field = TextField(value=value, disabled=disabled)
+    after = Button("After")
+    app = nuiitivet_app(Column([field, after]), size=(500, 300))
+    app.settle()
+
+    app.key("tab")
+    app.settle()
+    assert app.window._focused_node is _focus_node(after)
+
+    app.type("x", require_handled=False)
+    app.settle()
+    assert value.value == "locked"
+
+    disabled.value = False
+    app.settle()
+    app.key("tab", ["shift"])
+    app.settle()
+    assert app.window._focused_node is not _focus_node(after)
+    app.type("!")
+    app.settle()
+    assert value.value == "locked!"

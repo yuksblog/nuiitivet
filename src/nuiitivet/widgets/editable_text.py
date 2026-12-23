@@ -22,6 +22,7 @@ from nuiitivet.widgeting.context_lookup import find_window
 from nuiitivet.widgeting.paint_replay import replay_safe
 from nuiitivet.rendering.sizing import SizingLike
 from nuiitivet.widgets.interaction import (
+    FocusTraversalBlocker,
     InteractionHostMixin,
     FocusNode,
     DraggableNode,
@@ -68,7 +69,7 @@ def _clamp_index(index: int, length: int) -> int:
     return 0 if index < 0 else (length if index > length else index)
 
 
-class EditableText(InteractionHostMixin, Widget):
+class EditableText(InteractionHostMixin, Widget, FocusTraversalBlocker):
     """
     A basic text input widget that handles text editing, selection, and cursor rendering.
     It does not include any decoration (borders, labels, etc.).
@@ -86,6 +87,11 @@ class EditableText(InteractionHostMixin, Widget):
     # caret source. A subclass that takes no text input, as a dropdown's field
     # does, has no insertion point to show or to hand the IME.
     _DRAWS_CARET = True
+
+    @property
+    def blocks_focus_traversal(self) -> bool:
+        """Keep a disabled field out of the Tab sequence."""
+        return bool(self.state.disabled)
 
     def __init__(
         self,
@@ -695,6 +701,8 @@ class EditableText(InteractionHostMixin, Widget):
         return self._focus_from_pointer
 
     def _handle_press(self, event: PointerEvent) -> None:
+        if self.state.disabled:
+            return
         # Not ``focus()``: it would re-announce the press as keyboard focus and show the ring.
         self.request_focus_from_pointer()
 
@@ -706,6 +714,8 @@ class EditableText(InteractionHostMixin, Widget):
             self._update_value(current.copy_with(selection=TextRange(index, index), composing=TextRange(-1, -1)))
 
     def _handle_drag_start(self, event: PointerEvent) -> None:
+        if self.state.disabled:
+            return
         # Selection anchor is set on press; the fallback below covers the
         # rare case where a drag is observed without a preceding press
         # (e.g. capture transferred mid-gesture). Without it the first
@@ -807,6 +817,8 @@ class EditableText(InteractionHostMixin, Widget):
             return new
 
     def _handle_text(self, text: str) -> bool:
+        if self.state.disabled:
+            return False
         current_value = self._state_internal.value
         # Typed text never carries a line break: the Enter key is the line
         # break, and the ``'\r'`` some backends send with it would double it.
@@ -841,6 +853,8 @@ class EditableText(InteractionHostMixin, Widget):
         return True
 
     def _handle_ime_composition(self, text: str, start: int, length: int) -> bool:
+        if self.state.disabled:
+            return False
         new_value = compose_text(self._state_internal.value, text, start, length)
         if new_value is None:
             return False
@@ -885,6 +899,8 @@ class EditableText(InteractionHostMixin, Widget):
         return True
 
     def _handle_key(self, key: str, modifier_keys: int) -> bool:
+        if self.state.disabled:
+            return False
         current_value = self._state_internal.value
 
         # Any key press consumes a pending IME-commit marker: the commit's
