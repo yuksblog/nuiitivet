@@ -34,11 +34,12 @@ class CounterApp:
     def build(self):
         return nv.Column(
             children=[
-                nv.Text(text=self.count.map(lambda c: f"Count: {c}")),
+                nv.Text(self.count.map(lambda c: f"Count: {c}")),
                 nv.Button(
-                    text="Increment",
-                    on_click=lambda: self.increment()
-                , style=nv.ButtonStyle.filled())
+                    "Increment",
+                    on_click=lambda: self.increment(),
+                    style=nv.ButtonStyle.filled(),
+                ),
             ]
         )
 

@@ -1,100 +1,101 @@
 # Basic API
 
-## Creating a State
+A `State` holds a value the screen shows. Pass it to a widget, and the widget
+shows each value you write.
+
+## Keep the screen in step with a value
+
+A volume control has a slider, a Mute button at its left end and a Louder
+button at its right. The player must play at the volume the slider shows.
+Without a `State`, a drag, a press of Mute and a press of Louder would each
+have to move the handle and tell the player.
+
+One `State` holds the volume. The slider shows it. The buttons write it. A
+method subscribed to it sets the player's volume. The sample is
+`samples/state-management/basic_api.py`.
+
+The diagram follows one press of Mute:
+
+```mermaid
+sequenceDiagram
+    actor you as You
+    participant mute as Mute button
+    participant volume as volume (State)
+    participant slider as HorizontalSlider
+    participant panel as VolumePanel
+    you->>mute: press Mute
+    mute->>volume: set(0.0)
+    volume->>slider: 0.0
+    Note over slider: the handle moves to the left end
+    volume->>panel: _apply_volume(0.0)
+    Note over panel: sets the player's volume
+```
+
+### 1. Show the value in a widget
+
+Create the `State` in the widget's `__init__`, with the value the screen
+starts from. Pass it to the slider:
 
 ```python
 import nuiitivet.material as nv
 
-name = nv.State("Alice")
-age = nv.State(20)
-items = nv.State([])
+
+class VolumePanel(nv.ComposableWidget):
+    def __init__(self) -> None:
+        super().__init__()
+        self.volume = nv.State(0.5)
+
+    def build(self) -> nv.Widget:
+        return nv.HorizontalSlider(self.volume)
 ```
 
-## Getting and Setting Values
+Drag the handle, and `self.volume.value` follows it.
+
+### 2. Write a new value
+
+Assign to `.value` to write. The Louder button raises the volume by a tenth:
 
 ```python
-current = age.value
-age.value = 21
+    def _louder(self) -> None:
+        self.volume.value = min(1.0, self.volume.value + 0.1)
 ```
 
-### Writing from a lambda
-
-`age.value = 21` is a statement, and a Python lambda can only hold an
-expression — so it cannot be used in a callback prop or a `subscribe` lambda.
-`set()` is the same write in expression form:
+In a lambda, write with `set()`, as the Mute button does. The two buttons go
+on either side of the slider:
 
 ```python
-nv.Button("Increment", on_click=lambda: age.set(age.value + 1))
+nv.IconButton("volume_off", on_click=lambda: self.volume.set(0.0)),
+nv.HorizontalSlider(self.volume),
+nv.IconButton("volume_up", on_click=self._louder),
 ```
 
-Use `.value =` wherever a statement fits; reach for `set()` only where one does
-not. Both go through the identical write path, so equality de-duping, `compare`,
-batching and thread dispatch behave the same either way.
+### 3. Run your code when the value changes
 
-## Subscribing and Unsubscribing
+The player is not a widget, so it cannot take the `State`. Subscribe a method
+of the widget in `__init__`, and set the player's volume in it:
 
 ```python
-subscription = age.subscribe(lambda value: print(value))
-subscription.dispose()
+    def __init__(self) -> None:
+        super().__init__()
+        self.volume = nv.State(0.5)
+        self.volume.subscribe(self._apply_volume)
+        self._apply_volume(self.volume.value)  # the value now
+
+    def _apply_volume(self, volume: float) -> None:
+        print(f"player volume: {volume:.2f}")  # stand-in for setting the player's volume
 ```
 
-Inside a widget, subscribe a method of the widget in `__init__`. The widget
-calls it while it is mounted. At a mount, it calls the method once if the
-value changed while the widget was not mounted. Nothing needs disposing.
+The last line of `__init__` hands the player the value the `State` holds
+now. Without it, the player keeps its own volume until the volume first
+changes.
 
-`subscribe()` calls your method at the next change. It does not call it with
-the value the `State` holds now. When the method keeps something in step with
-the `State`, call it once yourself:
+Press Mute twice, and the player is set once: the second press writes the
+value the `State` already holds.
 
-```python
-def __init__(self) -> None:
-    super().__init__()
-    self.items: nv.State[list[str]] = nv.State([])
-    self.items.subscribe(self._show_item_count)
-    self._show_item_count(self.items.value)  # the value now
-```
-
-Without the last line, the count is missing until `items` next changes.
-
-A lambda is called after the widget unmounts too. Subscribe it in `on_mount`
-and pass what `subscribe()` returns to `self.bind()`, which disposes it at the
-unmount.
-
-## Custom Comparison Function
-
-By default, value equality uses `==`.
-
-```python
-count = nv.State(0)
-```
-
-You can customize comparison behavior when needed.
-
-```python
-def compare_users(a, b):
-    if a is None or b is None:
-        return a is b
-    return a.uid == b.uid
-
-user = nv.State(None, compare=compare_users)
-```
-
-### Compare an array or a DataFrame
-
-A numpy array answers `==` with another array, not with `True` or `False`.
-So does a pandas DataFrame. A `State` holding one prints a `RuntimeWarning`
-on a write. Pass `compare=nv.same_object`. A new object then counts as a
-change, and the warning is gone.
-
-```python
-import numpy as np
-
-frame = nv.State(np.full((480, 640), 0, np.uint8), compare=nv.same_object)
-frame.value = np.full((480, 640), 1, np.uint8)
-```
-
-With `nv.same_object`, an array changed in place and written back is the
-same object, so nobody is notified. Write a new array instead.
+You keep nothing that `subscribe()` returns: once the panel leaves the
+screen, the method is no longer called. A lambda keeps being called after the
+panel leaves the screen. Subscribe one in `on_mount`, and pass what
+`subscribe()` returns to `self.bind()`.
 
 ---
 
