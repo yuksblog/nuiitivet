@@ -28,16 +28,6 @@ class _FlagWidget(Widget):
         return self
 
 
-class _BackCancelWidget(_FlagWidget):
-    def __init__(self) -> None:
-        super().__init__()
-        self.back_called = False
-
-    def handle_back_event(self) -> bool:
-        self.back_called = True
-        return False
-
-
 @dataclass(frozen=True, slots=True)
 class _GoIntent:
     name: str
@@ -154,22 +144,6 @@ def test_navigator_normalize_to_route_resolves_intent() -> None:
     normalized = nav._normalize_to_route(_GoIntent("x"), None)
 
     assert isinstance(normalized, Route)
-
-
-@pytest.mark.asyncio
-async def test_navigator_request_back_is_canceled_by_top_widget_handler() -> None:
-    bottom = _FlagWidget()
-    top_widget = _BackCancelWidget()
-
-    nav = Navigator(bottom)
-    nav.push(top_widget)
-
-    assert nav.can_pop() is True
-
-    handled = await nav.request_back()
-    assert handled is True
-    assert nav.can_pop() is True
-    assert top_widget.back_called is True
 
 
 @pytest.mark.asyncio

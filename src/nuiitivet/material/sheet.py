@@ -49,13 +49,12 @@ class SideSheet(ComposableWidget, OverlayAware[None]):
         *on_back* is not ``None``.  Providing ``show_back_button=True`` alone
         without *on_back* will silently suppress the button.
 
-    The Close button always dismisses the sheet through the overlay's unified
-    dismissal pipeline. To intercept the close (for unsaved changes, etc.),
-    attach a ``will_pop`` modifier::
+    The Close button closes the sheet as Escape does, so a ``pop_guard`` in
+    the sheet can keep it open, for unsaved changes for instance::
 
         overlay.side_sheet(
             SideSheet(content, headline="Settings")
-            .modifier(will_pop(on_will_pop=lambda: not has_unsaved_changes))
+            .modifier(pop_guard(saved, on_pop_blocked=ask_to_discard))
         )
 
     The slide-in edge and corner rounding are owned by
@@ -184,9 +183,8 @@ class BottomSheet(ComposableWidget, OverlayAware[None]):
 
         [ Headline ]  [ Close ]
 
-    The Close button always dismisses the sheet through the overlay's unified
-    dismissal pipeline. To intercept the close (for unsaved changes, etc.),
-    attach a ``will_pop`` modifier.
+    The Close button closes the sheet as Escape does, so a ``pop_guard`` in
+    the sheet can keep it open, for unsaved changes for instance.
     """
 
     def __init__(

@@ -754,6 +754,9 @@ class Window:
         # mouse-opened menu does not come up wearing a keyboard focus ring.
         self._last_input_source: FocusSource = FocusSource.KEYBOARD
         self._modifier_keys: int = 0
+        # Set by an Escape press a back action takes; its release then runs
+        # the back action. See :meth:`_dispatch_key_press`.
+        self._escape_takes_back: bool = False
         # Dev-only observer for the interaction journal. The dev runner
         # attaches an ``InteractionRecorder`` here so the human's coarse UI
         # actions can be recorded for an agent to pull; ``None`` -- and zero
@@ -856,8 +859,8 @@ class Window:
     def can_handle_back_event(self) -> bool:
         """Return True if a back action would be handled.
 
-        This is a non-mutating check used by backends to decide whether to
-        consume the OS/back key or let default handlers run (e.g. ESC-to-exit).
+        This is a non-mutating check. An Escape press it answers False for goes
+        down the normal key path instead (see :meth:`_dispatch_key_press`).
         """
 
         if self._back_claimant() is not None:
@@ -874,9 +877,9 @@ class Window:
         navigator = self._navigator
         if navigator is not None:
             try:
-                return bool(navigator.can_pop())
+                return bool(navigator.takes_back_action())
             except Exception:
-                exception_once(logger, "app_navigator_can_pop_exc", "navigator.can_pop() failed")
+                exception_once(logger, "app_navigator_takes_back_action_exc", "navigator.takes_back_action() failed")
                 return False
 
         return False
@@ -909,7 +912,8 @@ class Window:
         Priority:
         - The focused chain: a node that claims it, such as a field undoing its edit
         - Overlay: close the topmost entry that takes a back action
-        - Navigator: pop one route if possible
+        - Navigator: pop one route if possible, or let a ``pop_guard`` on its
+          first screen refuse
 
         A back action never reaches past a blocking layer. If the overlay has
         nothing to close but is painting one -- a dialog shown with
@@ -928,7 +932,7 @@ class Window:
         if overlay is not None:
             try:
                 if overlay.takes_back_action():
-                    await overlay.async_request_close_topmost()
+                    overlay.request_close_topmost()
                     return True
             except Exception:
                 exception_once(logger, "app_overlay_close_topmost_exc", "overlay.close_topmost() failed")
@@ -2267,11 +2271,13 @@ class Window:
         Tab moves the focus. Any other key goes to the focused node, then to the
         shortcut bindings.
 
-        Escape is consumed here but *acts* on release: the press only latches
-        intent, so it must not reach the focused node or Tab traversal, while
-        :meth:`_dispatch_key_release` is what runs :meth:`handle_back_event`.
-        Spawning back navigation from both halves would pop twice for every
-        caller that synthesizes a full key tap.
+        Escape goes to a back action first. When something takes one (see
+        :meth:`can_handle_back_event`), the press is consumed and only latched:
+        :meth:`_dispatch_key_release` runs :meth:`handle_back_event` on the
+        release, so a held key repeats nothing and a full key tap pops once.
+        When nothing takes one, Escape goes to the focused node and then to the
+        ``key_shortcut`` bindings like any other key; when nothing takes it
+        there either, it returns False and the window does nothing with it.
 
         While an open modal child blocks this window, the key is delivered to
         nothing and the call returns True.
@@ -2281,8 +2287,7 @@ class Window:
         """
         # Framework modal: key input to a window blocked by an open modal
         # child is consumed (True), never delivered — reporting it unhandled
-        # would let the backend's key defaults (pyglet's ESC-closes-window)
-        # act on the blocked window.
+        # would let the backend's key defaults act on the blocked window.
         if self._modal_blocked():
             return True
 
@@ -2297,8 +2302,10 @@ class Window:
             kname = None
 
         if kname == "escape":
-            # Consume without acting -- the release half runs back navigation.
-            return True
+            self._escape_takes_back = self.can_handle_back_event()
+            if self._escape_takes_back:
+                # Consume without acting -- the release half runs back navigation.
+                return True
 
         if kname == "tab":
             # Treat bit0 as shift (matches pyglet MOD_SHIFT in practice).
@@ -2537,9 +2544,9 @@ class Window:
     def _dispatch_key_release(self, key, modifier_keys=0) -> bool:
         """Handle key releases, mirroring :meth:`_dispatch_key_press`.
 
-        Back-navigation keys off the Escape *release* (the press only latches
-        intent), so Escape is routed to :meth:`handle_back_event` here rather
-        than to the focused node. Every other key is routed to the focused
+        The release of an Escape press a back action took runs
+        :meth:`handle_back_event` and reaches nothing else. Every other release,
+        an Escape no back action took among them, is routed to the focused
         :class:`FocusNode` via :meth:`FocusNode.handle_key_release_event`, with
         the same bubbling semantics as key press. Unlike a press there is no Tab
         traversal — traversal is a press-time action. Returns True if handled.
@@ -2561,7 +2568,8 @@ class Window:
             debug_once(logger, "app_key_release_name_lower_exc", "Failed to normalize key name")
             kname = None
 
-        if kname == "escape":
+        if kname == "escape" and self._escape_takes_back:
+            self._escape_takes_back = False
             spawn_task(self.handle_back_event(), owner_name="App.on_key_release(escape)")
             return True
 
@@ -2621,9 +2629,12 @@ class Window:
         """Clear the authoritative modifier-key mask (framework-internal).
 
         Called when the window loses focus so that a modifier released while the
-        app was inactive cannot leave a permanently stuck mask. The synthetic
-        pointer event goes out even while an open modal child blocks this window.
+        app was inactive cannot leave a permanently stuck mask. It drops the
+        latch of an Escape press as well, so a release that comes after focus
+        returns runs no back action. The synthetic pointer event goes out even
+        while an open modal child blocks this window.
         """
+        self._escape_takes_back = False
         if self._modifier_keys == 0:
             return
         self._modifier_keys = 0

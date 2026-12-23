@@ -28,11 +28,15 @@ class NavigatorProxy(ContextProxy[NavigatorProtocol]):
         if navigator is not None:
             navigator.push(screen, transition=transition)
 
-    def pop(self) -> None:
-        """Pop the topmost screen."""
+    def pop(self, *, force: bool = False) -> None:
+        """Pop the topmost screen, unless its ``pop_guard`` refuses.
+
+        Args:
+            force: Leave even though a ``pop_guard`` refuses.
+        """
         navigator = self._provider()
         if navigator is not None:
-            navigator.pop()
+            navigator.pop(force=force)
 
     def can_pop(self) -> bool:
         """Return whether a screen below the topmost one exists."""

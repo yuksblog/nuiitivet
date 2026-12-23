@@ -57,7 +57,6 @@ class _Loop:
             set_timeout=lambda ms: js.setTimeout(self._on_timer, ms),
             clear_timeout=js.clearTimeout,
         )
-        self._escape_down = False
         self._host.onResize = create_proxy(self.request_draw)
         self._host.onPointer = create_proxy(self._pointer)
         self._host.onWheel = create_proxy(self._wheel)
@@ -168,14 +167,6 @@ class _Loop:
         try:
             name = key_name(key, code)
             win._set_modifier_keys(modifier_keys)
-            if name == "escape":
-                # Back navigation fires on the release, and only after a press that could be handled.
-                if down:
-                    self._escape_down = bool(win.can_handle_back_event())
-                    return self._escape_down
-                if not self._escape_down:
-                    return False
-                self._escape_down = False
             handled = False
             if not repeat:
                 dispatch = win._dispatch_key_press if down else win._dispatch_key_release

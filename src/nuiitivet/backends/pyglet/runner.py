@@ -380,7 +380,6 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
     debug_keys_filter_raw = os.environ.get("NUIITIVET_DEBUG_KEYS_FILTER", "").strip().lower()
     debug_keys_filter = {k.strip() for k in debug_keys_filter_raw.split(",") if k.strip()}
 
-    esc_down = False
     # On Linux pyglet runs on X11, which alone reports the modifiers held before a key event.
     x11_modifier_keys = _X11ModifierKeys() if sys.platform == "linux" else None
     auto_recreate_always = False
@@ -897,8 +896,6 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
         # will be delivered to another win and never reach us. Clear the
         # authoritative modifier-key mask and the Escape latch so a key released
         # while inactive cannot leave permanently-wrong state behind.
-        nonlocal esc_down
-        esc_down = False
         try:
             win._set_os_active(False)
         except Exception:
@@ -1063,15 +1060,14 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
         #
         # Returning ``True`` is load-bearing, not tidiness: pyglet treats a falsy
         # return as "not handled" and runs the next handler in the stack, whose
-        # default ESC behaviour closes the window -- exactly what the latch below
-        # relies on with its explicit ``return False``. Falling out of here
-        # without a value would quit the win on the mode's own exit key.
+        # default ESC behaviour closes the window. Falling out of here without a
+        # value would quit the win on the mode's own exit key.
         if _dev_consumed(win, "on_key_press", win, key_name, modifier_keys):
             return True
 
         # Dev-only: record semantic keys (shortcuts / navigation) for the
-        # interaction journal. Recorded here -- before the escape latch and
-        # dispatch -- so escape is captured too; the recorder drops bare typing and
+        # interaction journal. Recorded here -- before dispatch -- so escape is
+        # captured too; the recorder drops bare typing and
         # any key the focused field types, so field content never enters the journal.
         recorder = getattr(win, "_interaction_recorder", None)
         if recorder is not None:
@@ -1080,37 +1076,6 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
                 recorder.on_key_press(key_name, modifier_keys, into_text=into_text)
             except Exception:
                 exception_once(logger, "pyglet_on_key_press_record_exc", "Interaction record raised")
-
-        nonlocal esc_down
-        if str(key_name).strip().lower() == "escape":
-            can_handle = False
-            probe = getattr(win, "can_handle_back_event", None)
-            if callable(probe):
-                try:
-                    can_handle = bool(probe())
-                except Exception:
-                    exception_once(logger, "pyglet_can_handle_back_event_exc", "can_handle_back_event raised")
-                    can_handle = False
-
-            if not can_handle:
-                esc_down = False
-                if debug_keys:
-                    kn = "escape"
-                    if not debug_keys_filter or kn in debug_keys_filter:
-                        ts = time.perf_counter()
-                        print(f"[nuiitivet] key_press t={ts:.6f} key={kn} mods={modifier_keys} handled=False")
-                # Let pyglet's default ESC handling run (e.g. close window).
-                return False
-
-            esc_down = True
-            if debug_keys:
-                kn = "escape"
-                if not debug_keys_filter or kn in debug_keys_filter:
-                    ts = time.perf_counter()
-                    print(f"[nuiitivet] key_press t={ts:.6f} key={kn} mods={modifier_keys} handled=True")
-            # Handle ESC on key release to avoid OS key-repeat glitches and to
-            # align with "keyup triggers back" semantics.
-            return True
 
         try:
             handled = bool(win._dispatch_key_press(key_name, modifier_keys))
@@ -1132,7 +1097,9 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
             # Tell pyglet the event was handled so default handlers (e.g. ESC-to-exit)
             # do not run.
             return True
-        return False
+        # pyglet's own default closes the window on Escape; the app decides
+        # what Escape does, so nothing it leaves alone reaches that default.
+        return str(key_name).strip().lower() == "escape"
 
     @window.event
     def on_key_release(symbol, modifiers):
@@ -1150,19 +1117,10 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
         if _dev_consumed(win, "on_key_release", win, key_name, modifier_keys):
             return True
 
-        nonlocal esc_down
-        if str(key_name).strip().lower() == "escape":
-            # Back-navigation fires on the Escape release, gated by the press
-            # latch: a release without a matching press (e.g. focus returned
-            # mid-tap) must not trigger it.
-            if not esc_down:
-                return True
-            esc_down = False
-
         try:
-            # Escape is routed to handle_back_event inside _dispatch_key_release;
-            # every other key is delivered to the focused node as a release. No
-            # press is ever synthesized from a release.
+            # The release of an Escape press a back action took runs it inside
+            # _dispatch_key_release; every other release is delivered to the
+            # focused node. No press is ever synthesized from a release.
             handled = bool(win._dispatch_key_release(key_name, modifier_keys))
         except Exception:
             exception_once(logger, "pyglet_on_key_release_dispatch_exc", "Key release dispatch raised")

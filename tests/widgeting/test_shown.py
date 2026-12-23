@@ -233,28 +233,6 @@ async def test_a_push_and_a_pop_without_motion_change_what_is_shown() -> None:
         assert below.heard == [True, False, True]
 
 
-async def test_a_pop_whose_screen_answers_after_a_frame_shows_the_one_below() -> None:
-    answered = asyncio.Event()
-
-    class _Asking(_Follower):
-        async def handle_back_event(self) -> bool:
-            await answered.wait()
-            return True
-
-    below = _Follower()
-    navigator = Navigator.routes([below, _Asking()])
-    with _running(navigator) as app:
-        await app.idle()
-        navigator.pop()
-        await asyncio.sleep(0)
-        app.settle()
-        assert below.heard == []
-        answered.set()
-        await app.wait_for(lambda: len(navigator.stack) == 1)
-        app.settle()
-        assert below.heard == [True]
-
-
 async def test_a_push_that_raises_during_a_transition_leaves_the_stack_settled() -> None:
     below, top = _Follower(), _Follower()
     navigator = Navigator(below)

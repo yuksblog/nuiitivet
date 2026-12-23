@@ -67,7 +67,6 @@ ROW_WRAPPERS = (
     "opacity",
     "visible",
     "clickable",
-    "will_pop",
 )
 LIST_WRAPPERS = ("scroll", "clip", "translate")
 WRAPPERS = ("none", *ROW_WRAPPERS, *LIST_WRAPPERS)
@@ -107,8 +106,6 @@ def _wrap_row(nv: Any, wrap: str, row: Any) -> Any:
         return row.modifier(nv.visible(True))
     if wrap == "clickable":
         return row.modifier(nv.clickable(lambda: None))
-    if wrap == "will_pop":
-        return row.modifier(nv.will_pop(lambda: True))
     return row
 
 

@@ -40,8 +40,9 @@ The flags are about **input**, except `backdrop`, which is about **appearance**:
   the overlay stays open, and `passthrough` decides what Esc does. With
   `passthrough=False`, as for a dialog, Esc does nothing. With
   `passthrough=True`, as for a toast, Esc closes the dialog below the toast.
-  With no dialog open, Esc goes back one screen, and on the first screen it
-  closes the window.
+  With no dialog open, Esc goes back one screen. On the first screen it does
+  nothing unless the app binds it
+  ([Escape](../modifiers/interaction.md#escape)).
 - `passthrough_rect` carves one window-coordinate rect out of the blocking layer: a tap inside it is neither blocked nor an outside tap. It is a zero-argument callable returning `(x, y, w, h)` (or `None`), so the rect can track a moving anchor. This is how `popup(anchor_passthrough=True)` keeps a tap on its anchor from dismissing. Inert with `passthrough=True`.
 - `backdrop` only decides whether a dimming layer is painted. It never blocks input on its own; that is `passthrough`'s job. `backdrop=True, passthrough=True` (dimmed but clickable through) is legal.
 

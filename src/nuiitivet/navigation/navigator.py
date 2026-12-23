@@ -2,15 +2,14 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-import inspect
 import logging
 from typing import Any, Callable, Literal, Mapping, Optional, Tuple, TypeVar, Union
 
-from nuiitivet.common.contained import report_contained
-from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
+from nuiitivet.common.logging_once import exception_once
 from nuiitivet.common.type_name import type_qualname
 from nuiitivet.widgeting.callbacks import spawn_task
 from nuiitivet.widgeting.context_lookup import find_provider, find_window, raise_if_premature_lookup
+from nuiitivet.widgeting.pop_guard import PopGuard, PopGuardHost, ask_pop_guards
 from nuiitivet.widgeting.shown import shown_children_changed
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
 
@@ -80,7 +79,7 @@ class _DefaultNavigationLayerComposer:
         context.to_widget.paint(context.canvas, context.x, context.y, context.width, context.height)
 
 
-class Navigator(ComposableWidget):
+class Navigator(ComposableWidget, PopGuardHost):
     """A stack of screens; the top one is shown.
 
     Each screen moves with its own transition, given when it enters the stack.
@@ -110,9 +109,12 @@ class Navigator(ComposableWidget):
         self._transition: _NavTransition | None = None
         self._transition_handle: TransitionHandle | None = None
         self._transition_engine = TransitionEngine()
-        self._pending_pop_requests: int = 0
-        # Counted synchronously in ``pop()``; ``_pending_pop_requests`` stays 0 until the task runs.
+        # One flag per queued pop: whether it was forced past the screen's pop guards.
+        self._pending_pops: list[bool] = []
+        # Counted synchronously in ``pop()``; ``_pending_pops`` stays empty until the task runs.
         self._back_requests_in_flight: int = 0
+        # Answers, to the screen that holds this navigator, for this navigator's top screen.
+        self._nested_guard = _NestedNavigatorGuard(self)
         self._exiting_route: Route | None = None
         self._layer_composer: NavigationLayerComposer = layer_composer or _DefaultNavigationLayerComposer()
         # One entry per ``push``: a descriptor for an intent, ``None`` for a widget.
@@ -409,7 +411,7 @@ class Navigator(ComposableWidget):
         before the pop's task starts. Prefer waiting on :attr:`stack` when the
         depth changes.
         """
-        return self._transition is not None or self._back_requests_in_flight > 0 or self._pending_pop_requests > 0
+        return self._transition is not None or self._back_requests_in_flight > 0 or bool(self._pending_pops)
 
     def snapshot_stack(self) -> list[_PushDescriptor | None]:
         """Return the restore log for :meth:`restore_stack`, not the route stack.
@@ -450,48 +452,71 @@ class Navigator(ComposableWidget):
             self._shown_screens_changed()
         return restored
 
-    def pop(self) -> None:
-        """Request a back navigation. The pop itself runs as a task."""
+    def pop(self, *, force: bool = False) -> None:
+        """Pop the top screen. The pop itself runs as a task.
+
+        A ``pop_guard`` on the top screen that refuses keeps it, and its
+        ``on_pop_blocked`` runs. During a pop transition, the request is queued
+        and the running pop finishes at once; queued pops run without
+        animation, except the last. A refusal drops the queued requests.
+
+        Args:
+            force: Leave even though a ``pop_guard`` refuses, as after the
+                user chose to discard their changes.
+        """
         # Counted before the task starts, so ``in_transition`` covers the gap.
         self._back_requests_in_flight += 1
         try:
-            spawn_task(self._tracked_request_back(), owner_name=f"{type(self).__name__}.pop")
+            spawn_task(self._tracked_request_back(force=force), owner_name=f"{type(self).__name__}.pop")
         except BaseException:
             # A coroutine closed before it starts runs no ``finally``, so release here.
             self._back_requests_in_flight -= 1
             raise
 
-    async def _tracked_request_back(self) -> bool:
+    async def _tracked_request_back(self, *, force: bool = False, back_action: bool = False) -> bool:
         """Run a back request whose in-flight count was taken by the caller."""
         try:
-            return await self._request_back()
+            return await self._request_back(force=force, back_action=back_action)
         finally:
             self._back_requests_in_flight -= 1
 
     async def request_back(self) -> bool:
-        """Request one back action, as from Esc or a back button.
+        """Run one back action, as from Esc, and wait for it.
 
-        During a pop transition, the request is queued and the running pop
-        finishes at once. Queued pops run without animation, except the last.
-        The top screen may refuse the pop through ``will_pop``; a refusal drops
-        the queued requests.
+        It pops as :meth:`pop` does. On the first screen, with nothing below
+        it, a ``pop_guard`` that refuses still takes the back action: its
+        ``on_pop_blocked`` runs.
 
         Returns:
-            ``False`` if the stack cannot pop. A pop the screen refuses still
-            returns ``True``.
+            Whether the back action was taken: ``True`` for a pop, a pop a
+            ``pop_guard`` refused, and a refusal on the first screen.
         """
         self._back_requests_in_flight += 1
-        return await self._tracked_request_back()
+        return await self._tracked_request_back(back_action=True)
 
-    async def _request_back(self) -> bool:
+    def takes_back_action(self) -> bool:
+        """Return whether :meth:`request_back` would take a back action now.
+
+        That is, a screen is below the top one, or a ``pop_guard`` on the top
+        screen refuses. Reading this runs no ``on_pop_blocked``.
+        """
+        if self.can_pop():
+            return True
+        top = self._top_route()
+        return top is not None and self._refusing_pop_guard(top.widget) is not None
+
+    async def _request_back(self, *, force: bool, back_action: bool) -> bool:
         if not self.can_pop():
-            return False
+            if not back_action:
+                return False
+            top = self._top_route()
+            return top is not None and not ask_pop_guards(self, top.widget)
 
         transition = self._transition
         handle = self._transition_handle
 
         if transition is not None and handle is not None and transition.kind == "pop":
-            self._pending_pop_requests += 1
+            self._pending_pops.append(force)
             self._force_finish_pop_transition()
             return True
 
@@ -500,7 +525,7 @@ class Navigator(ComposableWidget):
             self._force_finish_push_transition()
 
         # A pop refused by the screen still counts as handled.
-        await self._pop_once(skip_animation=False)
+        await self._pop_once(skip_animation=False, force=force)
         return True
 
     def _force_finish_push_transition(self) -> None:
@@ -538,12 +563,12 @@ class Navigator(ComposableWidget):
         self._finish_pop()
 
     async def _drain_pending_pops(self) -> None:
-        while self._pending_pop_requests > 0 and self.can_pop():
-            self._pending_pop_requests -= 1
-            skip_animation = self._pending_pop_requests > 0
-            did = await self._pop_once(skip_animation=skip_animation)
+        while self._pending_pops and self.can_pop():
+            force = self._pending_pops.pop(0)
+            skip_animation = bool(self._pending_pops)
+            did = await self._pop_once(skip_animation=skip_animation, force=force)
             if not did:
-                self._pending_pop_requests = 0
+                self._pending_pops.clear()
                 return
 
             # An animated pop drains the rest when it finishes.
@@ -551,9 +576,9 @@ class Navigator(ComposableWidget):
                 return
 
         if not self.can_pop():
-            self._pending_pop_requests = 0
+            self._pending_pops.clear()
 
-    async def _pop_once(self, *, skip_animation: bool) -> bool:
+    async def _pop_once(self, *, skip_animation: bool, force: bool) -> bool:
         if not self.can_pop():
             return False
 
@@ -565,25 +590,9 @@ class Navigator(ComposableWidget):
         outgoing_widget = self._route_widget(outgoing)
         incoming_widget = self._route_widget(incoming)
 
-        back_handler = getattr(outgoing_widget, "handle_back_event", None)
-        if callable(back_handler):
-            try:
-                result = back_handler()
-                if inspect.isawaitable(result):
-                    result = await result
-                if not bool(result):
-                    self._pending_pop_requests = 0
-                    return False
-            except Exception as exc:
-                # Fail open to avoid trapping navigation.
-                owner = type(outgoing_widget).__name__
-                exception_once_per_exc(
-                    _logger,
-                    f"navigator_back_handler_exc:{owner}",
-                    "Route handle_back_event raised (screen=%s)",
-                    owner,
-                )
-                report_contained(exc, owner=owner, site="handle_back_event")
+        if not force and not ask_pop_guards(self, outgoing_widget):
+            self._pending_pops.clear()
+            return False
 
         app = getattr(self, "_app", None)
         if not skip_animation and self._is_animated_transition(outgoing) and app is not None:
@@ -756,7 +765,12 @@ class Navigator(ComposableWidget):
 
         return super().hit_test(x, y)
 
+    def on_mount(self) -> None:
+        super().on_mount()
+        self._nested_guard.attach()
+
     def on_unmount(self) -> None:
+        self._nested_guard.detach()
         self._transition_engine.dispose()
         # Nothing ends the motion now, so it ends here: the next mount shows a settled stack.
         if self._transition is not None:
@@ -765,6 +779,27 @@ class Navigator(ComposableWidget):
             else:
                 self._finish_transition()
         super().on_unmount()
+
+
+class _NestedNavigatorGuard(PopGuard):
+    """The guard a nested navigator registers with the screen or entry that holds it.
+
+    It refuses when a guard on the navigator's top screen refuses, and that
+    guard's ``on_pop_blocked`` answers.
+    """
+
+    def __init__(self, navigator: Navigator) -> None:
+        super().__init__(navigator, True, None)
+
+    def can_pop(self) -> bool:
+        return self.refusing_guard() is None
+
+    def refusing_guard(self) -> PopGuard | None:
+        navigator = self.widget
+        if not isinstance(navigator, Navigator):
+            return None
+        top = navigator._top_route()
+        return None if top is None else navigator._refusing_pop_guard(top.widget)
 
 
 def _transition_phase_progress(transition: _NavTransition) -> tuple[TransitionPhase, TransitionPhase, float] | None:

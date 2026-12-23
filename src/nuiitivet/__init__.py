@@ -181,6 +181,7 @@ from nuiitivet.modifiers import (
     overlay_obstacle,
     passthrough_pointer,
     pointer_input,
+    pop_guard,
     rotate,
     scale,
     semantics,
@@ -189,7 +190,6 @@ from nuiitivet.modifiers import (
     tooltip,
     translate,
     visible,
-    will_pop,
 )
 
 # Platform services
@@ -338,6 +338,7 @@ __all__: list[str] = [
     "overlay_obstacle",
     "passthrough_pointer",
     "pointer_input",
+    "pop_guard",
     "rotate",
     "scale",
     "semantics",
@@ -346,7 +347,6 @@ __all__: list[str] = [
     "tooltip",
     "translate",
     "visible",
-    "will_pop",
     # Input
     "MOD_SHIFT",
     "MOD_CTRL",

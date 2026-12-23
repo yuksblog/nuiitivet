@@ -150,6 +150,7 @@ The concept pages, whose diagrams need not draw a module homed on them:
 | `modifiers/on_intent.py` | MENU_BAR |
 | `modifiers/overlay_obstacle.py` | - |
 | `modifiers/passthrough_pointer.py` | HIT_TESTING |
+| `modifiers/pop_guard.py` | NAVIGATION |
 | `modifiers/semantics.py` | ACCESSIBILITY |
 | `modifiers/size_changed.py` | GEOMETRY |
 | `navigation/layer_composer.py` | - |
@@ -296,6 +297,7 @@ The concept pages, whose diagrams need not draw a module homed on them:
 | `widgeting/modifier.py` | MODIFIER |
 | `widgeting/paint_reach.py` | WIDGET_ARCHITECTURE |
 | `widgeting/paint_replay.py` | RENDERING_PIPELINE |
+| `widgeting/pop_guard.py` | NAVIGATION |
 | `widgeting/shown.py` | SHOWN_WIDGETS |
 | `widgeting/unlaid_child.py` | - |
 | `widgeting/view_model.py` | VIEW_MODEL |

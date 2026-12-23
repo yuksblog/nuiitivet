@@ -400,6 +400,27 @@ This covers bare letters, `Shift`+letter, and `Space`. Gestures using the `Accel
 modifier key are unaffected: `Accel+S` produces no text, so it reaches your
 binding even while the user is typing.
 
+### Escape
+
+Escape is a back action first: it closes the topmost dialog or popup, goes
+back one screen, or runs the `on_pop_blocked` of a
+[`pop_guard`](others.md#pop-guard) that refuses. When none of these takes it,
+Escape is a key like any other: the focused widget gets it, then the
+shortcuts. When nothing takes it, nothing happens, and the window stays open.
+
+To have Escape close the window, bind it on the window's first screen:
+
+```python
+class HomeScreen(nv.ComposableWidget):
+    def build(self) -> nv.Widget:
+        return nv.Text("Press Escape to close this window.").modifier(
+            nv.key_shortcut("Escape", on_trigger=lambda: nv.Window.of(self).close())
+        )
+```
+
+A dialog over the screen still closes first, and a screen pushed over it
+goes back first.
+
 ### Current limitations
 
 Two rough edges, both of which follow from the same thing: whether a key press

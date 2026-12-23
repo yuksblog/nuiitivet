@@ -38,7 +38,6 @@ from nuiitivet.modifiers.stick import stick
 from nuiitivet.modifiers.tooltip import tooltip
 from nuiitivet.modifiers.transform import opacity, rotate
 from nuiitivet.modifiers.visible import visible
-from nuiitivet.modifiers.will_pop import will_pop
 from nuiitivet.observable import State
 from nuiitivet.rendering.sizing import Sizing
 from nuiitivet.scrolling import ScrollController, ScrollDirection
@@ -104,11 +103,6 @@ def _visible() -> _Case:
     return _Case(Text("fades").modifier(visible(shown, transition=transition)), (_set(shown, False),))
 
 
-def _will_pop() -> _Case:
-    label = State("guarded")
-    return _Case(Text(label).modifier(will_pop(lambda: True)), (_set(label, "changed"),))
-
-
 def _linear_progress() -> _Case:
     value = State(0.2)
     disabled = State(False)
@@ -164,7 +158,6 @@ CASES: Dict[str, Callable[[], _Case]] = {
     "transform": _rotated,
     "transform without an effect": _transform_without_effect,
     "visible": _visible,
-    "will_pop": _will_pop,
     "horizontal divider": lambda: _Case(HorizontalDivider(width=200)),
     "vertical divider": lambda: _Case(VerticalDivider(height=24)),
     "small badge": lambda: _Case(SmallBadge()),

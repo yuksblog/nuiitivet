@@ -20,7 +20,6 @@ from nuiitivet.modifiers.clickable import clickable
 from nuiitivet.modifiers.clip import clip
 from nuiitivet.modifiers.transform import opacity, translate
 from nuiitivet.modifiers.visible import visible
-from nuiitivet.modifiers.will_pop import will_pop
 from nuiitivet.rendering.sizing import Sizing
 from nuiitivet.scrolling import ScrollController, ScrollDirection
 from nuiitivet.testing import mount
@@ -66,7 +65,6 @@ PASSING: dict[str, Callable[[Widget], Widget]] = {
     "opacity": lambda child: child.modifier(opacity(1.0)),
     "visible": lambda child: child.modifier(visible(True)),
     "clickable": lambda child: child.modifier(clickable(lambda: None)),
-    "will_pop": lambda child: child.modifier(will_pop(lambda: True)),
 }
 
 

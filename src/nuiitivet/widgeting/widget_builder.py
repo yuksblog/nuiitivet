@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from nuiitivet.widgeting.paint_replay import replay_safe
 import functools
-import inspect
 import itertools
 import logging
 import weakref
@@ -734,22 +733,6 @@ class BuilderHostMixin:
         if hit:
             return hit
         return super()._hit_test_children(x, y)  # type: ignore
-
-    async def handle_back_event(self) -> bool:
-        if self._built is not None:
-            handler = getattr(self._built, "handle_back_event", None)
-            if callable(handler):
-                built = self._built
-                try:
-                    result = handler()
-                    if inspect.isawaitable(result):
-                        return bool(await result)
-                    return bool(result)
-                except Exception as exc:
-                    # Fail open to avoid trapping navigation.
-                    _contain_failure(exc, built, "handle_back_event")
-                    return True
-        return True
 
     def _measure_built(self, built: "Widget", max_width: Optional[int], max_height: Optional[int]) -> Tuple[int, int]:
         l, t, r, b = self.padding  # type: ignore[attr-defined]

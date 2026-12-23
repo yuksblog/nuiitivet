@@ -226,6 +226,7 @@ and spacing stay widget *parameters*, not modifiers.
 | Screen-reader label for a control with no words (an icon button, a bare checkbox) | `semantics` | `semantics(label="Close")` |
 | Receive OS file drops | `drop_target` | `drop_target(on_drop)` |
 | React to this widget's own measured size (adaptive placement, responsive reflow) | `on_size_changed` | `on_size_changed(self._on_size)` |
+| Keep Escape and `Navigator.pop()` from leaving a screen or a dialog while it holds unsaved work | `pop_guard` | `pop_guard(self.unchanged, on_pop_blocked=self._ask_to_discard)`; leave with `nv.Navigator.of(self).pop(force=True)` |
 
 **Pointer participation**
 which widget catches a click when layers overlap (default is `auto`; each takes `bool` / `State[bool]`)

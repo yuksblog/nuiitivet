@@ -2,16 +2,14 @@
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Sequence
 from dataclasses import dataclass
-import inspect
 import logging
 from typing import Any, Callable, Dict, TypeVar
 import weakref
 
-from nuiitivet.widgeting.callbacks import spawn_task
 from nuiitivet.widgeting.context_lookup import find_provider, find_window, raise_if_premature_lookup
+from nuiitivet.widgeting.pop_guard import PopGuardHost, ask_pop_guards
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
 from nuiitivet.widgeting.widget_kernel import WidgetKernel
 from nuiitivet.layout.stack import Stack
@@ -31,8 +29,7 @@ from nuiitivet.transition.spec import (
 )
 from nuiitivet.transition.stack import StackRuntime
 from nuiitivet.transition.state import TransitionState
-from nuiitivet.common.contained import report_contained
-from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
+from nuiitivet.common.logging_once import exception_once
 from .overlay_aware import OverlayAware
 from .overlay_entry import OverlayEntry
 from .overlay_handle import OverlayHandle, _Outcome
@@ -61,15 +58,6 @@ class _ShowRecord:
     handle: OverlayHandle[Any]
 
 
-def _contain_back_failure(exc: Exception, widget: Widget) -> None:
-    """Log and report what the content's ``handle_back_event`` raised; the dismiss still goes ahead."""
-    owner = type(widget).__name__
-    exception_once_per_exc(
-        logger, f"overlay_consult_will_pop_exc:{owner}", "handle_back_event raised (content=%s)", owner
-    )
-    report_contained(exc, owner=owner, site="handle_back_event")
-
-
 def _find_overlay_aware(widget: Widget) -> OverlayAware[Any] | None:
     """Return the first OverlayAware widget in the subtree, looking through modifier wrappers."""
     if isinstance(widget, OverlayAware):
@@ -82,8 +70,11 @@ def _find_overlay_aware(widget: Widget) -> OverlayAware[Any] | None:
     return None
 
 
-class _LayerStack(ComposableWidget):
-    """Private stack of overlay layers, newest painted on top."""
+class _LayerStack(ComposableWidget, PopGuardHost):
+    """Private stack of overlay layers, newest painted on top.
+
+    A ``pop_guard`` inside an entry registers here.
+    """
 
     def __init__(self) -> None:
         super().__init__(width="wt", height="wt")
@@ -445,7 +436,7 @@ class Overlay(ComposableWidget):
     def takes_back_action(self) -> bool:
         """Return True if a back action, such as Esc, ends at an entry.
 
-        It ends at the entry it closes, even one whose ``will_pop`` refuses. It
+        It ends at the entry it closes, even one whose ``pop_guard`` refuses. It
         also ends when an entry shown with ``passthrough=False`` is on screen,
         until that entry's exit motion ends. Otherwise the back action belongs
         to the content behind the overlay.
@@ -517,66 +508,26 @@ class Overlay(ComposableWidget):
                 return reachable
         return None
 
-    async def _consult_will_pop(self, widget: Widget | None) -> bool:
-        """Return True if dismiss should proceed; False if intercepted."""
-        if widget is None:
+    def _guards_allow_dismiss(self, entry: OverlayEntry) -> bool:
+        """Ask the ``pop_guard``s inside ``entry``; a refusal runs the innermost one's ``on_pop_blocked``."""
+        layer = self._entry_to_layer.get(entry)
+        if layer is None:
             return True
-        handler = getattr(widget, "handle_back_event", None)
-        if not callable(handler):
-            return True
-        try:
-            result = handler()
-            if inspect.isawaitable(result):
-                result = await result
-            return bool(result)
-        except Exception as exc:
-            _contain_back_failure(exc, widget)
-            return True
+        return ask_pop_guards(self._layer_stack, self._layer_stack._widget_by_layer.get(id(layer)))
 
-    def _will_pop_proceed_sync(self, widget: Widget | None) -> bool | None:
-        """Evaluate will_pop synchronously; ``None`` means the handler is async and must be awaited."""
-        if widget is None:
-            return True
-        handler = getattr(widget, "handle_back_event", None)
-        if not callable(handler):
-            return True
-        try:
-            result = handler()
-        except Exception as exc:
-            _contain_back_failure(exc, widget)
-            return True
-        if inspect.isawaitable(result):
-            # The caller re-invokes and awaits; close this one to avoid a "never awaited" warning.
-            close = getattr(result, "close", None)
-            if callable(close):
-                close()
-            return None
-        return bool(result)
-
-    def request_close_topmost(self) -> None:
-        """Close the entry a back action closes, unless its ``will_pop`` refuses.
+    def request_close_topmost(self) -> bool:
+        """Close the entry a back action closes, unless a ``pop_guard`` in it refuses.
 
         See ``dismiss_on_back`` of :meth:`show` for which entry that is.
-        """
-        entry = self._back_entry()
-        if entry is None:
-            return
-        self._request_dismiss_entry(entry, value=None, reason=OverlayDismissReason.CLOSED)
-
-    async def async_request_close_topmost(self) -> bool:
-        """Async variant of :meth:`request_close_topmost`.
 
         Returns:
-            ``False`` if there was no entry to close. A close that ``will_pop``
+            ``False`` if there was no entry to close. A close a ``pop_guard``
             refuses still returns ``True``.
         """
         entry = self._back_entry()
         if entry is None:
             return False
-        content = self._entry_content_widget(entry)
-        if not await self._consult_will_pop(content):
-            return True
-        self._dismiss_entry(entry, reason=OverlayDismissReason.CLOSED)
+        self._request_dismiss_entry(entry, value=None, reason=OverlayDismissReason.CLOSED)
         return True
 
     def _request_dismiss_entry(
@@ -586,29 +537,9 @@ class Overlay(ComposableWidget):
         value: Any = None,
         reason: OverlayDismissReason,
     ) -> None:
-        """Dismiss an entry unless its content's will_pop handler refuses.
-
-        With an async handler and no running event loop, the entry is dismissed at once.
-        """
-        content = self._entry_content_widget(entry)
-        sync = self._will_pop_proceed_sync(content)
-        if sync is True:
+        """Dismiss an entry unless a ``pop_guard`` in it refuses."""
+        if self._guards_allow_dismiss(entry):
             self._dismiss_entry_with_value(entry, value=value, reason=reason)
-            return
-        if sync is False:
-            return
-        try:
-            asyncio.get_running_loop()
-        except RuntimeError:
-            self._dismiss_entry_with_value(entry, value=value, reason=reason)
-            return
-
-        async def _go() -> None:
-            if await self._consult_will_pop(content):
-                self._dismiss_entry_with_value(entry, value=value, reason=reason)
-
-        # spawn_task, so a test harness can wait for the dismissal.
-        spawn_task(_go(), owner_name=f"{type(self).__name__}.dismiss")
 
     def _dismiss_entry_with_value(
         self,
@@ -646,11 +577,11 @@ class Overlay(ComposableWidget):
                 occludes everything below, for both pointer and keyboard.
             dismiss_on_outside_tap: Whether tapping outside the content dismisses
                 the entry. Requires ``passthrough=False``. The tap asks the
-                content's ``will_pop`` first.
+                ``pop_guard`` in the content first.
             dismiss_on_back: Whether a back action, such as Esc, dismisses the
                 entry, with the reason ``CLOSED``. The back action asks the
-                content's ``will_pop`` first. ``False`` leaves the entry open
-                and does not ask ``will_pop``. The back action then stops at an
+                ``pop_guard`` in the content first. ``False`` leaves the entry
+                open and does not ask it. The back action then stops at an
                 entry with ``passthrough=False``. It goes past one with
                 ``passthrough=True``, to the entry below and then to the
                 navigator.
@@ -662,7 +593,7 @@ class Overlay(ComposableWidget):
             backdrop: Whether a backdrop is painted behind the content. Visual
                 only; ``passthrough`` decides input.
             timeout: Seconds after which the entry auto-dismisses, or ``None``.
-                The timeout does not ask ``will_pop``.
+                The timeout does not ask the ``pop_guard``.
             position: Where to place the content. Defaults to centered.
             transition: Enter/exit animation for the entry. Defaults to
                 none: the entry appears and disappears at once.

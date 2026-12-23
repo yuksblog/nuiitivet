@@ -18,7 +18,7 @@ from nuiitivet.material.tooltip_widgets import Tooltip
 from nuiitivet.modifiers.context_menu import context_menu
 from nuiitivet.modifiers.popup import popup
 from nuiitivet.modifiers.tooltip import tooltip
-from nuiitivet.modifiers.will_pop import will_pop
+from nuiitivet.modifiers.pop_guard import pop_guard
 from nuiitivet.observable.value import State
 from nuiitivet.overlay.overlay import Overlay
 from nuiitivet.overlay.overlay_entry import OverlayEntry
@@ -112,21 +112,20 @@ async def test_a_dialog_above_an_entry_that_ignores_back_closes(nuiitivet_app: A
 
 
 @pytest.mark.parametrize("passthrough", [False, True])
-async def test_will_pop_is_not_asked_by_an_entry_that_ignores_back(nuiitivet_app: Any, passthrough: bool) -> None:
+async def test_a_pop_guard_is_not_asked_by_an_entry_that_ignores_back(nuiitivet_app: Any, passthrough: bool) -> None:
     asked: list[str] = []
 
-    def refuse(name: str) -> Callable[[], bool]:
-        def on_will_pop() -> bool:
+    def refuse(name: str) -> Callable[[], None]:
+        def on_pop_blocked() -> None:
             asked.append(name)
-            return False
 
-        return on_will_pop
+        return on_pop_blocked
 
     app = nuiitivet_app(Container(), size=(400, 300))
     overlay = app.window.overlay
-    overlay.show(_box().modifier(will_pop(on_will_pop=refuse("dialog"))))
+    overlay.show(_box().modifier(pop_guard(False, on_pop_blocked=refuse("dialog"))))
     overlay.show(
-        _box().modifier(will_pop(on_will_pop=refuse("top"))),
+        _box().modifier(pop_guard(False, on_pop_blocked=refuse("top"))),
         passthrough=passthrough,
         dismiss_on_back=False,
     )
@@ -148,16 +147,15 @@ def test_an_outside_tap_still_closes_an_entry_that_ignores_back(nuiitivet_app: A
     assert handle.done() and handle.result().reason is OverlayDismissReason.OUTSIDE_TAP
 
 
-@pytest.mark.asyncio
-async def test_the_close_topmost_methods_close_what_a_back_action_closes() -> None:
-    for close_async in (False, True):
+def test_the_close_topmost_methods_close_what_a_back_action_closes() -> None:
+    for request in (False, True):
         overlay = Overlay()
         dialog = overlay.show(_box())
         notice = overlay.show(_box(), passthrough=True, dismiss_on_back=False)
 
-        if close_async:
-            assert await overlay.async_request_close_topmost() is True
-            assert await overlay.async_request_close_topmost() is False
+        if request:
+            assert overlay.request_close_topmost() is True
+            assert overlay.request_close_topmost() is False
         else:
             overlay.close_topmost()
             overlay.close_topmost()

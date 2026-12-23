@@ -64,7 +64,7 @@ from nuiitivet.material.styles.search_bar_style import (
 )
 from nuiitivet.material.text import Text
 from nuiitivet.modifiers.popup import popup
-from nuiitivet.modifiers.will_pop import will_pop
+from nuiitivet.modifiers.pop_guard import pop_guard
 from nuiitivet.observable import ReadOnlyStateProtocol, State
 from nuiitivet.observable.protocols import StateBase
 from nuiitivet.rendering.sizing import Sizing, SizingLike
@@ -1187,8 +1187,11 @@ class DockedSearchBar(ComposableWidget):
             bar_rect=lambda: self._core.global_visual_rect,
             viewport_height=self._viewport_height,
         )
-        # Escape asks the popup's content before it closes the container.
-        self._popup_content = self._container.modifier(will_pop(weak_method_call(self._handle_will_pop)))
+        # While a suggestion is active, Escape clears it instead of closing the container.
+        no_active = self._active.map(lambda index: index is None)
+        self._popup_content = self._container.modifier(
+            pop_guard(no_active, on_pop_blocked=weak_method_call(self._clear_active))
+        )
         self._is_open.subscribe(self._on_open_changed)
         self._active.subscribe(self._reveal_active)
 
@@ -1354,13 +1357,6 @@ class DockedSearchBar(ComposableWidget):
     def _on_open_changed(self, opened: bool) -> None:
         if not opened:
             self._active.value = None
-
-    def _handle_will_pop(self) -> bool:
-        """Let Escape close the container, unless it clears the active suggestion first."""
-        if self._active.value is None:
-            return True
-        self._active.value = None
-        return False
 
     def _reveal_active(self, index: Optional[int]) -> None:
         row = self._suggestions.row(index) if self._suggestions is not None and index is not None else None

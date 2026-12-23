@@ -36,8 +36,12 @@ class NavigatorProtocol(Protocol):
         """
         ...
 
-    def pop(self) -> None:
-        """Pop the topmost screen."""
+    def pop(self, *, force: bool = False) -> None:
+        """Pop the topmost screen, unless its ``pop_guard`` refuses.
+
+        Args:
+            force: Leave even though a ``pop_guard`` refuses.
+        """
         ...
 
     def can_pop(self) -> bool:
