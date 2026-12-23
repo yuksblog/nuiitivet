@@ -348,13 +348,14 @@ def main() -> None:
     sys.stdout.reconfigure(line_buffering=True)  # type: ignore[union-attr]
 
     screen = Screen()
-    app = nv.App(nv.Window(content=screen, title="AccessKit spike", width=420, height=260))
+    window = nv.Window(content=screen, title="AccessKit spike", width=420, height=260)
+    app = nv.App(window)
 
     import pyglet
 
     def install(dt: float) -> None:
         pyglet_window = next(iter(pyglet.app.windows))
-        bridge = Bridge(screen, app.main_window, pyglet_window)
+        bridge = Bridge(screen, window, pyglet_window)
         bridge.set_view_focused(True)
         screen.count.subscribe(lambda _: bridge.push())
         pyglet_window.push_handlers(

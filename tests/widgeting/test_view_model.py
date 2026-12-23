@@ -310,7 +310,7 @@ def test_a_screenshot_of_a_live_window_stops_what_its_build_took_out() -> None:
     items = State([1])
     window = App(
         Window(content=lambda: Column.builder(items, lambda _item, _index: _Screen(log)), width=200, height=100)
-    ).main_window
+    )._main_window
     window.app._build_windows()
     window.root.mount(window)
     try:
@@ -451,7 +451,7 @@ def test_a_pass_that_raises_still_runs_the_pending_stops() -> None:
 
 def test_a_reload_stops_the_old_tree_before_the_new_one_starts() -> None:
     log: List[str] = []
-    window = App(Window(content=lambda: _Screen(log))).main_window
+    window = App(Window(content=lambda: _Screen(log)))._main_window
     window.app._build_windows()
     window.root.mount(window)
     try:

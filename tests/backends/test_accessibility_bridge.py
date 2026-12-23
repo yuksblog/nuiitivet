@@ -28,7 +28,7 @@ from nuiitivet.widgets.semantics import SemanticsNode, SemanticsRole, attach_sem
 
 
 def _mounted(root) -> Window:
-    window = App(Window(content=root, title="Demo")).main_window
+    window = App(Window(content=root, title="Demo"))._main_window
     window.app._build_windows()
     assert window.root is not None
     window.root.mount(window)
@@ -262,7 +262,7 @@ def test_sync_hands_a_factory_that_never_raises(monkeypatch: pytest.MonkeyPatch)
 
 
 def test_the_activation_handler_lays_out_a_window_that_never_drew() -> None:
-    window = App(Window(content=Column([Button("Save", on_click=lambda: None)]), title="Demo")).main_window
+    window = App(Window(content=Column([Button("Save", on_click=lambda: None)]), title="Demo"))._main_window
     window.app._build_windows()
     assert window.root is not None
     window.root.mount(window)

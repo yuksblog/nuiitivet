@@ -146,15 +146,14 @@ class MenuBarFocusCoordinator:
         if focused is not None and focused in windows and focused.menu is not None:
             return focused
         main = app._main_window
-        if main is not None and main in windows and main.menu is not None:
+        if main in windows and main.menu is not None:
             return main
         return None
 
     def _app_name(self, app: "App") -> str:
         """The application-menu title: the main window's title, stable across
         installs so the app menu never renames on focus changes."""
-        main = app._main_window
-        title = getattr(main, "_title_value", None) if main is not None else None
+        title = getattr(app._main_window, "_title_value", None)
         value = getattr(title, "value", title)
         return str(value) if value else "App"
 

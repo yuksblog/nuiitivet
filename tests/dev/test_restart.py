@@ -102,7 +102,7 @@ class _Screens:
 
     @property
     def window(self) -> Window:
-        return self.app.main_window
+        return self.app._main_window
 
     @property
     def home(self) -> Home:

@@ -292,7 +292,7 @@ def run_app(app: Any, draw_fps: Optional[float] = None) -> None:
     assert _loop is not None
     loop = _loop
     _app = app
-    main = app.main_window
+    main = app._main_window
 
     def realize(win: Any) -> None:
         if win is not main:

@@ -68,13 +68,13 @@ def test_a_window_opened_before_the_build_waits_for_it() -> None:
     app = App(Window(content=lambda: _content("main")))
     second = Window(content=lambda: _content("second")).open()
 
-    assert app.windows == (app.main_window, second)
+    assert app.windows == (app._main_window, second)
     assert second.is_open.value is True
     assert built == []
     with pytest.raises(RuntimeError, match="app.run\\(\\) builds it"):
         second.root
     with pytest.raises(RuntimeError, match="app.run\\(\\) builds its tree"):
-        app.main_window.navigator
+        app._main_window.navigator
 
     app._build_windows()
     third = Window(content=lambda: _content("third")).open()
@@ -87,8 +87,8 @@ def test_a_window_opened_before_the_build_waits_for_it() -> None:
 def test_a_probe_for_the_tree_before_the_build_finds_none() -> None:
     app = App(Window(content=Container))
 
-    assert getattr(app.main_window, "root", None) is None
-    assert not hasattr(app.main_window, "root")
+    assert getattr(app._main_window, "root", None) is None
+    assert not hasattr(app._main_window, "root")
 
 
 class _OpensAChild(Widget):
@@ -104,7 +104,7 @@ def test_a_render_before_the_build_leaves_no_window_its_tree_opened(tmp_path: Pa
     app = App(Window(content=_OpensAChild, width=80, height=60))
 
     app.render_to_png(str(tmp_path / "first.png"))
-    assert app.windows == (app.main_window,)
+    assert app.windows == (app._main_window,)
     app._build_windows()
 
     assert len(app.windows) == 2
@@ -124,7 +124,7 @@ def test_a_window_closed_before_the_build_is_never_built() -> None:
     app._build_windows()
 
     assert built == []
-    assert app.windows == (app.main_window,)
+    assert app.windows == (app._main_window,)
 
 
 def test_accepts_first_mouse_defaults_on_with_opt_out() -> None:
@@ -146,13 +146,13 @@ def test_open_registers_and_mounts() -> None:
     assert window.is_open.value is True
     assert window.root._mounted is True
     assert window.is_main is False
-    assert app.main_window.is_main is True
+    assert app._main_window.is_main is True
 
 
 def test_window_ids_are_distinct() -> None:
     app = _app()
     window = Window(content=Container()).open()
-    assert window.id != app.main_window.id
+    assert window.id != app._main_window.id
 
 
 def test_open_twice_raises_and_closed_is_final() -> None:
@@ -261,8 +261,8 @@ def test_each_window_has_its_own_navigator_and_overlay() -> None:
     app = _app()
     second = Window(content=Container()).open()
 
-    assert second.navigator is not app.main_window.navigator
-    assert second.overlay is not app.main_window.overlay
+    assert second.navigator is not app._main_window.navigator
+    assert second.overlay is not app._main_window.overlay
 
 
 def test_root_is_wrapped_appscope_then_windowscope() -> None:
@@ -286,7 +286,7 @@ def test_modal_child_blocks_the_parent_chain_only() -> None:
     assert parent._modal_blocked() is True
     assert sibling._modal_blocked() is False
     assert modal._modal_blocked() is False
-    assert app.main_window._modal_blocked() is False
+    assert app._main_window._modal_blocked() is False
 
     modal.close()
     assert parent._modal_blocked() is False
@@ -312,7 +312,7 @@ def test_main_window_closed_policy_closes_everything() -> None:
     app._build_windows()
     secondary = Window(content=Container()).open()
 
-    app.main_window.close()
+    app._main_window.close()
 
     assert secondary.is_open.value is False
     assert app.windows == ()
@@ -326,14 +326,14 @@ def test_last_window_closed_policy_keeps_running_until_empty() -> None:
     secondary.close()
     assert app._exiting is False
 
-    app.main_window.close()
+    app._main_window.close()
     assert app.windows == ()
 
 
 def test_explicit_policy_survives_all_windows_closing() -> None:
     app = App(Window(content=Container()), exit_policy=ExitPolicy.EXPLICIT)
     app._build_windows()
-    app.main_window.close()
+    app._main_window.close()
 
     assert app.windows == ()
     assert app._exiting is False
@@ -353,7 +353,7 @@ def test_exit_closes_windows_in_reverse_order() -> None:
     assert app.windows == ()
     assert app.exit_code == 3
     assert second.is_open.value is False
-    assert app.main_window.is_open.value is False
+    assert app._main_window.is_open.value is False
 
 
 # --- closed awaitable ------------------------------------------------------

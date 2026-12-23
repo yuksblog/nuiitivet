@@ -614,7 +614,7 @@ def _dialog_window() -> tuple[Any, Comments, HotReloadController]:
     def overlay() -> MaterialOverlay:
         return MaterialOverlay(intents={_Ask: lambda ask: Column(children=[Text("title"), Text(ask.text, key="body")])})
 
-    window = App(MaterialWindow(content=content, overlay=overlay, width=300, height=200)).main_window
+    window = App(MaterialWindow(content=content, overlay=overlay, width=300, height=200))._main_window
     window.app._build_windows()
     window.root.mount(window)
     comments = Comments()

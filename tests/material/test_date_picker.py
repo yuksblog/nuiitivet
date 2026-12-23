@@ -647,7 +647,7 @@ def picker_in_app():
 
     def _make(obs: "State[str]", **kwargs):
         picker = DockedDatePicker(value=obs, **kwargs)
-        app = App(Window(content=picker, width=800, height=600)).main_window
+        app = App(Window(content=picker, width=800, height=600))._main_window
         app.app._build_windows()
         app.root.mount(app)
         app.root.layout(800, 600)

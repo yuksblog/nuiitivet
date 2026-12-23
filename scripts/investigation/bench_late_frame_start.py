@@ -85,10 +85,10 @@ def run(frames: int, draw_ms: float, rows: int, page_rows: int) -> None:
         )
         return nv.Row([panel, page], width="wt", height="wt")
 
-    app = nv.App(nv.Window(content=build_root, width=WIDTH, height=HEIGHT))
+    window = nv.Window(content=build_root, width=WIDTH, height=HEIGHT)
+    app = nv.App(window)
     # What app.run() does inside its loop; this bench draws the frames itself.
     app._build_windows()
-    window = app.main_window
     surface = make_raster_surface(WIDTH, HEIGHT)
     canvas = surface.getCanvas()
 

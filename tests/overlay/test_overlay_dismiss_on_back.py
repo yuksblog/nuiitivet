@@ -232,7 +232,7 @@ _STACKS: list[tuple[_Shape, ...]] = [(), *((s,) for s in _SHAPES), *product(_SHA
 @pytest.mark.parametrize("pushed", [False, True], ids=["root", "pushed"])
 @pytest.mark.parametrize("stack", _STACKS, ids=lambda stack: "+".join(map(str, stack)) or "none")
 async def test_can_handle_agrees_with_handle(stack: tuple[_Shape, ...], pushed: bool) -> None:
-    window = App(Window(content=Container())).main_window
+    window = App(Window(content=Container()))._main_window
     window.app._build_windows()
     if pushed:
         window.navigator.push(Container())

@@ -35,7 +35,7 @@ def _auto_app(content: Widget, theme: Theme) -> App:
 def test_root_is_mounted_by_the_time_construction_returns() -> None:
     app = _auto_app(Container(child=Text(_PROBE)), _theme_with())
 
-    assert app.main_window.root._mounted is True
+    assert app._main_window.root._mounted is True
 
 
 def test_auto_size_follows_the_themes_typography() -> None:
@@ -48,7 +48,7 @@ def test_auto_size_follows_the_themes_typography() -> None:
 
     # The two fonts do not measure the same, so a window sized against the real
     # theme cannot come out identical to one sized against the default.
-    assert monospace.main_window.width != default.main_window.width
+    assert monospace._main_window.width != default._main_window.width
 
 
 def test_auto_size_sees_styles_adopted_at_mount() -> None:
@@ -62,14 +62,14 @@ def test_auto_size_sees_styles_adopted_at_mount() -> None:
     app = _auto_app(Container(child=card), _theme_with(_filled_card_style=bordered))
 
     assert card.border_width == 12
-    assert (app.main_window.width, app.main_window.height) == card.preferred_size()
+    assert (app._main_window.width, app._main_window.height) == card.preferred_size()
 
 
 def test_explicit_window_size_is_not_measured() -> None:
     app = App(Window(content=Container(child=Text(_PROBE)), width=321, height=234), theme=_theme_with())
     app._build_windows()
 
-    assert (app.main_window.width, app.main_window.height) == (321, 234)
+    assert (app._main_window.width, app._main_window.height) == (321, 234)
 
 
 def test_on_mount_can_call_back_into_the_app(caplog) -> None:
@@ -109,5 +109,5 @@ def test_auto_height_is_measured_within_a_fixed_width() -> None:
     app = App(Window(content=_WrappingProbe(), width=100, height="auto"), theme=_theme_with())
     app._build_windows()
 
-    assert app.main_window.width == 100
-    assert app.main_window.height == 60
+    assert app._main_window.width == 100
+    assert app._main_window.height == 60

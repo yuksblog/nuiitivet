@@ -429,7 +429,7 @@ def test_app_hooks_feed_window_lifecycle_events() -> None:
 
     events = [(e.kind, e.window) for e in journal.recent()]
     assert events == [
-        ("window_opened", {"id": app.main_window.id, "title": "Main", "main": True}),
+        ("window_opened", {"id": app._main_window.id, "title": "Main", "main": True}),
         ("window_opened", {"id": palette.id, "title": "Palette", "main": False}),
         ("click", None),
         ("window_closed", {"id": palette.id, "title": "Palette", "main": False}),

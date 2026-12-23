@@ -312,6 +312,10 @@ RULES: list[tuple[re.Pattern[str], str, str]] = [
      "The child built for a value, animated as it changes: nv.Slot(obs, lambda v: Panel(v) if v is not None "
      "else None, transition=nv.FadeIn()). Pages that keep their state: nv.Deck(index=obs, children=[...], "
      "transition=nv.FadeIn())."),
+    (re.compile(r"(?:\bapp|\))\._?main_window\b"), "Toga",
+     "No app.main_window: inside the tree, nv.Window.of(self) is the window the widget "
+     "is in; outside it, keep the window you pass in: win = nv.Window(content=build_root), "
+     "app = nv.App(win), then win.show()."),
     (re.compile(r"lambda\s+(\w+)\s*:\s*\[\s*\1\s*\]\s+if\b[^\n]*\belse\s+\[\s*\]"), "Nuiitivet",
      "A list of zero or one item fed to X.builder: build the one child with nv.Slot(obs, "
      "lambda v: Panel(v) if v is not None else None)."),

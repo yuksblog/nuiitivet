@@ -36,11 +36,12 @@ def build_root() -> nv.Widget:
 
 
 def main() -> None:
-    app = nv.App(nv.Window(content=build_root, title="Single instance", width=640, height=320))
+    window = nv.Window(content=build_root, title="Single instance", width=640, height=320)
+    app = nv.App(window)
 
     def on_second_instance(argv: list[str], cwd: str) -> None:
         open_files(argv[1:], cwd)
-        app.main_window.show()
+        window.show()
 
     if not app.request_single_instance_lock("nuiitivet-single-instance-sample", on_second_instance=on_second_instance):
         sys.exit(0)

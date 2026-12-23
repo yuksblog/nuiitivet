@@ -444,7 +444,7 @@ async def test_a_raising_on_pop_blocked_on_a_screen_reaches_the_test() -> None:
 async def test_a_raising_on_pop_blocked_in_an_overlay_entry_reaches_the_test() -> None:
     app = App(Window(content=Container()))
     app._build_windows()
-    overlay = app.main_window.overlay
+    overlay = app._main_window.overlay
     overlay.show(Widget().modifier(pop_guard(False, on_pop_blocked=_fail)), backdrop=True)
     with mount(Widget()) as host:
         host.layout(100, 100)

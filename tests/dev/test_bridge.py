@@ -1180,21 +1180,21 @@ class _FakeWindow:
 
 
 class _FakeMultiWindowApp:
-    """Stand-in App: exposes ``main_window`` / ``windows`` for addressing."""
+    """Stand-in App: exposes ``_main_window`` / ``windows`` for addressing."""
 
     def __init__(self) -> None:
         self._main = _FakeWindow(1, "Main", main=True)
         self._palette = _FakeWindow(2, "Palette")
         self.windows = (self._main, self._palette)
-        self.main_window = self._main
+        self._main_window = self._main
 
 
 def test_resolve_window_defaults_to_main() -> None:
     from nuiitivet.dev.bridge import _resolve_window
 
     app = _FakeMultiWindowApp()
-    assert _resolve_window(app, None) is app.main_window
-    assert _resolve_window(app, "main") is app.main_window
+    assert _resolve_window(app, None) is app._main_window
+    assert _resolve_window(app, "main") is app._main_window
     assert _resolve_window(app, "2") is app._palette
     assert _resolve_window(app, 2) is app._palette
 

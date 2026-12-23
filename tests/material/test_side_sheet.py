@@ -133,7 +133,7 @@ def _side_sheet_overlay():
     from nuiitivet.material.app import MaterialApp
     from nuiitivet.material.window import MaterialWindow
 
-    app = MaterialApp(MaterialWindow(content=Box())).main_window
+    app = MaterialApp(MaterialWindow(content=Box()))._main_window
     app.app._build_windows()
     return app.overlay
 

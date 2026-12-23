@@ -52,8 +52,9 @@ class ExitPolicy(Enum):
     Attributes:
         LAST_WINDOW_CLOSED: The default — the app exits once no window
             remains open.
-        MAIN_WINDOW_CLOSED: Closing the main window closes every other
-            window and exits, regardless of what else is open.
+        MAIN_WINDOW_CLOSED: Closing the main window, the one passed to
+            ``App(...)``, closes every other window and exits, regardless of
+            what else is open.
         EXPLICIT: Only ``app.exit()`` exits; the app
             keeps running with zero open windows, so some window must be
             reopenable from app-held state.
@@ -175,7 +176,7 @@ class App:
         self._ui_scale: State[Optional[float]] = State(validate_ui_scale(ui_scale))
         self._ui_scale.subscribe(self._on_ui_scale_changed)
         self._windows: list[Window] = []
-        self._main_window: Window | None = None
+        self._main_window: Window = window
         # False until the first build of the windows: before it, Window.open()
         # only registers the window, and the build mounts its tree.
         self._windows_built = False
@@ -203,19 +204,10 @@ class App:
         global _current_app_ref
         _current_app_ref = weakref.ref(self)
 
-        self._main_window = window
         window._attach_app(self)
         window.open()
 
     # --- Windows -------------------------------------------------------
-
-    @property
-    def main_window(self) -> Window:
-        """The main window (see :class:`ExitPolicy.MAIN_WINDOW_CLOSED`)."""
-        window = self._main_window
-        if window is None:
-            raise RuntimeError("App has no main window.")
-        return window
 
     @property
     def windows(self) -> tuple[Window, ...]:
@@ -671,7 +663,7 @@ class App:
         their own :meth:`Window.render_to_png`, which says what a render
         before :meth:`run` does to the tree.
         """
-        self.main_window.render_to_png(path)
+        self._main_window.render_to_png(path)
 
     def run(self, draw_fps: Optional[float] = None, *, renderer: RendererMode = "auto"):
         """Run the application on the platform's backend.
@@ -752,7 +744,7 @@ class App:
             if session is not None:
                 session.attach(
                     app=self,
-                    root_factory=self.main_window._root_factory,
+                    root_factory=self._main_window._root_factory,
                     draw_fps=draw_fps,
                     renderer=resolved_renderer,
                 )

@@ -1058,7 +1058,7 @@ class Window:
     def is_main(self) -> bool:
         """Whether this is the App's main window."""
         app = self._app_ref() if self._app_ref is not None else None
-        return app is not None and app.main_window is self
+        return app is not None and app._main_window is self
 
     @property
     def closed(self) -> Any:

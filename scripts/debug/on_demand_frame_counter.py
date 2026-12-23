@@ -4,7 +4,7 @@ nuiitivet draws **on demand**: a frame is produced only when a widget has
 invalidated. An idle window — nothing animating, no interaction — draws zero
 frames per second, so a static screen costs no CPU or battery.
 
-This sample wraps the app's per-frame render call with a counter and prints the
+This debug script wraps the window's per-frame render call with a counter and prints the
 frame rate once a second. Leave the window untouched and watch it settle to
 ``0 fps``. Click the button (or hover it) and you will see a brief burst of
 frames as the tree repaints, then silence again.
@@ -12,11 +12,11 @@ frames as the tree repaints, then silence again.
 ``draw_fps`` is an upper-bound throttle, not a mandate to draw. Pass a value to
 cap the rate while still only drawing when something changed::
 
-    python on_demand_drawing.py 30   # cap at 30 fps, still 0 fps when idle
+    python scripts/debug/on_demand_frame_counter.py 30   # cap at 30 fps, still 0 fps when idle
 
 Run with no argument for pure on-demand (the default)::
 
-    python on_demand_drawing.py
+    python scripts/debug/on_demand_frame_counter.py
 """
 
 from __future__ import annotations
@@ -54,9 +54,8 @@ class FrameCounterApp(nv.ComposableWidget):
         )
 
 
-def _install_frame_counter(app: nv.App) -> None:
-    """Wrap the main window's ``_render_frame`` to count frames and log fps."""
-    window = app.main_window
+def _install_frame_counter(window: nv.Window) -> None:
+    """Wrap the window's ``_render_frame`` to count frames and log fps."""
     original_render_frame = window._render_frame
     state = {"frames": 0, "last_report": time.perf_counter()}
 
@@ -91,13 +90,14 @@ def main(png_path: str = "") -> None:
         except ValueError:
             draw_fps = None
 
-    app = nv.App(nv.Window(content=FrameCounterApp, title="On-demand Frame Counter", width=360, height=220))
+    window = nv.Window(content=FrameCounterApp, title="On-demand Frame Counter", width=360, height=220)
+    app = nv.App(window)
 
     if png_path:
         app.render_to_png(png_path)
         return
 
-    _install_frame_counter(app)
+    _install_frame_counter(window)
     app.run(draw_fps=draw_fps)
 
 

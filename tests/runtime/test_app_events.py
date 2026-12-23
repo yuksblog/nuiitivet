@@ -264,7 +264,7 @@ def test_raster_display_frame_reuses_the_tree_while_it_is_clean(monkeypatch):
 
     overlays: list[str] = []
     monkeypatch.setattr(action_overlay, "paint_markers", lambda **kw: overlays.append("painted"))
-    app = App(Window(content=_Counting(), background="#123456")).main_window
+    app = App(Window(content=_Counting(), background="#123456"))._main_window
     app.app._build_windows()
 
     app._render_display_frame(scale=1.0)
@@ -307,7 +307,7 @@ def test_invalidate_content_flag_controls_paint_dirty():
         def paint(self, canvas, x, y, w, h):
             pass
 
-    app = App(Window(content=LeafWidget(), title="t")).main_window
+    app = App(Window(content=LeafWidget(), title="t"))._main_window
     app.app._build_windows()
     app._paint_dirty = False
     app.invalidate(content=False)
@@ -434,7 +434,7 @@ def test_render_frame_lets_a_renderer_error_through():
         def flip(self):
             return None
 
-    win = App(Window(content=Widget(), title="t")).main_window
+    win = App(Window(content=Widget(), title="t"))._main_window
     win.app._build_windows()
     win._window = FatalPygletWindow()
     win._visible_obs.value = True
@@ -459,7 +459,7 @@ def test_render_frame_swallows_other_draw_exceptions():
         def flip(self):
             return None
 
-    win = App(Window(content=Widget(), title="t")).main_window
+    win = App(Window(content=Widget(), title="t"))._main_window
     win.app._build_windows()
     win._window = FlakyPygletWindow()
     win._visible_obs.value = True

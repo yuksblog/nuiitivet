@@ -18,7 +18,7 @@ def app():
     root = MockWidget()
     app = App(Window(content=root))
     # Mock the backend window on the main window
-    window = app.main_window
+    window = app._main_window
     window._window = MagicMock()
     window._window.screen = MagicMock()
     window._window.screen.width = 1920
@@ -31,54 +31,54 @@ def app():
 
 @patch("sys.platform", "linux")
 def test_center_window(app):
-    app.main_window.center()
+    app._main_window.center()
     # (1920 - 800) // 2 = 560
     # (1080 - 600) // 2 = 240
-    app.main_window._window.set_location.assert_called_once_with(560, 240)
+    app._main_window._window.set_location.assert_called_once_with(560, 240)
 
 
 @patch("sys.platform", "linux")
 def test_maximize_window(app):
-    app.main_window.maximize()
-    app.main_window._window.maximize.assert_called_once()
+    app._main_window.maximize()
+    app._main_window._window.maximize.assert_called_once()
 
 
 @patch("sys.platform", "linux")
 def test_minimize_window(app):
-    app.main_window.minimize()
-    app.main_window._window.minimize.assert_called_once()
+    app._main_window.minimize()
+    app._main_window._window.minimize.assert_called_once()
 
 
 @patch("sys.platform", "linux")
 def test_restore_window(app):
-    app.main_window._window.fullscreen = True
-    app.main_window.restore()
-    app.main_window._window.set_fullscreen.assert_called_once_with(False)
+    app._main_window._window.fullscreen = True
+    app._main_window.restore()
+    app._main_window._window.set_fullscreen.assert_called_once_with(False)
 
 
 @patch("sys.platform", "linux")
 def test_toggle_fullscreen(app):
-    app.main_window._window.fullscreen = False
-    app.main_window.full_screen()
-    app.main_window._window.set_fullscreen.assert_called_once_with(True)
+    app._main_window._window.fullscreen = False
+    app._main_window.full_screen()
+    app._main_window._window.set_fullscreen.assert_called_once_with(True)
 
 
 @patch("sys.platform", "linux")
 def test_move_window(app):
-    app.main_window.move_to(100, 200)
-    app.main_window._window.set_location.assert_called_once_with(100, 200)
+    app._main_window.move_to(100, 200)
+    app._main_window._window.set_location.assert_called_once_with(100, 200)
 
 
 @patch("sys.platform", "linux")
 def test_resize_window(app):
-    app.main_window.resize(1024, 768)
-    app.main_window._window.set_size.assert_called_once_with(1024, 768)
+    app._main_window.resize(1024, 768)
+    app._main_window._window.set_size.assert_called_once_with(1024, 768)
 
 
 @patch("sys.platform", "linux")
 def test_close_window(app):
-    os_window = app.main_window._window
-    app.main_window.close()
+    os_window = app._main_window._window
+    app._main_window.close()
     os_window.close.assert_called_once()
     assert app.windows == ()
 

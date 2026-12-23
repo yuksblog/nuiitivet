@@ -81,7 +81,7 @@ def _focused_window(
     assert isinstance(region, InteractionRegion)
     node = region.get_node(FocusNode)
     assert isinstance(node, FocusNode)
-    return (App(Window(content=Column([region]))).main_window, node)
+    return (App(Window(content=Column([region])))._main_window, node)
 
 
 def test_key_event_auto_batch():

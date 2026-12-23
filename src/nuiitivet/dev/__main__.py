@@ -535,7 +535,7 @@ def _run(args: argparse.Namespace) -> int:
                     print(f"[nuiitivet.dev] {line}", file=sys.stderr)
 
         # The controller reloads the other windows through app.windows.
-        host = app.main_window
+        host = app._main_window
         journal = ReloadJournal()
         comments = Comments()
         edits = EditLog()

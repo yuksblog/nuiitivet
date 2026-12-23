@@ -127,7 +127,7 @@ class AppHarness(_HarnessBase):
             raise
         # The host surface (tree, size, dispatch) lives on the main window;
         # the App keeps only the runtime (theme, exit policy, dispatch).
-        self._host = self._app.main_window
+        self._host = self._app._main_window
         # Registered as soon as there is a mounted tree to tear down, so a
         # screen whose first settle raises is still cleaned up.
         self._register()

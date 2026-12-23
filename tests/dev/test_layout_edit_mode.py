@@ -584,7 +584,7 @@ def test_the_comment_chord_reaches_every_open_window_of_a_real_app() -> None:
     app = App(Window(content=Container()))
     second = Window(content=Container()).open()
     comments, edits = Comments(), EditLog()
-    main = app.main_window
+    main = app._main_window
     main_comment, main_layout = CommentMode(comments), LayoutEditMode(edits)
     second_comment = CommentMode(comments)
     main._comment_mode, main._layout_edit_mode = main_comment, main_layout

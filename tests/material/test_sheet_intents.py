@@ -58,7 +58,7 @@ def _factory(version: int) -> Callable[[], _SpyOverlay]:
 
 
 def _window(version: int) -> Window:
-    window = App(MaterialWindow(content=Container, overlay=_factory(version))).main_window
+    window = App(MaterialWindow(content=Container, overlay=_factory(version)))._main_window
     window.app._build_windows()
     return window
 

@@ -26,7 +26,7 @@ def _focus_node(widget: Clickable) -> FocusNode:
 
 
 def _mounted_app(root) -> Window:
-    app = App(Window(content=root)).main_window
+    app = App(Window(content=root))._main_window
     app.app._build_windows()
     root.mount(app)
     return app

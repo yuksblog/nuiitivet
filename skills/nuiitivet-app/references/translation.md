@@ -229,6 +229,7 @@ and the ViewModel-friendly navigator/overlay injection patterns.
 
 | Tempted to write (foreign) | In Nuiitivet write |
 | --- | --- |
+| `app.main_window` (Toga), or the private `app._main_window` | `nv.Window.of(self)` inside the tree: the window the widget is in. Outside it, keep the window you pass in: `win = nv.Window(content=build_root)`, `app = nv.App(win)`, then `win.show()`. `nv.App` has no `main_window` |
 | `plyer.notification.notify(...)` / `win10toast` / `notify2` / `desktop_notifier` (external OS-notification libs) | `nv.Desktop.notify("Import done", "1,000 rows written")` — built in, fire-and-forget (never blocks, never raises), safe from any thread. For feedback *inside* the window use `nv.Overlay.of(self).snackbar(...)` instead |
 | `os.startfile(path)` / `subprocess.run(["open", path])` / `xdg-open` / `webbrowser.open(path.as_uri())` | `nv.Desktop.open(path)` — a file in its default app, a folder in the file manager, on every OS |
 | `tkinter.filedialog.askopenfilename()` / `file_picker` (Flutter) / `NSOpenPanel` / a hand-rolled path `TextField` | `path = await nv.FileDialog.open_file(file_types=["txt"])` — coroutine, call from an `async` handler. Cancel is `None` (`open_files`: `[]`); also `save_file(default_name=...)` / `open_directory()`; `nv.FileDialogError` when the dialog cannot be shown (Linux without `zenity`/`kdialog`). Never import tkinter: its mainloop cannot coexist with the pyglet-owned event loop |
