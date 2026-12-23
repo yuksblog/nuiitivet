@@ -13,7 +13,7 @@ import gc
 import sys
 import weakref
 from dataclasses import dataclass
-from typing import Any, List
+from typing import Any, Iterator, List
 
 import pytest
 
@@ -27,6 +27,26 @@ from nuiitivet.observable import State
 from nuiitivet.runtime.window import Window
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="NSMenu bridge is macOS-only")
+
+
+@pytest.fixture(autouse=True)
+def _no_alert_sound() -> Iterator[None]:
+    """Mute ``NSBeep`` in this process while a test runs.
+
+    AppKit beeps when a shortcut matches a disabled item, as in any Mac app, and
+    the tests press such shortcuts to show they do not fire. The selectors are
+    private; without them the tests beep but still pass.
+    """
+    from pyglet.libs.darwin.cocoapy import ObjCClass, get_selector
+
+    sound = ObjCClass("NSSound")
+    if not all(sound.respondsToSelector_(get_selector(name)) for name in ("_alertType", "_setAlertType:")):
+        yield
+        return
+    before = sound._alertType()
+    sound._setAlertType_(0)
+    yield
+    sound._setAlertType_(before)
 
 
 def test_appkit_send_action_reaches_on_select(nuiitivet_app) -> None:
@@ -409,6 +429,7 @@ def test_a_title_follows_its_entry_without_a_rebuild(nuiitivet_app, asks: bool) 
     assert look() == ("Edit Document", False, False, False)
     assert title.isEnabled()  # macOS keeps the title open to read.
     assert _main_menu().itemAtIndex_(1).ptr.value == title.ptr.value
+    app.settle()
 
 
 def test_an_item_follows_its_state_while_a_wrong_menu_is_refused(nuiitivet_app) -> None:
