@@ -85,6 +85,7 @@ if TYPE_CHECKING:
     from .styles.dialog_style import DialogStyle
     from .styles.loading_indicator_style import LoadingIndicatorStyle
     from .shapes import MaterialShapeId
+    from .styles.list_item_style import ListItemStyle
     from .styles.list_style import ListStyle
     from .styles.menu_style import MenuStyle
     from .styles.navigation_rail_style import NavigationRailStyle
@@ -217,6 +218,7 @@ __all__ = [
     "DialogStyle",
     "LoadingIndicatorStyle",
     "MaterialShapeId",
+    "ListItemStyle",
     "ListStyle",
     "MenuStyle",
     "NavigationRailStyle",
@@ -375,6 +377,7 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "DialogStyle": ("styles.dialog_style", "DialogStyle"),
     "LoadingIndicatorStyle": ("styles.loading_indicator_style", "LoadingIndicatorStyle"),
     "MaterialShapeId": ("shapes", "MaterialShapeId"),
+    "ListItemStyle": ("styles.list_item_style", "ListItemStyle"),
     "ListStyle": ("styles.list_style", "ListStyle"),
     "MenuStyle": ("styles.menu_style", "MenuStyle"),
     "NavigationRailStyle": ("styles.navigation_rail_style", "NavigationRailStyle"),

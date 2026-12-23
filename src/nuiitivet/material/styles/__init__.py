@@ -13,6 +13,7 @@ from .progress_indicator_style import (
     LinearProgressIndicatorStyle,
     ProgressIndicatorStyle,
 )
+from .list_item_style import ListItemStyle
 from .list_style import ListStyle
 from .menu_style import MenuStyle
 from .navigation_rail_style import NavigationRailStyle
@@ -40,6 +41,7 @@ __all__ = [
     "ProgressIndicatorStyle",
     "LinearProgressIndicatorStyle",
     "CircularProgressIndicatorStyle",
+    "ListItemStyle",
     "ListStyle",
     "MenuStyle",
     "NavigationRailStyle",

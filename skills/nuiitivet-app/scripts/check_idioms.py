@@ -106,7 +106,14 @@ RULES: list[tuple[re.Pattern[str], str, str]] = [
     (re.compile(r"\bListTile\s*\("), "Flutter",
      "nv.ListItem(label, supporting_text=..., leading_icon=..., on_click=fn) inside "
      "nv.ListGroup([...]); no ListTile. A selected row: the list holds it, "
-     "selection=nv.SingleSelection(obs, control=None) on the nv.ListGroup."),
+     "selection=nv.SingleSelection(obs, control=None) on the nv.ListGroup. One row's icon colour: "
+     "style=nv.ListItemStyle(leading_icon_color=...) on that nv.ListItem."),
+    (re.compile(r"\bListItem\s*\([^()]*\b(?:(?:leading_|trailing_)?icon_?[cC]olou?r\s*="
+                r"|(?:leading|trailing)_icon\s*=\s*(?:nv\.)?Icon\s*\()"),
+     "Flutter",
+     "nv.ListItem takes no icon colour and no nv.Icon: leading_icon=\"warning\", "
+     "style=nv.ListItemStyle(leading_icon_color=nv.ColorRole.ERROR); a colour that changes: "
+     "style=obs.map(lambda bad: nv.ListItemStyle(leading_icon_color=...) if bad else None)."),
     (re.compile(r"\bListItem\s*\([^)]*\bselected\s*="), "Compose",
      "nv.ListItem takes no selected: the list holds the selection. "
      "nv.ListGroup([nv.ListItem(label, value=v)], selection=nv.SingleSelection(obs, control=None)) "

@@ -213,7 +213,7 @@ A list of `ListItem` rows, such as settings, contacts or files.
 ![ListGroup](../../assets/material_widgets_list.png)
 
 API References: [ListGroup](../../api/material.md#nuiitivet.material.ListGroup) ・ [ListItem](../../api/material.md#nuiitivet.material.ListItem) ・ [SingleSelection](../../api/material.md#nuiitivet.material.SingleSelection) ・ [MultiSelection](../../api/material.md#nuiitivet.material.MultiSelection) ・
-[ExpandableListItem](../../api/material.md#nuiitivet.material.ExpandableListItem) ・ [ListStyle](../../api/material.md#nuiitivet.material.ListStyle)
+[ExpandableListItem](../../api/material.md#nuiitivet.material.ExpandableListItem) ・ [ListStyle](../../api/material.md#nuiitivet.material.ListStyle) ・ [ListItemStyle](../../api/material.md#nuiitivet.material.ListItemStyle)
 
 ---
 

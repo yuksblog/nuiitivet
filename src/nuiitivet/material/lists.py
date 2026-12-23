@@ -40,6 +40,7 @@ from nuiitivet.material.interactive_widget import InteractiveWidget
 from nuiitivet.material.motion import SPRING_STANDARD_FAST_SPATIAL
 from nuiitivet.material.selection_controls import Checkbox, RadioButton, Switch
 from nuiitivet.material.styles.icon_style import IconStyle
+from nuiitivet.material.styles.list_item_style import ListItemStyle
 from nuiitivet.material.styles.list_style import ListStyle
 from nuiitivet.material.styles.text_style import TextStyle
 from nuiitivet.material.text import LabelLike, Text
@@ -376,6 +377,7 @@ class ListItem(InteractiveWidget):
     its line count.
 
     The list gives the item its style, its corners and its selection control.
+    A ``ListItemStyle`` gives this item colours of its own over the list's.
     An item mounted outside a ``ListGroup`` reports a ``TypeError``.
     """
 
@@ -413,6 +415,7 @@ class ListItem(InteractiveWidget):
         on_click: VoidCallback | None = None,
         value: object = None,
         disabled: bool | ReadOnlyStateProtocol[bool] = False,
+        style: ListItemStyle | ReadOnlyStateProtocol[Optional[ListItemStyle]] | None = None,
         key: str | None = None,
     ) -> None:
         """Initialize ListItem.
@@ -436,6 +439,8 @@ class ListItem(InteractiveWidget):
                 in a list with a selection.
             disabled: Whether the item ignores interaction, or a State of it.
                 A disabled item disables its ``actions`` too.
+            style: Colours of this item over the list's, or a State of them.
+                ``None`` takes the list's colours.
             key: Stable widget identity for dev-bridge targeting and hot reload.
 
         Raises:
@@ -469,7 +474,9 @@ class ListItem(InteractiveWidget):
         self._style: ListStyle = ListStyle.default()
         self._interactive = on_click is not None
         self._text_colors: list[Tuple[Text, str]] = []
-        self._icon_widgets: list[Icon] = []
+        # Each icon with its side: "leading" or "trailing".
+        self._icon_widgets: list[Tuple[Icon, str]] = []
+        self._item_style: Optional[ListItemStyle] = None
 
         outer = self._style.outer_corner_radius
         # The spring carries its velocity into a new target: a hover that turns into a press retargets mid-flight.
@@ -499,6 +506,7 @@ class ListItem(InteractiveWidget):
         self._corner_anim.subscribe(self._apply_corners)
         self._apply_style_tokens()
         self._sync_actions_disabled()
+        self._follow("style", style, self._apply_item_style)
 
     # --- What the list tells the item ---------------------------------------
 
@@ -680,15 +688,15 @@ class ListItem(InteractiveWidget):
         self._text_colors.append((text, role))
         return text
 
-    def _icon(self, name: IconLike) -> Icon:
+    def _icon(self, name: IconLike, side: str) -> Icon:
         icon = Icon(name, size=self._style.icon_size)
-        self._icon_widgets.append(icon)
+        self._icon_widgets.append((icon, side))
         return icon
 
     def _build_leading(self) -> Optional[Widget]:
         style = self._style
         if self._leading_icon is not None:
-            return self._icon(self._leading_icon)
+            return self._icon(self._leading_icon, "leading")
         width, height = self._leading_size()
         avatar = self._leading_avatar
         if isinstance(avatar, ListAvatar):
@@ -772,7 +780,7 @@ class ListItem(InteractiveWidget):
         if self._trailing_text is not None:
             row += [Spacer(width=between), self._text(self._trailing_text, "trailing", TypeScale.LABEL_SMALL)]
         if self._trailing_icon is not None:
-            row += [Spacer(width=between), self._icon(self._trailing_icon)]
+            row += [Spacer(width=between), self._icon(self._trailing_icon, "trailing")]
         if self._control_side == "trailing" and control is not None:
             trailing_pad = max(0, trailing_pad - inset)
             row += [Spacer(width=max(0, between - inset)), control]
@@ -869,13 +877,24 @@ class ListItem(InteractiveWidget):
         for text, role in self._text_colors:
             text._style = TextStyle(color=colors[role])
             text.invalidate()
-        for icon in self._icon_widgets:
-            icon._style = IconStyle(color=colors["icon"])
+        own = self._item_style
+        for icon, side in self._icon_widgets:
+            color = colors["icon"]
+            if own is not None and not disabled:
+                mine = own.leading_icon_color if side == "leading" else own.trailing_icon_color
+                if mine is not None:
+                    color = mine
+            icon._style = IconStyle(color=color)
             icon.invalidate()
         corners = self._corner_target()
         if corners != self._corner_anim.target:
             self._corner_anim.target = corners
         self.invalidate()
+
+    def _apply_item_style(self, style: Optional[ListItemStyle]) -> None:
+        # Colours only: the item repaints, its content and its size stay.
+        self._item_style = style
+        self._refresh()
 
     def _get_active_state_layer_opacity(self) -> float:
         """Layer the focus too: the arrow keys move between the items, and the layer shows where."""
@@ -1086,6 +1105,7 @@ class ExpandableListItem(Container):
         expanded: bool | StateProtocol[bool] = False,
         on_expanded_change: Callable[[bool], None] | None = None,
         disabled: bool | ReadOnlyStateProtocol[bool] = False,
+        style: ListItemStyle | ReadOnlyStateProtocol[Optional[ListItemStyle]] | None = None,
         key: str | None = None,
     ) -> None:
         """Initialize ExpandableListItem.
@@ -1107,6 +1127,9 @@ class ExpandableListItem(Container):
                 or closes the row.
             disabled: Whether the row ignores interaction, or a State of it.
                 A disabled row stays as it is, open or closed.
+            style: Colours of the row over the list's, or a State of them.
+                ``None`` takes the list's colours. The chevron keeps
+                ``ListStyle.expand_icon_color``; the items take their own.
             key: Stable widget identity for dev-bridge targeting and hot reload.
 
         Raises:
@@ -1140,6 +1163,7 @@ class ExpandableListItem(Container):
             leading_avatar=leading_avatar,
             leading_image=leading_image,
             disabled=disabled,
+            style=style,
         )
         gap = ListStyle.default().expanded_gap
         self._rows = Column(list(self._items), width=Sizing.weight(), gap=gap)
@@ -1479,7 +1503,7 @@ class ListGroup(InteractionHostMixin, Container):
         width: SizingLike = "wt",
         height: SizingLike = None,
         padding: PaddingLike = 0,
-        style: Optional[ListStyle] = None,
+        style: ListStyle | ReadOnlyStateProtocol[Optional[ListStyle]] | None = None,
         key: Optional[str] = None,
     ) -> None:
         """Initialize ListGroup.
@@ -1493,8 +1517,8 @@ class ListGroup(InteractionHostMixin, Container):
             width: List width.
             height: List height.
             padding: Insets from the allocated rect to the items.
-            style: Style of the list and its items. Uses the theme's list
-                style when omitted.
+            style: Style of the list and its items, or a State of it. Uses
+                the theme's list style when omitted or ``None``.
             key: Stable widget identity for dev-bridge targeting and hot reload.
 
         Raises:
@@ -1504,8 +1528,9 @@ class ListGroup(InteractionHostMixin, Container):
         """
         checked = [_checked_item(item, selection) for item in items]
         self._selection: Optional[ListSelection] = selection
-        self._user_style: Optional[ListStyle] = style
-        self._applied_style: ListStyle = style or ListStyle.default()
+        initial: Optional[ListStyle] = style if style is None or isinstance(style, ListStyle) else style.value
+        self._user_style: Optional[ListStyle] = initial
+        self._applied_style: ListStyle = initial or ListStyle.default()
         # The item the arrow keys continue from while no item holds the focus.
         self._cursor: Optional[int] = None
         # Whether the item at the cursor was removed: the row after it then stands at the cursor's index.
@@ -1522,6 +1547,7 @@ class ListGroup(InteractionHostMixin, Container):
         attach_semantics(self, SemanticsNode(self._semantics))
         if selection is not None:
             self._observe(selection._source, self._on_selection_changed)
+        self._follow("style", style, self._apply_user_style)
 
     @classmethod
     def builder(
@@ -1534,7 +1560,7 @@ class ListGroup(InteractionHostMixin, Container):
         width: SizingLike = "wt",
         height: SizingLike = None,
         padding: PaddingLike = 0,
-        style: Optional[ListStyle] = None,
+        style: ListStyle | ReadOnlyStateProtocol[Optional[ListStyle]] | None = None,
         key: Optional[str] = None,
     ) -> "ListGroup":
         """Create a list whose items are built from *items*.
@@ -1552,8 +1578,8 @@ class ListGroup(InteractionHostMixin, Container):
             width: List width.
             height: List height.
             padding: Insets from the allocated rect to the items.
-            style: Style of the list and its items. Uses the theme's list
-                style when omitted.
+            style: Style of the list and its items, or a State of it. Uses
+                the theme's list style when omitted or ``None``.
             key: Stable widget identity for dev-bridge targeting and hot reload.
         """
         group = cls((), selection=selection, width=width, height=height, padding=padding, style=style, key=key)
@@ -1573,7 +1599,7 @@ class ListGroup(InteractionHostMixin, Container):
         width: SizingLike = "wt",
         height: SizingLike = None,
         padding: PaddingLike = 0,
-        style: Optional[ListStyle] = None,
+        style: ListStyle | ReadOnlyStateProtocol[Optional[ListStyle]] | None = None,
         key: Optional[str] = None,
     ) -> "ListGroup":
         """Create a list that holds widgets for the items in view and the ones around them.
@@ -1598,8 +1624,8 @@ class ListGroup(InteractionHostMixin, Container):
             width: List width.
             height: List height.
             padding: Insets from the allocated rect to the items.
-            style: Style of the list and its items. Uses the theme's list
-                style when omitted.
+            style: Style of the list and its items, or a State of it. Uses
+                the theme's list style when omitted or ``None``.
             key: Stable widget identity for dev-bridge targeting and hot reload.
         """
         group = cls((), selection=selection, width=width, height=height, padding=padding, style=style, key=key)
@@ -1659,6 +1685,11 @@ class ListGroup(InteractionHostMixin, Container):
         if self._user_style is not None:
             return self._user_style
         return ListStyle.from_theme(Theme.of(self))
+
+    def _apply_user_style(self, style: Optional[ListStyle]) -> None:
+        # The next measure or layout hands the style out through _sync_style.
+        self._user_style = style
+        self.mark_needs_layout()
 
     def _sync_style(self) -> None:
         """Push the style in effect onto the column and the items when it has moved."""
