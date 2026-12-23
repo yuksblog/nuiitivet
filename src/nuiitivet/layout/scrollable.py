@@ -20,7 +20,8 @@ from __future__ import annotations
 import logging
 from typing import ClassVar, Optional, Tuple, Union
 
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
 from nuiitivet.observable.protocols import StateBase
 from nuiitivet.widgeting.unlaid_child import warn_child_without_rect
 
@@ -50,12 +51,18 @@ logger = logging.getLogger(__name__)
 ScrollbarVisibleLike = Union[bool, StateBase[bool]]
 
 
-def _read_bool(value: ScrollbarVisibleLike) -> bool:
+def _read_bool(value: ScrollbarVisibleLike, owner: str) -> bool:
     if isinstance(value, StateBase):
         try:
             return bool(value.value)
-        except Exception:
-            exception_once(logger, "scrollable_read_visible_exc", "Failed to read scrollbar_visible State")
+        except Exception as exc:
+            exception_once_per_exc(
+                logger,
+                f"scrollable_read_visible_exc:{owner}",
+                "Failed to read scrollbar_visible State (owner=%s)",
+                owner,
+            )
+            report_contained(exc, owner=owner, site="scrollbar_visible read")
             return True
     return bool(value)
 
@@ -366,7 +373,7 @@ class _ScrollableBase(Widget):
 
     def _wants_scrollbar(self) -> bool:
         """Whether a scrollbar should participate in layout / paint at all."""
-        return _read_bool(self._scrollbar_visible) and self.physics is not ScrollPhysics.NEVER
+        return _read_bool(self._scrollbar_visible, type(self).__name__) and self.physics is not ScrollPhysics.NEVER
 
     def _reserves_scrollbar_space(self) -> bool:
         """Whether the viewport reserves a gutter for the scrollbar (inline).
@@ -380,7 +387,7 @@ class _ScrollableBase(Widget):
         """Whether the scrollbar should currently be shown."""
         if self.physics is ScrollPhysics.NEVER:
             return False
-        if not _read_bool(self._scrollbar_visible):
+        if not _read_bool(self._scrollbar_visible, type(self).__name__):
             return False
         return self._controller.axis_max_extent(self.direction) > 0
 

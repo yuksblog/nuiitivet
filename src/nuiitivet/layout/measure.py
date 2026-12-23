@@ -1,9 +1,15 @@
 from __future__ import annotations
 
-from typing import List, Optional, Tuple
+import logging
+from typing import Any, List, Optional, Tuple
+
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once_per_exc
 
 from ..rendering.sizing import Sizing
 from ..widgeting.widget_kernel import WidgetKernel
+
+logger = logging.getLogger(__name__)
 
 # One remembered measurement: (max_width, max_height, width, height).
 _CacheEntry = Tuple[Optional[int], Optional[int], int, int]
@@ -88,6 +94,9 @@ def preferred_size(
 
     This function tolerates legacy implementations that still define
     preferred_size(self) with no constraint parameters.
+
+    A measure that raises returns ``default``; the exception fails a test
+    under the test harness.
     """
 
     fn = getattr(widget, "preferred_size", None)
@@ -107,23 +116,31 @@ def preferred_size(
     try:
         result = fn(max_width=max_width, max_height=max_height)
     except TypeError as e:
-        msg = str(e)
-        if "unexpected keyword argument" in msg:
-            try:
-                result = fn()
-            except Exception:
-                return default
-            if cacheable:
-                # A constraint-blind measure is by definition unconstrained.
-                _cache_store(widget, None, None, result)
-            return result
-        return default
-    except Exception:
+        if "unexpected keyword argument" not in str(e):
+            _contain(e, widget)
+            return default
+        try:
+            result = fn()
+        except Exception as exc:
+            _contain(exc, widget)
+            return default
+        if cacheable:
+            # A constraint-blind measure is by definition unconstrained.
+            _cache_store(widget, None, None, result)
+        return result
+    except Exception as exc:
+        _contain(exc, widget)
         return default
 
     if cacheable:
         _cache_store(widget, max_width, max_height, result)
     return result
+
+
+def _contain(exc: Exception, widget: Any) -> None:
+    owner = type(widget).__name__
+    exception_once_per_exc(logger, f"measure_preferred_size_exc:{owner}", "preferred_size raised (widget=%s)", owner)
+    report_contained(exc, owner=owner, site="preferred_size()")
 
 
 def intrinsic_size(

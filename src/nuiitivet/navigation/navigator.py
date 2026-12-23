@@ -5,7 +5,8 @@ from dataclasses import dataclass
 import logging
 from typing import Any, Callable, Literal, Mapping, Optional, Tuple, TypeVar, Union
 
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
 from nuiitivet.common.type_name import type_qualname
 from nuiitivet.widgeting.callbacks import spawn_task
 from nuiitivet.widgeting.context_lookup import find_provider, find_window, raise_if_premature_lookup
@@ -696,8 +697,15 @@ class Navigator(ComposableWidget, PopGuardHost):
             try:
                 widget.layout(width, height)
                 widget.set_layout_rect(0, 0, width, height)
-            except Exception:
-                exception_once(_logger, "navigator_layout_route_widget_exc", "Route widget layout failed")
+            except Exception as exc:
+                owner = type(widget).__name__
+                exception_once_per_exc(
+                    _logger,
+                    f"navigator_layout_route_widget_exc:{owner}",
+                    "Route widget layout failed (screen=%s)",
+                    owner,
+                )
+                report_contained(exc, owner=owner, site="layout()")
 
     def _drawn_outsets(self) -> Optional[Tuple[int, int, int, int]]:
         # The layer composer moves the screens of a transition.

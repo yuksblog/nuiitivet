@@ -8,7 +8,8 @@ from collections import deque
 from time import perf_counter
 from typing import Any, Callable, Deque, List, Optional, Protocol, Sequence, Tuple, TYPE_CHECKING
 
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
 from nuiitivet.rendering.skia import clip_rect, get_skia, local_clip_bounds
 from nuiitivet.widgeting.frame_clock import frame_interval, frame_started_at
 from nuiitivet.widgeting.paint_replay import REPLAY_HOOKS
@@ -19,6 +20,12 @@ if TYPE_CHECKING:  # pragma: no cover
 
 
 _logger = logging.getLogger(__name__)
+
+
+def _contain_child(exc: Exception, child: Any, site: str) -> None:
+    owner = type(child).__name__
+    exception_once_per_exc(_logger, f"layout_utils_child_exc:{site}:{owner}", "Child %s raised (child=%s)", site, owner)
+    report_contained(exc, owner=owner, site=site)
 
 
 def expand_layout_children(children: Sequence["Widget"]) -> List["Widget"]:
@@ -251,8 +258,8 @@ def _layout_pending_subtrees() -> None:
         mark = len(_pending)
         try:
             _lay_out(child, rect[2], rect[3])
-        except Exception:
-            exception_once(_logger, "layout_utils_pending_layout_exc", "A pending child's layout failed")
+        except Exception as exc:
+            _contain_child(exc, child, "layout()")
             continue
         # What this layout left pending goes first: a subtree fills whole before the next one starts.
         _pending.extendleft([_pending.pop() for _ in range(len(_pending) - mark)])
@@ -501,8 +508,8 @@ def _forget_pictures(root: Any, *, last_rects: bool = False) -> None:
 def _outsets(child: Any) -> Tuple[int, int, int, int]:
     try:
         return child.paint_outsets()
-    except Exception:
-        exception_once(_logger, "layout_utils_paint_outsets_exc", "paint_outsets failed")
+    except Exception as exc:
+        _contain_child(exc, child, "paint_outsets()")
         return (0, 0, 0, 0)
 
 

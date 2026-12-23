@@ -23,7 +23,8 @@ import logging
 from dataclasses import dataclass
 from typing import Optional, Tuple, Union
 
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once_per_exc
 from nuiitivet.observable import StateBase
 from nuiitivet.widgets.interaction import FocusTraversalBlocker
 from nuiitivet.widgeting.modifier import ModifierElement
@@ -49,19 +50,29 @@ class BlockFocusTraversalBox(FocusTraversalBlocker, Widget):
         self._active: bool = self._read_initial(condition)
         self.add_child(child)
 
-    @staticmethod
-    def _read_initial(condition: BlockFocusTraversalConditionLike) -> bool:
+    def _read_initial(self, condition: BlockFocusTraversalConditionLike) -> bool:
         if isinstance(condition, StateBase):
             try:
                 return bool(condition.value)
-            except Exception:
-                exception_once(
+            except Exception as exc:
+                owner = type(self).__name__
+                exception_once_per_exc(
                     logger,
-                    "block_focus_traversal_initial_condition_exc",
-                    "Failed to read block_focus_traversal initial condition State",
+                    f"block_focus_traversal_initial_condition_exc:{owner}",
+                    "Failed to read block_focus_traversal initial condition State (owner=%s)",
+                    owner,
                 )
+                report_contained(exc, owner=owner, site="condition read")
                 return True
         return bool(condition)
+
+    @staticmethod
+    def _contain_child(exc: Exception, child: Widget, site: str) -> None:
+        owner = type(child).__name__
+        exception_once_per_exc(
+            logger, f"block_focus_traversal_child_exc:{site}:{owner}", "Child %s raised (child=%s)", site, owner
+        )
+        report_contained(exc, owner=owner, site=site)
 
     def on_mount(self) -> None:
         super().on_mount()
@@ -97,12 +108,8 @@ class BlockFocusTraversalBox(FocusTraversalBlocker, Widget):
             return super().preferred_size(max_width=max_width, max_height=max_height)
         try:
             return child.preferred_size(max_width=max_width, max_height=max_height)
-        except Exception:
-            exception_once(
-                logger,
-                "block_focus_traversal_preferred_size_exc",
-                "Child preferred_size raised in BlockFocusTraversalBox",
-            )
+        except Exception as exc:
+            self._contain_child(exc, child, "preferred_size()")
             return super().preferred_size(max_width=max_width, max_height=max_height)
 
     def layout(self, width: int, height: int) -> None:
@@ -113,12 +120,8 @@ class BlockFocusTraversalBox(FocusTraversalBlocker, Widget):
         try:
             child.layout(width, height)
             child.set_layout_rect(0, 0, width, height)
-        except Exception:
-            exception_once(
-                logger,
-                "block_focus_traversal_layout_exc",
-                "Child layout raised in BlockFocusTraversalBox",
-            )
+        except Exception as exc:
+            self._contain_child(exc, child, "layout()")
 
 
 @dataclass(slots=True)

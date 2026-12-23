@@ -168,8 +168,8 @@ class TransformBox(Widget):
             return super().preferred_size(max_width=max_width, max_height=max_height)
         try:
             return child.preferred_size(max_width=max_width, max_height=max_height)
-        except Exception:
-            exception_once(logger, "transform_box_preferred_size_exc", "Child preferred_size raised")
+        except Exception as exc:
+            self._contain_child(exc, child, "preferred_size()")
             return super().preferred_size(max_width=max_width, max_height=max_height)
 
     def layout(self, width: int, height: int) -> None:
@@ -180,8 +180,8 @@ class TransformBox(Widget):
         try:
             child.layout(width, height)
             child.set_layout_rect(0, 0, width, height)
-        except Exception:
-            exception_once(logger, "transform_box_layout_exc", "Child layout/set_layout_rect raised")
+        except Exception as exc:
+            self._contain_child(exc, child, "layout()")
 
     def paint_outsets(self) -> Tuple[int, int, int, int]:
         # The transform moves the child's pixels; a container deciding whether
@@ -232,7 +232,7 @@ class TransformBox(Widget):
                     child._give_paint_hints(hints)
                 child.paint(canvas, x, y, width, height)
             except Exception as exc:
-                self._contain_child_paint(exc, child)
+                self._contain_child(exc, child, "paint()")
             return
 
         # Apply transforms
@@ -266,7 +266,7 @@ class TransformBox(Widget):
                 child._give_paint_hints(hints)
             child.paint(canvas, x, y, width, height)
         except Exception as exc:
-            self._contain_child_paint(exc, child)
+            self._contain_child(exc, child, "paint()")
         finally:
             try:
                 if layer_saved:
@@ -276,10 +276,12 @@ class TransformBox(Widget):
                 exception_once(logger, "transform_box_restore_exc", "TransformBox canvas.restore failed")
 
     @staticmethod
-    def _contain_child_paint(exc: Exception, child: Widget) -> None:
+    def _contain_child(exc: Exception, child: Widget, site: str) -> None:
         owner = type(child).__name__
-        exception_once_per_exc(logger, f"transform_box_paint_exc:{owner}", "Child paint raised (child=%s)", owner)
-        report_contained(exc, owner=owner, site="paint()")
+        exception_once_per_exc(
+            logger, f"transform_box_child_exc:{site}:{owner}", "Child %s raised (child=%s)", site, owner
+        )
+        report_contained(exc, owner=owner, site=site)
 
     def hit_test(self, x: int, y: int):
         child = self._child()

@@ -30,6 +30,7 @@ from nuiitivet.overlay.overlay import Overlay
 from nuiitivet.rendering.sizing import Sizing
 from nuiitivet.rendering.skia import make_raster_surface
 from nuiitivet.runtime.pointer import PointerCaptureManager
+from nuiitivet.testing import mount
 from nuiitivet.widgeting import frame_clock, idle_work
 from nuiitivet.widgeting.frame_clock import begin_frame, end_frame
 from nuiitivet.widgeting.idle_work import has_idle_work
@@ -348,6 +349,25 @@ def test_a_pass_clears_the_pending_mark_of_a_child_with_its_own_layout(no_time_l
     column.mark_needs_layout()
     _frame(column, 200, 100)
     assert not child._layout_pending, "the pass laid it out"
+
+
+def test_a_pending_child_whose_layout_raises_fails_the_test(no_time_left, monkeypatch) -> None:
+    class Raising(Box):
+        def layout(self, width: int, height: int) -> None:
+            raise ValueError("app code blew up")
+
+    child = Raising(width=Sizing.fixed(50), height=Sizing.fixed(20))
+    column = Column([child])
+    column.mount(_App())
+    _frame(column, 200, 100)
+    assert child._layout_pending
+
+    _give_time(monkeypatch)
+    with mount(Widget()) as host:
+        with pytest.raises(ValueError, match="app code blew up"):
+            _frame(column, 200, 100, root_pass=False)
+            host.layout(100, 100)
+    assert not has_pending_layout()
 
 
 def test_a_pending_child_laid_out_by_a_later_pass_is_not_laid_out_again(no_time_left, monkeypatch) -> None:

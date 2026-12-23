@@ -10,7 +10,8 @@ import math
 import unicodedata
 from typing import Any, Callable, List, Literal, NamedTuple, Optional, Tuple, Union, TYPE_CHECKING
 
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
 from nuiitivet.widgeting.widget import Widget
 from nuiitivet.widgeting.binding_probe import notify_binding_probe
 from nuiitivet.observable import Disposable, ReadOnlyStateProtocol
@@ -630,8 +631,12 @@ class TextBase(Widget):
         if hasattr(lbl, "value"):
             try:
                 return str(lbl.value)
-            except Exception:
-                exception_once(_logger, "text_label_value_str_exc", "Failed to stringify label.value")
+            except Exception as exc:
+                owner = type(self).__name__
+                exception_once_per_exc(
+                    _logger, f"text_label_value_str_exc:{owner}", "Failed to stringify label.value (owner=%s)", owner
+                )
+                report_contained(exc, owner=owner, site="label read")
                 return str(lbl)
         return str(lbl)
 

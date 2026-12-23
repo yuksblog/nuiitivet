@@ -838,8 +838,8 @@ class Window:
         if isinstance(chrome, CustomChrome):
             try:
                 header_w, header_h = chrome.header.preferred_size(max_width=max_w)
-            except Exception:
-                exception_once(logger, "app_auto_size_chrome_measure_exc", "Auto-size chrome measurement raised")
+            except Exception as exc:
+                self._contain_auto_size_failure(exc, chrome.header)
             if max_h is not None:
                 max_h = max(0, max_h - int(header_h))
 
@@ -847,14 +847,22 @@ class Window:
         if target is not None:
             try:
                 pref_w, pref_h = target.preferred_size(max_width=max_w, max_height=max_h)
-            except Exception:
-                exception_once(logger, "app_auto_size_measure_exc", "Auto-size content measurement raised")
+            except Exception as exc:
+                self._contain_auto_size_failure(exc, target)
 
         pref_w = max(int(pref_w), int(header_w))
         pref_h = int(pref_h) + int(header_h)
 
         self.width = self._resolve_window_sizing(width, preferred=int(pref_w), fallback=640)
         self.height = self._resolve_window_sizing(height, preferred=int(pref_h), fallback=480)
+
+    @staticmethod
+    def _contain_auto_size_failure(exc: Exception, measured: Widget) -> None:
+        owner = type(measured).__name__
+        exception_once_per_exc(
+            logger, f"app_auto_size_measure_exc:{owner}", "Auto-size measurement raised (widget=%s)", owner
+        )
+        report_contained(exc, owner=owner, site="preferred_size()")
 
     def can_handle_back_event(self) -> bool:
         """Return True if a back action would be handled.

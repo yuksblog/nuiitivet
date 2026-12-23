@@ -47,7 +47,8 @@ from typing import TYPE_CHECKING, List, Optional, Tuple, Union
 from nuiitivet.animation.animatable import Animatable
 from nuiitivet.animation.transition_definition import TransitionDefinition
 from nuiitivet.animation.transition_pattern import TransitionVisuals
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
 from nuiitivet.layout.child_transition import (
     contain_child_paint,
     displaces,
@@ -77,18 +78,26 @@ logger = logging.getLogger(__name__)
 VisibleConditionLike = Union[bool, StateBase[bool]]
 
 
-def _read_initial_condition(condition: VisibleConditionLike) -> bool:
+def _read_initial_condition(condition: VisibleConditionLike, owner: str) -> bool:
     if isinstance(condition, StateBase):
         try:
             return bool(condition.value)
-        except Exception:
-            exception_once(
+        except Exception as exc:
+            exception_once_per_exc(
                 logger,
-                "visible_initial_condition_exc",
-                "Failed to read visible() initial condition State",
+                f"visible_initial_condition_exc:{owner}",
+                "Failed to read visible() initial condition State (owner=%s)",
+                owner,
             )
+            report_contained(exc, owner=owner, site="condition read")
             return False
     return bool(condition)
+
+
+def _contain_child(exc: Exception, child: Widget, site: str) -> None:
+    owner = type(child).__name__
+    exception_once_per_exc(logger, f"visible_child_exc:{site}:{owner}", "Child %s raised (child=%s)", site, owner)
+    report_contained(exc, owner=owner, site=site)
 
 
 class _HiddenSubtreeBox(BlockFocusTraversalBox):
@@ -138,7 +147,7 @@ class _AnimatedVisibleBox(Widget):
         self._condition: VisibleConditionLike = condition
         self._transition_in: TransitionDefinition = transition
         self._transition_out: TransitionDefinition = transition_out if transition_out is not None else transition
-        self._logical_visible: bool = _read_initial_condition(condition)
+        self._logical_visible: bool = _read_initial_condition(condition, type(self).__name__)
         self._active_transition: TransitionDefinition = (
             self._transition_in if self._logical_visible else self._transition_out
         )
@@ -237,12 +246,8 @@ class _AnimatedVisibleBox(Widget):
             return super().preferred_size(max_width=max_width, max_height=max_height)
         try:
             return child.preferred_size(max_width=max_width, max_height=max_height)
-        except Exception:
-            exception_once(
-                logger,
-                "visible_preferred_size_exc",
-                "Child preferred_size raised in _AnimatedVisibleBox",
-            )
+        except Exception as exc:
+            _contain_child(exc, child, "preferred_size()")
             return super().preferred_size(max_width=max_width, max_height=max_height)
 
     def layout(self, width: int, height: int) -> None:
@@ -253,12 +258,8 @@ class _AnimatedVisibleBox(Widget):
         try:
             child.layout(width, height)
             child.set_layout_rect(0, 0, width, height)
-        except Exception:
-            exception_once(
-                logger,
-                "visible_layout_exc",
-                "Child layout raised in _AnimatedVisibleBox",
-            )
+        except Exception as exc:
+            _contain_child(exc, child, "layout()")
 
     def paint_outsets(self) -> Tuple[int, int, int, int]:
         # A slide or scale moves the child's pixels; a container deciding

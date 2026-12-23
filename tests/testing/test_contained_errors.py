@@ -27,9 +27,12 @@ from nuiitivet.layout.column import Column
 from nuiitivet.layout.container import Container
 from nuiitivet.layout.cross_aligned import CrossAligned
 from nuiitivet.layout.for_each import ForEach
+from nuiitivet.layout.grid import Grid, GridItem
+from nuiitivet.layout.scrollable import VerticalScrollable
 from nuiitivet.material.buttons import Button
 from nuiitivet.material.navigation_visual_state import _paint_widget_with_visual_params
 from nuiitivet.material.text import Text
+from nuiitivet.modifiers.block_focus_traversal import BlockFocusTraversalBox
 from nuiitivet.modifiers.focus import focusable
 from nuiitivet.modifiers.transform import TransformBox
 from nuiitivet.modifiers.visible import _AnimatedVisibleBox
@@ -38,13 +41,17 @@ from nuiitivet.navigation.navigator import Navigator
 from nuiitivet.observable import State
 from nuiitivet.observable.runtime import _ThreadClock
 from nuiitivet.overlay.overlay_entry import OverlayEntry
+from nuiitivet.rendering.sizing import Sizing
 from nuiitivet.rendering.skia import make_raster_surface
 from nuiitivet.runtime.app import App
+from nuiitivet.runtime.chrome import CustomChrome
 from nuiitivet.runtime.window import Window
 from nuiitivet.testing import AppHarness, ContainedCallbackWarning, mount
 from nuiitivet.testing.mount import WidgetHost
 from nuiitivet.widgeting import callbacks as _callbacks
+from nuiitivet.widgeting.hit_participation import HitParticipationBox
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
+from nuiitivet.widgets.box import Box
 from nuiitivet.widgets.interaction import FocusNode
 from nuiitivet.widgets.raster_surface import RasterSurface
 
@@ -359,6 +366,184 @@ def test_a_raising_root_paint_in_a_snapshot_reaches_the_test(nuiitivet_app) -> N
 
     with pytest.raises(ValueError, match="app code blew up"):
         app.settle()
+
+
+class _RaisingMeasure(Widget):
+    def preferred_size(self, max_width: int | None = None, max_height: int | None = None) -> tuple[int, int]:
+        raise ValueError("app code blew up")
+
+
+class _RaisingLayout(Widget):
+    def layout(self, width: int, height: int) -> None:
+        raise ValueError("app code blew up")
+
+
+class _RaisingOutsets(Widget):
+    def paint_outsets(self) -> tuple[int, int, int, int]:
+        raise ValueError("app code blew up")
+
+
+class _RaisingHitTest(Widget):
+    def __init__(self) -> None:
+        super().__init__(width=100, height=100)
+
+    def hit_test(self, x: int, y: int) -> Any:
+        raise ValueError("app code blew up")
+
+
+def _notes(excinfo: pytest.ExceptionInfo[BaseException]) -> str:
+    return "\n".join(getattr(excinfo.value, "__notes__", []))
+
+
+_ONE_CHILD_WRAPPERS = [
+    TransformBox,
+    lambda child: _AnimatedVisibleBox(child, True, _faded_to(1.0)),
+    BlockFocusTraversalBox,
+    lambda child: HitParticipationBox(child, descend_children=True, self_opaque=False),
+    Collapsible,
+]
+_ONE_CHILD_WRAPPER_IDS = ["transform", "visible", "block_focus_traversal", "hit_participation", "collapsible"]
+
+
+# A wrapper that measures in its own layout reports there and again at the explicit measure.
+@pytest.mark.filterwarnings("ignore::nuiitivet.testing.ContainedCallbackWarning")
+@pytest.mark.parametrize(
+    "wrap",
+    [
+        *_ONE_CHILD_WRAPPERS,
+        lambda child: Grid(rows=[Sizing.auto()], columns=[Sizing.auto()], children=[GridItem(child, row=0, column=0)]),
+        lambda child: Column([child]),
+        lambda child: Box(child=child),
+    ],
+    ids=[*_ONE_CHILD_WRAPPER_IDS, "grid", "column", "box"],
+)
+def test_a_raising_child_measure_reaches_the_test(wrap: Callable[[Widget], Widget]) -> None:
+    parent = wrap(_RaisingMeasure())
+    with pytest.raises(ValueError, match="app code blew up") as excinfo:
+        with mount(parent) as host:
+            host.layout(100, 100)
+            parent.preferred_size(100, 100)
+            host.settle()
+
+    assert "_RaisingMeasure" in _notes(excinfo) and "preferred_size()" in _notes(excinfo)
+
+
+# Each layout reports, and the host lays the tree out more than once.
+@pytest.mark.filterwarnings("ignore::nuiitivet.testing.ContainedCallbackWarning")
+@pytest.mark.parametrize("wrap", _ONE_CHILD_WRAPPERS, ids=_ONE_CHILD_WRAPPER_IDS)
+def test_a_raising_child_layout_reaches_the_test(wrap: Callable[[Widget], Widget]) -> None:
+    with pytest.raises(ValueError, match="app code blew up") as excinfo:
+        with mount(wrap(_RaisingLayout())) as host:
+            host.layout(100, 100)
+
+    assert "_RaisingLayout" in _notes(excinfo) and "layout()" in _notes(excinfo)
+
+
+@pytest.mark.filterwarnings("ignore::nuiitivet.testing.ContainedCallbackWarning")
+def test_a_raising_screen_layout_in_a_navigator_reaches_the_test() -> None:
+    nav = Navigator(_RaisingLayout())
+    # A window sized by its content adds the screen before the mount; else the first paint does.
+    nav.add_top_screen()
+    with pytest.raises(ValueError, match="app code blew up") as excinfo:
+        with mount(nav) as host:
+            host.layout(100, 100)
+
+    assert "_RaisingLayout" in _notes(excinfo) and "layout()" in _notes(excinfo)
+
+
+# A column reads the outsets more than once in one paint.
+@pytest.mark.filterwarnings("ignore::nuiitivet.testing.ContainedCallbackWarning")
+@pytest.mark.parametrize(
+    "wrap",
+    [lambda child: Box(child=child), lambda child: CrossAligned(child, "center"), lambda child: Column([child])],
+    ids=["box", "cross_aligned", "column"],
+)
+def test_a_raising_child_paint_outsets_reaches_the_test(wrap: Callable[[Widget], Widget]) -> None:
+    parent = wrap(_RaisingOutsets())
+    canvas = make_raster_surface(100, 100).getCanvas()
+    with pytest.raises(ValueError, match="app code blew up") as excinfo:
+        with mount(parent) as host:
+            host.layout(100, 100)
+            parent.paint_outsets()
+            parent.paint(canvas, 0, 0, 100, 100)
+            host.settle()
+
+    assert "_RaisingOutsets" in _notes(excinfo) and "paint_outsets()" in _notes(excinfo)
+
+
+@pytest.mark.parametrize(
+    "act",
+    [
+        lambda window: window._dispatch_mouse_press(10, 10),
+        lambda window: window._dispatch_mouse_release(10, 10),
+        lambda window: window._dispatch_mouse_motion(10, 10),
+        lambda window: window._dispatch_mouse_scroll(10, 10, 0.0, 1.0),
+        lambda window: window._dispatch_file_drop(10, 10, ["a.txt"]),
+    ],
+    ids=["press", "release", "motion", "scroll", "file_drop"],
+)
+def test_a_raising_hit_test_reaches_the_test(nuiitivet_app, act: Callable[[Any], object]) -> None:
+    app = nuiitivet_app(_RaisingHitTest(), size=SIZE)
+
+    act(app.window)
+
+    with pytest.raises(ValueError, match="app code blew up") as excinfo:
+        app.settle()
+
+    assert "hit_test()" in _notes(excinfo)
+
+
+@pytest.mark.parametrize("measured", ["content", "header"])
+def test_a_raising_measure_for_an_auto_sized_window_reaches_the_test(measured: str) -> None:
+    content: Widget = _RaisingMeasure() if measured == "content" else Widget()
+    chrome = CustomChrome(header=_RaisingMeasure()) if measured == "header" else None
+    with mount(Widget()) as host:
+        host.layout(100, 100)
+        _raises_at_settle(
+            host, lambda: App(Window(content=content, width="auto", height="auto", chrome=chrome))._build_windows()
+        )
+
+
+class _Ambiguous:
+    """An app's value whose truth cannot be told."""
+
+    def __bool__(self) -> bool:
+        raise ValueError("app code blew up")
+
+
+@pytest.mark.parametrize(
+    "read",
+    [
+        lambda flag: _AnimatedVisibleBox(Widget(), flag, _faded_to(1.0)),
+        lambda flag: BlockFocusTraversalBox(Widget(), flag),
+        lambda flag: HitParticipationBox(Widget(), flag, descend_children=False, self_opaque=False),
+        lambda flag: Collapsible(Widget(), opened=flag).blocks_focus_traversal,
+        lambda flag: VerticalScrollable(Widget(), scrollbar_visible=flag)._wants_scrollbar(),
+    ],
+    ids=["visible", "block_focus_traversal", "hit_participation", "collapsible", "scrollable"],
+)
+def test_a_raising_condition_read_reaches_the_test(read: Callable[[State[Any]], object]) -> None:
+    with mount(Widget()) as host:
+        host.layout(100, 100)
+        _raises_at_settle(host, lambda: read(State(_Ambiguous())))
+
+
+class _Unprintable:
+    """An app's value that cannot be shown as text."""
+
+    def __str__(self) -> str:
+        raise ValueError("app code blew up")
+
+
+def test_a_raising_label_read_of_a_text_reaches_the_test() -> None:
+    text = Text(State(_Unprintable()))  # type: ignore[arg-type]
+    with mount(Widget()) as host:
+        host.layout(100, 100)
+        with pytest.raises(ValueError, match="app code blew up") as excinfo:
+            text.preferred_size(100, 100)
+            host.settle()
+
+    assert "label read" in _notes(excinfo)
 
 
 @pytest.mark.parametrize(

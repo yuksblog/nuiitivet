@@ -64,18 +64,28 @@ _EPSILON = 0.5
 _DEFAULT_MOTION: Motion = BezierMotion(0.38, 1.21, 0.22, 1.00, 0.50)
 
 
-def _read_opened(opened: Union[bool, StateBase[bool]]) -> bool:
+def _read_opened(opened: Union[bool, StateBase[bool]], owner: str) -> bool:
     if isinstance(opened, StateBase):
         try:
             return bool(opened.value)
-        except Exception:
-            exception_once(
+        except Exception as exc:
+            exception_once_per_exc(
                 logger,
-                "collapsible_opened_read_exc",
-                "Failed to read Collapsible opened State",
+                f"collapsible_opened_read_exc:{owner}",
+                "Failed to read Collapsible opened State (owner=%s)",
+                owner,
             )
+            report_contained(exc, owner=owner, site="opened read")
             return True
     return bool(opened)
+
+
+def _contain_child(exc: Exception, child: Widget, site: str) -> None:
+    owner = type(child).__name__
+    exception_once_per_exc(
+        logger, f"collapsible_child_exc:{site}:{owner}", "Collapsible child %s raised (child=%s)", site, owner
+    )
+    report_contained(exc, owner=owner, site=site)
 
 
 class Collapsible(FocusTraversalBlocker, Widget):
@@ -167,13 +177,13 @@ class Collapsible(FocusTraversalBlocker, Widget):
         (it is on screen by then) and unreachable as soon as it starts
         collapsing.
         """
-        return not _read_opened(self._opened)
+        return not _read_opened(self._opened, type(self).__name__)
 
     # --- Being shown -------------------------------------------------------
     @property
     def _is_closed(self) -> bool:
         """Whether it is closed and its closing motion has ended; its size and its room do not count."""
-        if _read_opened(self._opened):
+        if _read_opened(self._opened, type(self).__name__):
             return False
         # Both rest at zero before the first layout, and the one of an axis not animated always does.
         # Within the tolerance ``_retarget`` leaves alone: a stopped motion may rest just off zero.
@@ -260,15 +270,7 @@ class Collapsible(FocusTraversalBlocker, Widget):
         child = self._child()
         if child is None:
             return (0, 0)
-        try:
-            return measure_preferred_size(child, max_width=max_width, max_height=max_height)
-        except Exception:
-            exception_once(
-                logger,
-                "collapsible_measure_exc",
-                "Collapsible failed to measure child preferred size",
-            )
-            return (0, 0)
+        return measure_preferred_size(child, max_width=max_width, max_height=max_height)
 
     def _retarget(self, anim: Animatable[float], target: float) -> None:
         if abs(anim.target - target) <= _EPSILON:
@@ -285,7 +287,7 @@ class Collapsible(FocusTraversalBlocker, Widget):
         Called from ``layout`` only: retargeting is a command, and measuring
         must not perform it.
         """
-        open_ = _read_opened(self._opened)
+        open_ = _read_opened(self._opened, type(self).__name__)
 
         width_target = float(natural_w) if open_ else 0.0
         height_target = float(natural_h) if open_ else 0.0
@@ -312,7 +314,7 @@ class Collapsible(FocusTraversalBlocker, Widget):
         been resolved yet, so report the size that layout is about to snap to.
         """
         if not self._initialized:
-            open_ = _read_opened(self._opened)
+            open_ = _read_opened(self._opened, type(self).__name__)
             out_w = natural_w if open_ or not self._animates_width() else 0
             out_h = natural_h if open_ or not self._animates_height() else 0
             return (max(0, out_w), max(0, out_h))
@@ -361,12 +363,8 @@ class Collapsible(FocusTraversalBlocker, Widget):
         child_h = natural_h if self._animates_height() else height
         try:
             child.layout(child_w, child_h)
-        except Exception:
-            exception_once(
-                logger,
-                "collapsible_child_layout_exc",
-                "Collapsible child layout raised",
-            )
+        except Exception as exc:
+            _contain_child(exc, child, "layout()")
             return
 
         fx = {"start": 0.0, "center": 0.5, "end": 1.0}.get(self._align[0], 0.0)
@@ -392,7 +390,7 @@ class Collapsible(FocusTraversalBlocker, Widget):
 
     def hit_test(self, x: int, y: int) -> Optional[Widget]:
         # As for the Tab sequence: the content is out of reach from the moment it starts collapsing.
-        if not _read_opened(self._opened):
+        if not _read_opened(self._opened, type(self).__name__):
             return None
         # The child keeps its natural size behind the clip; a point outside the animated area reaches nothing.
         clip = self.visual_clip_rect()
@@ -445,11 +443,7 @@ class Collapsible(FocusTraversalBlocker, Widget):
             child.set_last_rect(cx, cy, cw, ch)
             child.paint(canvas, cx, cy, cw, ch)
         except Exception as exc:
-            owner = type(child).__name__
-            exception_once_per_exc(
-                logger, f"collapsible_child_paint_exc:{owner}", "Collapsible child paint raised (child=%s)", owner
-            )
-            report_contained(exc, owner=owner, site="paint()")
+            _contain_child(exc, child, "paint()")
         finally:
             if clip_saved:
                 try:
