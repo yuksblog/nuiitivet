@@ -13,9 +13,11 @@ on with Super+Alt+S, then Tab through the window):
     - The warning icon is read as "Warning, image".
     - The checkbox is read as "Agree, checkbox" from its label; "I agree"
       beside it is read as text of its own.
-    - The cart row is read once, as "Cart, 3 items", not as two texts.
+    - The cart row is read once, as "Cart, 3 items"; without its label only
+      "3 items" is read, and the cart icon is not.
     - The two size radios are read as "radio group", then "Small, radio
-      button" and "Large, radio button", each from its label.
+      button", "Small", "Large, radio button" and "Large": each radio from
+      its label, then the text beside it.
     - The range slider is read as two sliders, "Lowest price" and
       "Highest price". VO+Shift+Down on one starts interacting with it; Up
       and Down then move its handle, and VO+Shift+Up stops. With Narrator or
@@ -105,11 +107,11 @@ class Screen(nv.ComposableWidget):
         )
 
 
-def main(png: str = ""):
+def main(png_path: str = ""):
     app = nv.App(nv.Window(content=Screen, title="screen_reader", width=520, height=460))
-    if png:
-        app.render_to_png(png)
-        print(f"Rendered {png}")
+    if png_path:
+        app.render_to_png(png_path)
+        print(f"Rendered {png_path}")
         return
     app.run()
 
