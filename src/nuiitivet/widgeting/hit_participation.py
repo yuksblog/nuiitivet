@@ -34,7 +34,8 @@ from __future__ import annotations
 import logging
 from typing import Optional, Tuple, Union
 
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once_per_exc
 from nuiitivet.observable import StateBase
 from nuiitivet.widgeting.widget import Widget
 
@@ -77,19 +78,29 @@ class HitParticipationBox(Widget):
         self._active: bool = self._read_initial(condition)
         self.add_child(child)
 
-    @staticmethod
-    def _read_initial(condition: HitConditionLike) -> bool:
+    def _read_initial(self, condition: HitConditionLike) -> bool:
         if isinstance(condition, StateBase):
             try:
                 return bool(condition.value)
-            except Exception:
-                exception_once(
+            except Exception as exc:
+                owner = type(self).__name__
+                exception_once_per_exc(
                     logger,
-                    "hit_participation_initial_condition_exc",
-                    "Failed to read hit-participation initial condition State",
+                    f"hit_participation_initial_condition_exc:{owner}",
+                    "Failed to read hit-participation initial condition State (owner=%s)",
+                    owner,
                 )
+                report_contained(exc, owner=owner, site="condition read")
                 return True
         return bool(condition)
+
+    @staticmethod
+    def _contain_child(exc: Exception, child: Widget, site: str) -> None:
+        owner = type(child).__name__
+        exception_once_per_exc(
+            logger, f"hit_participation_child_exc:{site}:{owner}", "Child %s raised (child=%s)", site, owner
+        )
+        report_contained(exc, owner=owner, site=site)
 
     def on_mount(self) -> None:
         super().on_mount()
@@ -126,12 +137,8 @@ class HitParticipationBox(Widget):
             return super().preferred_size(max_width=max_width, max_height=max_height)
         try:
             return child.preferred_size(max_width=max_width, max_height=max_height)
-        except Exception:
-            exception_once(
-                logger,
-                "hit_participation_preferred_size_exc",
-                "Child preferred_size raised in HitParticipationBox",
-            )
+        except Exception as exc:
+            self._contain_child(exc, child, "preferred_size()")
             return super().preferred_size(max_width=max_width, max_height=max_height)
 
     def layout(self, width: int, height: int) -> None:
@@ -142,12 +149,8 @@ class HitParticipationBox(Widget):
         try:
             child.layout(width, height)
             child.set_layout_rect(0, 0, width, height)
-        except Exception:
-            exception_once(
-                logger,
-                "hit_participation_layout_exc",
-                "Child layout raised in HitParticipationBox",
-            )
+        except Exception as exc:
+            self._contain_child(exc, child, "layout()")
 
     def hit_test(self, x: int, y: int):
         if not self._active:

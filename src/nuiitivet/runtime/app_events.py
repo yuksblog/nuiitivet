@@ -134,8 +134,10 @@ def _hit_target(app: Any, x: int, y: int) -> Any:
         return None
     try:
         return root.hit_test(x, y)
-    except Exception:
-        exception_once(logger, "app_events_hit_test_exc", "hit_test raised")
+    except Exception as exc:
+        owner = type(root).__name__
+        exception_once_per_exc(logger, f"app_events_hit_test_exc:{owner}", "hit_test raised (root=%s)", owner)
+        report_contained(exc, owner=owner, site="hit_test()")
         return None
 
 
@@ -163,13 +165,7 @@ def _dispatch_mouse_motion(app: Any, x: int, y: int, *, buttons: int = 0, modifi
         return
 
     prev = getattr(app, "_last_hover_target", None)
-    cur = None
-    try:
-        if app.root is not None:
-            cur = app.root.hit_test(x, y)
-    except Exception:
-        exception_once(logger, "app_events_hit_test_exc", "hit_test raised")
-        cur = None
+    cur = _hit_target(app, x, y)
 
     if prev is cur:
         if cur is not None:
@@ -285,12 +281,7 @@ def _dispatch_mouse_press(app: Any, x: int, y: int, *, button: Optional[int] = N
     # activate a widget.
     primary = is_primary_button(button)
 
-    target = None
-    try:
-        target = app.root.hit_test(x, y)
-    except Exception:
-        exception_once(logger, "app_events_hit_test_exc", "hit_test raised")
-        target = None
+    target = _hit_target(app, x, y)
 
     # Capture focus state before dispatch so we can decide whether to blur.
     focused_before = getattr(app, "_focused_node", None)
@@ -367,13 +358,7 @@ def _dispatch_mouse_release(app: Any, x: int, y: int, *, button: Optional[int] =
     manager = _pointer_manager(app)
     owner = manager.owner_of(pointer_id) if manager is not None else None
 
-    target = owner
-    if target is None and app.root is not None:
-        try:
-            target = app.root.hit_test(x, y)
-        except Exception:
-            exception_once(logger, "app_events_hit_test_exc", "hit_test raised")
-            target = None
+    target = owner if owner is not None else _hit_target(app, x, y)
 
     if target is None:
         if manager is not None:
@@ -404,13 +389,7 @@ def dispatch_mouse_scroll(
     if app.root is None:
         return None
 
-    target = None
-    try:
-        target = app.root.hit_test(x, y)
-    except Exception:
-        exception_once(logger, "app_events_hit_test_exc", "hit_test raised")
-        target = None
-
+    target = _hit_target(app, x, y)
     if target is None:
         return None
 
@@ -430,13 +409,7 @@ def dispatch_file_drop(app: Any, x: int, y: int, paths: Sequence[str]) -> Option
     if app.root is None:
         return None
 
-    target = None
-    try:
-        target = app.root.hit_test(x, y)
-    except Exception:
-        exception_once(logger, "app_events_hit_test_exc", "hit_test raised")
-        target = None
-
+    target = _hit_target(app, x, y)
     if target is None:
         return None
 

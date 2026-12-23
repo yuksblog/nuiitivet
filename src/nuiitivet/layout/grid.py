@@ -1,10 +1,7 @@
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass
 from typing import Iterable, List, Optional, Sequence, Tuple, Union
-
-from nuiitivet.common.logging_once import exception_once
 
 from ..widgeting.widget import Widget
 from ..rendering.sizing import Sizing, SizingLike, parse_sizing
@@ -12,8 +9,6 @@ from .container import Container
 from .gap import normalize_gap
 from .layout_utils import expand_layout_children, layout_child_if_needed, paint_laid_out_children
 from nuiitivet.widgeting.paint_replay import replay_safe
-
-logger = logging.getLogger(__name__)
 
 GridIndex = Union[int, Sequence[int]]
 
@@ -390,16 +385,7 @@ class Grid(Widget):
     ) -> Tuple[int, int]:
         from .measure import preferred_size as measure_preferred_size
 
-        try:
-            return measure_preferred_size(child, max_width=max_width, max_height=max_height)
-        except Exception:
-            exception_once(
-                logger,
-                "grid_preferred_size_exc",
-                "child.preferred_size() failed (child=%s)",
-                type(child).__name__,
-            )
-            return (0, 0)
+        return measure_preferred_size(child, max_width=max_width, max_height=max_height)
 
     def _ensure_track_length(self, tracks: List[Sizing], required: int) -> None:
         while len(tracks) < required:

@@ -3,7 +3,8 @@ import math
 import logging
 from typing import Optional, Tuple, Union
 
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
 from nuiitivet.widgeting.unlaid_child import warn_child_without_rect
 from ..rendering.skia.paint_cache import CachedPaintMixin
 from ..widgeting.widget import Widget
@@ -412,10 +413,15 @@ class Box(CachedPaintMixin, Widget):
         own = self._own_paint_outsets()
         if self.clip_content or not self.children:
             return own
+        child = self.children[0]
         try:
-            inner = self.children[0].paint_outsets()
-        except Exception:
-            exception_once(_logger, "box_child_paint_outsets_exc", "Box child paint_outsets failed")
+            inner = child.paint_outsets()
+        except Exception as exc:
+            owner = type(child).__name__
+            exception_once_per_exc(
+                _logger, f"box_child_paint_outsets_exc:{owner}", "Box child paint_outsets failed (child=%s)", owner
+            )
+            report_contained(exc, owner=owner, site="paint_outsets()")
             return own
         return (max(own[0], inner[0]), max(own[1], inner[1]), max(own[2], inner[2]), max(own[3], inner[3]))
 
