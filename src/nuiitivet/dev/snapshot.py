@@ -27,7 +27,7 @@ import weakref
 from contextlib import contextmanager
 from typing import Any, Callable, Iterator, Optional, Sequence
 
-from nuiitivet.observable.protocols import Disposable, MutableStateBase
+from nuiitivet.observable.protocols import Disposable, MutableStateBase, mark_internal_subscription
 from nuiitivet.observable.value import State, _StateValue
 from nuiitivet.widgeting.view_model import view_models_of
 from nuiitivet.widgeting.widget_lifecycle import set_mount_listener
@@ -458,10 +458,10 @@ def _relay_to_old_subscribers(old: _StateValue[Any], new: _StateValue[Any]) -> O
     def relay(value: Any) -> None:
         held = old_ref()
         if held is not None:
-            held._value = value
-            held._notify_subs()
+            # The State's own write, past the forwarding override.
+            _StateValue._apply(held, value)
 
-    subscription = new._attach(relay)
+    subscription = new._attach(mark_internal_subscription(relay))
     weakref.finalize(old, subscription.dispose)
     return subscription
 

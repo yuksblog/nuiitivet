@@ -37,7 +37,10 @@ class AppProtocol(Protocol):
 
     def set_theme(self, theme: "str | Theme") -> None:
         """Switch the app-wide theme: a registered name, ``"light"`` /
-        ``"dark"``, or a :class:`~nuiitivet.theme.theme.Theme` instance."""
+        ``"dark"``, or a :class:`~nuiitivet.theme.theme.Theme` instance.
+
+        Called off the UI thread, the switch happens on the UI thread at the
+        clock's next tick."""
         ...
 
     def register_themes(self, themes: "dict[str, Theme]") -> None:

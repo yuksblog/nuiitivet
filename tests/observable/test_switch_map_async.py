@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
+from dataclasses import dataclass, field
+from typing import Any, assert_type
 
 import pytest
 
 from nuiitivet.observable import State
 from nuiitivet.observable import runtime
+from nuiitivet.observable.switched import CancelToken, SwitchMappedState
+from nuiitivet.widgeting import callbacks
 
 
 class ManualClock:
@@ -123,3 +128,80 @@ async def test_a_raising_run_publishes_nothing(clock: ManualClock) -> None:
     clock.tick()
 
     assert results.value == "<none>"
+
+
+async def test_a_superseded_run_ends_as_a_cancelled_task(clock: ManualClock) -> None:
+    source = State("")
+    runs = GatedRuns()
+    results = source.switch_map(runs, initial="<none>")
+    source.value = "a"
+    await _settle()
+    first = results._current_task
+    assert first is not None
+
+    source.value = "b"
+    await _settle()
+
+    assert first.cancelled()
+    results.dispose()
+    await _settle()
+
+
+async def test_a_dispose_while_the_run_starts_cancels_its_task(
+    clock: ManualClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = State("")
+    runs = GatedRuns()
+    results = source.switch_map(runs, initial="<none>")
+    started: list[asyncio.Task] = []
+
+    def dispose_at_start(task: asyncio.Task) -> None:
+        started.append(task)
+        results.dispose()
+
+    monkeypatch.setattr(callbacks, "_task_observers", {*callbacks._task_observers, dispose_at_start})
+    source.value = "a"
+    await _settle()
+
+    assert [task.cancelled() for task in started] == [True]
+    assert results._current_task is None
+
+
+@dataclass
+class SearchOutcome:
+    items: list[str] = field(default_factory=list)
+    error: str = ""
+
+
+def search(query: str, cancel: CancelToken) -> SearchOutcome:
+    return SearchOutcome(items=[query])
+
+
+async def search_products(query: str) -> SearchOutcome:
+    return SearchOutcome(items=[query])
+
+
+def _docstring_examples(query: State[str]) -> None:
+    """The examples of ``SwitchMappedState``'s docstring, as written there: mypy checks this body."""
+    results = query.debounce(0.3).switch_map(search, initial=SearchOutcome())
+    assert_type(results, SwitchMappedState[str, SearchOutcome])
+    results = query.debounce(0.3).switch_map(search_products, initial=SearchOutcome())
+    assert_type(results, SwitchMappedState[str, SearchOutcome])
+
+
+def _coroutine_form_on_each_kind(query: State[str]) -> None:
+    """A coroutine ``fn`` types on a State, a derivation and an operator alike: mypy checks this body."""
+    assert_type(query.switch_map(search_products, initial=SearchOutcome()), SwitchMappedState[str, SearchOutcome])
+    derived = query.map(str.strip)
+    assert_type(derived.switch_map(search_products, initial=SearchOutcome()), SwitchMappedState[Any, SearchOutcome])
+    operator = query.debounce(0.3)
+    assert_type(operator.switch_map(search_products, initial=SearchOutcome()), SwitchMappedState[str, SearchOutcome])
+
+
+def test_the_docstring_examples_are_the_ones_mypy_checks() -> None:
+    doc = inspect.getdoc(SwitchMappedState) or ""
+    examples = [line.strip() for line in doc.splitlines() if ".switch_map(" in line]
+    checked = inspect.getsource(_docstring_examples)
+
+    assert examples
+    assert [line for line in examples if line not in checked] == []

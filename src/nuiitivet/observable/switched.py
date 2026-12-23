@@ -145,7 +145,7 @@ class SwitchMappedState(SourceSubscribingState[TIn, TOut]):
     a superseded run is a cancelled task. This is how a ``@server`` function
     is passed::
 
-        results = query.debounce(0.3).switch_map(search_products, initial=[])
+        results = query.debounce(0.3).switch_map(search_products, initial=SearchOutcome())
 
     Lifetime follows the contract in :mod:`~nuiitivet.observable.wrapper`: hold
     this object, or the ``Disposable`` from :meth:`subscribe`, for as long as the
@@ -200,7 +200,14 @@ class SwitchMappedState(SourceSubscribingState[TIn, TOut]):
         if self._is_coroutine:
             from nuiitivet.widgeting.callbacks import spawn_task
 
-            self._current_task = spawn_task(self._run_task(value, token), owner_name=f"switch_map:{self._fn_name()}")
+            spawned = spawn_task(self._run_task(value, token), owner_name=f"switch_map:{self._fn_name()}")
+            with self._lock:
+                # A dispose or a newer run since the check above found no task to cancel.
+                current = not self._disposed and token is self._current_token
+                if current:
+                    self._current_task = spawned
+            if not current and spawned is not None:
+                spawned.cancel()
             return
 
         thread = threading.Thread(
@@ -244,8 +251,6 @@ class SwitchMappedState(SourceSubscribingState[TIn, TOut]):
         """The body of one run, as a task on the event loop."""
         try:
             result = await self._fn(value)
-        except asyncio.CancelledError:
-            return
         except Exception as exc:
             exception_once_per_exc(
                 logger,

@@ -61,6 +61,8 @@ class ThemeManager:
     def set_theme(self, theme: Theme) -> None:
         """Replace the current theme and notify the owner.
 
+        Both run on the calling thread: the owner calls this on the UI thread.
+
         Args:
             theme: The theme to make current.
         """

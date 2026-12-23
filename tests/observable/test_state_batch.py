@@ -2,10 +2,17 @@ from __future__ import annotations
 
 import contextvars
 import gc
+import threading
 import weakref
+from typing import Callable
 
 import pytest
-from nuiitivet.observable import State, batch
+from nuiitivet.common import contained
+from nuiitivet.observable import BatchContext, State, batch
+from nuiitivet.observable.contexts import _batch_context
+from nuiitivet.observable.value import set_write_listener
+from nuiitivet.runtime.threading import is_ui_thread
+from nuiitivet.testing.clock import HarnessClock
 
 
 class PlainModel:
@@ -235,36 +242,361 @@ def test_nested_batch_deep():
     assert computed.value == 3
 
 
-def test_batch_exception_no_flush():
-    """Test that batch doesn't flush if exception occurs."""
+def test_a_batch_exited_by_an_exception_still_flushes_its_derivations():
+    m = State(0)
+    runs = 0
 
-    class Model:
-        val = State(0)
-
-    m = Model()
-    computations = 0
-
-    def compute():
-        nonlocal computations
-        computations += 1
-        return m.val.value
+    def compute() -> int:
+        nonlocal runs
+        runs += 1
+        return m.value
 
     computed = State.compute(compute)
-    assert computations == 1
-    assert computed.value == 0
 
-    try:
+    with pytest.raises(ValueError):
         with batch():
-            m.val.value = 1
-            assert computations == 1
+            m.value = 1
+            assert runs == 1
             raise ValueError("error")
-    except ValueError:
+
+    assert runs == 2
+    assert computed.value == 1
+
+
+def test_an_exception_in_a_nested_batch_flushes_at_the_outermost_exit():
+    m = State(0)
+    computed = m.map(lambda v: v * 10)
+
+    with batch():
+        m.value = 1
+        with pytest.raises(ValueError):
+            with batch():
+                raise ValueError("error")
+        assert computed.value == 0
+
+    assert computed.value == 10
+
+
+def _run_on_worker(fn: Callable[[], None]) -> None:
+    worker = threading.Thread(target=fn)
+    worker.start()
+    worker.join()
+
+
+def test_a_batch_on_a_worker_delivers_one_value_of_two_dispatching_states_on_the_ui_thread(
+    nuiitivet_clock: HarnessClock,
+) -> None:
+    a = State(1)
+    b = State(3)
+    pair = State.compute(lambda: (a.value, b.value))
+    delivered: list[tuple[tuple[int, int], bool]] = []
+    subscription = pair.subscribe(lambda v: delivered.append((v, is_ui_thread())))
+
+    def write() -> None:
+        with batch():
+            a.value = 2
+            b.value = 23
+
+    _run_on_worker(write)
+    nuiitivet_clock.pump()
+
+    assert delivered == [((2, 23), True)]
+    subscription.dispose()
+
+
+def test_a_write_after_a_worker_batch_lands_with_it(nuiitivet_clock: HarnessClock) -> None:
+    a = State(1)
+    b = State(3)
+    pair = State.compute(lambda: (a.value, b.value))
+
+    def write() -> None:
+        with batch():
+            a.value = 2
+            b.value = 23
+        a.value = 5
+
+    _run_on_worker(write)
+    nuiitivet_clock.pump()
+
+    assert pair.value == (5, 23)
+
+
+def test_a_write_queued_before_a_worker_batch_lands_before_it(nuiitivet_clock: HarnessClock) -> None:
+    a = State(1)
+    b = State(3)
+    pair = State.compute(lambda: (a.value, b.value))
+    delivered: list[tuple[int, int]] = []
+    subscription = pair.subscribe(delivered.append)
+
+    def write() -> None:
+        a.value = 4
+        with batch():
+            a.value = 2
+            b.value = 23
+
+    _run_on_worker(write)
+    nuiitivet_clock.pump()
+
+    assert delivered == [(4, 3), (2, 23)]
+    subscription.dispose()
+
+
+def test_two_worker_batches_in_a_row_land_each_whole(nuiitivet_clock: HarnessClock) -> None:
+    a = State(1)
+    b = State(3)
+    pair = State.compute(lambda: (a.value, b.value))
+    delivered: list[tuple[int, int]] = []
+    subscription = pair.subscribe(delivered.append)
+
+    def write() -> None:
+        with batch():
+            a.value = 2
+        with batch():
+            a.value = 3
+            b.value = 30
+
+    _run_on_worker(write)
+    nuiitivet_clock.pump()
+
+    assert delivered == [(2, 3), (3, 30)]
+    subscription.dispose()
+
+
+def test_a_write_queued_after_a_worker_batch_and_coalesced_wins_over_the_batch(nuiitivet_clock: HarnessClock) -> None:
+    a = State(1)
+
+    def write() -> None:
+        a.value = 4
+        with batch():
+            a.value = 2
+        a.value = 5
+
+    _run_on_worker(write)
+    nuiitivet_clock.pump()
+
+    assert a.value == 5
+
+
+def test_a_write_after_the_flush_took_the_batch_writes_is_queued_on_its_own(nuiitivet_clock: HarnessClock) -> None:
+    a = State(1)
+    flushing = BatchContext()
+    with flushing:
         pass
+    flushing._flushing = True
 
-    assert computations == 1
-    assert computed.value == 0
+    def write_while_it_flushes() -> None:
+        _batch_context.set(flushing)
+        a.value = 2
 
-    assert m.val.value == 1
+    _run_on_worker(write_while_it_flushes)
+    nuiitivet_clock.pump()
+
+    assert a.value == 2
+
+
+def test_a_failed_flush_does_not_replace_the_exception_that_left_the_batch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reported: list[BaseException] = []
+    monkeypatch.setattr(contained, "_error_sinks", {lambda error: reported.append(error.exc)})
+    source = State(0)
+    echo = source.map(lambda v: v)
+    subscription = echo.subscribe(lambda v: source.set(v + 1))
+
+    with pytest.raises(ValueError, match="left the batch"):
+        with batch():
+            source.value = 1
+            raise ValueError("left the batch")
+
+    assert [type(exc) for exc in reported] == [RuntimeError]
+    subscription.dispose()
+
+
+def test_a_deferred_write_that_raises_as_its_batch_lands_leaves_the_others_to_land(
+    nuiitivet_clock: HarnessClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reported: list[BaseException] = []
+    monkeypatch.setattr(contained, "_error_sinks", {lambda error: reported.append(error.exc)})
+    a = State(1)
+    b = State(3)
+
+    def refuse_a(state: object) -> None:
+        if state is a:
+            raise RuntimeError("refused")
+
+    def write() -> None:
+        with batch():
+            a.value = 2
+            b.value = 4
+
+    _run_on_worker(write)
+    previous = set_write_listener(refuse_a)
+    try:
+        nuiitivet_clock.pump()
+    finally:
+        set_write_listener(previous)
+
+    assert (a.value, a._latest_value(), b.value) == (1, 1, 4)
+    assert [str(exc) for exc in reported] == ["refused"]
+
+
+def test_a_worker_batch_keeps_the_latest_value_of_a_state_written_twice(nuiitivet_clock: HarnessClock) -> None:
+    a = State(1)
+    seen: list[int] = []
+    subscription = a.subscribe(seen.append)
+
+    def write() -> None:
+        with batch():
+            a.value = 2
+            assert a._latest_value() == 2
+            a.value = 3
+
+    _run_on_worker(write)
+    assert a.value == 1
+    nuiitivet_clock.pump()
+
+    assert seen == [3]
+    subscription.dispose()
+
+
+def test_a_derivation_runs_on_the_ui_thread_when_a_worker_batch_writes_its_undispatched_input(
+    nuiitivet_clock: HarnessClock,
+) -> None:
+    source = State(0, dispatch=False)
+    ran_on_ui: list[bool] = []
+
+    def compute() -> int:
+        ran_on_ui.append(is_ui_thread())
+        return source.value
+
+    derived = State.compute(compute)
+    ran_on_ui.clear()
+
+    def write() -> None:
+        with batch():
+            source.value = 1
+
+    _run_on_worker(write)
+    assert ran_on_ui == []
+    nuiitivet_clock.pump()
+
+    assert ran_on_ui == [True]
+    assert derived.value == 1
+
+
+def test_a_worker_batch_recomputes_an_undispatched_derivation_on_the_worker(
+    nuiitivet_clock: HarnessClock,
+) -> None:
+    source = State(0, dispatch=False)
+    ran_on_ui: list[bool] = []
+
+    def compute() -> int:
+        ran_on_ui.append(is_ui_thread())
+        return source.value * 10
+
+    low = State.compute(compute, dispatch=False)
+    high = State.compute(lambda: low.value + 1)
+    ran_on_ui.clear()
+    high_on_ui: list[bool] = []
+    subscription = high.subscribe(lambda _v: high_on_ui.append(is_ui_thread()))
+
+    def write() -> None:
+        with batch():
+            source.value = 1
+
+    _run_on_worker(write)
+    assert (ran_on_ui, low.value, high.value) == ([False], 10, 1)
+    nuiitivet_clock.pump()
+
+    assert high.value == 11
+    assert high_on_ui == [True]
+    subscription.dispose()
+
+
+def test_an_undispatched_derivation_over_what_a_worker_batch_defers_runs_once_on_the_ui_thread(
+    nuiitivet_clock: HarnessClock,
+) -> None:
+    plain = State(0, dispatch=False)
+    shown = State(0)
+    doubled = State.compute(lambda: shown.value * 2)
+    runs: list[tuple[tuple[int, int, int], bool]] = []
+
+    def both_fn() -> tuple[int, int, int]:
+        triple = (plain.value, shown.value, doubled.value)
+        runs.append((triple, is_ui_thread()))
+        return triple
+
+    both = State.compute(both_fn, dispatch=False)
+    runs.clear()
+
+    def write() -> None:
+        with batch():
+            plain.value = 1
+            shown.value = 5
+
+    _run_on_worker(write)
+    assert runs == []
+    nuiitivet_clock.pump()
+
+    assert runs == [((1, 5, 10), True)]
+    assert both.value == (1, 5, 10)
+
+
+def test_an_undispatched_derivation_over_an_operator_of_a_held_derivation_waits_for_the_ui_thread(
+    nuiitivet_clock: HarnessClock,
+) -> None:
+    plain = State(0, dispatch=False)
+    shown = State(0)
+    passed = State.compute(lambda: shown.value * 2).filter(lambda _v: True, initial=0)
+    runs: list[tuple[tuple[int, int], bool]] = []
+
+    def both_fn() -> tuple[int, int]:
+        pair = (plain.value, passed.value)
+        runs.append((pair, is_ui_thread()))
+        return pair
+
+    both = State.compute(both_fn, dispatch=False)
+    runs.clear()
+
+    def write() -> None:
+        with batch():
+            plain.value = 1
+            shown.value = 5
+
+    _run_on_worker(write)
+    assert runs == []
+    nuiitivet_clock.pump()
+
+    assert runs == [((1, 10), True)]
+    assert both.value == (1, 10)
+
+
+def test_the_derivations_a_worker_batch_leaves_to_the_ui_thread_run_in_depth_order(
+    nuiitivet_clock: HarnessClock,
+) -> None:
+    for _ in range(_GRAPHS):
+        source = State(0, dispatch=False)
+        runs: list[tuple[tuple[int, int], bool]] = []
+        mid = State.compute(lambda: source.value * 10)
+        deep = mid.map(_plus_one)
+
+        def both_fn() -> tuple[int, int]:
+            pair = (source.value, deep.value)
+            runs.append((pair, is_ui_thread()))
+            return pair
+
+        both = State.compute(both_fn)
+        runs.clear()
+
+        def write() -> None:
+            with batch():
+                source.value = 1
+
+        _run_on_worker(write)
+        nuiitivet_clock.pump()
+
+        assert runs == [((1, 11), True)]
+        assert both.value == (1, 11)
 
 
 def test_a_context_copied_inside_a_batch_recomputes_at_once_after_the_exit():

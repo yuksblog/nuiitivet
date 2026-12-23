@@ -19,9 +19,11 @@ from nuiitivet.material.overlay import MaterialOverlay
 from nuiitivet.material.text import Text
 from nuiitivet.material.window import MaterialWindow
 from nuiitivet.navigation.navigator import Navigator
-from nuiitivet.observable.value import State
+from nuiitivet.observable.protocols import is_internal_subscription
+from nuiitivet.observable.value import State, set_write_listener
 from nuiitivet.runtime.app import App
 from nuiitivet.runtime.window import Window
+from nuiitivet.testing._leaks import attribute
 from nuiitivet.widgeting import widget_lifecycle
 from nuiitivet.widgeting.view_model import ViewModel, flush_view_model_stops
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
@@ -777,6 +779,37 @@ def test_a_subscription_made_on_an_old_state_hears_the_new_one(open_screen: Any)
     screens.root.vm.message.value = "new"
 
     assert heard == ["new"]
+
+
+def test_the_relay_to_an_old_states_subscribers_is_an_internal_subscription(open_screen: Any) -> None:
+    screens = open_screen(_CountsScreen)
+    old_count = screens.root.vm.count
+
+    screens.reload()
+
+    _state, relay, _owner = attribute(old_count.__dict__["_relay"])
+    assert is_internal_subscription(relay)
+
+
+def test_the_relay_writes_an_old_state_through_its_compare_and_the_write_listener(open_screen: Any) -> None:
+    screens = open_screen(_WaitingScreen)
+    old_message = screens.root.vm.message
+    heard: List[str] = []
+    subscription = old_message.subscribe(heard.append)
+    screens.reload()
+    new_message = screens.root.vm.message
+    written: List[Any] = []
+    previous = set_write_listener(written.append)
+    try:
+        new_message.value = "new"
+        old_message._value = "same"
+        new_message.value = "same"
+    finally:
+        set_write_listener(previous)
+        subscription.dispose()
+
+    assert heard == ["new"]
+    assert [w is old_message for w in written] == [False, True, False]
 
 
 _SHARED = State(0)

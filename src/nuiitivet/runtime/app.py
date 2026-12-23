@@ -11,6 +11,7 @@ The window is constructed separately and passed in:
 
 from __future__ import annotations
 
+import functools
 import inspect
 import logging
 import sys
@@ -22,7 +23,7 @@ from typing import TYPE_CHECKING, Any, Callable, Optional, Union
 from nuiitivet.common.contained import report_contained
 from nuiitivet.common.logging_once import exception_once, exception_once_per_exc, warning_once
 from nuiitivet.common.target import is_web
-from nuiitivet.observable import State
+from nuiitivet.observable import State, runtime
 from nuiitivet.platform.badge import BadgeBinding, BadgeValue, WindowHandle
 from nuiitivet.platform.tray import TrayIcon
 from nuiitivet.theme.manager import ThemeManager
@@ -32,6 +33,7 @@ from ..widgeting.context_lookup import find_app_scope, raise_if_premature_lookup
 from ..widgeting.widget import Widget
 from .proxy import AppProxy
 from .renderer import RendererMode, parse_renderer_mode
+from .threading import is_ui_thread
 from .ui_scale import validate_ui_scale
 from .window import Window
 
@@ -352,6 +354,9 @@ class App:
     def set_theme(self, theme: "str | Theme") -> None:
         """Switch the app-wide theme.
 
+        Called off the UI thread, the switch happens on the UI thread at the
+        clock's next tick.
+
         Args:
             theme: A name registered via :meth:`register_themes`, or
                 ``"light"`` / ``"dark"`` as built-in aliases, or a
@@ -361,16 +366,23 @@ class App:
         from nuiitivet.theme.theme import Theme
 
         if isinstance(theme, Theme):
-            self._theme_manager.set_theme(theme)
-            return
-        # Look up by name; fall back to light/dark built-ins
-        theme_obj = self._theme_registry.get(str(theme))
-        if theme_obj is None:
-            if str(theme) == "dark":
+            theme_obj: Theme = theme
+        else:
+            # Look up by name; fall back to light/dark built-ins
+            found = self._theme_registry.get(str(theme))
+            if found is not None:
+                theme_obj = found
+            elif str(theme) == "dark":
                 theme_obj = PlainTheme.dark()
             else:
                 theme_obj = PlainTheme.light()
-        self._theme_manager.set_theme(theme_obj)
+        if is_ui_thread():
+            self._theme_manager.set_theme(theme_obj)
+        else:
+            runtime.clock.schedule_once(functools.partial(self._switch_theme_on_clock, theme_obj), 0)
+
+    def _switch_theme_on_clock(self, theme: "Theme", _dt: float) -> None:
+        self._theme_manager.set_theme(theme)
 
     def register_themes(self, themes: "dict[str, Theme]") -> None:
         """Register named themes so :meth:`set_theme` can refer to them by name.
