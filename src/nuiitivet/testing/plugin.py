@@ -405,13 +405,16 @@ def _nuiitivet_test_env(request: pytest.FixtureRequest) -> Iterator[Optional[Har
 
     if not isolate and clock_mode == "real":
         try:
-            yield None  # fully opted out
+            try:
+                yield None  # fully opted out
+            finally:
+                # Opting out keeps the globals and the clock, not a harness the test left mounted.
+                _close_leaked_harnesses(request.node)
         finally:
             _support._set_clock_opted_out(False)
             _support._set_wait_timeout(None)
             _support._set_leak_check(None)
             _support._set_callback_errors(None)
-            _support.forget_open_harnesses()
         return
 
     _refuse_thread_parallel()

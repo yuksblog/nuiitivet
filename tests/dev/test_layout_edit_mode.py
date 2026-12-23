@@ -15,7 +15,7 @@ from typing import Any, Iterator
 
 import pytest
 
-from nuiitivet.dev import landing
+from nuiitivet.dev import landing, layout_edit_mode
 from nuiitivet.dev.gesture import app_windows
 from nuiitivet.dev.layout_edit_mode import LayoutEditMode
 from nuiitivet.dev.comment_mode import CommentMode
@@ -1822,13 +1822,33 @@ def test_a_closed_field_hands_the_input_method_back(session: _Session, close: st
     assert session.mode.editor is None and not session.app.ime.has_cursor_source
 
 
-def test_a_second_click_on_the_selection_opens_the_field(session: _Session) -> None:
+@pytest.fixture
+def click_clock(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """The seconds the double click reads, which only the test moves."""
+    now = [100.0]
+    monkeypatch.setattr(layout_edit_mode, "time", types.SimpleNamespace(monotonic=lambda: now[0]))
+    return now
+
+
+def test_a_second_click_on_the_selection_opens_the_field(session: _Session, click_clock: list[float]) -> None:
     _select(session, 50, 20)
     assert session.mode.editor is None
 
+    click_clock[0] += layout_edit_mode._DOUBLE_CLICK - 0.01
     _select(session, 50, 20)
 
     assert session.mode.editor is not None
+
+
+def test_a_second_click_after_the_double_click_time_keeps_the_field_closed(
+    session: _Session, click_clock: list[float]
+) -> None:
+    _select(session, 50, 20)
+
+    click_clock[0] += layout_edit_mode._DOUBLE_CLICK + 0.01
+    _select(session, 50, 20)
+
+    assert session.mode.editor is None
 
 
 def test_text_without_a_field_open_is_not_consumed(session: _Session) -> None:
