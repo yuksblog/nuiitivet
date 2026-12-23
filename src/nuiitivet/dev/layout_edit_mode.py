@@ -318,6 +318,8 @@ class LayoutEditMode:
         self._selected_path: Optional[Path] = None
         # Where the ancestor walk started, so ``down`` can retrace ``up``.
         self._anchor: Optional[Callable[[], Any]] = None
+        # The window's root that hover and selection were last resolved in.
+        self._tree: Optional[Callable[[], Any]] = None
         edits.on_reloaded(self._reloaded)
         # Ghosts kept after release until the reload lands.
         self._ghosts: list[Ghost] = []
@@ -635,6 +637,7 @@ class LayoutEditMode:
                 other.leave(window)
         self._active = True
         self._app = weak(app)
+        self._tree = weak(getattr(app, "root", None))
         self._reset()
         self._placement.reset()
         self._splash.show(app, _SPLASH_ON)
@@ -667,23 +670,34 @@ class LayoutEditMode:
         self._anchor = weak(node)
         self._selected_path = path_of(root, node) if node is not None and root is not None else None
 
-    def _reloaded(self) -> None:
-        """Re-resolve hover and selection against the tree a reload just built.
+    def _reloaded(self, landed: bool) -> None:
+        """End the drag in flight; re-resolve hover and selection once the reload ``landed`` or replaced the root.
 
         The old widgets stay alive for a while and still answer with their old
         rects, so without this the brackets would show the size from before
-        the edit until the pointer moved.
+        the edit until the pointer moved. A button still down after the reload
+        moves nothing until it is released and pressed again.
         """
         app = self._app() if self._app is not None else None
         if not self._active or app is None:
             return
+        # The drag holds widgets strongly, and the reload counts the old
+        # classes' objects after this returns. A press yet to travel would
+        # start a drag on an old widget.
+        self._drag = None
+        self._press = None
+        self._press_node = None
+        root = getattr(app, "root", None)
+        if not landed and root is (self._tree() if self._tree is not None else None):
+            invalidate(app)
+            return
+        self._tree = weak(root)
         # The field and the list held a widget of the old tree; what they
         # showed is gone with it.
         self._close_editor()
         self._menu = None
         self._presets = None
         self._handle = None
-        root = getattr(app, "root", None)
         selected = None
         if root is not None and self._selected_path is not None:
             try:
@@ -692,7 +706,11 @@ class LayoutEditMode:
                 logger.debug("layout: re-resolving the selection failed", exc_info=True)
         self._select(selected, root)
         pointer = self._pointer
-        self._hover = weak(_target(app, *pointer)) if pointer is not None else None
+        self._hover = None
+        try:
+            self._hover = weak(_target(app, *pointer)) if pointer is not None else None
+        except Exception:
+            logger.debug("layout: re-resolving the hover failed", exc_info=True)
         invalidate(app)
 
     def _clear_notice(self) -> None:

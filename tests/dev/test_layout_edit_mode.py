@@ -1815,7 +1815,7 @@ def test_a_closed_field_hands_the_input_method_back(session: _Session, close: st
     elif close == "leave":
         session.mode.leave(session.app)
     elif close == "reload":
-        session.mode._reloaded()
+        session.edits.after_reload([session.root])
     else:
         session.mode.on_key_press(session.app, close, 0)
 
@@ -1948,6 +1948,100 @@ def test_a_reload_outcome_shows_as_the_notice(session: _Session) -> None:
     session.edits.after_reload([session.root])
 
     assert session.mode.notice == "width landed at 100, expected 160"
+
+
+def _held_corner(session: _Session) -> str:
+    """Grab the leaf's corner and pull it, the button kept down; return the text before."""
+    before = session.text()
+    session.hover(50, 20)
+    session.mode.on_mouse_press(session.app, 100, 40)
+    session.mode.on_mouse_motion(session.app, 160, 40)
+    assert session.mode.dragging and session.mode.ghosts
+    return before
+
+
+def test_a_reload_ends_the_drag_in_flight(session: _Session) -> None:
+    before = _held_corner(session)
+
+    session.edits.after_reload([session.root])
+
+    assert not session.mode.dragging
+    assert session.mode.ghosts == []
+    session.mode.on_mouse_motion(session.app, 180, 40)
+    assert not session.mode.dragging and session.mode.ghosts == [], "the pointer moves nothing"
+    session.mode.on_mouse_release(session.app, 180, 40)
+    assert session.text() == before
+    assert session.reloads == []
+
+
+def test_a_failed_reload_ends_the_drag_in_flight(session: _Session) -> None:
+    before = _held_corner(session)
+
+    session.edits.reload_failed("Traceback...\nSyntaxError: invalid syntax")
+
+    assert not session.mode.dragging
+    session.mode.on_mouse_release(session.app, 180, 40)
+    assert session.text() == before
+    assert session.reloads == []
+
+
+def test_a_failed_reload_keeps_the_field_open(session: _Session) -> None:
+    """Nothing replaced the tree the field edits, so what was typed stays."""
+    _editing(session)
+    session.mode.on_text(session.app, "!")
+
+    session.edits.reload_failed("Traceback...\nSyntaxError: invalid syntax")
+
+    editor = session.mode.editor
+    assert editor is not None and editor.field.text == "AAA!"
+
+
+def test_a_reload_failing_after_the_new_root_went_in_moves_to_the_new_tree(session: _Session) -> None:
+    _editing(session)
+    new_column = _load(session.path).build()
+    with mount(new_column) as host:
+        host.layout(300, 200)
+        session.app.root = host.root
+
+        session.edits.reload_failed("Traceback...\nRuntimeError: restore failed")
+
+        assert session.mode.editor is None
+        assert session.mode.selected is new_column.children[0]
+
+
+def test_a_hover_that_cannot_be_re_resolved_leaves_none_and_still_repaints(
+    session: _Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session.hover(50, 20)
+    assert session.mode.hovered is not None
+    painted = session.app.invalidated
+
+    def failing(app: Any, x: float, y: float) -> None:
+        raise RuntimeError("half-built tree")
+
+    monkeypatch.setattr(layout_edit_mode, "_target", failing)
+    session.edits.after_reload([session.root])
+
+    assert session.mode.hovered is None
+    assert session.app.invalidated > painted
+
+
+def test_a_press_yet_to_travel_starts_no_drag_after_a_reload(app_file: Path) -> None:
+    s = _Session(app_file, "build_list")
+    try:
+        before = s.text()
+        s.hover(50, 20)
+        s.mode.on_mouse_press(s.app, 50, 20)
+
+        s.edits.after_reload([s.root])
+        s.mode.on_mouse_motion(s.app, 50, 110)
+
+        assert not s.mode.dragging
+        s.mode.on_mouse_release(s.app, 50, 110)
+        assert s.text() == before
+        assert s.reloads == []
+    finally:
+        s.close()
 
 
 # --- grids --------------------------------------------------------------------

@@ -206,6 +206,7 @@ class HotReloadController:
         app.invalidate()
         self._reload_secondary_windows(result.changed)
         self._restore_comments()
+        # Before the count: here each layout edit mode drops its drag.
         self._edit_landed()
         self._close_jump_lists()
         # The snapshots hold what the old tree held; counted, they would read as left behind.
@@ -239,6 +240,8 @@ class HotReloadController:
 
     def _reload_failed(self, app: "Window", traceback_text: str) -> None:
         """Report a reload that raised, with the old instances that may be its cause."""
+        # Before the count: here each layout edit mode drops its drag.
+        self._edit_failed(traceback_text)
         result = self._reloader.last
         stale = self._stale_instances(result, result.edited)
         hint = (
@@ -250,7 +253,6 @@ class HotReloadController:
         if self._journal is not None:
             self._journal.record_error(traceback_text, changed=result.changed, stale=stale)
         show_reload_error(app, traceback_text, hint=hint)
-        self._edit_failed(traceback_text)
 
     def _stale_instances(self, result: ReloadResult, modules: Iterable[str]) -> dict[str, int]:
         """Living non-widget instances of the old classes the re-execution of ``modules`` replaced.
@@ -327,8 +329,12 @@ class HotReloadController:
                 logger.debug("hot reload: closing a source-jump list failed", exc_info=True)
 
     def _edit_failed(self, traceback_text: str) -> None:
-        if self._edits is not None:
+        if self._edits is None:
+            return
+        try:
             self._edits.reload_failed(traceback_text)
+        except Exception:
+            logger.debug("hot reload: reporting the failure to the pending edit failed", exc_info=True)
 
     def _reload_secondary_windows(self, changed: list[str]) -> None:
         """Rebuild every other open window's tree from its own root factory.
