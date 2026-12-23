@@ -172,6 +172,10 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
   - A lambda, or anything that is not a subscription: `self.bind(...)` in
     `on_mount`, which ends it at the unmount
 - A parameter takes a value or a `State`, never a `Topic`
+- A `style` parameter added or changed takes the style, a `State` of it or
+  `None`, followed with `self._follow("style", style, self._apply_x)`;
+  a change of a style that holds no size repaints, one that holds a size
+  calls `mark_needs_layout()`
 - A caption a user names the widget by is exposed as `label`, `text` or
   `title`: the dev tools and the test queries match on those names
 - Each class `__init__` takes is public, or a subclass of it is

@@ -20,6 +20,7 @@ from nuiitivet.material.lists import (
     SingleSelection,
 )
 from nuiitivet.material.selection_controls import Checkbox, RadioButton, Switch
+from nuiitivet.material.styles.list_item_style import ListItemStyle
 from nuiitivet.material.styles.list_style import ListStyle
 from nuiitivet.material.text import Text
 from nuiitivet.material.theme.color_role import ColorRole
@@ -206,6 +207,137 @@ def test_a_style_given_to_the_list_wins_over_the_theme() -> None:
     assert item.bgcolor == ColorRole.PRIMARY
 
 
+# --- An item's own colours -----------------------------------------------------
+
+ERROR_ICON = ListItemStyle(leading_icon_color=ColorRole.ERROR)
+
+
+def _icon_colors(item: ListItem) -> dict[str, Any]:
+    """The colour each icon of ``item`` is painted in, by side."""
+    return {side: icon.style.color for icon, side in item._icon_widgets}
+
+
+def test_an_items_colour_stays_through_hover_and_selection(nuiitivet_app: Any) -> None:
+    chosen: State[Optional[str]] = State(None)
+    plain = ListItem("Crop", leading_icon="crop", trailing_icon="chevron_right", value="crop")
+    problem = ListItem("Mask", leading_icon="warning", trailing_icon="chevron_right", value="mask", style=ERROR_ICON)
+    app = nuiitivet_app(ListGroup([plain, problem], selection=SingleSelection(chosen, control=None)), size=SIZE)
+    list_colour = ColorRole.ON_SURFACE_VARIANT
+
+    # Only the leading icon of the one item takes the colour.
+    assert _icon_colors(problem) == {"leading": ColorRole.ERROR, "trailing": list_colour}
+    assert _icon_colors(plain) == {"leading": list_colour, "trailing": list_colour}
+
+    x, y, _w, _h = _rect(problem)
+    app.hover(x=x + 8, y=y + 8)
+    assert problem.state.hovered
+    assert _icon_colors(problem) == {"leading": ColorRole.ERROR, "trailing": list_colour}
+
+    chosen.value = "mask"
+    app.settle()
+    # Selected and hovered: the list's selected-active colour, but not for the item's own.
+    assert _icon_colors(problem) == {"leading": ColorRole.ERROR, "trailing": ColorRole.ON_SURFACE}
+
+    px, py, _pw, _ph = _rect(plain)
+    app.hover(x=px + 8, y=py + 8)
+    assert not problem.state.hovered
+    assert _icon_colors(problem) == {"leading": ColorRole.ERROR, "trailing": ColorRole.ON_SECONDARY_CONTAINER}
+    # The texts keep the list's selected colour.
+    assert _texts(problem)["Mask"].style.color == ColorRole.ON_SECONDARY_CONTAINER
+    assert _icon_colors(plain) == {"leading": list_colour, "trailing": list_colour}
+
+
+def test_a_trailing_colour_leaves_the_leading_icon_to_the_list(nuiitivet_app: Any) -> None:
+    item = ListItem(
+        "Sync",
+        leading_icon="cloud",
+        trailing_icon="error",
+        value="sync",
+        style=ListItemStyle(trailing_icon_color=ColorRole.TERTIARY),
+    )
+    nuiitivet_app(ListGroup([item], selection=SingleSelection("sync", control=None)), size=SIZE)
+
+    assert _icon_colors(item) == {"leading": ColorRole.ON_SECONDARY_CONTAINER, "trailing": ColorRole.TERTIARY}
+
+
+def test_a_disabled_item_paints_its_icons_in_the_disabled_colour(nuiitivet_app: Any) -> None:
+    style = ListItemStyle(leading_icon_color=ColorRole.ERROR, trailing_icon_color=ColorRole.ERROR)
+    off = ListItem("Off", leading_icon="warning", trailing_icon="info", value="off", disabled=True, style=style)
+    picked_off = ListItem(
+        "Picked off", leading_icon="warning", trailing_icon="info", value="picked", disabled=True, style=style
+    )
+    nuiitivet_app(ListGroup([off, picked_off], selection=SingleSelection("picked", control=None)), size=SIZE)
+
+    faded = (ColorRole.ON_SURFACE, 0.38)
+    assert picked_off.bgcolor == faded
+    assert _icon_colors(off) == {"leading": faded, "trailing": faded}
+    assert _icon_colors(picked_off) == {"leading": faded, "trailing": faded}
+
+
+def test_a_colour_for_a_part_the_item_lacks_is_ignored(nuiitivet_app: Any) -> None:
+    style = ListItemStyle(leading_icon_color=ColorRole.ERROR, trailing_icon_color=ColorRole.ERROR)
+    icon_only = ListItem("Icon", leading_icon="star", style=style)
+    avatar = ListItem("Avatar", leading_avatar="AB", style=style)
+    texts = ListItem("Texts", trailing_text="1.2.3", style=style)
+    nuiitivet_app(ListGroup([icon_only, avatar, texts]), size=SIZE)
+
+    assert _icon_colors(icon_only) == {"leading": ColorRole.ERROR}
+    assert _icon_colors(avatar) == {}
+    assert _texts(texts)["1.2.3"].style.color == ColorRole.ON_SURFACE_VARIANT
+
+
+def test_the_item_follows_a_state_of_its_style_without_a_rebuild(nuiitivet_app: Any) -> None:
+    out_of_order = State(False)
+    item = ListItem(
+        "Mask",
+        leading_icon="warning",
+        on_click=lambda: None,
+        style=out_of_order.map(lambda bad: ERROR_ICON if bad else None),
+    )
+    app = nuiitivet_app(ListGroup([item]), size=SIZE)
+    icon = item._icon_widgets[0][0]
+    assert _icon_colors(item) == {"leading": ColorRole.ON_SURFACE_VARIANT}
+
+    out_of_order.value = True
+    app.settle()
+    assert _icon_colors(item) == {"leading": ColorRole.ERROR}
+    # Colours only: the same icon, repainted.
+    assert item._icon_widgets[0][0] is icon
+
+    out_of_order.value = False
+    app.settle()
+    assert _icon_colors(item) == {"leading": ColorRole.ON_SURFACE_VARIANT}
+
+
+def test_the_item_follows_its_style_state_after_a_remount(nuiitivet_app: Any) -> None:
+    style: State[Optional[ListItemStyle]] = State(None)
+    item = ListItem("Mask", leading_icon="warning", style=style)
+    group = ListGroup([item])
+    holder = Column([group])
+    app = nuiitivet_app(holder, size=SIZE)
+
+    holder.remove_child(group)
+    app.settle()
+    style.value = ERROR_ICON
+    holder.add_child(group)
+    app.settle()
+    assert _icon_colors(item) == {"leading": ColorRole.ERROR}
+
+    style.value = None
+    app.settle()
+    assert _icon_colors(item) == {"leading": ColorRole.ON_SURFACE_VARIANT}
+
+
+def test_an_expandable_items_colour_reaches_its_row_and_not_its_chevron_or_items(nuiitivet_app: Any) -> None:
+    child = ListItem("Board", leading_icon="edit")
+    parent = ExpandableListItem("Supplies", [child], leading_icon="warning", expanded=True, style=ERROR_ICON)
+    nuiitivet_app(ListGroup([parent]), size=SIZE)
+
+    assert _icon_colors(parent._header) == {"leading": ColorRole.ERROR}
+    assert parent._header._chevron.style.color == ColorRole.ON_SURFACE  # type: ignore[union-attr]
+    assert _icon_colors(child) == {"leading": ColorRole.ON_SURFACE_VARIANT}
+
+
 # --- Focus indicator ---------------------------------------------------------
 
 
@@ -360,6 +492,43 @@ def test_a_divider_in_a_wider_gap_keeps_its_height(nuiitivet_app: Any) -> None:
 
     assert [_rect(item)[1] for item in items] == [0, 58]
     assert items[0].paint_outsets() == (0, 0, 0, 1)
+
+
+def test_the_list_follows_a_state_of_its_style(nuiitivet_app: Any) -> None:
+    style: State[Optional[ListStyle]] = State(None)
+    items = [ListItem(f"Item {index}", leading_icon="star") for index in range(2)]
+    app = nuiitivet_app(ListGroup(items, style=style), size=SIZE)
+    assert [_rect(item)[1] for item in items] == [0, 56]
+
+    style.value = ListStyle.segmented().copy_with(icon_color=ColorRole.TERTIARY)
+    app.settle()
+    assert [_rect(item)[1] for item in items] == [0, 58]
+    assert _icon_colors(items[0]) == {"leading": ColorRole.TERTIARY}
+
+    # None: the theme's list style again.
+    style.value = None
+    app.settle()
+    assert [_rect(item)[1] for item in items] == [0, 56]
+    assert _icon_colors(items[0]) == {"leading": ColorRole.ON_SURFACE_VARIANT}
+
+
+def test_the_list_follows_its_style_state_after_a_remount(nuiitivet_app: Any) -> None:
+    style: State[Optional[ListStyle]] = State(ListStyle.standard())
+    items = [ListItem(f"Item {index}") for index in range(2)]
+    group = ListGroup(items, style=style)
+    holder = Column([group])
+    app = nuiitivet_app(holder, size=SIZE)
+
+    holder.remove_child(group)
+    app.settle()
+    style.value = ListStyle.segmented()
+    holder.add_child(group)
+    app.settle()
+    assert [_rect(item)[1] for item in items] == [0, 58]
+
+    style.value = ListStyle.standard()
+    app.settle()
+    assert [_rect(item)[1] for item in items] == [0, 56]
 
 
 # --- Selection ---------------------------------------------------------------

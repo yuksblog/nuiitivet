@@ -18,7 +18,8 @@ _DIVIDERS = ("none", "full", "inset")
 class ListStyle:
     """Immutable style for Material Design 3 expressive lists.
 
-    Presets: :meth:`standard`, :meth:`segmented`.
+    Presets: :meth:`standard`, :meth:`segmented`. One item's icon colours:
+    ``ListItemStyle``, given to that item.
 
     Attributes:
         gap: Space between two items, in pixels. A divider widens a
