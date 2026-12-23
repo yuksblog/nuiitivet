@@ -1,10 +1,16 @@
 """Tests for the Window operation methods and App theme methods."""
 
+import threading
+from typing import Callable
 from unittest.mock import MagicMock, patch
+
 import pytest
 from nuiitivet.runtime.app import App
+from nuiitivet.runtime.threading import is_ui_thread
 from nuiitivet.runtime.window import Window
+from nuiitivet.testing.clock import HarnessClock
 from nuiitivet.theme.plain_theme import PlainTheme
+from nuiitivet.theme.theme import Theme
 from nuiitivet.widgeting.widget import Widget
 
 
@@ -101,3 +107,40 @@ def test_set_theme_falls_back_to_builtins(app):
     assert app._theme_manager.current.mode == "dark"
     app.set_theme("light")
     assert app._theme_manager.current.mode == "light"
+
+
+def _on_worker(fn: Callable[[], None]) -> None:
+    worker = threading.Thread(target=fn)
+    worker.start()
+    worker.join()
+
+
+def test_set_theme_from_a_worker_rebuilds_on_the_ui_thread(app: App, nuiitivet_clock: HarnessClock) -> None:
+    theme = PlainTheme.dark()
+    rebuilds_on_ui: list[bool] = []
+    rebuild = app._on_theme_changed
+
+    def spy(changed: Theme) -> None:
+        rebuilds_on_ui.append(is_ui_thread())
+        rebuild(changed)
+
+    app._theme_manager.on_change = spy
+
+    _on_worker(lambda: app.set_theme(theme))
+    assert (rebuilds_on_ui, app._theme_manager.current is theme) == ([], False)
+    nuiitivet_clock.pump()
+
+    assert rebuilds_on_ui == [True]
+    assert app._theme_manager.current is theme
+
+
+def test_set_theme_from_a_worker_switches_in_call_order(app: App, nuiitivet_clock: HarnessClock) -> None:
+    def switch_twice() -> None:
+        app.set_theme("dark")
+        app.set_theme("light")
+
+    _on_worker(switch_twice)
+    nuiitivet_clock.pump()
+
+    assert app._theme_manager.current.mode == "light"
+    assert app._theme_manager.generation == 2

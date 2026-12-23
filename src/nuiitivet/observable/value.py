@@ -75,7 +75,12 @@ class _StateValue(MutableStateBase[T]):
 
         self._lock = threading.Lock()
         self._pending_value: T | _Unset = UNSET
+        self._pending_number = 0
         self._is_scheduled = False
+        # Each write queued for the UI thread is numbered; a queued write older than one applied is dropped.
+        self._queued_number = 0
+        self._applied_number = 0
+        self._latest_queued: T | _Unset = UNSET
 
     @property
     def _owner(self) -> Optional[Any]:
@@ -110,8 +115,15 @@ class _StateValue(MutableStateBase[T]):
         should_dispatch = self._dispatch_to_ui and not is_ui_thread()
 
         if should_dispatch:
+            batch_ctx = _batch_context.get()
             with self._lock:
+                self._queued_number += 1
+                number = self._queued_number
+                self._latest_queued = v
+                if batch_ctx is not None and batch_ctx.is_open and batch_ctx.record_deferred(self, v, number):
+                    return
                 self._pending_value = v
+                self._pending_number = number
                 if not self._is_scheduled:
                     self._is_scheduled = True
                     runtime.clock.schedule_once(self._process_pending_update, 0)
@@ -137,20 +149,32 @@ class _StateValue(MutableStateBase[T]):
         self._value = v
         self._notify_subs()
 
-        batch_ctx = _batch_context.get()
-        if batch_ctx is not None and batch_ctx.is_open:
-            batch_ctx.record_change(self)
-
     def _process_pending_update(self, dt: float) -> None:
         with self._lock:
-            pending = self._pending_value
-            if pending is UNSET:
-                self._is_scheduled = False
-                return
-            self._pending_value = UNSET
             self._is_scheduled = False
+            pending = self._pending_value
+            self._pending_value = UNSET
+            if isinstance(pending, _Unset) or not self._claim(self._pending_number):
+                return
 
         self._apply(pending)
+
+    def _land_queued(self, v: T, number: int) -> None:
+        """Apply the write numbered ``number`` that a batch off the UI thread held, unless a newer one was applied."""
+        with self._lock:
+            if not self._claim(number):
+                return
+
+        self._apply(v)
+
+    def _claim(self, number: int) -> bool:
+        """Under ``_lock``: mark the queued write ``number`` applied, or answer False when a newer one was."""
+        if number <= self._applied_number:
+            return False
+        self._applied_number = number
+        if number == self._queued_number:
+            self._latest_queued = UNSET
+        return True
 
     def _notify_subs(self) -> None:
         notify_all(self._subs, lambda: self._value, logger=logger, key="state")
@@ -158,8 +182,8 @@ class _StateValue(MutableStateBase[T]):
     def _latest_value(self) -> T:
         """The most recent write, whether applied or still queued for the UI thread."""
         with self._lock:
-            pending = self._pending_value
-            return self._value if isinstance(pending, _Unset) else pending
+            latest = self._latest_queued
+            return self._value if isinstance(latest, _Unset) else latest
 
     def while_value(self, value: T) -> "WhileValue[T]":
         """Hold ``value`` for the duration of a block, then restore the previous value.
