@@ -36,7 +36,7 @@ def _record(sink: list[Any], value: Any, result: bool) -> bool:
 
 
 def _mounted_app(root: Widget) -> Window:
-    app = App(Window(content=root)).main_window
+    app = App(Window(content=root))._main_window
     app.app._build_windows()
     app.root.mount(app)
     return app
@@ -206,7 +206,7 @@ async def test_escape_release_does_not_reach_focus_node(nuiitivet_app) -> None:
 
 
 def test_modifier_key_mask_is_exposed_and_read_only_default() -> None:
-    app = App(Window(content=Container())).main_window
+    app = App(Window(content=Container()))._main_window
     app.app._build_windows()
     assert app.modifier_keys == 0
 
@@ -216,7 +216,7 @@ def test_modifier_key_mask_is_exposed_and_read_only_default() -> None:
 
 def test_modifier_key_mask_cleared_on_deactivate() -> None:
     """Mimics on_deactivate: a modifier held when focus is lost must not stick."""
-    app = App(Window(content=Container())).main_window
+    app = App(Window(content=Container()))._main_window
     app.app._build_windows()
     app._set_modifier_keys(MOD_CTRL)
     assert app.modifier_keys == MOD_CTRL

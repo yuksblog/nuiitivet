@@ -30,7 +30,7 @@ _PRESSES = [
 
 def _recorded_keys(realize: Realize, *, focus_field: bool) -> list[tuple[str | None, tuple[str, ...]]]:
     field = EditableText()
-    win = App(Window(content=Column([field]))).main_window
+    win = App(Window(content=Column([field])))._main_window
     journal = InteractionJournal()
     win._interaction_recorder = InteractionRecorder(journal)
     os_window = realize(win, "win32")

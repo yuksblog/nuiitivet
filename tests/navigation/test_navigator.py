@@ -26,7 +26,7 @@ def test_navigator_of_falls_back_to_the_app_navigator() -> None:
     So there is no ancestor to walk to, and the App-scoped fallback is the only
     thing that makes ``Navigator.of`` work from inside a dialog.
     """
-    app = App(Window(content=Container())).main_window
+    app = App(Window(content=Container()))._main_window
     app.app._build_windows()
     app.root.mount(app)
     dialog = Container()

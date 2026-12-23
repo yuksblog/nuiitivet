@@ -45,7 +45,7 @@ class _Screens:
             if overlay is None
             else MaterialWindow(content=factory, width=200, height=100, overlay=overlay)
         )
-        self.window = App(window).main_window
+        self.window = App(window)._main_window
         self.window.app._build_windows()
         self.window.root.mount(self.window)
         self._controller = HotReloadController(self.window, Path("."), factory)

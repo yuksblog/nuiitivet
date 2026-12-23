@@ -399,7 +399,7 @@ def test_the_overlay_is_painted_on_the_display_frame_and_never_on_a_snapshot(mon
         ao, "paint_markers", lambda **kw: calls.append("painted")
     )
 
-    app = App(Window(content=_Dummy(), background="#123456")).main_window
+    app = App(Window(content=_Dummy(), background="#123456"))._main_window
 
     # Screenshot path: overlay excluded.
     app._render_snapshot(scale=1.0)

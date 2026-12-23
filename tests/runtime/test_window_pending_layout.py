@@ -66,7 +66,7 @@ def no_leftover_state():
 
 
 def _window(probe: Widget) -> Window:
-    window = App(Window(content=Column([probe], width="wt", height="wt"), width=300, height=200)).main_window
+    window = App(Window(content=Column([probe], width="wt", height="wt"), width=300, height=200))._main_window
     window.app._build_windows()
     window._window = _OsWindow(window)  # type: ignore[assignment]
     window._visible_obs.value = True

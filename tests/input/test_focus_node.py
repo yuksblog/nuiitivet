@@ -25,7 +25,7 @@ def test_focus_request_and_state():
     child = TestWidget().modifier(focusable())
     root.add_child(child)
 
-    app = App(Window(content=root)).main_window
+    app = App(Window(content=root))._main_window
     app.app._build_windows()
     # Mount the App root to ensure focus traversal sees the full tree.
     app.root.mount(app)
@@ -47,7 +47,7 @@ def test_focus_traversal():
     root.add_child(child1)
     root.add_child(child2)
 
-    app = App(Window(content=root)).main_window
+    app = App(Window(content=root))._main_window
     app.app._build_windows()
     app.root.mount(app)
 
@@ -87,7 +87,7 @@ def test_key_event_routing():
     root = Box()
     root.add_child(child)
 
-    app = App(Window(content=root)).main_window
+    app = App(Window(content=root))._main_window
     app.app._build_windows()
     app.root.mount(app)
 
@@ -120,7 +120,7 @@ def test_key_event_bubbling():
     parent = Box().modifier(focusable(on_key=on_parent_key))
     parent.add_child(child)
 
-    app = App(Window(content=parent)).main_window
+    app = App(Window(content=parent))._main_window
     app.app._build_windows()
     app.root.mount(app)
 

@@ -161,7 +161,7 @@ def test_click_fires_when_offset_inside_layout():
     fab = ExtendedFab("Compose", icon="edit", on_click=lambda: clicks.append(1))
     app = App(
         Window(content=Container(padding=24, child=Row(children=[fab])), title="t", width=400, height=120)
-    ).main_window
+    )._main_window
     app.app._build_windows()
     app.root.mount(app)
     try:

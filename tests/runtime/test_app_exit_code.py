@@ -40,7 +40,7 @@ def test_run_returns_when_the_last_window_closes() -> None:
     app = App(Window(content=Container()))
 
     def run_app(app: App, **_kwargs: Any) -> None:
-        app.main_window.close()
+        app._main_window.close()
 
     with patch("nuiitivet.backends.pyglet.runner.run_app", run_app):
         assert app.run() is None

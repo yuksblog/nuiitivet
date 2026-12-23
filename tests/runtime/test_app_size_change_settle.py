@@ -41,7 +41,7 @@ class _Panel(ComposableWidget):
 
 
 def _mounted_app(panel: Widget, width: int = 800, height: int = 600) -> Window:
-    app = App(Window(content=panel, width=width, height=height)).main_window
+    app = App(Window(content=panel, width=width, height=height))._main_window
     app.app._build_windows()
     app.root.mount(app)
     return app

@@ -406,7 +406,7 @@ class Restarter:
         return report
 
     def _routes(self, app: Any, skips: _Skips, shapes: dict[str, list[str]]) -> list[dict[str, Any]]:
-        navigator = app.main_window._navigator
+        navigator = app._main_window._navigator
         descriptors = navigator.snapshot_stack() if navigator is not None else []
         routes: list[dict[str, Any]] = []
         for index, descriptor in enumerate(descriptors):
@@ -422,7 +422,7 @@ class Restarter:
         return routes
 
     def _dialogs(self, app: Any, skips: _Skips, shapes: dict[str, list[str]]) -> list[dict[str, Any]]:
-        overlay = app.main_window._overlay
+        overlay = app._main_window._overlay
         records = overlay._intent_records() if overlay is not None else []
         dialogs: list[dict[str, Any]] = []
         for record in records:
@@ -576,7 +576,7 @@ class _Restore:
     def _restore_routes(self, app: Any) -> int:
         from nuiitivet.navigation.navigator import _PushDescriptor
 
-        navigator = app.main_window._navigator
+        navigator = app._main_window._navigator
         descriptors: list[Optional[_PushDescriptor]] = []
         for route in self._data["routes"]:
             ok, intent = self._decode(route["intent"], "route", route["type"])
@@ -592,7 +592,7 @@ class _Restore:
             return 0
 
     def _restore_dialogs(self, app: Any) -> int:
-        overlay = app.main_window._overlay
+        overlay = app._main_window._overlay
         shown = 0
         for dialog in self._data["dialogs"]:
             ok, intent = self._decode(dialog["intent"], "dialog", dialog["type"])

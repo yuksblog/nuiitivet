@@ -116,7 +116,7 @@ def test_foreground_fires_with_nothing_focused() -> None:
     # The paint-canvas case: no focus anywhere, the shortcut still fires.
     saved: list[str] = []
     canvas = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: saved.append("save")))
-    app = App(Window(content=Column([canvas]))).main_window
+    app = App(Window(content=Column([canvas])))._main_window
     app.app._build_windows()
 
     assert app._focused_node is None
@@ -136,7 +136,7 @@ def test_foreground_fires_while_focus_is_elsewhere() -> None:
     saved: list[str] = []
     canvas = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: saved.append("save")))
     toolbar_field = _focusable_box()
-    app = App(Window(content=Column([canvas, toolbar_field]))).main_window
+    app = App(Window(content=Column([canvas, toolbar_field])))._main_window
     app.app._build_windows()
 
     _focus(app, toolbar_field)
@@ -153,7 +153,7 @@ def test_focused_widget_gets_first_refusal() -> None:
 
     field = _focusable_box(on_key=on_key)
     canvas = _box().modifier(key_shortcut("s", on_trigger=lambda: fired.append("brush")))
-    app = App(Window(content=Column([canvas, field]))).main_window
+    app = App(Window(content=Column([canvas, field])))._main_window
     app.app._build_windows()
     _focus(app, field)
 
@@ -173,7 +173,7 @@ def test_foreground_does_not_fire_when_hidden() -> None:
     panel = _box().modifier(
         key_shortcut("Accel+S", on_trigger=lambda: saved.append("save")) | nv.visible(shown)
     )
-    app = App(Window(content=Column([panel]))).main_window
+    app = App(Window(content=Column([panel])))._main_window
     app.app._build_windows()
     app.root.mount(app)  # the visibility condition is observed on mount
 
@@ -190,7 +190,7 @@ def test_foreground_does_not_fire_on_a_covered_route() -> None:
     # screen's shortcuts would keep firing on the current one.
     saved: list[str] = []
     home = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: saved.append("home")))
-    app = App(Window(content=home)).main_window
+    app = App(Window(content=home))._main_window
     app.app._build_windows()
     app.root.mount(app)
 
@@ -208,7 +208,7 @@ def test_a_route_pushing_in_covers_the_one_below_from_the_start() -> None:
     saved: list[str] = []
     home = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: saved.append("home")))
     detail = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: saved.append("detail")))
-    app = App(Window(content=home)).main_window
+    app = App(Window(content=home))._main_window
     app.app._build_windows()
     app.root.mount(app)
 
@@ -221,7 +221,7 @@ def test_a_route_pushing_in_covers_the_one_below_from_the_start() -> None:
 def test_foreground_does_not_fire_behind_a_blocking_overlay() -> None:
     saved: list[str] = []
     home = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: saved.append("home")))
-    app = App(Window(content=home)).main_window
+    app = App(Window(content=home))._main_window
     app.app._build_windows()
     app.root.mount(app)
 
@@ -235,7 +235,7 @@ def test_foreground_does_not_fire_behind_a_blocking_overlay() -> None:
 def test_a_shortcut_inside_the_modal_still_fires() -> None:
     fired: list[str] = []
     home = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: fired.append("home")))
-    app = App(Window(content=home)).main_window
+    app = App(Window(content=home))._main_window
     app.app._build_windows()
     app.root.mount(app)
 
@@ -250,7 +250,7 @@ def test_an_entry_that_lets_its_anchor_through_blocks_none_of_the_shortcuts_behi
     # The focus may stay on the anchor, so its shortcuts agree with the Tab sequence.
     saved: list[str] = []
     home = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: saved.append("home")))
-    app = App(Window(content=home)).main_window
+    app = App(Window(content=home))._main_window
     app.app._build_windows()
     app.root.mount(app)
 
@@ -262,7 +262,7 @@ def test_an_entry_that_lets_its_anchor_through_blocks_none_of_the_shortcuts_behi
 def test_a_nested_entry_that_lets_its_anchor_through_blocks_none_of_a_dialog_shortcuts() -> None:
     fired: list[str] = []
     nested = Overlay()
-    app = App(Window(content=nested)).main_window
+    app = App(Window(content=nested))._main_window
     app.app._build_windows()
     app.root.mount(app)
 
@@ -276,7 +276,7 @@ def test_a_nested_entry_that_lets_its_anchor_through_blocks_none_of_a_dialog_sho
 
 def test_a_passthrough_entry_above_a_dialog_blocks_none_of_its_shortcuts() -> None:
     fired: list[str] = []
-    app = App(Window(content=_box())).main_window
+    app = App(Window(content=_box()))._main_window
     app.app._build_windows()
     app.root.mount(app)
 
@@ -290,7 +290,7 @@ def test_a_passthrough_entry_above_a_dialog_blocks_none_of_its_shortcuts() -> No
 
 def test_a_blocking_dialog_above_a_dialog_blocks_its_shortcuts() -> None:
     fired: list[str] = []
-    app = App(Window(content=_box())).main_window
+    app = App(Window(content=_box()))._main_window
     app.app._build_windows()
     app.root.mount(app)
 
@@ -307,7 +307,7 @@ def test_a_nested_overlay_hides_a_dialog_only_under_a_blocking_entry() -> None:
     # The window's overlay is empty, so only the nested overlay's own layers decide.
     fired: list[str] = []
     nested = Overlay()
-    app = App(Window(content=nested)).main_window
+    app = App(Window(content=nested))._main_window
     app.app._build_windows()
     app.root.mount(app)
 
@@ -352,7 +352,7 @@ def test_foreground_does_not_fire_on_a_hidden_deck_page() -> None:
     page0 = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: fired.append("page0")))
     page1 = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: fired.append("page1")))
     index = State(0)
-    app = App(Window(content=Column([Deck(children=[page0, page1], index=index)]))).main_window
+    app = App(Window(content=Column([Deck(children=[page0, page1], index=index)])))._main_window
     app.app._build_windows()
     app.root.mount(app)
 
@@ -368,7 +368,7 @@ def test_foreground_does_not_fire_inside_a_closed_collapsible() -> None:
     fired: list[str] = []
     opened = State(True)
     panel = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: fired.append("panel")))
-    app = App(Window(content=Column([Collapsible(panel, opened=opened)]))).main_window
+    app = App(Window(content=Column([Collapsible(panel, opened=opened)])))._main_window
     app.app._build_windows()
     app.root.mount(app)
 
@@ -384,7 +384,7 @@ def test_foreground_does_not_fire_inside_a_disabled_clickable() -> None:
     fired: list[str] = []
     disabled = State(False)
     label = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: fired.append("button")))
-    app = App(Window(content=Column([Clickable(label, disabled=disabled)]))).main_window
+    app = App(Window(content=Column([Clickable(label, disabled=disabled)])))._main_window
     app.app._build_windows()
     app.root.mount(app)
 
@@ -408,7 +408,7 @@ def test_foreground_does_not_fire_under_a_container_whose_narrowing_raises() -> 
     # raises, so a shortcut below it is out of the foreground too.
     fired: list[str] = []
     panel = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: fired.append("panel")))
-    app = App(Window(content=Column([_RaisingNarrowColumn([panel])]))).main_window
+    app = App(Window(content=Column([_RaisingNarrowColumn([panel])])))._main_window
     app.app._build_windows()
     app.root.mount(app)
 
@@ -423,7 +423,7 @@ def test_ambiguous_foreground_match_fires_nothing() -> None:
     fired: list[str] = []
     a = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: fired.append("a")))
     b = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: fired.append("b")))
-    app = App(Window(content=Column([a, b]))).main_window
+    app = App(Window(content=Column([a, b])))._main_window
     app.app._build_windows()
 
     assert _press_accel_s(app) is False
@@ -449,7 +449,7 @@ def test_focus_scope_routes_to_the_focused_pane_only() -> None:
     editor_b = _focusable_box()
     app = App(
         Window(content=Column([_pane(editor_a, lambda: saved.append("a")), _pane(editor_b, lambda: saved.append("b"))]))
-    ).main_window
+    )._main_window
     app.app._build_windows()
 
     _focus(app, editor_a)
@@ -465,7 +465,7 @@ def test_focus_scope_does_not_fire_when_focus_is_outside_or_absent() -> None:
     saved: list[str] = []
     inside = _focusable_box()
     outside = _focusable_box()
-    app = App(Window(content=Column([_pane(inside, lambda: saved.append("pane")), outside]))).main_window
+    app = App(Window(content=Column([_pane(inside, lambda: saved.append("pane")), outside])))._main_window
     app.app._build_windows()
 
     assert _press_accel_s(app) is False
@@ -485,7 +485,7 @@ def test_focus_scope_innermost_wins() -> None:
     outer = Column([inner]).modifier(
         key_shortcut("Accel+S", on_trigger=lambda: fired.append("outer"), scope=ShortcutScope.FOCUS)
     )
-    app = App(Window(content=outer)).main_window
+    app = App(Window(content=outer))._main_window
     app.app._build_windows()
 
     _focus(app, leaf)
@@ -499,7 +499,7 @@ def test_focus_scope_wins_over_foreground() -> None:
     leaf = _focusable_box()
     pane = _pane(leaf, lambda: fired.append("focus"))
     background = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: fired.append("foreground")))
-    app = App(Window(content=Column([pane, background]))).main_window
+    app = App(Window(content=Column([pane, background])))._main_window
     app.app._build_windows()
 
     _focus(app, leaf)
@@ -517,7 +517,7 @@ def test_mount_scope_survives_navigation() -> None:
     home = _box().modifier(
         key_shortcut("Accel+Q", on_trigger=lambda: quit_calls.append("quit"), scope=ShortcutScope.MOUNT)
     )
-    app = App(Window(content=home)).main_window
+    app = App(Window(content=home))._main_window
     app.app._build_windows()
     app.root.mount(app)
 
@@ -534,7 +534,7 @@ def test_foreground_wins_over_mount() -> None:
         key_shortcut("Accel+S", on_trigger=lambda: fired.append("mount"), scope=ShortcutScope.MOUNT)
     )
     panel = _box().modifier(key_shortcut("Accel+S", on_trigger=lambda: fired.append("foreground")))
-    app = App(Window(content=Column([app_wide, panel]))).main_window
+    app = App(Window(content=Column([app_wide, panel])))._main_window
     app.app._build_windows()
 
     assert _press_accel_s(app) is True
@@ -545,7 +545,7 @@ def test_handler_exception_is_contained() -> None:
     def boom() -> None:
         raise RuntimeError("shortcut handler blew up")
 
-    app = App(Window(content=Column([_box().modifier(key_shortcut("Accel+S", on_trigger=boom))]))).main_window
+    app = App(Window(content=Column([_box().modifier(key_shortcut("Accel+S", on_trigger=boom))])))._main_window
     app.app._build_windows()
 
     # Consumed (a binding matched) and the exception does not escape dispatch.

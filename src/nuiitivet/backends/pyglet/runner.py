@@ -337,10 +337,7 @@ def _release_run(app: Any, event_loop: Any, previous_loop: Any) -> None:
 
 def _main_window_handle(app: Any) -> Optional[int]:
     """The main window's ``HWND``; ``None`` off Windows and while the window is not realized."""
-    try:
-        window = getattr(app.main_window, "_window", None)
-    except RuntimeError:
-        return None
+    window = getattr(app._main_window, "_window", None)
     hwnd = getattr(window, "_hwnd", None)
     return int(hwnd) if hwnd else None
 

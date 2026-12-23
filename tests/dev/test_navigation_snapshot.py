@@ -49,7 +49,7 @@ def test_restore_without_a_navigator_returns_zero() -> None:
 
 
 def test_round_trip_replays_stack_onto_the_rebuilt_navigator() -> None:
-    app = App(Window(content=_intent_navigator())).main_window
+    app = App(Window(content=_intent_navigator()))._main_window
     app.app._build_windows()
     app.navigator.push(_GoIntent("a"))
     app.navigator.push(_GoIntent("b"))

@@ -452,7 +452,7 @@ def test_the_default_reaction_shows_the_main_window(monkeypatch: pytest.MonkeyPa
     assert fake.handler is not None
     fake.handler(["app"], "/")
 
-    assert summoned == [app.main_window]
+    assert summoned == [app._main_window]
 
 
 def test_the_default_reaction_shows_an_open_window_once_the_main_one_closed(

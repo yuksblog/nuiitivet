@@ -49,7 +49,7 @@ def actions(monkeypatch: pytest.MonkeyPatch) -> List[Action]:
     pending: List[Action] = []
 
     def _realize(owner: Any, win: Window, loop: Any, _renderer: Any = "auto") -> None:
-        if win is owner.main_window:
+        if win is owner._main_window:
             for action in pending:
                 loop.clock.schedule_once(lambda _dt, action=action: action(owner), 0.0)
 
@@ -85,7 +85,7 @@ def test_exit_runs_on_exit_once_after_the_windows_closed_and_before_the_lock_is_
 def test_closing_the_last_window_runs_on_exit_once(actions: List[Action]) -> None:
     calls: List[str] = []
     app = _app(calls)
-    actions.append(lambda app: app.main_window.close())
+    actions.append(lambda app: app._main_window.close())
 
     runner.run_app(app)
 

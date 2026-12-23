@@ -22,7 +22,7 @@ from nuiitivet.widgets.semantics import SemanticsAction, SemanticsRole, ToggleSt
 
 
 def _mounted(root) -> Window:
-    window = App(Window(content=root, title="Demo")).main_window
+    window = App(Window(content=root, title="Demo"))._main_window
     window.app._build_windows()
     assert window.root is not None
     window.root.mount(window)

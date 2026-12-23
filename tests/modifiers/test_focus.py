@@ -54,7 +54,7 @@ def _keys(sink: list[str], label: str, result: bool) -> KeyHandler:
 
 
 def _mounted(root: Widget) -> Window:
-    window = App(Window(content=root)).main_window
+    window = App(Window(content=root))._main_window
     window.app._build_windows()
     window.root.mount(window)
     return window

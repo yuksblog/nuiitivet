@@ -790,12 +790,12 @@ def test_a_node_payload_names_the_owning_window() -> None:
     second = Window(content=second_content).open()
 
     comments = Comments()
-    comments.add(main_content, root=app.main_window.root)
+    comments.add(main_content, root=app._main_window.root)
     comments.add(second_content, root=second.root)
 
-    nodes = see_comments(app.main_window.root, comments)["nodes"]
+    nodes = see_comments(app._main_window.root, comments)["nodes"]
 
-    assert [node["window"] for node in nodes] == [app.main_window.id, second.id]
+    assert [node["window"] for node in nodes] == [app._main_window.id, second.id]
 
 
 def test_a_bare_tree_payload_carries_no_window() -> None:

@@ -120,7 +120,7 @@ def test_fab_click_toggles_open():
     from nuiitivet.runtime.app_events import dispatch_mouse_press, dispatch_mouse_release
 
     menu = _menu()
-    app = App(Window(content=Container(padding=24, child=menu), title="t", width=300, height=300)).main_window
+    app = App(Window(content=Container(padding=24, child=menu), title="t", width=300, height=300))._main_window
     app.app._build_windows()
     app.root.mount(app)
     try:
@@ -309,7 +309,7 @@ def test_fab_corner_radius_tracks_shape_morph():
     from nuiitivet.layout.container import Container
 
     menu = _menu(style=FabStyle.primary("s"))
-    app = App(Window(content=Container(padding=8, child=menu), title="t", width=200, height=200)).main_window
+    app = App(Window(content=Container(padding=8, child=menu), title="t", width=200, height=200))._main_window
     app.app._build_windows()
     app.root.mount(app)
     try:

@@ -274,9 +274,9 @@ def _resolve_window(app: Any, spec: Any) -> Any:
     ``spec`` is a window id from ``status``'s ``windows`` listing (or ``None``
     / ``"main"`` for the main window — a deterministic default, since an
     agent-launched app does not reliably hold OS focus). An object without a
-    ``main_window`` (a bare host in tests) is treated as the window itself.
+    ``_main_window`` (a bare host in tests) is treated as the window itself.
     """
-    main = getattr(app, "main_window", None)
+    main = getattr(app, "_main_window", None)
     if main is None:
         if spec not in (None, "", "main"):
             raise TargetNotFoundError(f"no window addressing on this host (window={spec!r})")
@@ -302,7 +302,7 @@ def _settled_root(app: Any, spec: Any) -> Any:
 
 def _list_windows(app: Any) -> Optional[list[dict[str, Any]]]:
     """Summarize the open windows for ``status``, or ``None`` on a bare host."""
-    if getattr(app, "main_window", None) is None:
+    if getattr(app, "_main_window", None) is None:
         return None
     windows: list[dict[str, Any]] = []
     for win in getattr(app, "windows", ()) or ():

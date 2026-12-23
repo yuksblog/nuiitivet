@@ -283,7 +283,7 @@ from shown import shown
 
 
 def _widget(key):
-    [screen] = find_targets(_app.main_window.root, key=shown.value)
+    [screen] = find_targets(_app._main_window.root, key=shown.value)
     [widget] = find_targets(screen, key=key)
     return widget
 
@@ -704,7 +704,7 @@ def _a_disabled_field_tints_its_icon_as_the_desktop_does(app: _Page, tmp_path: P
     # Built first, so the tree stays mounted after the render for the rect read below.
     desktop._build_windows()
     desktop.render_to_png(str(tmp_path / "tint-desktop.png"))
-    [field] = find_targets(desktop.main_window.root, key="tinted")
+    [field] = find_targets(desktop._main_window.root, key="tinted")
     desktop_rect = list(field.leading_icon.global_layout_rect)
 
     browser = _darkest_pixel(tmp_path / "tint-browser.png", browser_rect)
@@ -749,7 +749,7 @@ def _a_new_device_pixel_ratio_at_the_same_size_lays_the_window_out_again(app: _P
     app.show("scale", WIDTH, HEIGHT)
     app.run(
         "root_layouts = []\n"
-        "_root = _app.main_window.root\n"
+        "_root = _app._main_window.root\n"
         "_root.layout = lambda w, h: (root_layouts.append((w, h)), type(_root).layout(_root, w, h))[1]"
     )
     ratio = "code => NV_PYODIDE.runPython(code)"
@@ -774,7 +774,7 @@ from nuiitivet.backends.web import runner
 
 drawn = []
 runner._loop._draw = drawn.append
-_app.main_window.close()
+_app._main_window.close()
 """
 
 

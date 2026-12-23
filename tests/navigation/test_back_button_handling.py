@@ -52,7 +52,7 @@ async def test_escape_pops_navigator_when_no_overlay_entries(nuiitivet_app) -> N
 
 @pytest.mark.asyncio
 async def test_back_event_is_unhandled_when_nothing_to_pop_or_close() -> None:
-    app = App(Window(content=Container())).main_window
+    app = App(Window(content=Container()))._main_window
     app.app._build_windows()
     overlay = app.overlay
     navigator = app.navigator
@@ -119,7 +119,7 @@ async def test_escape_respects_a_refusing_pop_guard(nuiitivet_app) -> None:
 
 @pytest.mark.asyncio
 async def test_back_queue_pops_multiple_routes_even_during_transition() -> None:
-    app = App(Window(content=Container())).main_window
+    app = App(Window(content=Container()))._main_window
     app.app._build_windows()
     navigator = app.navigator
     navigator.push(Container())
@@ -138,7 +138,7 @@ async def test_back_queue_pops_multiple_routes_even_during_transition() -> None:
 
 @pytest.mark.asyncio
 async def test_back_queue_is_cleared_when_a_pop_guard_refuses_midway() -> None:
-    app = App(Window(content=Container())).main_window
+    app = App(Window(content=Container()))._main_window
     app.app._build_windows()
     navigator = app.navigator
     navigator.push(Container())

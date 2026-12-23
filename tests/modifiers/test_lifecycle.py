@@ -284,10 +284,10 @@ def test_the_app_mounts_no_root_before_its_windows_are_built() -> None:
     root = _Polling()
     app = App(Window(content=root, width=200, height=100))
 
-    assert app.main_window._root is None
+    assert app._main_window._root is None
     assert root._app is None
     with pytest.raises(RuntimeError, match="app.run\\(\\) builds it"):
-        app.main_window.root
+        app._main_window.root
 
 
 def test_a_root_built_inside_the_loop_starts_its_async_mount_work() -> None:
@@ -317,6 +317,6 @@ def test_a_root_built_with_no_loop_drops_its_async_mount_work(recwarn) -> None:
     app = App(Window(content=root, width=200, height=100))
     app._build_windows()
 
-    assert app.main_window.root._mounted is True
+    assert app._main_window.root._mounted is True
     assert root.ran == []
     assert not [w for w in recwarn.list if issubclass(w.category, RuntimeWarning)]

@@ -30,7 +30,8 @@ Take the lock between `nv.App(...)` and `run()`, and exit when another
 instance holds it.
 
 ```python
-app = nv.App(nv.Window(content=build_root))
+window = nv.Window(content=build_root)
+app = nv.App(window)
 
 if not app.request_single_instance_lock("my-app"):
     sys.exit(0)
@@ -52,7 +53,7 @@ may differ from the running instance's.
 ```python
 def on_second_instance(argv: list[str], cwd: str) -> None:
     open_files(argv[1:], cwd)  # stand-in for your app's own code
-    app.main_window.show()
+    window.show()
 
 
 if not app.request_single_instance_lock("my-app", on_second_instance=on_second_instance):

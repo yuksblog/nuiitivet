@@ -34,7 +34,7 @@ def test_app_background_uses_resolve_color(monkeypatch):
     monkeypatch.setattr("nuiitivet.runtime.window.resolve_color_to_rgba", fake_resolve)
 
     widget = _DummyWidget()
-    app = App(Window(content=widget, background="#123456")).main_window
+    app = App(Window(content=widget, background="#123456"))._main_window
     app.app._build_windows()
 
     assert app._background_clear_color() == sentinel_rgba
@@ -62,7 +62,7 @@ def test_app_background_updates_on_theme_change(monkeypatch):
         monkeypatch.setattr("nuiitivet.runtime.window.resolve_color_to_rgba", fake_resolve)
 
         widget = _DummyWidget()
-        app = App(Window(content=widget), theme=initial_theme).main_window
+        app = App(Window(content=widget), theme=initial_theme)._main_window
         app.app._build_windows()
         app._dirty = False
         initial_color = app._background_clear_color()
