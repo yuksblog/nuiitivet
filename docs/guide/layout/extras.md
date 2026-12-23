@@ -134,7 +134,7 @@ A component that displays **only one** child at a time from multiple children.
 Used for tab switching or content switching in side menus.
 
 The index is a `State[int]`, and the buttons write it. A lambda cannot
-assign, so the write uses [`set()`](../state-management/basic_api.md#writing-from-a-lambda):
+assign, so the write uses [`set()`](../state-management/basic_api.md#2-write-a-new-value):
 
 ```python
 import nuiitivet.material as nv

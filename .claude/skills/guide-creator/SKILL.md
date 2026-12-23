@@ -163,35 +163,39 @@ reads as a page about deleting, on a page about testing a ViewModel.
 | *(a gesture table as the first section)* | the round first; "Every gesture" last |
 | Mark the place *(enter, click, walk, or drag)* | Enter the mode / Mark the place, with Aim at a covered widget a level below |
 
-**A surprise is written where the reader meets it, in the shape of what
-they see.** Its place follows from when they meet it:
+**A surprise is a message before it is a page.** Before a surprise goes on a
+page, ask whether the framework could see the mistake when it happens, with a
+check it has or one it could add. A `State` holding a numpy array sees `==`
+return an array; a mount sees an `on_mount` that never reached
+`super().on_mount()`; a call sees that the package it needs is not installed.
+Then the fix is a warning or an error that names the fix ("Pass compare=, such
+as nv.same_object."), and the page says nothing of the mistake. A small
+message goes into the same PR. A large one gets an issue: the page keeps its
+entry until the message ships, then drops it.
 
-| The reader meets it | Where | Form |
+**What the framework cannot report stays, in the shape of what the reader
+sees.** Its place follows from what it is:
+
+| What it is | Where | Form |
 | --- | --- | --- |
-| on the first round, whoever they are | the step | one sentence after the action, as what they see ("the selection stays until the next click"); no callout |
-| after the round, whoever they are: the app grows a second screen, or they write the call another way | a "Keep in mind" section after the round | the fact, the rule or the request as the heading ("A publish reaches the screens mounted at that moment", "Subscribe a method, not a lambda"); the fact under it, with a scene where one helps; no workaround for a behaviour that is correct |
-| only with a particular widget or setup | the way's section in the reference, or a case below it | a heading when it runs a few lines, a sentence in the way otherwise |
-| as a refusal, or as nothing happening | the page's last lists ("What it refuses", "What does nothing") | one line each; the reader searches backwards from the symptom |
-| while they write the step's code, as something to do or to avoid there: an initial value to match, a size not to set from its own callback, an action with no confirmation | a callout in the step | one or two on a page, naming what to do or avoid |
-| only in some setups, as a question, "why did nothing happen?" | an "If …" heading in the reference | the symptom in the heading; what they see without the fix, then the fix |
-
-**"Keep in mind" or "If …": who meets it decides.** What every reader meets
-sooner or later goes under "Keep in mind", stated as the fact or the rule;
-the reader who knows it never sees the symptom. A symptom only some setups
-produce goes under an "If …" heading: the reader who has it searches
-backwards from it, and the others skip it.
+| a fact of the model, correct, that shapes the reader's design: a start function runs at each mount, an equal write calls nobody | the step where it takes effect; the way's section when no step of the round meets it | a sentence or two after the action, as what they see ("press Mute twice, and the player is set once"); no section after the round |
+| something to do or avoid at the line they write, which no run catches: an initial value to match, an action with no confirmation | a callout in the step | one or two on a page, naming what to do or avoid |
+| a fact of one widget or setup, or a way to get another behaviour than the default (a tooltip that stays for its button) | the way's section in the reference, or a case below it | a heading when it runs a few lines, a sentence in the way otherwise |
+| a failure nobody in the app can see: the OS drops it silently, the desktop lacks a setting the app cannot read | an "If …" heading in the reference | the symptom in the heading; what they see without the fix, then the fix |
+| a message another tool owns: a type checker's error | an "If …" heading in the reference | the message in the reader's words as the heading ("If a type checker rejects a fake"); then the fix |
+| nothing happening, where the framework cannot tell it from what the reader meant: a release in the widget's own slot | the page's last list, "What does nothing" | one line each; the reader searches backwards from the symptom |
+| a limit, not a mistake: what the feature does not handle at all, which the reader plans around before writing the code (a size bound to an expression) | the page's last list, "What it refuses" | one line each, even when the refusal's message names the reason: the reader needs it before trying |
 
 **A page beside a known tool closes with when the known tool is right.** A
-short list after "Keep in mind", under a heading such as "When a State is
-the right tool".
+short list after the round, under a heading such as "When a State is the
+right tool".
 
-**A callout or "Keep in mind": where the reader acts on it decides.** A
+**A callout or a sentence: whether the reader acts at that line decides.** A
 callout stops the reader at the line they are writing. It holds what they
 must do or avoid there, and it sits in that step. What they need to know
-without acting on it at that line goes under "Keep in mind". A refusal the
-badge explains is a list line. A page with three callouts has put "Keep in
-mind" facts, list lines and "If …" sections into boxes. A sentence that
-opens with "Note that" has left the instruction:
+without acting on it at that line goes where the table puts it. A page with
+three callouts has put facts of the model, list lines and "If …" sections
+into boxes. A sentence that opens with "Note that" has left the instruction:
 write the symptom and the next action in the voice of the step, and never
 the rule behind it.
 
@@ -559,7 +563,8 @@ reviewed.
 - [ ] No design rationale, no doctrine headings — the reader is a user; the surprise or the limit a user meets is here even when a design rule produced it
 - [ ] Each surprise differs from what the OS or the browser does; a behaviour that matches them is deleted
 - [ ] The scene was named first, as the problem the reader is stuck on without the tool, in a scene every reader has met; the steps together solve it, each showing the tool's lines and not what the sample builds around them; nothing the section treats as optional is assumed; on a name page, one sentence of when to use it, naming a situation
-- [ ] Each surprise sits where the reader meets it, as what they see: in the step, under "Keep in mind", in the way, in the last lists, or under an "If …" heading; a "Keep in mind" heading is the fact, the rule or the request, with no workaround for a correct behaviour; at most two callouts on the page, each in the step whose line it warns about, naming what to do or avoid there; what the reader needs to know without acting on it at that line is under "Keep in mind"
+- [ ] Each surprise was first asked whether the framework sees the mistake when it happens; one it sees is a warning or an error naming the fix, not a page entry (a small message in the same PR; a large one an issue, the entry kept until the message ships)
+- [ ] What stays sits as the table says: a fact of the model in the step where it takes effect, as what they see; at most two callouts, each in the step whose line it warns about, naming what to do or avoid there; a fact of one widget or setup, or a way to another behaviour, in the way; a failure nobody in the app can see, or another tool's message, under an "If …" heading with the symptom; nothing happening the framework cannot tell from intent under "What does nothing"; a limit the reader plans around under "What it refuses"; no "Keep in mind" section
 - [ ] The outline was written in the reply before the edit, each level marked sequence or set; every heading in the diff is one of its nodes and names a task, in the words of the page's subject and not of the example's scene; `grep -n '^#' docs/guide/<page>.md`, read top to bottom: a sequence with no missing step, a set with no overlapping choice, on the whole page; on a name page, the looked-up level is the names as written in code, and each heading below names one aspect
 - [ ] Each step one action, one thing the reader sets out to do; its ways sit one level below while each is a few lines; ways that outgrew the step moved to a reference of ways after the round, its cases one level below, and the step shows one and names that section
 - [ ] Sequence headings are numbered, set headings are not
