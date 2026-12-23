@@ -1,48 +1,48 @@
 # Screen Reader
 
 A screen reader reads each widget by its words, its role and its state: "Save,
-button", "Agree, checkbox, unchecked". The window is readable with no setup.
-[What is read with no code](#what-is-read-with-no-code) says what each widget gives; [Words for what has none](#words-for-what-has-none) says what to add where that is only a role.
+button", "Chime, checkbox, unchecked". It reads the window with no setup.
 
 The runnable demo is at [`samples/window/screen_reader.py`](https://github.com/yuksblog/nuiitivet/blob/main/samples/window/screen_reader.py).
-[Where it works](#where-it-works) lists the platforms.
 
 ## What is read with no code
 
 | Widget | What is read |
 | --- | --- |
 | A button, a chip, a navigation rail item, a menu item, a list item with `on_click` | Its text, then its role: "Save, button" |
+| An icon button | Its role, no words: "button" |
 | An expandable list item | Its text, its role and whether it is open: "More sounds, button, collapsed" |
-| A list item in a list with a `selection` | Its text, then the role and the state of its control: "Chime, checkbox, unchecked" |
-| A text field | Its label and its text, as a text field |
+| A list item in a `ListGroup` with a `selection` | Its text, then the role and the state of its control: "Chime, checkbox, unchecked" |
+| A `ListGroup` whose `selection` is a `SingleSelection` | "radio group", then its items: "Chime, radio button" |
+| A text field | Its label, its role and its text: "Name, text field, Ada" |
 | A checkbox, a switch, a radio button | Its role and its state, no words: "checkbox, unchecked" |
-| A slider | Its value, no words: "slider, 30" |
+| A slider | Its role and its value, no words: "slider, 30" |
 | A range slider | Two sliders, "Range start" and "Range end", each with its value |
 | A menu | "menu", then its items |
 | A text | Its words |
 | An icon, an image | Nothing |
 | A layout | Nothing of its own; its children are read one by one |
-| Radio buttons of one group | One by one; nothing says they are one choice |
+| A layout of radio buttons of one group | Each radio button and the text beside it, one by one; nothing says they are one choice |
 
-## Words for what has none
+## Change what is read
 
-A widget whose row above says "no words" or "nothing" is read as a role
-alone. `nv.semantics` gives it the words.
+A widget whose row says "no words" is read without what it is for. One
+whose row says "nothing" is not read at all. Each section below takes one
+row of the table and puts `nv.semantics(...)` on that widget.
+
+### An icon button
+
+The user hears "button" alone. Put `nv.semantics(label=...)` on it: "Close,
+button".
 
 ```python
 nv.IconButton("close", on_click=close).modifier(nv.semantics(label="Close"))
 ```
 
-### An icon button
-
-Read as "button" alone. Put `nv.semantics(label=...)` on it: "Close, button".
-
 ### A checkbox, a switch, a radio button, a slider
 
-Read as "checkbox, unchecked": the user hears the state and not what it is
-for. Put `nv.semantics(label=...)` on the control: "Agree, checkbox,
-unchecked". The text beside it is still read on its own, as text, after the
-control; there is no way to hide it.
+The user hears "checkbox, unchecked": the state, and not what it is for. Put
+`nv.semantics(label=...)` on the control: "Agree, checkbox, unchecked".
 
 ```python
 nv.Row(
@@ -54,11 +54,48 @@ nv.Row(
 )
 ```
 
+The text beside it is still read on its own, after the control.
+
+### A range slider's handles
+
+The user hears "Range start, slider, 20", and not what the range is of. Put
+`nv.semantics(label=[...])` on the slider: "Lowest price, slider, 20".
+
+```python
+nv.HorizontalRangeSlider(value_start=20, value_end=80, min_value=0, max_value=100).modifier(
+    nv.semantics(label=["Lowest price", "Highest price"])
+)
+```
+
+### An icon or an image on its own
+
+The user hears nothing of it. Put
+`nv.semantics(label=..., role=nv.SemanticsRole.IMAGE)` on it: "Warning,
+image".
+
+```python
+nv.Icon("warning").modifier(nv.semantics(label="Warning", role=nv.SemanticsRole.IMAGE))
+```
+
+### A row that reads as one thing
+
+The user hears "3 items" alone. The cart icon is not read. Put
+`nv.semantics(label=...)` on the layout: it is read once, as "Cart, 3 items".
+
+```python
+nv.Row(
+    children=[nv.Icon("shopping_cart"), nv.Text("3 items")],
+    gap=8,
+).modifier(nv.semantics(label="Cart, 3 items"))
+```
+
+A control inside the layout is still read, after the layout's label.
+
 ### Radio buttons of one group
 
-Read one by one: the user does not hear that they are one choice. Put
+The user hears them one by one, and not that they are one choice. Put
 `nv.semantics(role=nv.SemanticsRole.RADIO_GROUP)` on the layout that holds
-them: "radio group", then each radio.
+them: "radio group", then each radio button and the text beside it.
 
 ```python
 nv.Column(
@@ -75,41 +112,6 @@ nv.Column(
 ).modifier(nv.semantics(role=nv.SemanticsRole.RADIO_GROUP))
 ```
 
-### An icon or an image on its own
-
-Not read at all. Put `nv.semantics(label=..., role=nv.SemanticsRole.IMAGE)`
-on it: "Warning, image".
-
-```python
-nv.Icon("warning").modifier(nv.semantics(label="Warning", role=nv.SemanticsRole.IMAGE))
-```
-
-### A row of texts that belong together
-
-Read as two texts, "3 items" after the icon that is not read. Put
-`nv.semantics(label=...)` on the layout: "Cart, 3 items", once, as a text.
-The texts inside are no longer read. A control inside the layout is still read,
-after the label.
-
-```python
-nv.Row(
-    children=[nv.Icon("shopping_cart"), nv.Text("3 items")],
-    gap=8,
-).modifier(nv.semantics(label="Cart, 3 items"))
-```
-
-### A range slider's handles
-
-Read as "Range start, slider, 20" and "Range end, slider, 80". Put
-`nv.semantics(label=[...])` on the slider, one name per handle: "Lowest
-price, slider, 20".
-
-```python
-nv.HorizontalRangeSlider(value_start=20, value_end=80, min_value=0, max_value=100).modifier(
-    nv.semantics(label=["Lowest price", "Highest price"])
-)
-```
-
 ## Where it works
 
 | OS | Read by |
@@ -117,4 +119,3 @@ nv.HorizontalRangeSlider(value_start=20, value_end=80, min_value=0, max_value=10
 | macOS | VoiceOver |
 | Windows | Narrator, NVDA |
 | Linux | Orca |
-| Browser | Nothing yet |
