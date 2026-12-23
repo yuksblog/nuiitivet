@@ -893,6 +893,11 @@ class _HarnessBase:
     def close(self) -> None:
         """Unmount, run the teardown hooks, restore the clock. Idempotent.
 
+        An unmount that raises skips none of it. Its exception reaches the caller
+        after the hooks, with a raising hook's error added as a note. The leak
+        report is then dropped, and the contained callback errors become a
+        warning.
+
         Deliberately does **not** cancel in-flight tasks. Under pytest this runs
         in the teardown phase, which is *after* the runner closed the loop the
         tasks live on, so there would be nothing to cancel them on; cancellation
@@ -911,7 +916,15 @@ class _HarnessBase:
         # A task that fails after this is left to an open harness that recorded it.
         self._tasks.claims_failures = False
         try:
-            self._teardown()
+            teardown_error: Optional[Exception] = None
+            try:
+                self._teardown()
+            except Exception as exc:
+                # Held, so the hooks and the report below still run. In flight,
+                # as for a failed test body: a half-done unmount is the likely
+                # cause of any leak or contained error reported after it.
+                teardown_error = exc
+                self._exception_in_flight = True
             # Before the hooks: the leak check judges what the stops release.
             flush_view_model_stops()
             hook_error: Optional[BaseException] = None
@@ -932,7 +945,18 @@ class _HarnessBase:
             # All of them, not the first: this is the last chance any of them
             # get, so the rest are warned about rather than discarded.
             self._remove_error_sink()
-            self._report_contained_at_teardown()
+            try:
+                self._report_contained_at_teardown()
+            finally:
+                # The unmount failed first, so it wins over what failed after it:
+                # a hook, or a report warning that a filter turned into an error.
+                if teardown_error is not None:
+                    if hook_error is not None:
+                        teardown_error.add_note(
+                            "nuiitivet: a teardown hook also raised after this: "
+                            f"{type(hook_error).__name__}: {hook_error}"
+                        )
+                    raise teardown_error
             if hook_error is not None:
                 raise hook_error
         finally:

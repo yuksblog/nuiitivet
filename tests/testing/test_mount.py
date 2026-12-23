@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import warnings
+
 import pytest
 
+from nuiitivet.common.contained import report_contained
 from nuiitivet.layout.column import Column
 from nuiitivet.material.text import Text
 from nuiitivet.widgeting.view_model import ViewModel
@@ -11,7 +14,7 @@ from nuiitivet.widgeting.widget import ComposableWidget, Widget
 from nuiitivet.observable import State
 from nuiitivet.runtime.app import App
 from nuiitivet.runtime.protocols import AppProtocol
-from nuiitivet.testing import StaleNodeError, TargetNotFoundError, mount
+from nuiitivet.testing import ContainedCallbackWarning, StaleNodeError, TargetNotFoundError, mount
 from nuiitivet.theme.plain_theme import PlainTheme
 from nuiitivet.theme.theme import Theme
 
@@ -268,3 +271,87 @@ def test_node_repr_is_readable() -> None:
     with mount(_text("hello", "greeting")) as host:
         host.layout(200, 50)
         assert "key='greeting'" in repr(host.get(key="greeting"))
+
+
+# -- an unmount that raises ------------------------------------------------
+
+
+class _SkipsSuperOnUnmount(Widget):
+    """Its unmount raises when it is the root: ``scope=False`` leaves nothing to contain it."""
+
+    def on_unmount(self) -> None:
+        pass
+
+
+class _LeaksAndSkipsSuperOnUnmount(_SkipsSuperOnUnmount):
+    """The same, with a subscription left open for the leak check to find."""
+
+    def __init__(self, source: State[int]) -> None:
+        super().__init__()
+        self._source = source
+        self.seen: list[int] = []
+
+    def on_mount(self) -> None:
+        super().on_mount()
+        self._source.subscribe(lambda value: self.seen.append(value))
+
+
+_SKIPPED_SUPER = r"did not call super\(\)\.on_unmount\(\)"
+
+
+def _hook_that_raises() -> None:
+    raise LookupError("the hook failed")
+
+
+def test_an_unmount_that_raises_still_runs_the_teardown_hooks() -> None:
+    ran: list[str] = []
+    with pytest.raises(RuntimeError, match=_SKIPPED_SUPER):
+        with mount(_SkipsSuperOnUnmount(), scope=False) as host:
+            host.layout(100, 100)
+            host.add_teardown_hook(lambda: ran.append("ran"))
+    assert ran == ["ran"]
+
+
+def test_an_unmount_error_wins_over_a_raising_teardown_hook() -> None:
+    """The unmount failed first, so it is raised; the hook's error rides on it as a note."""
+    ran: list[str] = []
+    with pytest.raises(RuntimeError, match=_SKIPPED_SUPER) as excinfo:
+        with mount(_SkipsSuperOnUnmount(), scope=False) as host:
+            host.layout(100, 100)
+            host.add_teardown_hook(_hook_that_raises)
+            host.add_teardown_hook(lambda: ran.append("ran"))
+    assert ran == ["ran"]
+    # Not dropped: a hook is a check, and a check that fails silently is not one.
+    assert "LookupError: the hook failed" in "\n".join(excinfo.value.__notes__)
+
+
+def test_an_unmount_that_raises_still_runs_the_leak_check() -> None:
+    """Run, so the leak is claimed; not reported, since the unmount error is the likely cause."""
+    with pytest.raises(RuntimeError, match=_SKIPPED_SUPER):
+        with mount(_LeaksAndSkipsSuperOnUnmount(State(0)), scope=False) as host:
+            host.layout(100, 100)
+    # Claimed by the first harness's check, so the next one has nothing to report.
+    with mount(_text("hello", "greeting")) as host:
+        host.layout(200, 50)
+
+
+def test_an_unmount_that_raises_still_reports_the_contained_errors() -> None:
+    """As a warning: the unmount error is the one the test is handed."""
+    host = mount(_SkipsSuperOnUnmount(), scope=False)
+    host.layout(100, 100)
+    report_contained(ValueError("late failure"), owner="X", site="late")
+    with pytest.warns(ContainedCallbackWarning, match="late failure"):
+        with pytest.raises(RuntimeError, match=_SKIPPED_SUPER):
+            host.close()
+
+
+def test_an_unmount_error_survives_a_contained_warning_turned_into_an_error() -> None:
+    """Under ``-W error`` the warning raises; the unmount error must still be the one raised."""
+    host = mount(_SkipsSuperOnUnmount(), scope=False)
+    host.layout(100, 100)
+    report_contained(ValueError("late failure"), owner="X", site="late")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ContainedCallbackWarning)
+        with pytest.raises(RuntimeError, match=_SKIPPED_SUPER) as excinfo:
+            host.close()
+    assert isinstance(excinfo.value.__context__, ContainedCallbackWarning)
