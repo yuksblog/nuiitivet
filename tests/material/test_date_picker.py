@@ -669,7 +669,7 @@ def test_docked_date_picker_build_anchors_the_calendar_to_the_field():
 
     assert isinstance(popup, PopupBox)
     assert popup._content is picker._dropdown
-    assert picker._dropdown.children[0] is picker._calendar
+    assert picker._dropdown is picker._calendar
     assert popup._is_open is picker._is_open
     assert popup._passthrough is False
     assert popup._dismiss_on_outside_tap is True

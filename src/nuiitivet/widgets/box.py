@@ -1,11 +1,9 @@
 from nuiitivet.widgeting.paint_replay import replay_safe
-import inspect
 import math
 import logging
 from typing import Optional, Tuple, Union
 
-from nuiitivet.common.contained import report_contained
-from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
+from nuiitivet.common.logging_once import exception_once
 from nuiitivet.widgeting.unlaid_child import warn_child_without_rect
 from ..rendering.skia.paint_cache import CachedPaintMixin
 from ..widgeting.widget import Widget
@@ -460,8 +458,7 @@ class ModifierBox(Box):
     """The Box a decoration modifier wraps a widget in.
 
     A later decoration sets its property on it in place, as on any ``Box``.
-    It hands a back event to its child, and copies the child's
-    ``cross_align`` when it is made.
+    It copies the child's ``cross_align`` when it is made.
     """
 
     def __init__(self, *args, **kwargs):
@@ -474,34 +471,3 @@ class ModifierBox(Box):
                 self.cross_align = child.cross_align
             except Exception:
                 exception_once(_logger, "modifier_box_cross_align_copy_exc", "Failed to copy child.cross_align")
-
-    async def handle_back_event(self) -> bool:
-        """Forward back events to the wrapped child.
-
-        ``ModifierBox`` is a purely decorative wrapper, so it must be transparent
-        to the back-event pipeline; otherwise a ``will_pop`` scope nested below a
-        modifier (e.g. ``.modifier(corner_radius(...))``) would be silently
-        bypassed. Returns ``True`` (proceed) when the child cannot intercept.
-        """
-        child = self.children[0] if self.children else None
-        if child is None:
-            return True
-        handler = getattr(child, "handle_back_event", None)
-        if not callable(handler):
-            return True
-        try:
-            result = handler()
-            if inspect.isawaitable(result):
-                result = await result
-            return bool(result)
-        except Exception as exc:
-            # Fail open to avoid trapping navigation.
-            owner = type(child).__name__
-            exception_once_per_exc(
-                _logger,
-                f"modifier_box_handle_back_exc:{owner}",
-                "Child handle_back_event raised (child=%s)",
-                owner,
-            )
-            report_contained(exc, owner=owner, site="handle_back_event")
-            return True

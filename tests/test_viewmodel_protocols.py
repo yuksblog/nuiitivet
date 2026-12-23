@@ -136,7 +136,7 @@ class FakeNavigator:
     def push(self, screen: Widget | Any, *, transition: TransitionSpec | None = None) -> None:
         self.pushed.append(screen)
 
-    def pop(self) -> None:
+    def pop(self, *, force: bool = False) -> None:
         self.pop_count += 1
         if self.pushed:
             self.pushed.pop()

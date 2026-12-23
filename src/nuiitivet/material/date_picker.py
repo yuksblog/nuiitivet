@@ -36,7 +36,7 @@ from nuiitivet.common.back_reference import weak_method_call
 from nuiitivet.modifiers.popup import popup
 from nuiitivet.modifiers.transform import rotate
 from nuiitivet.modifiers.visible import visible
-from nuiitivet.modifiers.will_pop import will_pop
+from nuiitivet.modifiers.pop_guard import pop_guard
 from nuiitivet.material.icon import Icon
 from nuiitivet.material.styles.button_style import ButtonStyle, IconButtonStyle
 from nuiitivet.material.styles.text_style import TextStyle
@@ -1809,8 +1809,8 @@ class DockedDatePicker(ComposableWidget):
             labels=labels,
             style=style_.calendar,
         )
-        # Escape and a tap outside ask the dropdown before the overlay closes it.
-        self._dropdown = self._calendar.modifier(will_pop(weak_method_call(self._on_dismiss)))
+        # Escape and a tap outside are refused, and cancel through ``is_open``.
+        self._dropdown = self._calendar.modifier(pop_guard(False, on_pop_blocked=weak_method_call(self._on_dismiss)))
         # Opened from the keyboard, the calendar starts on a day.
         self._calendar.add_mount_callback(self._calendar._focus_open_day)
         # Subscribed here, before the popup subscribes as it mounts: the draft is
@@ -1872,14 +1872,13 @@ class DockedDatePicker(ComposableWidget):
         """Cancel: close and drop the draft.  ``value`` never saw it."""
         self._is_open.value = False
 
-    def _on_dismiss(self) -> bool:
-        """Escape or a tap outside: cancel, and refuse the overlay's own close.
+    def _on_dismiss(self) -> None:
+        """Escape or a tap outside: cancel, in place of the overlay's own close.
 
         Left to the overlay, the close would reach ``is_open`` only when the
         popup next polls its entry, a frame later.
         """
         self._on_calendar_cancel()
-        return False
 
     def build(self) -> Widget:
         """Build the text field with its anchored calendar dropdown."""

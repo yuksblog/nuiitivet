@@ -18,6 +18,7 @@ from .on_intent import on_intent
 from .overlay_obstacle import overlay_obstacle
 from .passthrough_pointer import passthrough_pointer
 from .pointer_input import pointer_input
+from .pop_guard import pop_guard
 from .popup import popup
 from .semantics import semantics
 from .tooltip import tooltip
@@ -26,7 +27,6 @@ from .size_changed import on_size_changed
 from .stick import stick
 from .transform import opacity, rotate, scale, translate
 from .visible import visible
-from .will_pop import will_pop
 
 __all__ = [
     "absorb_pointer",
@@ -52,6 +52,7 @@ __all__ = [
     "passthrough_pointer",
     "pointer_input",
     "opacity",
+    "pop_guard",
     "popup",
     "tooltip",
     "rotate",
@@ -61,5 +62,4 @@ __all__ = [
     "stick",
     "translate",
     "visible",
-    "will_pop",
 ]

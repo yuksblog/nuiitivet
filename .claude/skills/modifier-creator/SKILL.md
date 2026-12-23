@@ -41,7 +41,7 @@ A wrapper it builds is a widget, and keeps the widget-creator lines too:
   transform on a `TransformBox`. A hit posture is the exception: each one
   wraps again, so the postures nest
 - A one-child wrapper measures, lays out, hit-tests and reports
-  `paint_outsets()` as its child, and passes a back action down
+  `paint_outsets()` as its child
 - A listener the wrapper puts on its child is removed at unmount and put
   back at mount
 

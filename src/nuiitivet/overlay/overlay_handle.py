@@ -91,7 +91,7 @@ class OverlayHandle(Generic[T]):
         self._outcome = _Outcome()
 
     def close(self, value: T | None = None) -> None:
-        """Close this entry. It does not ask ``will_pop``.
+        """Close this entry. It does not ask a ``pop_guard`` in it.
 
         Args:
             value: The value its result carries.
@@ -99,13 +99,16 @@ class OverlayHandle(Generic[T]):
         self._overlay._close_entry(self._entry, value)
 
     def request_close(self, value: T | None = None) -> None:
-        """Request close, consulting any ``will_pop`` modifier on the entry.
+        """Close this entry, unless a ``pop_guard`` in it refuses.
 
-        If a ``will_pop`` callback returns ``False`` (sync or async), the close
-        is aborted and the entry stays open. With no ``will_pop`` present this
-        behaves like :meth:`close`. A ``will_pop`` that raises is logged, and
-        the close goes through. With an async ``will_pop`` and no running event
-        loop, the entry closes at once.
+        A refusing guard keeps the entry open and runs its ``on_pop_blocked``.
+        With no ``pop_guard`` it behaves like :meth:`close`.
+
+        The guard is read now. Called from a click or key handler, a
+        ``can_pop`` derived from a ``State`` the same handler wrote still
+        holds its old value: the handler runs in one batch, and derived
+        values recompute when it ends. Call :meth:`close` once the handler
+        has decided.
 
         Args:
             value: The value the entry's result carries when it closes.

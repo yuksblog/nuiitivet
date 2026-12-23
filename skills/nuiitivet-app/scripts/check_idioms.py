@@ -114,6 +114,11 @@ RULES: list[tuple[re.Pattern[str], str, str]] = [
     (re.compile(r"\bExpansionTile\s*\("), "Flutter",
      "nv.ExpandableListItem(label, [nv.ListItem(...)], expanded=obs) inside "
      "nv.ListGroup([...]); no ExpansionTile."),
+    (re.compile(r"\bPopScope\b|\bonWillPop\b|\bBackHandler\s*\(|\bOnBackPressedCallback\b|\bwill_pop\s*\("),
+     "Flutter/Compose/removed API",
+     "Guard the screen with screen.modifier(nv.pop_guard(can_pop, on_pop_blocked=ask)): can_pop is a "
+     "bool or State[bool], not a callback; on_pop_blocked opens the dialog, and Discard leaves with "
+     "nv.Navigator.of(self).pop(force=True). will_pop is gone."),
     (re.compile(r"\bMaterialPageRoute\b"), "Flutter",
      "nv.Navigator.of(self).push(Screen()) or Intent-based routing; no MaterialPageRoute."),
     (re.compile(r"\bfull_?screen_?[dD]ialog\s*[:=]|\buse_?[pP]latform_?[dD]efault_?[wW]idth\s*="), "Flutter/Compose",

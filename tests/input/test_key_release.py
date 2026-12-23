@@ -161,7 +161,7 @@ def test_release_bubbling_stops_on_truthy_return() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Escape: release drives back-navigation, no press is synthesized
+# Escape: the release of a press a back action took drives it
 # ---------------------------------------------------------------------------
 
 
@@ -172,6 +172,7 @@ async def test_escape_release_triggers_back_navigation(nuiitivet_app) -> None:
 
     assert navigator.can_pop() is True
 
+    assert app.window._dispatch_key_press("escape") is True
     handled = app.window._dispatch_key_release("escape")
     assert handled is True
     await app.idle()  # the back event runs as a task
@@ -181,15 +182,18 @@ async def test_escape_release_triggers_back_navigation(nuiitivet_app) -> None:
 
 
 async def test_escape_release_does_not_reach_focus_node(nuiitivet_app) -> None:
-    """Escape is consumed for back-navigation, mirroring the press path."""
+    """An Escape a back action takes is consumed for it, press and release alike."""
     releases: list[str] = []
 
     child = _LeafWidget().modifier(focusable(on_key_up=lambda k, m: _record(releases, k, True)))
     root = Box()
     root.add_child(child)
     app = nuiitivet_app(root, size=(400, 300))
+    app.window.navigator.push(Container())
+    await app.idle()
     _focus(child)
 
+    app.window._dispatch_key_press("escape")
     app.window._dispatch_key_release("escape")
     await app.idle()  # escape starts a back event; let it finish
 

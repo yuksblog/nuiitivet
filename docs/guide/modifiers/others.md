@@ -1,6 +1,6 @@
 # Other Modifiers
 
-Other modifiers provide additional functionalities to Widgets, such as handling back navigation.
+Other modifiers provide additional functionalities to Widgets, such as guarding a screen against a back action.
 
 ## On Size Changed
 
@@ -25,95 +25,61 @@ The callback is dispatched **between frames**, never inside the layout pass, so 
 
 See [Adaptive Layout](../layout/adaptive.md) for the full pattern, and for the case where a *subtree* needs an ancestor's size.
 
-## Will Pop
+## Pop Guard
 
-You can handle back navigation (e.g., pressing the Esc key) using the `will_pop` modifier. It takes an `on_will_pop` callback that returns a boolean indicating whether pop should be allowed.
-In this example, an editor screen is pushed on a `Navigator`. Pop is blocked while there are unsaved changes, and allowed after Save or Discard.
+`pop_guard` keeps the user on a screen while leaving it would lose something, such as an editor with unsaved text: Escape and the screen's own Back button ask first.
+
+### Declare when the screen may be left
+
+`can_pop` says whether a back action may leave now. Pass a `State[bool]` that follows your own data; here the text equals the saved text:
 
 ```python
-import nuiitivet.material as nv
-
-class HomeScreen(nv.ComposableWidget):
-    def build(self):
-        def _open_editor() -> None:
-            nv.Navigator.of(self).push(EditScreen())
-
-        return nv.Container(
-            padding=24,
-            child=nv.Column(
-                children=[
-                    nv.Text("Open editor, edit text, then try Esc or Back."),
-                    nv.Button("Open editor", on_click=_open_editor, style=nv.ButtonStyle.filled()),
-                ],
-                gap=14,
-                cross_alignment="start",
-            ),
-        )
-
-class EditScreen(nv.ComposableWidget):
-    def __init__(self) -> None:
-        super().__init__()
-        self.text = nv.State("Hello")
-        self._initial_text = str(self.text.value)
-
-    def _is_dirty(self) -> bool:
-        return str(self.text.value) != self._initial_text
-
-    def _save(self) -> None:
-        self._initial_text = str(self.text.value)
-
-    async def _on_will_pop(self) -> bool:
-        if not self._is_dirty():
-            return True
-
-        handle: nv.OverlayHandle[bool]
-        handle = nv.Overlay.of(self).dialog(
-            nv.BasicDialog(
-                title="Discard changes?",
-                message="You have unsaved changes.",
-                actions=[
-                    nv.Button("Cancel", on_click=lambda: handle.close(False), style=nv.ButtonStyle.text()),
-                    nv.Button("Discard", on_click=lambda: handle.close(True), style=nv.ButtonStyle.filled()),
-                ],
-            ),
-            dismiss_on_outside_tap=False,
-        )
-        result = await handle
-        return bool(result.value)
-
-    def build(self):
-        return nv.Container(
-            padding=24,
-            child=nv.Column(
-                children=[
-                    nv.Text("Edit text. Back/Esc asks confirmation when unsaved."),
-                    nv.TextField(
-                        self.text,
-                        width=420,
-                        padding=10,
-                    ),
-                    nv.Row(
-                        children=[
-                            nv.Button("Back", on_click=lambda: nv.Navigator.of(self).pop(), style=nv.ButtonStyle.text()),
-                            nv.Button("Save", on_click=self._save, style=nv.ButtonStyle.filled()),
-                        ],
-                        gap=10,
-                    ),
-                ],
-                gap=14,
-                cross_alignment="start",
-            ),
-        ).modifier(nv.will_pop(on_will_pop=self._on_will_pop))
-
-def main() -> None:
-    nv.App(
-        nv.Window(
-            content=HomeScreen,
-        ),
-    ).run()
+self.saved = nv.State("Hello")
+self.text = nv.State("Hello")
+self.unchanged = nv.combine(self.text, self.saved).compute(lambda text, saved: text == saved)
 ```
 
-![Will Pop](../../assets/modifier_others_will_pop.png)
+```python
+nv.Container(...).modifier(nv.pop_guard(self.unchanged, on_pop_blocked=self._ask_to_discard))
+```
+
+While `can_pop` is false, Escape and `Navigator.pop()` leave the screen where it is.
+
+### Ask, then leave
+
+`on_pop_blocked` runs when a back action is refused. Open the dialog there; once the user chooses Discard, leave with `pop(force=True)`, which passes the guard:
+
+```python
+def _ask_to_discard(self) -> None:
+    handle: nv.OverlayHandle[None]
+    handle = nv.Overlay.of(self).dialog(
+        nv.BasicDialog(
+            "Discard changes?",
+            "You have unsaved changes.",
+            actions=[
+                nv.Button("Cancel", on_click=lambda: handle.close(), style=nv.ButtonStyle.text()),
+                nv.Button("Discard", on_click=lambda: self._discard(handle), style=nv.ButtonStyle.filled()),
+            ],
+        ),
+        dismiss_on_outside_tap=False,
+    )
+
+def _discard(self, handle: nv.OverlayHandle[None]) -> None:
+    handle.close()
+    nv.Navigator.of(self).pop(force=True)
+```
+
+![Pop Guard](../../assets/modifier_others_pop_guard.png)
+
+The full sample is `samples/modifiers/others/pop_guard.py`.
+
+### What to expect
+
+- The guard works wherever it sits in the screen: inside a `Column`, or under `clickable`, `opacity` or any other modifier.
+- `can_pop` is read at the moment of the back action. A `State` is not followed, so changing it shows nothing until the next Escape.
+- On the first screen of a window, a refusing guard takes Escape too: `on_pop_blocked` runs, and a `key_shortcut("Escape")` does not fire.
+- Inside a dialog or a sheet, the guard keeps the entry open against Escape, a tap outside and the sheet's Close button. `OverlayHandle.close()` closes it regardless.
+- With several refusing guards on one screen, only the innermost one's `on_pop_blocked` runs, so one dialog opens.
 
 ## Stick
 

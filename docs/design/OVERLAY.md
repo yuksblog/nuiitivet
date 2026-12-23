@@ -29,7 +29,7 @@ flowchart LR
     dsoverlay --> O
     window --> O
     dev --> O
-    O --> rest
+    O <--> rest
 
     classDef endpoint fill:none
     class callers,dsoverlay,window,dev,rest endpoint
@@ -43,9 +43,9 @@ flowchart LR
 | the placement | where a shown widget sits, kept off the widgets marked as obstacles where its position asks: `overlay/overlay_position.py` and `overlay/obstacles.py` |
 | the callers | the code that shows a widget on the overlay, closes one or marks a widget as an obstacle, such as the app's code, `modifiers/popup.py` and `menubar/bar.py` ([MODIFIER.md](MODIFIER.md), [MENU_BAR.md](MENU_BAR.md)) |
 | the design system's overlay | the `Overlay` subclass a design system adds, with its show methods, its composer and its intents ([MATERIAL.md](MATERIAL.md)) |
-| the window | the window's input routing, which asks the overlay what a key, a focus move or a back action reaches: `runtime/window.py` and `runtime/shortcut_dispatch.py` ([APP_WINDOW.md](APP_WINDOW.md), [KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
+| the window | the window's input routing, which asks the overlay what a key, a focus move or a back action reaches, and has it take the back action: `runtime/window.py` and `runtime/shortcut_dispatch.py` ([APP_WINDOW.md](APP_WINDOW.md), [KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md)) |
 | the dev tools | the code that reads what the overlay shows, or carries its entries across a reload or a restart: `testing/harness.py`, `_interaction/perception.py`, `dev/overlay_snapshot.py` and `dev/restart.py` ([TESTING.md](TESTING.md), [DEV_BRIDGE.md](DEV_BRIDGE.md), [HOT_RELOAD.md](HOT_RELOAD.md)) |
-| the rest of the framework | the framework's other code that the overlay calls, such as `layout/stack.py`, `transition/stack.py` and `widgeting/context_lookup.py` ([LAYOUT.md](LAYOUT.md), [ANIMATION_SYSTEM.md](ANIMATION_SYSTEM.md), [APP_WINDOW.md](APP_WINDOW.md), [BOX.md](BOX.md), [HIT_TESTING.md](HIT_TESTING.md), [INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md), [OBSERVABLE.md](OBSERVABLE.md), [ERROR_HANDLING.md](ERROR_HANDLING.md), [RENDERING_PIPELINE.md](RENDERING_PIPELINE.md), [MODIFIER.md](MODIFIER.md), [WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| the rest of the framework | the framework's other code that the overlay calls, or that registers with it, such as `layout/stack.py`, `transition/stack.py` and `widgeting/pop_guard.py` ([NAVIGATION.md](NAVIGATION.md), [LAYOUT.md](LAYOUT.md), [ANIMATION_SYSTEM.md](ANIMATION_SYSTEM.md), [APP_WINDOW.md](APP_WINDOW.md), [BOX.md](BOX.md), [HIT_TESTING.md](HIT_TESTING.md), [INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md), [OBSERVABLE.md](OBSERVABLE.md), [ERROR_HANDLING.md](ERROR_HANDLING.md), [RENDERING_PIPELINE.md](RENDERING_PIPELINE.md), [MODIFIER.md](MODIFIER.md), [WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [DEV_BRIDGE.md](DEV_BRIDGE.md)) |
 
 ### Rules
 

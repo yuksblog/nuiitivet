@@ -127,8 +127,8 @@ the warning is what catches that one.
 ## Tasks are never your problem
 
 You do not create them, cancel them or count them. The framework reports the work
-it starts — async handlers, `Navigator.pop()`, an overlay dismissal gated on
-`will_pop`, back-button handling — and the harness waits on exactly that set.
+it starts — async handlers, `Navigator.pop()`, back-button handling — and the
+harness waits on exactly that set.
 
 The one gap: a handler that calls `asyncio.create_task()` itself, fire and
 forget, is outside it. Such a task is *listed* in a timeout diagnostic rather

@@ -96,7 +96,7 @@ SAMPLES = [
     ("samples/modifiers/transform/opacity.py", "modifier_transform_opacity.png"),
     ("samples/modifiers/transform/rotate_scale.py", "modifier_transform_rotate_scale.png"),
     ("samples/modifiers/transform/translate.py", "modifier_transform_translate.png"),
-    ("samples/modifiers/others/will_pop.py", "modifier_others_will_pop.png"),
+    ("samples/modifiers/others/pop_guard.py", "modifier_others_pop_guard.png"),
     ("samples/modifiers/others/stick.py", "modifier_others_stick.png"),
     ("samples/modifiers/others/visible_static.py", "modifier_others_visible_static.png"),
     ("samples/modifiers/others/visible_animated.py", "modifier_others_visible_animated.png"),

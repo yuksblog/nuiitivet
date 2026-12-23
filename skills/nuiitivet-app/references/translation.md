@@ -203,6 +203,7 @@ static `nv.Navigator.push(...)` calls, and there is no `.root()` accessor. In
 | --- | --- |
 | `Navigator.of(context).push(MaterialPageRoute(builder: ...))` | `nv.Navigator.of(self).push(CartScreen())`, or Intent-based routing |
 | `Navigator.pop(context)` | `nv.Navigator.of(self).pop()` |
+| `PopScope(canPop:, onPopInvokedWithResult:)` / `WillPopScope(onWillPop:)` (Flutter), `BackHandler(enabled) { }` (Compose), `OnBackPressedCallback` (Android) | `screen.modifier(nv.pop_guard(self.unchanged, on_pop_blocked=self._ask_to_discard))`: `can_pop` is a `bool` or `State[bool]` read at Escape and at `pop()`, never a callback returning a `bool`. `on_pop_blocked` opens the dialog; Discard leaves with `nv.Navigator.of(self).pop(force=True)` |
 | `showDialog(context:, builder:)` returning a Future | `await nv.Overlay.of(self).dialog(nv.BasicDialog(...))` |
 | a window-filling modal: `MaterialPageRoute(fullscreenDialog: true)` (Flutter), `DialogProperties(usePlatformDefaultWidth = false)` (Compose) | `nv.Overlay.of(self).dialog(content, backdrop=False, transition=...)` with `content` sized `width="wt", height="wt"`. From a ViewModel pass an intent: the dialog is awaited and stays open across a hot reload |
 | close a dialog with a result | `handle.close(value)` on the handle `dialog()` returned, or `self.overlay_handle.close(value)` in an `nv.OverlayAware` dialog (not `Navigator.pop(value)`) |

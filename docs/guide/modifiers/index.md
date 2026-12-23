@@ -31,4 +31,4 @@ Modifiers are categorized into the following types:
 - **[Transform](transform.md)**: Apply paint-only transformations like opacity, rotate, scale, and translate.
 - **[Popup](popup.md)**: Show menus, tooltips, and right-click menus on top of the window, at the widget.
 - **[Lifecycle](lifecycle.md)**: Run callbacks when a widget is mounted or unmounted, including async tasks.
-- **[Others](others.md)**: Other functionalities like on_size_changed, will_pop, and stick.
+- **[Others](others.md)**: Other functionalities like on_size_changed, pop_guard, and stick.

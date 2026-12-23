@@ -33,11 +33,10 @@ from nuiitivet.material.text import Text
 from nuiitivet.modifiers.focus import focusable
 from nuiitivet.modifiers.transform import TransformBox
 from nuiitivet.modifiers.visible import _AnimatedVisibleBox
-from nuiitivet.modifiers.will_pop import WillPopScope
+from nuiitivet.modifiers.pop_guard import pop_guard
 from nuiitivet.navigation.navigator import Navigator
 from nuiitivet.observable import State
 from nuiitivet.observable.runtime import _ThreadClock
-from nuiitivet.overlay.overlay import Overlay
 from nuiitivet.overlay.overlay_entry import OverlayEntry
 from nuiitivet.rendering.skia import make_raster_surface
 from nuiitivet.runtime.app import App
@@ -46,7 +45,6 @@ from nuiitivet.testing import AppHarness, ContainedCallbackWarning, mount
 from nuiitivet.testing.mount import WidgetHost
 from nuiitivet.widgeting import callbacks as _callbacks
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
-from nuiitivet.widgets.box import ModifierBox
 from nuiitivet.widgets.interaction import FocusNode
 from nuiitivet.widgets.raster_surface import RasterSurface
 
@@ -249,7 +247,6 @@ def _faded_to(alpha: float) -> TransitionDefinition:
     [
         Container,
         lambda child: CrossAligned(child, "center"),
-        lambda child: WillPopScope(child, on_will_pop=lambda: True),
         TransformBox,
         lambda child: TransformBox(child, rotation=45.0),
         Collapsible,
@@ -259,7 +256,6 @@ def _faded_to(alpha: float) -> TransitionDefinition:
     ids=[
         "container",
         "cross_aligned",
-        "will_pop",
         "transform_plain",
         "transform_rotated",
         "collapsible",
@@ -433,18 +429,29 @@ async def test_a_raising_switch_map_coroutine_reaches_the_test() -> None:
         subscription.dispose()
 
 
-async def test_a_raising_on_will_pop_reaches_the_test() -> None:
-    scope = WillPopScope(Widget(), on_will_pop=_fail)
-    with mount(scope) as host:
+async def test_a_raising_on_pop_blocked_on_a_screen_reaches_the_test() -> None:
+    nav = Navigator(Widget())
+    with mount(nav) as host:
         host.layout(100, 100)
-        assert await scope.handle_back_event() is True
+        nav.push(Widget().modifier(pop_guard(False, on_pop_blocked=_fail)))
+        host.settle()
+        assert await nav.request_back() is True
         with pytest.raises(ValueError, match="app code blew up"):
             host.settle()
+        assert len(nav.stack) == 2
 
 
-class _RaisingBack(Widget):
-    def handle_back_event(self) -> bool:
-        raise ValueError("app code blew up")
+async def test_a_raising_on_pop_blocked_in_an_overlay_entry_reaches_the_test() -> None:
+    app = App(Window(content=Container()))
+    app._build_windows()
+    overlay = app.main_window.overlay
+    overlay.show(Widget().modifier(pop_guard(False, on_pop_blocked=_fail)), backdrop=True)
+    with mount(Widget()) as host:
+        host.layout(100, 100)
+        assert overlay.request_close_topmost() is True
+        assert overlay.has_entries() is True
+        with pytest.raises(ValueError, match="app code blew up"):
+            host.settle()
 
 
 class _Builds(ComposableWidget):
@@ -454,59 +461,6 @@ class _Builds(ComposableWidget):
 
     def build(self) -> Widget:
         return self._child
-
-
-@pytest.mark.parametrize(
-    "wrap",
-    [
-        _Builds,
-        lambda child: WillPopScope(child, on_will_pop=lambda: True),
-        lambda child: ModifierBox(child),
-    ],
-    ids=["build host", "WillPopScope", "ModifierBox"],
-)
-async def test_a_raising_child_handle_back_event_reaches_the_test(wrap: Callable[[Widget], Widget]) -> None:
-    outer = wrap(_RaisingBack())
-    with mount(outer) as host:
-        host.layout(100, 100)
-        assert await outer.handle_back_event() is True  # type: ignore[attr-defined]
-        with pytest.raises(ValueError, match="app code blew up"):
-            host.settle()
-
-
-async def test_a_raising_screen_handle_back_event_reaches_the_test() -> None:
-    nav = Navigator(Widget())
-    with mount(nav) as host:
-        host.layout(100, 100)
-        nav.push(_RaisingBack())
-        host.settle()
-        assert await nav.request_back() is True
-        with pytest.raises(ValueError, match="app code blew up"):
-            host.settle()
-
-
-async def _close_async(overlay: Overlay) -> None:
-    assert await overlay.async_request_close_topmost() is True
-
-
-async def _close_sync(overlay: Overlay) -> None:
-    overlay.request_close_topmost()
-
-
-@pytest.mark.parametrize("close", [_close_async, _close_sync], ids=["async close", "sync close"])
-async def test_a_raising_overlay_content_handle_back_event_reaches_the_test(
-    close: Callable[[Overlay], Any],
-) -> None:
-    app = App(Window(content=Container()))
-    app._build_windows()
-    overlay = app.main_window.overlay
-    overlay.show(_RaisingBack(), backdrop=True)
-    with mount(Widget()) as host:
-        host.layout(100, 100)
-        await close(overlay)
-        assert overlay.has_entries() is False
-        with pytest.raises(ValueError, match="app code blew up"):
-            host.settle()
 
 
 class _UnchainedOnMount(ComposableWidget):
