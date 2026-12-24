@@ -236,9 +236,10 @@ def _clear_mutable_globals() -> None:
     animatable._current_ticker = None
     # Keyed by an id or a view pointer a later window can reuse, and holding the previous test's windows.
     error_overlay._active_banner.clear()
-    action_overlay._registries.clear()
     macos_ime._ptr_to_window.clear()
     macos_ime._ptr_to_win.clear()
+    # The markers of a window the previous test still holds.
+    action_overlay._registries.clear()
     dependency._reader_stack.clear()
     _batch_context.set(None)
     _clear_log_once_keys_for_tests()
@@ -274,6 +275,11 @@ def _save_rebindable_globals() -> Tuple[Any, ...]:
 
 
 def _restore_rebindable_globals(saved: Tuple[Any, ...]) -> None:
+    from nuiitivet.dev import profiling
+
+    # Putting the session slot back alone would leave every widget class's paint wrapped.
+    if profiling._active is not None and saved[_REBINDABLE.index(("nuiitivet.dev.profiling", "_active"))] is None:
+        profiling.stop()
     for (module, name), value in zip(_REBINDABLE, saved):
         setattr(importlib.import_module(module), name, value)
 

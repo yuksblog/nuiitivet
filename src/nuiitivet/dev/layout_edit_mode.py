@@ -296,7 +296,8 @@ class LayoutEditMode:
 
     Attach as ``app._layout_edit_mode``; the backend's real input handlers call the
     ``on_*`` hooks and honour a ``True`` return as "consumed". While latched
-    every event is consumed, like comment mode. All hooks run on the UI thread.
+    every event but the wheel is consumed, as in comment mode; the wheel still
+    scrolls the app. All hooks run on the UI thread.
     """
 
     def __init__(self, edits: EditLog, *, request_reload: Optional[Callable[[str], None]] = None) -> None:
@@ -806,6 +807,10 @@ class LayoutEditMode:
         self._hover = weak(candidate)
         invalidate(app)
         return True
+
+    def on_file_drop(self, app: Any, x: float, y: float, paths: list[str]) -> bool:
+        """Swallow a file drop while latched: no widget behind the overlay receives it. ``True`` when consumed."""
+        return self._active
 
     # --- the toolbar --------------------------------------------------------
 

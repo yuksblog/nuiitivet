@@ -2637,6 +2637,24 @@ def test_a_uniform_flow_child_aligns_within_its_cell(app_file: Path) -> None:
         s.close()
 
 
+def test_a_uniform_flow_takes_the_nine_point_name_a_drag_writes(app_file: Path) -> None:
+    s = _Session(app_file, "build_uniform_align")
+    try:
+        s.hover(175, 10)
+        s.mode.on_mouse_press(s.app, 175, 10)
+        s.mode.on_mouse_motion(s.app, 175, 20)
+        s.mode.on_mouse_release(s.app, 175, 20)
+
+        assert 'item_alignment="center-left"' in s.text()
+        rebuilt = _load(s.path).build_uniform_align()
+        assert rebuilt.item_alignment == ("start", "center")
+        with mount(rebuilt) as host:
+            host.layout(300, 200)
+            assert s.edits.after_reload([host.root]) is None
+    finally:
+        s.close()
+
+
 def test_the_reload_check_finds_the_child_where_the_alignment_put_it(app_file: Path) -> None:
     s = _list(app_file, "build_list")
     try:

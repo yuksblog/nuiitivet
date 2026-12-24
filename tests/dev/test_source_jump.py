@@ -513,6 +513,17 @@ def test_the_pointer_highlights_the_row_it_is_on_and_brackets_what_the_row_built
         assert case.jump.hovered is None
 
 
+def test_a_file_drop_is_taken_only_while_the_list_is_open(monkeypatch: Any) -> None:
+    with _Listing(monkeypatch) as case:
+        assert case.jump.on_file_drop(case.app, 2, 2, ["/tmp/a.txt"]) is False
+        _chord_click(case.jump, case.app, 2, 2)
+
+        assert case.jump.on_file_drop(case.app, 2, 2, ["/tmp/a.txt"]) is True
+
+        case.jump.on_key_press(case.app, "escape", 0)
+        assert case.jump.on_file_drop(case.app, 2, 2, ["/tmp/a.txt"]) is False
+
+
 def test_escape_closes_the_list_and_is_consumed(monkeypatch: Any) -> None:
     """Consumed, so the key does not also close a dialog behind the list."""
     with _Listing(monkeypatch) as case:

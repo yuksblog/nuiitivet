@@ -126,8 +126,8 @@ class SourceJump:
     handlers offer every pointer and key event to it before any mode, and honour
     a ``True`` return as "consumed". With no list open, only a chorded press and
     its release are consumed. While a list is open every press, release, move
-    and scroll of the pointer is consumed, and so are ``Esc``, ``Up``, ``Down``
-    and ``Enter``.
+    and scroll of the pointer is consumed, and so are a file drop, ``Esc``,
+    ``Up``, ``Down`` and ``Enter``.
 
     All hooks run on the UI thread.
     """
@@ -287,6 +287,10 @@ class SourceJump:
 
     def on_mouse_scroll(self, app: Any, x: float, y: float, scroll_x: float, scroll_y: float) -> bool:
         """Keep the wheel from moving the app under an open list. Returns ``True`` when consumed."""
+        return self._menu is not None
+
+    def on_file_drop(self, app: Any, x: float, y: float, paths: list[str]) -> bool:
+        """Keep a file drop from reaching the app under an open list. Returns ``True`` when consumed."""
         return self._menu is not None
 
     def on_reload(self, app: Any) -> None:

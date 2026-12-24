@@ -176,7 +176,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
     describe_tree = subparsers.add_parser(
-        "describe-tree", help="Print the running app's widget tree as JSON."
+        "describe-tree", help="Print the widget tree the running app has on screen as JSON."
     )
     _add_window_arg(describe_tree)
 

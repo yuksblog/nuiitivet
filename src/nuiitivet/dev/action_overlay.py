@@ -35,6 +35,7 @@ from __future__ import annotations
 import logging
 import os
 import time
+import weakref
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
@@ -123,8 +124,9 @@ class _Registry:
     ticker: Any = None  # the scheduled repaint pump, while active
 
 
-# Keyed by id(app); an app's markers are wholly outside its widget tree.
-_registries: dict[int, _Registry] = {}
+# Keyed by the window, held weakly: a closed window's markers go with it, and a
+# new window never inherits them. A window's markers are wholly outside its widget tree.
+_registries: "weakref.WeakKeyDictionary[Any, _Registry]" = weakref.WeakKeyDictionary()
 
 
 def _overlay_active(app: Any) -> bool:
@@ -147,10 +149,10 @@ def _overlay_active(app: Any) -> bool:
 
 
 def _registry(app: Any) -> _Registry:
-    reg = _registries.get(id(app))
+    reg = _registries.get(app)
     if reg is None:
         reg = _Registry()
-        _registries[id(app)] = reg
+        _registries[app] = reg
     return reg
 
 
@@ -190,13 +192,16 @@ def _ensure_pump(app: Any, reg: _Registry) -> None:
     """
     if reg.ticker is not None:
         return
+    # Weak, or the clock would keep the registry's key alive through the pump.
+    window = weakref.ref(app)
 
     def _tick(_dt: float) -> None:
-        if not reg.markers and not reg.captions:
+        target = window()
+        if target is None or (not reg.markers and not reg.captions):
             _stop_pump(reg)
             return
         try:
-            app.invalidate(content=False)
+            target.invalidate(content=False)
         except Exception:
             logger.debug("action_overlay: invalidate pump failed", exc_info=True)
 
@@ -310,7 +315,7 @@ def record_key(app: Any, key: str, mask: int) -> None:
 
 def reset(app: Any) -> None:
     """Drop all markers for ``app`` (used by tests)."""
-    reg = _registries.pop(id(app), None)
+    reg = _registries.pop(app, None)
     if reg is not None:
         _stop_pump(reg)
 
@@ -326,7 +331,7 @@ def paint_markers(app: Any, canvas: Any, width: int, height: int) -> None:
     excluded from ``screenshot``. All failures are swallowed -- a decoration
     must never break the frame.
     """
-    reg = _registries.get(id(app))
+    reg = _registries.get(app)
     if reg is None or (not reg.markers and not reg.captions):
         return
 

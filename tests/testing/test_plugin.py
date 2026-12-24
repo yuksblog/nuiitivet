@@ -120,6 +120,25 @@ def test_window_registries_are_cleared_between_tests(pytester: pytest.Pytester):
     result.assert_outcomes(passed=2)
 
 
+def test_a_profiling_run_a_test_left_on_unwraps_paint_after_it(pytester: pytest.Pytester):
+    pytester.makepyfile(
+        """
+        from nuiitivet.dev import profiling
+        from nuiitivet.widgets.text import TextBase
+
+        def test_starts_and_never_stops():
+            profiling.start()
+            assert getattr(TextBase.__dict__["paint"], profiling._PAINT_WRAPPER_ATTR, False)
+
+        def test_next_paints_unwrapped():
+            assert profiling._active is None
+            assert not getattr(TextBase.__dict__["paint"], profiling._PAINT_WRAPPER_ATTR, False)
+        """
+    )
+    result = pytester.runpytest_inprocess("-p", "no:asyncio")
+    result.assert_outcomes(passed=2)
+
+
 def test_rebound_slots_are_restored_after_a_test(pytester: pytest.Pytester):
     pytester.makepyfile(
         """

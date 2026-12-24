@@ -2,10 +2,11 @@
 
 Latched on ``Ctrl+Shift+C`` from the backend's real input handlers, which the
 agent's synthesized actions bypass, so a comment is always the human's. While
-latched every event is consumed: a click or a drag marks, the keys walk the
-candidate and edit a mark's newest line, the button at the bottom-right or
-``Ctrl+Enter`` sends the marks to the agent, and nothing reaches the app. ``Esc`` leaves with every
-mark in place, so the next session goes on from there. The marks and their
+latched every event but the wheel is consumed: a click or a drag marks, the
+keys walk the candidate and edit a mark's newest line, the button at the
+bottom-right or ``Ctrl+Enter`` sends the marks to the agent, and a file drop
+goes nowhere. The wheel still scrolls the app. ``Esc`` leaves with every mark
+in place, so the next session goes on from there. The marks and their
 threads live in :mod:`.comments`; ``H`` held lists the keys.
 """
 
@@ -561,6 +562,10 @@ class CommentMode:
             return True
         invalidate(app)
         return True
+
+    def on_file_drop(self, app: Any, x: float, y: float, paths: list[str]) -> bool:
+        """Swallow a file drop while latched: no widget behind the overlay receives it. ``True`` when consumed."""
+        return self.active
 
     # --- ancestor walk ----------------------------------------------------
 

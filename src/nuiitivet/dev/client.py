@@ -308,7 +308,7 @@ class BridgeClient:
         return json.loads(body.decode("utf-8"))
 
     def describe_tree(self, *, window: Optional[int] = None) -> dict[str, Any]:
-        """Fetch the structural tree description from the running app.
+        """Fetch the structural tree description of what the running app has on screen.
 
         ``window`` selects an open window by id (see ``status``'s ``windows``
         listing); ``None`` addresses the main window.

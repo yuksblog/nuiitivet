@@ -76,8 +76,9 @@ class TargetNotFoundError(LookupError):
 class TargetNotVisibleError(TargetNotFoundError):
     """The target matched, but the point it resolves to cannot reach it.
 
-    Scrolled out of its region, covered by something on top, or on a ``Deck``
-    page that is not selected or under a covered route. A subclass of
+    Scrolled out of its region, covered by something on top, or not on screen:
+    on a ``Deck`` page that is not selected, under a covered route, under
+    ``visible(False)`` or in a closed ``Collapsible``. A subclass of
     :class:`TargetNotFoundError` so it rides the bridge's existing 404 branch:
     either way the agent cannot act on the target as things stand, and the
     message says which it is.
@@ -920,7 +921,8 @@ def _find_on_screen(app: Any, *, key: Optional[str], label: Optional[str], verb:
 
     Raises:
         TargetNotVisibleError: If it names only widgets that are not on screen:
-            on a ``Deck`` page that is not selected, or under a covered route.
+            on a ``Deck`` page that is not selected, under a covered route,
+            under ``visible(False)`` or in a closed ``Collapsible``.
         TargetNotFoundError: If it names no mounted widget at all.
     """
     node = find_target(app.root, key=key, label=label)
@@ -929,8 +931,8 @@ def _find_on_screen(app: Any, *, key: Optional[str], label: Optional[str], verb:
     if find_targets(app.root, key=key, label=label, include_hidden=True):
         raise TargetNotVisibleError(
             f"{_describe_spec(key, label)} matches only widgets that are not on screen "
-            f"(on a Deck page that is not selected, or under a covered route); "
-            f"show its page before you {verb} it"
+            f"(on a Deck page that is not selected, under a covered route, under visible(False) "
+            f"or in a closed Collapsible); show it before you {verb} it"
         )
     raise TargetNotFoundError(_no_match_message(key, label))
 

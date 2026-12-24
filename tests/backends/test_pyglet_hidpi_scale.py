@@ -135,6 +135,8 @@ def realize(monkeypatch: pytest.MonkeyPatch) -> Realize:
     monkeypatch.setattr(runner, "get_skia", lambda raise_if_missing=False: fake_skia)
     monkeypatch.setattr(runner, "_install_ime_patch", lambda window, win: None)
     monkeypatch.setattr(runner, "_install_first_mouse_patch", lambda window, win: None)
+    monkeypatch.setattr(runner, "_install_text_command_patch", lambda: None)
+    monkeypatch.setattr(runner, "_install_file_drop_patch", lambda: None)
 
     def fake_draw_gpu_frame(app: Any, gr_context: Any, GL: Any, skia: Any) -> bool:
         phys_w = max(1, int(app.width * app._scale))

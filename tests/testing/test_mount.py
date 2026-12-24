@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import warnings
 
 import pytest
 
 from nuiitivet.common.contained import report_contained
 from nuiitivet.layout.column import Column
+from nuiitivet.layout.deck import Deck
 from nuiitivet.material.text import Text
 from nuiitivet.widgeting.view_model import ViewModel
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
@@ -242,6 +244,13 @@ def test_tree_is_a_dict_dump() -> None:
         dump = host.tree()
         assert isinstance(dump, dict)
         assert "type" in dump
+
+
+def test_tree_lists_a_page_that_is_not_shown() -> None:
+    with mount(Deck(children=[_text("one", "shown"), _text("two", "hidden")], index=0)) as host:
+        host.layout(200, 50)
+
+        assert '"hidden"' in json.dumps(host.tree())
 
 
 # -- Node ------------------------------------------------------------------

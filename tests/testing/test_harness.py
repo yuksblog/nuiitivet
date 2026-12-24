@@ -202,6 +202,47 @@ def test_a_targeted_verb_on_a_hidden_page_raises(nuiitivet_app, verb: str) -> No
     assert screen.clicks == 0
 
 
+class _HiddenButtonScreen(ComposableWidget):
+    """A button under ``visible(False)``, beside a readout."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.shown = State(False)
+        self.clicks = 0
+
+    def build(self) -> Widget:
+        from nuiitivet.material.buttons import Button
+        from nuiitivet.modifiers.visible import visible
+
+        return Column(
+            children=[
+                _text("readout", "readout"),
+                Button("Go", on_click=self._go, key="go").modifier(visible(self.shown)),
+            ]
+        )
+
+    def _go(self) -> None:
+        self.clicks += 1
+
+
+def test_a_widget_visible_false_hides_is_not_on_screen(nuiitivet_app) -> None:
+    screen = _HiddenButtonScreen()
+    app = nuiitivet_app(screen, size=(400, 300))
+
+    with pytest.raises(TargetNotFoundError, match="visible\\(False\\).*include_hidden=True"):
+        app.get(key="go")
+    assert app.get(key="go", include_hidden=True).is_reachable is False
+    with pytest.raises(TargetNotVisibleError, match="not on screen"):
+        app.click(key="go")
+    assert screen.clicks == 0
+
+    screen.shown.value = True
+    app.settle()
+
+    app.click(key="go")
+    assert screen.clicks == 1
+
+
 def test_selecting_the_page_brings_its_widgets_on_screen(nuiitivet_app) -> None:
     screen = _DeckScreen()
     app = nuiitivet_app(screen, size=(400, 300))
