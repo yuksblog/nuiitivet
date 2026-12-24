@@ -16,7 +16,7 @@ import pytest
 
 from nuiitivet.observable.switched import CancelToken
 from nuiitivet.remote import worker
-from nuiitivet.remote.worker import retire_pool, thread_pool
+from nuiitivet.remote.worker import renew_pool, thread_pool
 
 _TIMEOUT = 10.0
 _seen: dict[str, Any] = {}
@@ -31,7 +31,7 @@ def _fresh() -> Iterator[None]:
     _release = threading.Event()
     yield
     _release.set()
-    retire_pool()
+    renew_pool()
 
 
 async def until(condition: Callable[[], bool]) -> None:

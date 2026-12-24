@@ -30,7 +30,7 @@ class SearchScreen(nv.ComposableWidget):
                     nv.Row(
                         gap=12,
                         children=[
-                            nv.Button("Search", on_click=self.search, style=nv.ButtonStyle.filled(), key="search"),
+                            nv.Button("Search", on_click=self.run_search, style=nv.ButtonStyle.filled(), key="search"),
                             nv.Button("Cancel", on_click=self.cancel, style=nv.ButtonStyle.outlined(), key="cancel"),
                         ],
                     ),
@@ -54,7 +54,7 @@ class SearchScreen(nv.ComposableWidget):
             ),
         )
 
-    async def search(self) -> None:
+    async def run_search(self) -> None:
         self.status.value = "searching"
         self._task = asyncio.ensure_future(search(self.query.value, self.progress))  # await the call
         try:

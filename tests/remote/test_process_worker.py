@@ -18,7 +18,7 @@ import pytest
 from nuiitivet.observable import State, runtime
 from nuiitivet.remote import RemoteError
 from nuiitivet.remote.function import lookup
-from nuiitivet.remote.worker import WorkerFunction, process_pool, retire_pool, warm_pool, worker
+from nuiitivet.remote.worker import WorkerFunction, process_pool, renew_pool, warm_pool, worker
 from tests.remote import process_jobs as jobs
 from tests.remote.models import Order
 from tests.remote.test_server_function import ManualClock
@@ -29,7 +29,7 @@ _TIMEOUT = 30.0
 @pytest.fixture(autouse=True, scope="module")
 def _no_children_left() -> Iterator[None]:
     yield
-    retire_pool()
+    renew_pool()
 
 
 @pytest.fixture
@@ -121,7 +121,7 @@ async def test_two_calls_run_at_once_in_two_processes_and_the_third_waits(clock:
 
 
 async def test_warm_starts_the_processes_with_the_app(monkeypatch: pytest.MonkeyPatch) -> None:
-    retire_pool()
+    renew_pool()
     function = lookup(f"{jobs.__name__}.pid")
     assert isinstance(function, WorkerFunction)
     monkeypatch.setattr(function, "warm", True)
@@ -132,7 +132,7 @@ async def test_warm_starts_the_processes_with_the_app(monkeypatch: pytest.Monkey
     assert await jobs.pid() != os.getpid()
 
 
-# -- cancel, a death, and retire ----------------------------------------------
+# -- cancel, a death, and renew -----------------------------------------------
 
 
 async def test_cancelling_ends_the_process_of_a_function_that_never_polls_its_token(clock: ManualClock) -> None:
@@ -156,13 +156,49 @@ async def test_a_process_that_dies_fails_its_call_and_the_next_call_works() -> N
     assert await jobs.pid() != os.getpid()
 
 
-async def test_retire_ends_the_processes_and_the_next_call_starts_a_fresh_one() -> None:
+async def test_renew_ends_the_processes_and_the_next_call_starts_a_fresh_one() -> None:
     before = await jobs.pid()
 
-    retire_pool()
+    renew_pool()
     await until(lambda: before not in child_pids())
 
     assert await jobs.pid() != before
+
+
+async def test_renew_starts_the_warmed_processes_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    renew_pool()
+    await until(lambda: not child_pids())
+    function = lookup(f"{jobs.__name__}.pid")
+    assert isinstance(function, WorkerFunction)
+    monkeypatch.setattr(function, "warm", True)
+    warm_pool()
+    warmed = child_pids()
+    assert len(warmed) == 2
+
+    renew_pool()
+    await until(lambda: not warmed & child_pids())
+
+    assert process_pool().size == 2
+    renewed = child_pids()
+    assert len(renewed) == 2
+    assert await jobs.pid() in renewed
+
+
+async def test_renew_warms_no_process_once_warm_is_taken_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    renew_pool()
+    await until(lambda: not child_pids())
+    function = lookup(f"{jobs.__name__}.pid")
+    assert isinstance(function, WorkerFunction)
+    monkeypatch.setattr(function, "warm", True)
+    warm_pool()
+    warmed = child_pids()
+    assert len(warmed) == 2
+
+    monkeypatch.setattr(function, "warm", False)
+    renew_pool()
+    await until(lambda: not warmed & child_pids())
+
+    assert process_pool().size == 0
 
 
 # -- the mark -----------------------------------------------------------------

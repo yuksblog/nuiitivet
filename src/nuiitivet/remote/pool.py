@@ -223,7 +223,9 @@ class Pool:
     def retire(self) -> None:
         """End every idle worker now and each busy one after its call; the next call starts a fresh one.
 
-        Also forgets a start failure, so the next call tries again.
+        Also forgets a start failure, so the next call tries again, and the
+        count :meth:`warm` asked for, so the pool keeps only its baseline
+        until the next ``warm``.
         """
         self._drain()
         self._failure = None
