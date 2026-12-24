@@ -43,10 +43,10 @@ flowchart LR
 | `remote/writer.py` | `CallWriter`, which carries a call's progress to the caller's `State` |
 | `remote/scope.py` | `server_only()`, the record of the app's modules that never leave the server |
 | the app's code | the app's own code: the functions it marks and awaits, the modules that call `server_only()`, and in a browser the stand-ins `web/stubs.py` writes in place of a server-only module ([WEB_TARGET.md](WEB_TARGET.md)) |
-| the start and the reload | the app's start, which warms the pools, and the hot reload, which retires the desktop's: `runtime/app.py` and `dev/controller.py` ([APP_WINDOW.md](APP_WINDOW.md), [HOT_RELOAD.md](HOT_RELOAD.md)) |
+| the start and the reload | the app's start, which warms the pools, and the hot reload, which retires the desktop's pools and warms them again: `runtime/app.py` and `dev/controller.py` ([APP_WINDOW.md](APP_WINDOW.md), [HOT_RELOAD.md](HOT_RELOAD.md)) |
 | the web target | what runs a call while the app is in a browser: the page's Web Workers in `backends/web/static/workers.mjs`, `backends/web/static/worker.mjs` and `backends/web/worker.py`, and the web tools' side of a server call in `web/calls.py` and `web/server.py` ([WEB_TARGET.md](WEB_TARGET.md)) |
 | `observable/` | the installed clock a call's progress is written on, the caller's `State` it lands in, and the `CancelToken` set when a call is cancelled: `observable/runtime.py`, `observable/value.py` and `observable/switched.py` ([OBSERVABLE.md](OBSERVABLE.md)) |
-| the asyncio loop | asyncio's event loop on the UI thread, which takes the pools' events and whose executor runs a call no pool takes on the desktop |
+| the asyncio loop | asyncio's event loop on the UI thread, which takes the pools' events and, on the desktop, the result of a call no pool takes |
 
 ### Platforms
 

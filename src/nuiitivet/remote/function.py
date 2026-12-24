@@ -11,6 +11,7 @@ import builtins
 import functools
 import inspect
 import json
+import threading
 import typing
 from typing import Any, Callable, Coroutine, Generic, Optional, ParamSpec, TypeVar
 
@@ -207,11 +208,31 @@ class RemoteFunction(Generic[P, R]):
     ) -> Json:
         """Run the call where this mark runs on the desktop, and return the encoded result.
 
-        Here: on a thread the runtime owns, with *token* set when the caller
-        cancels.
+        Here: on a daemon thread started for this call alone, with *token* set
+        when the caller cancels. No call waits for another, and the app's exit
+        cuts a running call off.
         """
+        loop = asyncio.get_running_loop()
+        future: asyncio.Future[Json] = loop.create_future()
         receivers: dict[str, Callable[[Json], None]] = {n: w.receive for n, w in writers.items()}
-        return await asyncio.to_thread(self.run, values, receivers, token)
+
+        def run() -> None:
+            result: Json = None
+            error: Optional[BaseException] = None
+            try:
+                result = self.run(values, receivers, token)
+            except BaseException as raised:
+                error = raised
+            try:
+                loop.call_soon_threadsafe(_settle, future, result, error)
+            except RuntimeError:
+                # The loop is closed: the app is exiting.
+                pass
+
+        # Not the loop's executor: its threads are shared with asyncio.to_thread
+        # and capped, and asyncio.run waits for them at exit.
+        threading.Thread(target=run, name=f"nuiitivet-call:{self.name}", daemon=True).start()
+        return await future
 
     # -- the function's side -------------------------------------------------
 
@@ -390,6 +411,22 @@ def result_of(message: Json) -> Json:
     raise RemoteError(error["type"], error["message"])
 
 
+def _settle(future: asyncio.Future[Json], result: Json, error: Optional[BaseException]) -> None:
+    """Hand a desktop thread's outcome to the awaiting caller, unless the caller has given up."""
+    if future.done():
+        return
+    if isinstance(error, StopIteration):
+        # Python 3.11's set_exception raises TypeError for it and leaves the
+        # caller waiting; 3.13 stores this RuntimeError instead.
+        wrapped = RuntimeError("StopIteration interacts badly with generators and cannot be raised into a Future")
+        wrapped.__cause__ = error
+        error = wrapped
+    if error is not None:
+        future.set_exception(error)
+    else:
+        future.set_result(result)
+
+
 _functions: dict[str, RemoteFunction[Any, Any]] = {}
 
 
@@ -442,13 +479,14 @@ def server(fn: Callable[P, R]) -> Callable[P, Coroutine[Any, Any, R]]:
 
         orders = await load_orders(42)
 
-    On the desktop it runs on a worker thread. Either way it shares nothing
-    with its caller: arguments and the result are copied, and may only be of
-    the types that survive a connection -- ``None``, ``bool``, ``int``,
-    ``float``, ``str``, ``bytes``, ``datetime``, ``date``, an ``Enum``, a
-    dataclass of these, ``list[T]``, ``tuple[T, ...]``, ``dict[str, T]`` and
-    ``T | None``. An ``Enum`` or dataclass in the signature is defined in a
-    module the page gets, not in a server-only one.
+    On the desktop each call runs on a thread of its own, with no limit on
+    how many run at once; the app's exit cuts a running call off. Either way
+    it shares nothing with its caller: arguments and the result are copied,
+    and may only be of the types that survive a connection -- ``None``,
+    ``bool``, ``int``, ``float``, ``str``, ``bytes``, ``datetime``, ``date``,
+    an ``Enum``, a dataclass of these, ``list[T]``, ``tuple[T, ...]``,
+    ``dict[str, T]`` and ``T | None``. An ``Enum`` or dataclass in the
+    signature is defined in a module the page gets, not in a server-only one.
 
     Two parameter types are not data. ``WriteOnlyState[T]`` receives a
     ``State`` of the caller for the function to report progress into.

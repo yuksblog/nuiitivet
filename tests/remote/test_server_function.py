@@ -92,6 +92,17 @@ def _fresh_gate() -> None:
     _seen.clear()
 
 
+# More calls than the loop's executor runs at once: min(32, CPUs + 4) threads.
+_CROWD = 40
+_crowd: list[threading.Barrier] = []
+
+
+@server
+def meet_the_others(index: int) -> int:
+    _crowd[0].wait(_TIMEOUT)
+    return index
+
+
 @server
 def add(a: int, b: int = 10) -> int:
     _seen["thread"] = threading.current_thread()
@@ -284,6 +295,17 @@ async def test_cancelling_the_caller_sets_the_token_and_drops_later_writes(clock
 
     assert _seen["cancelled"] is True
     assert progress.value == 0.1
+
+
+async def test_calls_all_run_at_once_and_leave_to_thread_free() -> None:
+    # Every call and one asyncio.to_thread meet at a barrier: one that waits
+    # for a free thread breaks it.
+    _crowd[:] = [threading.Barrier(_CROWD + 1)]
+    calls = [asyncio.ensure_future(meet_the_others(index)) for index in range(_CROWD)]
+
+    await asyncio.to_thread(_crowd[0].wait, _TIMEOUT)
+
+    assert await asyncio.gather(*calls) == list(range(_CROWD))
 
 
 async def test_the_token_is_not_set_by_a_call_that_completes() -> None:

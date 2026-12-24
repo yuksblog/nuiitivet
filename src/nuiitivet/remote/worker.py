@@ -30,12 +30,13 @@ class WorkerFunction(RemoteFunction[P, R]):
 
         Args:
             fn: The function as the app wrote it.
-            parallel: How many calls of it may run at once. ``None`` leaves
-                a thread on the desktop unbounded and gives a child process,
-                or the page's pool, one call at a time.
+            parallel: How many calls of it may run at once. ``None`` starts
+                a thread per call on the desktop, with no limit, and gives a
+                child process, or the page's pool, one call at a time.
             process: Whether the desktop runs its calls in child processes
                 instead of threads. The browser ignores it.
-            warm: Whether the Pythons *parallel* allows start with the app.
+            warm: Whether the Pythons *parallel* allows start with the app, and
+                again after each save under the hot reload.
 
         Raises:
             TypeError: If *fn* breaks a rule of the mark, or an option is not
@@ -178,7 +179,7 @@ def _modules() -> list[str]:
 
 
 def warm_pool() -> None:
-    """Start the Pythons the functions marked ``warm`` ask for. ``App.run()`` calls it.
+    """Start the Pythons the functions marked ``warm`` ask for. ``App.run()`` and :func:`renew_pool` call it.
 
     In the browser every such function warms the page's workers; on the
     desktop only one marked ``process`` has Pythons to warm. Runs on the UI
@@ -190,14 +191,18 @@ def warm_pool() -> None:
         (web_pool() if is_web() else process_pool()).warm(count)
 
 
-def retire_pool() -> None:
-    """End the desktop pools' workers, an idle one now and a busy one after its call; the next call starts afresh.
+def renew_pool() -> None:
+    """End the desktop pools' workers, an idle one now and a busy one after its call, then warm the pools again.
 
-    Runs on the UI thread, which handles the pools' events.
+    The Pythons the functions marked ``warm`` ask for, as they are defined
+    now, start at once from the source on disk; any other starts at the next
+    call that needs it. The hot reload calls it after each save. Runs on the
+    UI thread, which handles the pools' events.
     """
     for pool in (_process_pool, _thread_pool):
         if pool is not None:
             pool.retire()
+    warm_pool()
 
 
 # -- the mark -------------------------------------------------------------------
@@ -234,10 +239,12 @@ def worker(
 
         count = await count_primes(100_000)
 
-    On the desktop it runs on a worker thread. Either way it shares nothing
-    with its caller: arguments and the result are copied, and may only be of
-    the types a :func:`server` function accepts. ``WriteOnlyState[T]``
-    and ``CancelToken`` parameters work as they do there.
+    On the desktop, without ``parallel`` or ``process``, each call runs on a
+    thread of its own, with no limit on how many run at once; the app's exit
+    cuts a running call off. Either way it shares nothing with its caller:
+    arguments and the result are copied, and may only be of the types a
+    :func:`server` function accepts. ``WriteOnlyState[T]`` and
+    ``CancelToken`` parameters work as they do there.
 
     The function's module ships to the browser with the rest of the app, and
     the worker the page starts while loading imports it. Without ``parallel``
@@ -257,8 +264,9 @@ def worker(
         @nv.worker(parallel=3, process=True)  # three child processes; three Web Workers
 
     The number is the function's ceiling, the pool of Pythons is shared by
-    every such function, and ``warm=True`` starts that many with the app
-    instead of at the first call that needs them. Cancelling a running call
+    every such function, and ``warm=True`` starts that many with the app,
+    and again after each save under the hot reload, instead of at the first
+    call that needs them. Cancelling a running call
     in a child process or a Web Worker ends it; on a thread it sets the
     function's ``CancelToken``, as without a number.
 
@@ -270,11 +278,13 @@ def worker(
         fn: A plain ``def`` at the top level of a module the browser gets,
             with every parameter and the return type annotated.
         parallel: How many calls may run at once; an int of 1 or more.
-            Without it a thread is unbounded and a child process, or the
-            page's worker, takes one call at a time.
+            Without it the desktop starts a thread per call, with no limit,
+            and a child process, or the page's worker, takes one call at a
+            time.
         process: Run the desktop's calls in child processes instead of
             threads. The browser ignores it.
-        warm: Start the Pythons *parallel* allows when the app starts.
+        warm: Start the Pythons *parallel* allows when the app starts, and
+            again after each save under the hot reload.
 
     Raises:
         TypeError: If *fn* breaks one of these rules.
@@ -286,4 +296,4 @@ def worker(
     return mark if fn is None else mark(fn)
 
 
-__all__ = ["WorkerFunction", "process_pool", "retire_pool", "thread_pool", "warm_pool", "web_pool", "worker"]
+__all__ = ["WorkerFunction", "process_pool", "renew_pool", "thread_pool", "warm_pool", "web_pool", "worker"]

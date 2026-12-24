@@ -38,6 +38,7 @@ def search(query: str) -> list[str]:
 
 ```python
 # app.py
+import nuiitivet.material as nv
 from jobs import search
 
 
@@ -45,7 +46,7 @@ class SearchScreen(nv.ComposableWidget):
     query = nv.State("word1")
     status = nv.State("")
 
-    async def search(self) -> None:
+    async def run_search(self) -> None:
         self.status.value = f"{len(await search(self.query.value))} matches"
 ```
 
@@ -97,18 +98,24 @@ def search(query: str, progress: nv.WriteOnlyState[float]) -> list[str]:
 The caller passes an `nv.State[T]` and binds it as usual:
 
 ```python
+import nuiitivet.material as nv
+from jobs import search
+
+
 class SearchScreen(nv.ComposableWidget):
+    query = nv.State("word1")
     progress = nv.State(0.0)
 
     def build(self) -> nv.Widget:
         return nv.LinearProgressIndicator(value=self.progress)
 
-    async def search(self) -> None:
+    async def run_search(self) -> None:
         matches = await search(self.query.value, self.progress)
 ```
 
-Each write lands on the caller's `State` on the UI thread. A tight loop
-can write as often as it likes: the screen sees the latest value per frame.
+Each write lands on the caller's `State` on the UI thread. The screen shows
+the newest value once per frame, and a value written in between may never
+show.
 The function cannot read the `State` back, and a type checker says so.
 
 ### Cancel
@@ -133,10 +140,26 @@ def search(
 The caller gives up by cancelling the task that awaits the call:
 
 ```python
-    async def search(self) -> None:
+import asyncio
+
+import nuiitivet.material as nv
+from jobs import search
+
+
+class SearchScreen(nv.ComposableWidget):
+    query = nv.State("word1")
+    progress = nv.State(0.0)
+    status = nv.State("")
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._task: asyncio.Task[list[str]] | None = None
+
+    async def run_search(self) -> None:
         self._task = asyncio.ensure_future(search(self.query.value, self.progress))
         try:
             matches = await self._task
+            self.status.value = f"{len(matches)} matches"
         except asyncio.CancelledError:
             self.status.value = "cancelled"
 
@@ -145,9 +168,10 @@ The caller gives up by cancelling the task that awaits the call:
             self._task.cancel()
 ```
 
-The caller never passes the token; the default is the one that gets set. A
-function with no `CancelToken` parameter runs to the end whatever the caller
-does.
+The caller never passes the token; the default is the one that gets set. On
+a desktop thread, a function with no `CancelToken` parameter runs to the end
+whatever the caller does. Every call still running when the app exits is cut
+off where it is.
 
 In the browser a running worker function is not told to stop: the page ends
 the worker it runs on and starts another. The next call waits for that
@@ -183,10 +207,11 @@ a thread from a pool; in the browser, on a Web Worker, so the page starts
 up to three. Without a number a thread is started per call and the page
 runs one call at a time.
 
-The pool is everyone's. Every numbered function shares one pool, as large
-as the largest number among them and, in the browser, never larger than the
-machine's cores. A function that fills the pool makes another wait, within
-its own ceiling.
+The pool is everyone's. `search` with `parallel=3` and `export` with
+`parallel=2` share a pool of three: while three searches run, an export
+waits. On the desktop the functions marked `process` share a pool of their own,
+apart from the threads. A pool of Pythons is never larger than the machine's
+cores.
 
 ### Run calls in a process
 
@@ -214,9 +239,10 @@ def search(query: str, progress: nv.WriteOnlyState[float]) -> list[str]:
     ...
 ```
 
-The warmed Pythons belong to the pool, so every function uses them. Each one
+The warmed Pythons belong to the pool. On the desktop every function marked
+`process` uses them; in the browser every worker function does. Each one
 holds memory for as long as the app runs: tens of megabytes on the desktop,
-60 to 100 in the browser.
+60 to 100 megabytes in the browser.
 
 Cancelling a call ends the Python running it, on both targets; the function's
 `CancelToken` is never set, so a function marked `process` needs none. The
@@ -227,8 +253,9 @@ A child process imports the function's module by name, and your entry
 script the way `multiprocessing` does, so `app.run()` stays under
 `if __name__ == "__main__":`. An app frozen with PyInstaller calls
 `multiprocessing.freeze_support()` first under that line. Under
-`python -m nuiitivet.dev run`, a saved edit reaches the pool at its next
-call: an idle Python is replaced at once, a busy one after its call.
+`python -m nuiitivet.dev run`, a call made after a save runs the saved code.
+A call already running finishes on the old code. The Pythons `warm=True` asks
+for start again at once, without waiting for a call.
 
 ## Server Function
 
@@ -309,12 +336,12 @@ myapp/
 ## Full samples
 
 `samples/web/worker_functions/` and `samples/web/server_functions/` are the
-same app: a search for the words within one edit of the query, with
-progress, a Cancel button, and a button to click while it runs. The first
-marks `search` in `jobs.py` as a worker function; the second marks it as a
-server function. Search for `word1`, cancel a
-search, clear the field to see the `ValueError`, and look for `secret` to
-see the `RemoteError`.
+same app, with progress, a Cancel button, and a button to click while it
+runs. Their `search` keeps the words within one edit of the query, where the
+examples above keep the words that contain it. The first marks `search` in
+`jobs.py` as a worker function; the second marks it as a server function.
+Search for `word1`, cancel a search, clear the field to see the
+`ValueError`, and look for `secret` to see the `RemoteError`.
 
 ## Next Steps
 

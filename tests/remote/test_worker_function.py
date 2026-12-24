@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import subprocess
+import sys
+import textwrap
 import threading
 from typing import Any
 
@@ -19,6 +22,9 @@ from tests.remote.test_server_function import ManualClock
 _TIMEOUT = 5.0
 _seen: dict[str, Any] = {}
 _gate = threading.Event()
+# More calls than the loop's executor runs at once: min(32, CPUs + 4) threads.
+_CROWD = 40
+_crowd: list[threading.Barrier] = []
 
 
 @pytest.fixture(autouse=True)
@@ -72,6 +78,17 @@ def report(progress: WriteOnlyState[float]) -> int:
 def until_cancelled(cancel: CancelToken = CancelToken()) -> None:
     assert _gate.wait(_TIMEOUT)
     _seen["cancelled"] = cancel.cancelled
+
+
+@worker
+def stop_iteration() -> int:
+    return next(iter([]))
+
+
+@worker
+def meet_the_others(index: int) -> int:
+    _crowd[0].wait(_TIMEOUT)
+    return index
 
 
 # -- the call -----------------------------------------------------------------
@@ -141,6 +158,50 @@ async def test_cancelling_the_task_sets_the_token() -> None:
         await asyncio.sleep(0.01)
 
     assert _seen["cancelled"] is True
+
+
+async def test_a_stop_iteration_in_the_function_reaches_the_caller_as_runtime_error() -> None:
+    with pytest.raises(RuntimeError, match="StopIteration"):
+        await asyncio.wait_for(stop_iteration(), _TIMEOUT)
+
+
+async def test_calls_without_parallel_all_run_at_once_and_leave_to_thread_free() -> None:
+    # Every call and one asyncio.to_thread meet at a barrier: one that waits
+    # for a free thread breaks it.
+    _crowd[:] = [threading.Barrier(_CROWD + 1)]
+    calls = [asyncio.ensure_future(meet_the_others(index)) for index in range(_CROWD)]
+
+    await asyncio.to_thread(_crowd[0].wait, _TIMEOUT)
+
+    assert await asyncio.gather(*calls) == list(range(_CROWD))
+
+
+def test_the_app_exits_while_a_call_without_parallel_runs() -> None:
+    script = textwrap.dedent(
+        """
+        import asyncio
+        import time
+
+        from nuiitivet.remote import worker
+
+
+        @worker
+        def sleep_long() -> None:
+            time.sleep(60)
+
+
+        async def main() -> None:
+            asyncio.ensure_future(sleep_long())
+            await asyncio.sleep(0.2)
+
+
+        asyncio.run(main())
+        """
+    )
+
+    finished = subprocess.run([sys.executable, "-c", script], timeout=20, capture_output=True, text=True)
+
+    assert finished.returncode == 0, finished.stderr
 
 
 # -- definition ---------------------------------------------------------------

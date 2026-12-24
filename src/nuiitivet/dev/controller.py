@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING, Any, Callable, Iterable, Optional, Union, cast
 
 from nuiitivet.widgeting.widget import Widget
 
-from nuiitivet.remote.worker import retire_pool
+from nuiitivet.remote.worker import renew_pool
 
 from .error_overlay import clear_reload_error, show_reload_error
 from .journal import ReloadJournal
@@ -164,7 +164,7 @@ class HotReloadController:
             if self._slow_calls is not None:
                 self._slow_calls.reset()
             # The next worker call runs the reloaded source, not a child's copy of the old one.
-            retire_pool()
+            renew_pool()
             new_factory: "RootFactory" = (
                 cast("RootFactory", result.new_factory)
                 if result.new_factory is not None
