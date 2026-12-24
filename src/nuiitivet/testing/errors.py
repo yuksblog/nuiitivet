@@ -64,10 +64,10 @@ class SubscriptionLeakError(AssertionError):
 
     A widget subscribed to a ``State`` and never disposed the
     subscription, so the State still holds a callback into a tree that has
-    been unmounted. The message names each creation site. Subscribing a method of
-    the widget, or wrapping the call in ``self.bind(...)``, is the fix, and
-    ``leak_check="off"`` the escape hatch for a subscription that genuinely
-    outlives its widget.
+    been unmounted. The message names each creation site. The fix is a method of
+    the widget, or a lambda subscribed in ``on_mount`` whose ``Disposable`` is
+    passed to ``self.bind(...)``. ``leak_check="off"`` is the escape hatch for a
+    subscription that genuinely outlives its widget.
 
     An :class:`AssertionError` because it is an assertion the harness made on the
     test's behalf, not a harness malfunction.

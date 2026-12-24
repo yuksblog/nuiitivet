@@ -6,13 +6,13 @@ from contextlib import AbstractAsyncContextManager, AbstractContextManager
 from typing import Any, Awaitable, Callable, Generic, List, Literal, Optional, TypeVar, TYPE_CHECKING, Union
 
 from nuiitivet.common.back_reference import back_reference
-from nuiitivet.common.logging_once import debug_once
+from nuiitivet.common.logging_once import debug_once, warning_once
 from nuiitivet.runtime.threading import is_ui_thread
 
 from ._notify import notify_all
 from ._sentinel import UNSET, _Unset
 from .contexts import _batch_context, _tracking_context
-from .equality import named_after, values_equal
+from .equality import named_after, qualified_name, values_equal
 from .protocols import CompareFunc, Disposable, MutableStateBase, ReadOnlyStateProtocol
 from . import runtime
 
@@ -33,6 +33,20 @@ logger = logging.getLogger(__name__)
 
 # ``None`` in a plain run; a dev session sets it to roll back writes of unfinished work in a snapshot.
 _write_listener: Optional[Callable[["_StateValue[Any]"], None]] = None
+
+
+def _warn_written_in_derivation(tracker: Any, written: "_StateValue[Any]") -> None:
+    """Warn once per function that a derived State's function wrote a State."""
+    fn = qualified_name(getattr(tracker, "_compute", tracker))
+    warning_once(
+        logger,
+        f"state_written_in_derivation:{fn}",
+        "The function of a derived State, %s, wrote %s. It runs again whenever its sources change, "
+        "and the write repeats each time. Return the value from the function and bind the widget "
+        "to the State that map() or compute() returns",
+        fn,
+        written._subject(),
+    )
 
 
 def set_write_listener(
@@ -143,6 +157,10 @@ class _StateValue(MutableStateBase[T]):
         if self._is_equal(v):
             return
 
+        tracker = _tracking_context.get()
+        if tracker is not None:
+            _warn_written_in_derivation(tracker, self)
+
         listener = _write_listener
         if listener is not None:
             listener(self)
@@ -231,6 +249,7 @@ class _StateValue(MutableStateBase[T]):
         return ComputedState(named_after(compute_fn, fn), dispatch=self._dispatch_to_ui, compare=compare)
 
     def combine(self, *others: ReadOnlyStateProtocol[Any]) -> "CombineBuilder":
+        """This State and ``others`` combined, as ``combine(self, *others)`` does."""
         from .combine import CombineBuilder
 
         return CombineBuilder(self, *others)
@@ -247,11 +266,21 @@ class _StateValue(MutableStateBase[T]):
         return FilteredState(self, pred, initial=initial)
 
     def debounce(self, seconds: float) -> "DebouncedState[T]":
+        """State of this one's value once no new value has come for ``seconds``.
+
+        Hold it, as an attribute or through what :meth:`subscribe` returns; one
+        nothing holds stops emitting.
+        """
         from .timed import DebouncedState
 
         return DebouncedState(self, seconds)
 
     def throttle(self, seconds: float) -> "ThrottledState[T]":
+        """State of this one's value: a change at once, then the latest of each ``seconds`` that follows.
+
+        Hold it, as an attribute or through what :meth:`subscribe` returns; one
+        nothing holds stops emitting.
+        """
         from .timed import ThrottledState
 
         return ThrottledState(self, seconds)

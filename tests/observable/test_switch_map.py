@@ -340,6 +340,7 @@ class TestARaisingFunction:
         assert seen == []
         assert results.value == "<none>"
         assert "raised" in caplog.text
+        assert "return it as a value" in caplog.text
 
     def test_does_not_escape_onto_the_worker(self, mock_clock):
         """An unhandled exception in a thread is printed, not raised — so assert
@@ -354,6 +355,52 @@ class TestARaisingFunction:
         source.value = "one"
         _join_ungated_workers()  # asserts every worker exited cleanly
         mock_clock.tick()
+
+
+class TestThePlainFunctionsShape:
+    """A plain function is called with the value and a token, so one that takes the value alone is refused."""
+
+    def test_a_function_without_the_token_is_refused_naming_the_fix(self):
+        def search(value):
+            return value
+
+        with pytest.raises(TypeError, match="cancel: nv.CancelToken") as excinfo:
+            State("").switch_map(search, initial="")
+        assert "async def" in str(excinfo.value)
+
+    def test_a_function_with_more_parameters_than_needed_is_accepted(self):
+        def search(value, cancel, page=0, *rest):
+            return value
+
+        State("").switch_map(search, initial="").dispose()
+
+    def test_a_callable_whose_signature_cannot_be_read_is_accepted(self):
+        State("").switch_map(max, initial="").dispose()
+
+
+class TestInABrowser:
+    """A browser has one thread, so only a coroutine function can run there."""
+
+    def test_a_plain_function_is_refused_naming_the_marks(self, monkeypatch):
+        monkeypatch.setattr("nuiitivet.observable.switched.is_web", lambda: True)
+
+        def search(value, cancel):
+            return value
+
+        with pytest.raises(TypeError, match="@nv.worker") as excinfo:
+            State("").switch_map(search, initial="")
+        assert "@nv.server" in str(excinfo.value)
+        assert ".<locals>.search'" in str(excinfo.value)
+
+    def test_a_coroutine_function_is_accepted(self, monkeypatch):
+        monkeypatch.setattr("nuiitivet.observable.switched.is_web", lambda: True)
+
+        async def search(value):
+            return value
+
+        results = State("").switch_map(search, initial="")
+        assert results.value == ""
+        results.dispose()
 
 
 class TestLifetime:

@@ -200,7 +200,6 @@ nav:
           - Practical Controls: guide/state-management/practical_controls.md
           - Concurrency: guide/concurrency.md
           - Thread Safety: guide/state-management/thread_safety.md
-          - Async State: guide/state-management/async_state.md
           - Background Work: guide/state-management/background_work.md
           - Events with Topic: guide/state-management/topic.md
           - ViewModel: guide/state-management/view_model.md
@@ -250,4 +249,5 @@ nav:
       - Material Components: api/material.md
       - Modifiers: api/modifiers.md
       - Common Widgets: api/widgets.md
+      - Testing: api/testing.md
   - Changelog: https://github.com/yuksblog/nuiitivet/releases

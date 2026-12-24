@@ -237,6 +237,7 @@ class ComputedState(StateBase[T]):
         return ComputedState(named_after(compute_fn, fn), dispatch=self._dispatch_to_ui, compare=compare)
 
     def combine(self, *others: ReadOnlyStateProtocol[Any]) -> "CombineBuilder":
+        """This State and ``others`` combined, as ``combine(self, *others)`` does."""
         from .combine import CombineBuilder
 
         return CombineBuilder(self, *others)
@@ -253,11 +254,21 @@ class ComputedState(StateBase[T]):
         return FilteredState(self, pred, initial=initial)
 
     def debounce(self, seconds: float) -> "DebouncedState[T]":
+        """State of this one's value once no new value has come for ``seconds``.
+
+        Hold it, as an attribute or through what :meth:`subscribe` returns; one
+        nothing holds stops emitting.
+        """
         from .timed import DebouncedState
 
         return DebouncedState(self, seconds)
 
     def throttle(self, seconds: float) -> "ThrottledState[T]":
+        """State of this one's value: a change at once, then the latest of each ``seconds`` that follows.
+
+        Hold it, as an attribute or through what :meth:`subscribe` returns; one
+        nothing holds stops emitting.
+        """
         from .timed import ThrottledState
 
         return ThrottledState(self, seconds)

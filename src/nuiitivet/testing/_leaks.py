@@ -386,7 +386,8 @@ def format_leak_report(widget_leaks: List[Tuple[str, str]], other: int = 0) -> O
         [
             "",
             "Subscribe a method of the widget, which the widget holds while it is "
-            "mounted, or wrap the call in self.bind(...), which disposes it on unmount. "
+            "mounted. A lambda is subscribed in on_mount, and what subscribe() "
+            "returns is passed to self.bind(...), which disposes it at the unmount. "
             'If the subscription genuinely outlives the widget, set '
             'leak_check="off" for this test.',
         ]

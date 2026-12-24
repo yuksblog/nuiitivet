@@ -271,12 +271,13 @@ exists only for that screen, cancel from an `on_unmount()` override — not an
 
 ### `@nv.worker` and `@nv.server` — the same work when the app also runs in a browser
 
-A browser has no thread: `threading.Thread`, `asyncio.to_thread` and a plain
-`switch_map` `fn` raise `RuntimeError: can't start new thread` there. Put the
-work in a `@nv.worker` function: it runs on a thread on the desktop and on the
-page's Web Worker in the browser, and the screen awaits it the same way on
-both. Mark it `@nv.server` instead when the work needs what the browser does
-not run or must not hold: a library Pyodide lacks, more memory than a tab, a
+A browser has no thread: `threading.Thread` and `asyncio.to_thread` raise
+`RuntimeError: can't start new thread` there, and a plain `switch_map` `fn`
+raises `TypeError` when the `State` is built. Put the work in a `@nv.worker`
+function: it runs on a thread on the desktop and on the page's Web Worker in
+the browser, and the screen awaits it the same way on both. Mark it
+`@nv.server` instead when the work needs what the browser does not run or must
+not hold: a library Pyodide lacks, more memory than a tab, a
 key the user must not read. Then it runs on a thread on the desktop and on a
 server in the browser, and only the call crosses. The two take the same
 parameters and the same `await`; a function moves between the marks with no

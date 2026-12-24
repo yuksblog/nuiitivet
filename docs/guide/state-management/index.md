@@ -1,6 +1,7 @@
 # State Management
 
-The `State` guide has been split into focused documents to improve readability and maintenance.
+A `State` holds a value that the widgets bound to it show. These pages cover
+it in the order of use.
 
 ## Recommended Reading Order
 
@@ -9,11 +10,10 @@ The `State` guide has been split into focused documents to improve readability a
 3. [Operators](operators.md)
 4. [Practical Controls](practical_controls.md)
 5. [Thread Safety](thread_safety.md)
-6. [Async State](async_state.md)
-7. [Background Work](background_work.md)
-8. [Events with Topic](topic.md)
-9. [ViewModel](view_model.md)
-10. [Patterns and Recipes](patterns_and_recipes.md)
+6. [Background Work](background_work.md)
+7. [Events with Topic](topic.md)
+8. [ViewModel](view_model.md)
+9. [Patterns and Recipes](patterns_and_recipes.md)
 
 ## Related Guides
 

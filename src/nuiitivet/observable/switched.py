@@ -19,9 +19,9 @@ data come back" is not one of the three: a run that answers with items *and* a
 total *and* a facet list still answers once, and returns them as one value.
 
 ``fn`` is either a plain function, run on a thread of its own, or a coroutine
-function, run as a task on the UI thread's event loop. A ``@server`` function
-is the second kind, and the only kind that runs in a browser, which has no
-thread to give the first.
+function, run as a task on the UI thread's event loop. A ``@worker`` or
+``@server`` function is the second kind, and the only kind that runs in a
+browser, which has no thread to give the first.
 
 **Failure is a value, not a channel.** ``fn`` runs where no caller is on the
 stack, so an exception has nowhere to go. Rather than grow a second read
@@ -52,6 +52,7 @@ from typing import Any, Awaitable, Callable, Optional, Sequence, TypeVar, Union
 
 from nuiitivet.common.contained import boundary, listening, report_contained
 from nuiitivet.common.logging_once import exception_once_per_exc
+from nuiitivet.common.target import is_web
 
 from ._sentinel import UNSET, _Unset
 from .protocols import ReadOnlyStateProtocol
@@ -63,6 +64,27 @@ TOut = TypeVar("TOut")
 
 
 logger = logging.getLogger(__name__)
+
+
+def _raised_message(name: str) -> str:
+    """The log line for a run whose ``fn`` raised, naming the fix."""
+    return (
+        f"switch_map function {name!r} raised; no value was published. Catch what "
+        "the screen should show and return it as a value"
+    )
+
+
+def _takes_value_and_token(fn: Callable[..., Any]) -> bool:
+    """Whether ``fn`` accepts two positional arguments; ``True`` when its signature cannot be read."""
+    try:
+        signature = inspect.signature(fn)
+    except (TypeError, ValueError):
+        return True
+    try:
+        signature.bind(None, None)
+    except TypeError:
+        return False
+    return True
 
 
 class CancelToken:
@@ -139,7 +161,9 @@ class SwitchMappedState(SourceSubscribingState[TIn, TOut]):
     thread. It may read States, but must not touch widgets or anything
     else the UI thread owns, the same constraint a compute function
     keeps. Results are marshalled back before they are published, so
-    subscribers and bindings still run on the UI thread.
+    subscribers and bindings still run on the UI thread. A plain ``fn`` that
+    cannot take the token raises ``TypeError`` at construction, and so does any
+    plain ``fn`` in a browser, which has one thread.
 
     A coroutine ``fn`` takes ``(value)`` and runs as a task on the event loop;
     a superseded run is a cancelled task. This is how a ``@server`` function
@@ -165,6 +189,22 @@ class SwitchMappedState(SourceSubscribingState[TIn, TOut]):
         self._is_coroutine = inspect.iscoroutinefunction(fn) or inspect.iscoroutinefunction(
             getattr(fn, "__call__", None)
         )
+        if not self._is_coroutine and is_web():
+            # Raised here rather than at the first run, where the thread's
+            # RuntimeError would surface in a subscriber far from this line.
+            raise TypeError(
+                f"switch_map cannot run the plain function {self._fn_name()!r} in a browser, "
+                "which has one thread. Mark a module-level function @nv.worker, or "
+                "@nv.server when it needs a server, and pass that."
+            )
+        if not self._is_coroutine and not _takes_value_and_token(fn):
+            # Raised here rather than at the first run, where the call's TypeError
+            # would be logged as a broken function on a worker thread.
+            raise TypeError(
+                f"switch_map calls the plain function {self._fn_name()!r} with the value and a "
+                "CancelToken: add a cancel: nv.CancelToken parameter, or make it an async def, "
+                "which is called with the value alone."
+            )
         self._initial = initial
         self._lock = threading.Lock()
         self._current_token: Optional[CancelToken] = None
@@ -233,7 +273,7 @@ class SwitchMappedState(SourceSubscribingState[TIn, TOut]):
             exception_once_per_exc(
                 logger,
                 f"switch_map_fn_raised:{self._fn_name()}",
-                f"switch_map function {self._fn_name()!r} raised; no value was published",
+                _raised_message(self._fn_name()),
             )
             # On the clock the run started under, and only to the test it started in.
             if listening():
@@ -255,7 +295,7 @@ class SwitchMappedState(SourceSubscribingState[TIn, TOut]):
             exception_once_per_exc(
                 logger,
                 f"switch_map_fn_raised:{self._fn_name()}",
-                f"switch_map function {self._fn_name()!r} raised; no value was published",
+                _raised_message(self._fn_name()),
             )
             self._report(exc)
             return
