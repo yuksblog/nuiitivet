@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, Any, List, NamedTuple, Optional, cast
 from nuiitivet.observable import State
 from nuiitivet.platform.badge import BadgeValue
 from nuiitivet.theme.manager import ThemeManager
-from nuiitivet.theme.plain_theme import PlainTheme
 
 from ._support import _HarnessBase
 
@@ -36,6 +35,17 @@ class WidgetHost(_HarnessBase):
     It observes; it does not drive. The action verbs go through an ``App``'s own
     pointer dispatch, which this deliberately does not reimplement, so clicking
     and typing are :class:`~nuiitivet.testing.AppHarness`'s half of the package.
+
+    Attributes:
+        width: The width :meth:`layout` was given; ``None`` before it.
+        height: The height :meth:`layout` was given; ``None`` before it.
+        invalidations: Each repaint the tree requested since mount, in order.
+            Clear it before a change to count that change's alone.
+        exit_requests: The exit code of each ``App.of(widget).exit()``. Nothing
+            exits.
+        theme_requests: Each theme passed to ``set_theme()``. The tree keeps its
+            theme; :meth:`push_theme` changes it.
+        theme_registry: The themes passed to ``register_themes()``.
     """
 
     __test__ = False
@@ -66,7 +76,15 @@ class WidgetHost(_HarnessBase):
         self._badge: State[BadgeValue] = State(None)
         self._ui_scale: State[Optional[float]] = State(None)
 
-        self._theme_manager = ThemeManager(initial=theme or PlainTheme.light())
+        if theme is None:
+            # The theme ``nv.App`` installs, as AppHarness defaults to MaterialApp:
+            # under a theme with no Material extension every Material color role
+            # resolves transparent. Deferred, so a test that passes its own theme
+            # never pulls in the design system.
+            from nuiitivet.material.theme.material_theme import MaterialThemeFactory
+
+            theme = MaterialThemeFactory.light("#6750A4")
+        self._theme_manager = ThemeManager(initial=theme)
         self._scope_installed = scope
         self._widget = widget
 
@@ -147,7 +165,9 @@ class WidgetHost(_HarnessBase):
 
     @property
     def invalidate_count(self) -> int:
-        """How many repaints were requested since mount.
+        """How many repaints :attr:`invalidations` holds: since mount, or since it was cleared.
+
+        :meth:`settle` requests none.
 
         Assert ``> 0`` or ``== 0``. An exact count is an implementation detail:
         coalesce two invalidations into one and ``== 2`` breaks with no change in
@@ -190,6 +210,14 @@ class WidgetHost(_HarnessBase):
         self.settle()
 
     def settle(self) -> None:
+        """Flush what a change set off and lay the tree out again at the same size.
+
+        A worker thread's ``State`` write lands; a ``debounce`` or any other
+        delayed callback keeps waiting.
+
+        Raises:
+            RuntimeError: Before the first :meth:`layout`.
+        """
         self._require_open()
         if self.width is None or self.height is None:
             raise RuntimeError(
@@ -235,10 +263,10 @@ def mount(
 
     Args:
         widget: The widget under test.
-        theme: The theme served to it. Defaults to the light theme -- **not** to
-            no theme: ``Theme.of`` falls back silently when no ``AppScope`` is
-            reachable, so a themeless host does not fail, it reports the wrong
-            theme and the test goes green against a default the app never runs.
+        theme: The theme served to it. Defaults to the theme ``nv.App``
+            installs, the light Material theme of the seed color ``#6750A4``.
+            An app on the plain theme passes ``theme=PlainTheme.light()``,
+            from ``nuiitivet.theme.plain_theme``.
         scope: Whether to install the ``AppScope`` / ``Geometry`` providers a real
             app installs. ``False`` mounts the widget bare, which is what a test
             of the detached path -- a widget deliberately measured outside an App,

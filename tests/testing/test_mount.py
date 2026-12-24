@@ -17,7 +17,7 @@ from nuiitivet.observable import State
 from nuiitivet.runtime.app import App
 from nuiitivet.runtime.protocols import AppProtocol
 from nuiitivet.testing import ContainedCallbackWarning, StaleNodeError, TargetNotFoundError, mount
-from nuiitivet.theme.plain_theme import PlainTheme
+from nuiitivet.theme.plain_theme import PlainTheme, PlainThemeData
 from nuiitivet.theme.theme import Theme
 
 
@@ -90,6 +90,29 @@ def test_default_mount_serves_a_theme() -> None:
         host.layout(200, 50)
         assert probe.seen_modes == ["light"]
         assert host.theme_manager.current.mode == "light"
+
+
+def test_default_mount_resolves_the_material_colors_nv_app_installs() -> None:
+    # Under a theme with no Material extension every Material role resolves
+    # transparent, and a Material widget is painted unlike the app it ships in.
+    from nuiitivet.material.theme.color_role import ColorRole
+    from nuiitivet.material.theme.material_theme import MaterialThemeFactory
+    from nuiitivet.theme.resolver import resolve_color_to_rgba
+
+    probe = _ThemeProbe()
+    with mount(probe) as host:
+        host.layout(200, 50)
+        served = resolve_color_to_rgba(ColorRole.PRIMARY, theme=Theme.of(probe))
+    app_default = resolve_color_to_rgba(ColorRole.PRIMARY, theme=MaterialThemeFactory.light("#6750A4"))
+    assert served == app_default
+    assert served != (0, 0, 0, 0)
+
+
+def test_a_plain_theme_is_served_when_passed() -> None:
+    probe = _ThemeProbe()
+    with mount(probe, theme=PlainTheme.light()) as host:
+        host.layout(200, 50)
+        assert Theme.of(probe).extension(PlainThemeData) is not None
 
 
 def test_explicit_theme_is_the_one_resolved() -> None:

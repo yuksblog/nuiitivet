@@ -14,10 +14,15 @@ do I do this* and *what will surprise me*. Design rationale belongs in
 `docs/design/`.
 
 **What the reader arrives with decides the page's kind.** A reader with a
-problem ("tell the screen a worker finished") reads a *task page*. A reader
-with a name ("how is `popup` used") reads a *name page*; a section index that
-lists names leads to name pages. Where a rule below holds for one kind only,
-it says so.
+problem ("tell the screen a worker finished") looks it up in reverse, on a
+*task page* whose title is the problem. A reader with a name ("how is `popup`
+used") looks it up forward, on a *name page* whose title and headings are
+names; a section index that lists names leads to name pages. Where a rule
+below holds for one kind only, it says so.
+
+**The page covers what the app author writes and what they see in the
+running app.** It explains no internals the author does not touch: "a
+snackbar appears for each file", not "the `Topic` holds no value".
 
 ### What belongs on the page
 
@@ -25,7 +30,9 @@ it says so.
 fact can yield a rule for the design doc and a surprise for the guide:
 "alignment is written on the container" and "the alignment written is the
 container's, not the widget's". What the design doc or a docstring already
-says is deleted from the page; keep both open beside the draft.
+says is deleted from the page; keep both open beside the draft. A docstring
+counts only where the API reference renders it: a package with no reference
+page gets one before the page leans on it.
 
 **A behaviour the reader would predict from the OS or the browser is written
 nowhere.** Tab skipping a hidden panel is such a behaviour.
@@ -85,10 +92,10 @@ action alone.** An action is one thing the reader sets out to do, not one
 line: declaring a `Topic` and calling `publish()` are one step, "Publish the
 event".
 
-**A step's ways sit under it while they stay small.** Once they outgrow the
-step, the step shows the way a first reader takes and names the section that
-holds the others: a reference of ways after the round, a set with its cases
-one level below (`### Reorder`, then `#### Over a Stack`).
+**A step's ways sit under that step.** A way that outgrows a sentence or two
+becomes a heading one level below the step (`### Reorder`, then `#### Over a
+Stack`). After the round come the "If …" headings, then reference such as a
+dictionary or a cross-product table, then Next Steps.
 
 **A heading names the reader's task in the words of the page's subject, not
 of the example.** "Test a method of the ViewModel", not "Test what Delete
@@ -105,16 +112,14 @@ first. A section of the second part opens with what is seen or heard without
 the fix, even where its row of the table says it, then gives the fix.
 
 **A dictionary closes the page; a model opens its part.** A table that
-enumerates a vocabulary (every gesture) is the page's last section. A table
-that carries the reader's model (the widget × what-is-read table of a
-screen-reader page) opens the part it belongs to.
+enumerates a vocabulary (every gesture) is the page's last section before
+Next Steps, after the "If …" headings. A table that carries the reader's
+model (the widget × what-is-read table of a screen-reader page) opens the
+part it belongs to.
 
 **Facts that are a cross product go in one table**, in a section of its own
-after the ways ("Where each icon shows"). Each way's section carries only how
-to do it; a sentence that restates a cell is deleted.
-
-**A page beside a known tool closes with when the known tool is right**,
-under a heading such as "When a State is the right tool".
+after the "If …" headings ("Where each icon shows"). Each way's section
+carries only how to do it; a sentence that restates a cell is deleted.
 
 ### Surprises
 
@@ -124,7 +129,8 @@ a check it has or one it could add: a `State` holding a numpy array sees `==`
 return an array. Then the fix is a warning or an error that names the fix,
 and the page says nothing of the mistake. A small message goes into the same
 PR. A large one gets an issue: the page keeps its entry until the message
-ships, then drops it.
+ships, then drops it. A message the framework already gives without the fix
+gets the fix the same way.
 
 **What the framework cannot report stays, in the shape of what the reader
 sees:**
@@ -134,10 +140,10 @@ sees:**
 | a fact of the model that shapes the reader's design: an equal write calls nobody | the step where it takes effect, else the way's section | a sentence or two after the action, as what they see |
 | something to do or avoid at the line they write, which no run catches | a callout in that step | at most two on a page |
 | a fact of one widget or setup, or a way to another behaviour than the default | the way's section, or a case below it | a heading when it runs a few lines, else a sentence |
-| a failure nobody in the app can see: the OS drops it silently | an "If …" heading in the reference | the symptom as the heading; what they see, then the fix |
-| a message another tool owns: a type checker's error | an "If …" heading in the reference | the message in the reader's words ("If a type checker rejects a fake") |
-| nothing happening, where the framework cannot tell it from intent | the last list, "What does nothing" | one line each |
-| a limit the reader plans around before writing code | the last list, "What it refuses" | one line each |
+| a failure nobody in the app can see: the OS drops it silently | an "If …" heading after the round | the symptom as the heading; what they see, then the fix |
+| a message another tool owns: a type checker's error | an "If …" heading after the round | the message in the reader's words ("If a type checker rejects a fake") |
+| nothing happening, where the framework cannot tell it from intent | the step where it takes effect | a sentence |
+| a limit the reader plans around before writing code | the opening, or the step it limits | a sentence, linking the page that covers what it refuses |
 
 ### The opening
 
@@ -145,10 +151,6 @@ sees:**
 then the first heading. No code block, no summary of the page, no remark a
 section will make again. Where that sentence does not carry the intent, say
 when the reader is stuck and how this gets them out.
-
-**A page for a tool beside one the reader knows opens with the hole**: what
-the known tool does, what it does not cover, the scene, then the new tool.
-The opening of `docs/guide/state-management/topic.md` is the model.
 
 **A page whose title is the reader's problem says what it shows** ("This
 page shows how to test a ViewModel"), how in one more sentence, then the
@@ -169,7 +171,9 @@ stand-in (`time.sleep(0.5)  # stand-in for importing one file`).
 
 **A comment marks what the page teaches** (`# on the worker thread`).
 
-**Every snippet runs**, the inline ones too.
+**Every snippet runs**, the inline ones too, and type-checks under `uv run
+mypy` beside the sample. A fragment continues the block just above it; a
+snippet in another section is whole, such as a complete test function.
 
 **Who calls what, and when, is a `mermaid` `sequenceDiagram`**, where the
 framework calls the reader's code later or on another thread. It starts from
@@ -178,10 +182,6 @@ where the thread changes. `tests/test_docs_mermaid_diagrams.py` checks the
 syntax `mkdocs build --strict` does not.
 
 ### Sentences
-
-**Each sentence starts from the app author**: what they want, what they
-write, what they see in the running app. "A snackbar appears for each file",
-not "the `Topic` holds no value".
 
 **A sentence names the line the reader writes.** "The import publishes the
 file name" names `publish`; "your logic says what happened" names nothing.
@@ -192,9 +192,6 @@ important to note that…". Two facts that would each stand alone, joined by
 "and" or a colon, become two sentences; an action with its result is one
 fact. A fact is repeated only where two places are far apart. A sentence
 opening with "Note that" is rewritten as the symptom and the next action.
-
-**Open with the thing and its verb**: "Shift+Enter breaks the line", not
-"the line break is a key gesture".
 
 **A pair keeps one order** on the whole page (a file or a folder), the
 title's order when a title names them. Grep for each pair.
@@ -226,6 +223,7 @@ name a widget the project does not publish.
 | --- | --- | --- | --- |
 | **Visual** | `layout/`, `modifiers/`, `design-system/`, `navigation/`, `overlay/`, `window/`, `advanced/` | `samples/<topic>/` | Yes, via the harness |
 | **Conceptual** | `state-management/`, `concurrency.md` | `samples/state-management/<page>.py`, same basename | No |
+| **Testing** | `testing/` | `samples/testing/<page>.py`; its tests `tests/testing/test_guide_<page>.py` | No |
 
 A `mermaid` diagram is not a screenshot. A page about what is heard, not
 seen, takes none. A hub page
@@ -247,6 +245,8 @@ Every code example is backed by a complete, runnable sample.
   `tests/test_samples_root_factory.py`).
 - Launch every new or changed sample under `python -m nuiitivet.dev run`,
   edit the UI, and confirm the edit lands in `reload_log` or `describe_tree`.
+- A way the sample does not take is backed by a test that runs its snippet
+  (`tests/<area>/test_guide_<page>.py`).
 
 ## Screenshots (visual guides only)
 
@@ -303,22 +303,22 @@ Every other path is off limits: with `src/` open, it fills each gap from the
 code. A fact the reference carries is not missing from the page; a sentence
 that repeats the reference is a miss.
 
-Ask it to hold every checklist item against the whole page, sort every
-sentence into the author's view or the framework's view, and report each miss
-by heading and sentence. Fix findings inside the agreed edit. Report a finding
+Ask it to hold every checklist item against the whole page and report each
+miss by heading and sentence. Fix findings inside the agreed edit. Report a finding
 that changes the page's shape as a proposal, with the sentence that would
 change. On a passage the user wrote, change only the flagged words.
 
 ## Checklist
 
 - [ ] Page kind chosen by what the reader arrives with (What to Write)
+- [ ] What the author writes and sees, no internals they do not touch (What to Write)
 - [ ] Nothing from "Cut on sight"; no OS or browser behaviour (What belongs)
 - [ ] Nothing the design doc or a docstring already says (What belongs)
 - [ ] Scene named first: a problem every reader met, needing the tool (The example)
 - [ ] Steps show the tool's lines only; nothing optional assumed (The example)
 - [ ] Outline in the reply before the edit, each level sequence or set (The structure)
 - [ ] `grep -n '^#' <page>` read top-down: no missing step, no overlap (The structure)
-- [ ] Each step one action; outgrown ways in a reference after the round (The structure)
+- [ ] Each step one action, its ways under it; then If, reference, Next Steps (The structure)
 - [ ] Sequence headings numbered, set headings not (The structure)
 - [ ] Headings name the task in the subject's words; name pages use names (The structure)
 - [ ] Framework-run feature: what comes with no code first, as a table (The structure)
@@ -327,9 +327,9 @@ change. On a passage the user wrote, change only the flagged words.
 - [ ] Each remaining surprise placed by the table; at most two callouts (Surprises)
 - [ ] Opening says what it is, in prose, with no summary (The opening)
 - [ ] No full listing; a sentence before every code block (Code and diagrams)
-- [ ] Every snippet executed, inline ones too (Code and diagrams)
+- [ ] Every snippet executed and type-checked, inline ones too (Code and diagrams)
 - [ ] `uv run pytest tests/test_docs_mermaid_diagrams.py` passes (Code and diagrams)
-- [ ] Each sentence from the author's view, naming the line written (Sentences)
+- [ ] Each sentence names the line written (Sentences)
 - [ ] One fact per sentence; each pair in one order, grepped (Sentences)
 - [ ] `uv run python scripts/docs/check_wrap.py <page>` prints nothing (Sentences)
 - [ ] Sample runs, imports only `nv`, root uncalled, hot-reloads live (Sample Code)

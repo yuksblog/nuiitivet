@@ -140,6 +140,17 @@ def test_the_message_names_the_creation_site():
     assert "observable/value.py" not in str(excinfo.value)
 
 
+def test_the_message_says_where_a_lambda_is_subscribed_and_bound():
+    # bind() in __init__ ends the subscription at the first unmount and nothing
+    # makes it again, so "wrap it in bind()" alone sends the reader to a new bug.
+    source = _StateValue(0)
+    with pytest.raises(SubscriptionLeakError) as excinfo:
+        with mount(_LeakyLambda(source)) as host:
+            host.layout(100, 100)
+    assert "subscribed in on_mount" in str(excinfo.value)
+    assert "self.bind(...)" in str(excinfo.value)
+
+
 def test_a_lambda_subscription_is_attributed_to_its_widget():
     source = _StateValue(0)
     with pytest.raises(SubscriptionLeakError) as excinfo:

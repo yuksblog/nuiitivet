@@ -205,11 +205,11 @@ opt-out.
 
 ### Keep a subscription that outlives its widget
 
-A subscription made during the test and never disposed fails it at harness
-teardown, naming the line that created it. [Testing a widget](widgets.md#subscriptions-are-checked-for-you) covers the
-report and the fix. A test that has already failed gets no such report. A
-subscription meant to outlive its widget takes `leak_check="off"`. Read the
-report before you turn the check off.
+A subscription that would still call into a widget after its unmount fails
+the test at harness teardown, naming the line that created it.
+[Testing a widget](widgets.md#if-a-test-fails-with-subscriptionleakerror) covers the report and the fix. A test that has already
+failed gets no such report. A subscription meant to outlive its widget takes
+`leak_check="off"`. Read the report before you turn the check off.
 
 ### Test that a raising callback is contained
 

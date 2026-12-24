@@ -73,8 +73,7 @@ Two things fall out of this shape, and both are why it is worth preferring:
   publishes *while it is still running*, not for the result you awaited.
 
 That second case — a job long enough to report progress and a current step
-while it works, and to need a cancel button — is
-[Background Work](background_work.md).
+while it works, and to need a cancel button — is [Background Work](background_work.md).
 
 ## What marshalling changes
 
@@ -147,8 +146,8 @@ Pass `dispatch=` explicitly to override either way.
 
 ### A `Topic` subscriber that stays on the worker
 
-A method subscribed to a [`Topic`](topic.md) runs on the UI thread. A worker
-that publishes has moved on to its next file before the method runs. For a
+A method subscribed to a [`Topic`](topic.md) runs on the UI thread. A worker that
+publishes has moved on to its next file before the method runs. For a
 subscriber that touches no widget, such as a log line, pass `dispatch=False`
 to `subscribe()`:
 
@@ -192,12 +191,12 @@ but does not count towards the convergence bound, so a live background thread
 never turns into `LayoutNotConvergedError`.
 
 Without the harness there is no `settle()`, and delivery is whatever the
-installed clock does. [Testing outside the harness](../testing/clock.md) covers
-driving a clock yourself.
+installed clock does. [Testing outside the harness](../testing/clock.md) covers driving a clock
+yourself.
 
 ---
 
 ## Next Steps
 
-- [Async State](async_state.md)
+- [Background Work](background_work.md)
 - [State Management Overview](index.md)

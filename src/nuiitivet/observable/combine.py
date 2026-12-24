@@ -42,5 +42,9 @@ class CombineBuilder:
 
 
 def combine(*states: ReadOnlyStateProtocol[Any]) -> CombineBuilder:
-    """Combine multiple States."""
+    """Combine several States; ``.compute(fn)`` derives a State from their values.
+
+    ``fn`` receives the values in the order the States are passed.
+    ``price.combine(quantity)`` is the same as ``combine(price, quantity)``.
+    """
     return CombineBuilder(*states)

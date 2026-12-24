@@ -1,9 +1,10 @@
 # Worker and Server Functions
 
 An app runs in a browser from the source it runs on the desktop, and the
-browser has one thread. `threading.Thread(...).start()`,
-`asyncio.to_thread(...)` and `switch_map` with a plain function raise
-`RuntimeError: can't start new thread`, and the handler dies there.
+browser has one thread. `threading.Thread(...).start()` and
+`asyncio.to_thread(...)` raise `RuntimeError: can't start new thread`, and
+the handler dies there. `switch_map` with a plain function raises
+`TypeError` when the `State` is built.
 
 A worker function is the API for that work. On the desktop it runs on a
 thread the runtime owns; in the browser it runs on a Web Worker, a second

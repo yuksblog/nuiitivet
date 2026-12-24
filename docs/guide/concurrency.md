@@ -11,7 +11,7 @@ code by hand. Find your situation below.
 
 | Your situation | Reach for | Read |
 | --- | --- | --- |
-| A value derived from another, asynchronously — the `map` whose transform takes time. A `SearchBar` that searches as you type | `switch_map` | [Async State](state-management/async_state.md) |
+| A value derived from another, asynchronously — the `map` whose transform takes time. A `SearchBar` that searches as you type | `switch_map` | [Operators](state-management/operators.md#switch_mapfn-initial) |
 | I/O in an event handler, and the screen just waits for it | an `async` handler, awaiting the call — no thread involved | |
 | Heavy work in an event handler, and the screen just waits for it | an `async` handler, `await asyncio.to_thread(...)` — a thread, but the runtime owns it | [Thread Safety](state-management/thread_safety.md#short-work-await-it-instead-of-managing-a-thread) |
 | The same heavy work, but it should report progress and be cancellable | a hand-written worker thread | [Background Work](state-management/background_work.md) |

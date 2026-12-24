@@ -1,33 +1,28 @@
 # Operators
 
+An operator derives a `State` from other `State`s. The derived `State`
+changes when they change. Pass it to a widget as any `State`.
+
 ## `.map(fn)`
 
-Use `.map(fn)` to transform the value of a single `State` into another derived value.
+Use `.map(fn)` to show one `State` in another form, such as a quantity as
+the text "Quantity: 2":
 
 ```python
 import nuiitivet.material as nv
 
-age = nv.State(20)
-is_adult = age.map(lambda x: x >= 18)
-
-is_adult.subscribe(lambda v: print(f"Adult: {v}"))
-age.value = 15  # Adult: False
-age.value = 20  # Adult: True
-```
-
-## `.combine(other).compute(fn)`
-
-Use this pattern when you need to compute a derived value from exactly two `State`s.
-
-```python
-price = nv.State(100)
 quantity = nv.State(2)
-total = price.combine(quantity).compute(lambda p, q: p * q)
+nv.Text(quantity.map(lambda q: f"Quantity: {q}"))
 ```
 
-## `combine(a, b, ...).compute(fn)`
+`fn` runs on the UI thread, even when a worker thread writes `quantity`. A
+function that takes time freezes the window while it runs. [`.switch_map`](#switch_mapfn-initial)
+runs it on a worker thread instead.
 
-Use this form to combine three or more `State`s in a single derived computation.
+## `nv.combine(...).compute(fn)`
+
+Use `nv.combine(...).compute(fn)` for a value that several `State`s decide,
+such as an order total from its price, quantity and discount:
 
 ```python
 import nuiitivet.material as nv
@@ -35,99 +30,122 @@ import nuiitivet.material as nv
 price = nv.State(100)
 quantity = nv.State(2)
 discount = nv.State(0.1)
-
-total = nv.combine(price, quantity, discount).compute(
-    lambda p, q, d: p * q * (1 - d)
-)
+total = nv.combine(price, quantity, discount).compute(lambda p, q, d: int(p * q * (1 - d)))
+nv.Text(total.map(lambda t: f"Total: ¥{t:,}"))
 ```
 
-## `State.compute(fn)`
+## `nv.State.compute(fn)`
 
-`State.compute(fn)` is useful for complex logic and conditional branches where dependencies may change dynamically.
+Use `nv.State.compute(fn)` when one `State` decides which others the value
+reads, such as a Show price switch that hides the total:
 
 ```python
-class Cart:
-    def __init__(self):
-        self.show_detail = nv.State(True)
-        self.price = nv.State(100)
-        self.quantity = nv.State(2)
+import nuiitivet.material as nv
 
-        self.display = nv.State.compute(lambda: (
-            f"¥{self.price.value * self.quantity.value:,}"
-            if self.show_detail.value
-            else "---"
-        ))
+show_price = nv.State(True)
+price = nv.State(100)
+quantity = nv.State(2)
+display = nv.State.compute(lambda: f"¥{price.value * quantity.value:,}" if show_price.value else "---")
+nv.Text(display)
 ```
 
-## Operator Selection Guide
+## `.switch_map(fn, initial=)`
+
+Use `.switch_map(fn, initial=)` when `fn` takes time, such as a search box
+that asks a search service as the user types. `_search` returns one type for
+both outcomes, the items or the error:
 
 ```python
-# 1:1 transformation
-is_adult = age.map(lambda x: x >= 18)
+from dataclasses import dataclass, field
 
-# 2 States
-subtotal = price.combine(quantity).compute(lambda p, q: p * q)
+import nuiitivet.material as nv
 
-# 3+ States
-total = nv.combine(price, quantity, discount).compute(
-    lambda p, q, d: p * q * (1 - d)
-)
 
-# complex branching
-display = nv.State.compute(lambda: (
-    self.tax_included.value if self.show_tax.value
-    else self.tax_excluded.value
-))
+@dataclass(frozen=True)
+class SearchOutcome:
+    items: list[str] = field(default_factory=list)
+    error: str | None = None
 
-# a value that depends on what came before, not just the current one
-executed = query.debounce(0.3).scan(lambda n, _: n + 1, initial=0)
 
-# the transformation takes time to answer
-results = query.switch_map(search, initial=SearchOutcome())
+class SearchScreen(nv.ComposableWidget):
+    def __init__(self) -> None:
+        super().__init__()
+        self.query = nv.State("")
+        self.outcome = self.query.debounce(0.3).switch_map(self._search, initial=SearchOutcome())
+
+    def _search(self, query: str, cancel: nv.CancelToken) -> SearchOutcome:
+        # on a worker thread
+        try:
+            items: list[str] = []
+            for page in range(PAGE_COUNT):  # stand-in: the pages your search client returns
+                if cancel.superseded:
+                    return SearchOutcome()
+                items += search_page(query, page)  # stand-in for your search client
+            return SearchOutcome(items=sorted(items))
+        except SearchFailed as exc:  # stand-in for what your search client raises
+            return SearchOutcome(error=str(exc))
 ```
 
-The last one runs off the UI thread and keeps only the newest run's result. See
-[Async State](async_state.md).
+`query.debounce(0.3)` starts a search once the typing pauses for 0.3 s.
+[Practical Controls](practical_controls.md#debounce) covers it.
 
-A `debounce`, `scan` or `switch_map` chain that nothing holds stops firing.
-Assign it, as above.
+A `ForEach` bound to `self.outcome.map(lambda outcome: outcome.items)` lists
+the items of `initial` until the first answer. No search runs until the user
+types.
 
-## Keep Transformations Pure
+An exception that escapes `_search` publishes nothing, so the failure goes
+back as a value.
 
-The function you pass to `.map()` / `.compute()` should be a pure transformation:
-derive a value from the `State` inputs and return it, with no side effects.
-These functions re-run whenever a dependency changes (and may be deferred to a
-later frame), so side effects performed inside them — mutating other `State`s,
-driving widgets — fire unpredictably.
+The diagram follows two queries typed in a row:
 
-Return the derived value and bind it where you need it (for example, pass the
-resulting `State` straight to a widget) instead of updating state from inside
-the transform.
+```mermaid
+sequenceDiagram
+    actor you as You
+    participant screen as SearchScreen
+    participant worker as Worker thread
+    you->>screen: type "py"
+    Note over screen: 0.3 s with no typing
+    screen->>worker: _search("py")
+    you->>screen: type "pyt"
+    Note over screen: 0.3 s with no typing
+    screen->>worker: _search("pyt")
+    worker-->>screen: the answer for "pyt"
+    Note over screen: on the UI thread, outcome changes
+    screen-->>you: the list shows the answer for "pyt"
+    worker-->>screen: the answer for "py"
+    Note over screen: thrown away
+    screen-->>you: the list still shows the answer for "pyt"
+```
 
-The function runs on the thread that wrote the source, a worker thread included.
-A function that keeps raising puts one line in the log. The derived value
-keeps its previous value.
+Reading `cancel` is optional. A search that returns once `cancel.superseded`
+is `True` saves its remaining pages.
+
+Keep the `State` that `switch_map` returns on `self`, as `self.outcome`. A
+`switch_map` that nothing holds stops searching.
+
+A Retry button, a progress bar or a Cancel button needs a [hand-written worker](background_work.md).
+`switch_map` starts no search for the same query. It reports nothing until it
+answers. Only a new query throws a search away.
+
+The whole sample is `samples/state-management/operators.py`. Type `boom` in
+its search bar to see the error.
+
+### A coroutine function
+
+Pass a coroutine function when the search client is `async`:
 
 ```python
-# ❌ bad: the transform mutates a separate State as a side effect
-label = nv.State("")
-nv.Text(label)
-
-def update_label(c):
-    label.value = f"Count: {c}"  # side effect, not a returned value
-
-count.map(update_label)  # the mapped result is unused
-
-# ✅ good: the transform returns a value; bind the widget to it
-count_label = count.map(lambda c: f"Count: {c}")
-nv.Text(count_label)
+    async def _search(self, query: str) -> SearchOutcome:
+        # on the UI thread
+        try:
+            items = await fetch_items(query)  # stand-in for your async search client
+            return SearchOutcome(items=sorted(items))
+        except SearchFailed as exc:
+            return SearchOutcome(error=str(exc))
 ```
 
-## Performance Note
-
-- `.map()` and `.combine()` internally leverage compute-like mechanisms.
-- Prefer explicit dependencies (`map`, `combine`) for readability.
-- Use `State.compute()` for branching and complex dependency paths.
+A blocking call inside it freezes the window. A search the user typed over
+stops at its next `await`.
 
 ---
 
