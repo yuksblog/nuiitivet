@@ -1,9 +1,9 @@
 """Structural perception of a running app: a token-cheap JSON tree dump.
 
-``describe_tree`` walks the mounted widget tree and emits, per node, its type,
-any human-meaningful identity (``key`` / ``label`` / ``text``), the interactive
-state it publishes (``disabled`` / ``focused`` / ``selected`` / ``value``) and
-its ``global_layout_rect`` in root coordinates. This is the semantic, low-token
+``describe_tree`` walks what the mounted widget tree has on screen and emits,
+per node, its type, any human-meaningful identity (``key`` / ``label`` /
+``text``), the interactive state it publishes (``disabled`` / ``focused`` /
+``selected`` / ``value``) and its ``global_layout_rect`` in root coordinates. This is the semantic, low-token
 view an agent reasons over -- "a disabled ``Button`` labeled 'increment' at
 (x, y, w, h)" -- and is what makes targeting for
 :mod:`nuiitivet._interaction.action` possible.
@@ -174,8 +174,8 @@ def _node_semantics(node: Any) -> dict[str, Any]:
     return semantics
 
 
-def _describe_node(node: Any, *, seen: set[int]) -> dict[str, Any]:
-    """Build the JSON description for ``node`` and, recursively, its children."""
+def _describe_node(node: Any, *, seen: set[int], include_hidden: bool) -> dict[str, Any]:
+    """Build the JSON description for ``node`` and, recursively, its children on screen, or every child."""
     info: dict[str, Any] = {"type": type(node).__name__}
 
     for attr in _IDENTITY_ATTRS:
@@ -193,10 +193,12 @@ def _describe_node(node: Any, *, seen: set[int]) -> dict[str, Any]:
 
     seen.add(id(node))
     children: list[dict[str, Any]] = []
-    for child in iter_child_widgets(node):
+    for child in iter_child_widgets(node) if include_hidden else visible_children(node):
         if child is None or id(child) in seen:
             continue
-        children.append(_describe_node(child, seen=seen))
+        if not include_hidden and _is_visually_empty(child):
+            continue
+        children.append(_describe_node(child, seen=seen, include_hidden=include_hidden))
     if children:
         info["children"] = children
 
@@ -206,8 +208,8 @@ def _describe_node(node: Any, *, seen: set[int]) -> dict[str, Any]:
 def _iter_tree(root: Any) -> Any:
     """Yield every widget in ``root``'s mounted tree, depth-first (pre-order).
 
-    Shares :func:`iter_child_widgets` with :func:`describe_tree` so both agree on
-    exactly which nodes are "in" the tree.
+    Shares :func:`iter_child_widgets` with ``describe_tree(include_hidden=True)`` so
+    both agree on exactly which nodes are "in" the tree.
     """
     seen: set[int] = set()
 
@@ -262,7 +264,8 @@ def find_targets(
     the button, not the ``Text`` inside it.
 
     The search covers what is on screen (:func:`_iter_visible`): a ``Deck`` page
-    that is not selected and a route under another are skipped.
+    that is not selected, a route under another, what ``visible(False)`` hides
+    and what a closed ``Collapsible`` holds are skipped.
     ``include_hidden=True`` searches every mounted widget instead.
 
     Must be called on the UI thread (it reads live layout/observable state).
@@ -466,11 +469,13 @@ def visible_children(node: Any) -> list[Any]:
     """Return the children of ``node`` that are on screen, in traversal order.
 
     Every walk of what the user sees descends through this: a pick, a target
-    search, and the dev modes' walks and descriptions. A container that keeps
-    content mounted off screen -- a ``Deck`` showing one page, a ``Navigator``
-    whose top route covers the rest -- narrows ``focus_traversal_children()``
-    to what the user can act on, and this asks the same question
+    search, :func:`describe_tree`, and the dev modes' walks and descriptions.
+    Two hooks of a container that keeps content mounted off screen narrow it.
+    ``focus_traversal_children()`` names what the user can act on: one page of
+    a ``Deck``, the top route of a ``Navigator``, not the one leaving
     (:meth:`nuiitivet.widgeting.widget_children.WidgetChildren.focus_traversal_children`).
+    ``_shown_children()`` names what is shown: nothing under ``visible(False)``
+    or in a closed ``Collapsible``.
 
     Occlusion filtering cannot substitute for this. :func:`find_obstruction`
     deliberately does not report a ``None`` hit as an obstruction -- that is what
@@ -502,7 +507,29 @@ def visible_children(node: Any) -> list[Any]:
     built = getattr(node, "built_child", None)
     if built is not None and built is not node and not any(child is built for child in kids):
         kids.append(built)
+    shown = _shown_children(node)
+    if shown is not None:
+        named = {id(child) for child in shown}
+        kids = [child for child in kids if id(child) in named]
     return kids
+
+
+def _shown_children(node: Any) -> Optional[list[Any]]:
+    """The children ``node`` shows now, or ``None`` when it hides none or cannot say.
+
+    ``_shown_children()`` is the hook of a container that hides a child and
+    keeps it mounted: ``visible(False)``, a closed ``Collapsible``, and the
+    pages and routes a ``Deck`` and a ``Navigator`` keep behind.
+    """
+    probe = getattr(node, "_shown_children", None)
+    if not callable(probe):
+        return None
+    try:
+        shown = probe()
+    except Exception:
+        # One faulty container must not hide every widget under it.
+        return None
+    return None if shown is None else list(shown)
 
 
 def _is_visually_empty(node: Any) -> bool:
@@ -699,7 +726,8 @@ def is_on_screen(root: Any, node: Any) -> bool:
     """Whether ``node`` is reached from ``root`` through what is on screen.
 
     ``False`` for a widget on a ``Deck`` page that is not selected, under a
-    covered route, or inside an ``Overlay`` showing nothing. Says nothing about
+    covered route, under ``visible(False)``, in a closed ``Collapsible``, or
+    inside an ``Overlay`` showing nothing. Says nothing about
     clipping, occlusion or opacity.
 
     Must be called on the UI thread (it reads live layout state).
@@ -866,8 +894,14 @@ def match_condition(
     return found if present else not found
 
 
-def describe_tree(root: Any) -> dict[str, Any]:
-    """Return a nested JSON-serializable description of ``root``'s mounted tree.
+def describe_tree(root: Any, *, include_hidden: bool = False) -> dict[str, Any]:
+    """Return a nested JSON-serializable description of what ``root`` has on screen.
+
+    The walk is :func:`find_targets`': a ``Deck`` page that is not selected, a
+    route under another, what ``visible(False)`` hides, what a closed
+    ``Collapsible`` holds and an ``Overlay`` showing nothing are left out, with
+    everything under them. ``include_hidden=True`` describes every mounted
+    widget instead.
 
     Must be called on the UI thread (it reads live layout and interaction state).
     Each node maps to ``{"type", optional "key"/"label"/"text"/"title", optional
@@ -882,13 +916,15 @@ def describe_tree(root: Any) -> dict[str, Any]:
 
     Args:
         root: The mounted root widget (``App.root``).
+        include_hidden: Also describe the widgets that are mounted but not on
+            screen.
 
     Returns:
         The root node's description, or ``{}`` if ``root`` is ``None``.
     """
     if root is None:
         return {}
-    return _describe_node(root, seen=set())
+    return _describe_node(root, seen=set(), include_hidden=include_hidden)
 
 
 def _state_name(attr: str) -> str:

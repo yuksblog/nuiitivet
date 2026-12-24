@@ -696,6 +696,7 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
 
     _install_ime_patch(window, win)
     _install_text_command_patch()
+    _install_file_drop_patch()
     _install_first_mouse_patch(window, win)
     accessibility = _install_accessibility(window, win)
 
@@ -1035,6 +1036,8 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
         # AppKit reports a drop in points, the other events in device pixels.
         ratio = _window_unit_ratio()
         x_log, y_conv = _to_logical(x * ratio, y * ratio)
+        if _dev_consumed(win, "on_file_drop", win, x_log, y_conv, paths):
+            return True
         try:
             win._dispatch_file_drop(x_log, y_conv, paths)
         except Exception:
@@ -1331,6 +1334,17 @@ def _install_text_command_patch() -> None:
             install_patch()
     except Exception:
         exception_once(logger, "pyglet_install_text_command_patch_exc", "Failed to install the text command patch")
+
+
+def _install_file_drop_patch() -> None:
+    """macOS: answer a file drop as accepted, so Finder does not slide it back. No-op off macOS."""
+    try:
+        if sys.platform == "darwin":
+            from .file_drop_macos import install_patch
+
+            install_patch()
+    except Exception:
+        exception_once(logger, "pyglet_install_file_drop_patch_exc", "Failed to install the file drop patch")
 
 
 def _discard_ime_conversation(window: object) -> None:

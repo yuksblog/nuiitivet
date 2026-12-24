@@ -130,13 +130,12 @@ class Node:
     def is_reachable(self) -> bool:
         """Whether this node is where a user could actually act on it.
 
-        On screen (not on a ``Deck`` page that is not selected, nor under a
-        covered route), laid out, inside every ancestor's clip and the viewport,
-        and not covered by anything on top. **Says nothing about opacity**: it is
-        applied at paint time and no cross-widget effective-opacity query exists,
-        so a ``visible(False)`` widget -- still laid out at full size, merely
-        faded to nothing -- reports ``True``. Assert on the ``State`` driving
-        ``visible()`` for that.
+        On screen (not on a ``Deck`` page that is not selected, under a covered
+        route, under ``visible(False)`` nor in a closed ``Collapsible``), laid
+        out, inside every ancestor's clip and the viewport, and not covered by
+        anything on top. **Says nothing about opacity**: a widget under
+        ``opacity(0)``, or under a ``visible()`` still fading out, reports
+        ``True``.
 
         Computed on access, not captured at query time; see the class docstring.
         """

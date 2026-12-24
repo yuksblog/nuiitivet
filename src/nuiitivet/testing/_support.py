@@ -749,8 +749,9 @@ class _HarnessBase:
             key: The ``key`` the widget was constructed with.
             label: A visible label, text or title the widget carries.
             include_hidden: Also match widgets that are mounted but not on
-                screen: on a ``Deck`` page that is not selected, or under a
-                covered route. Their nodes report ``is_reachable == False``.
+                screen: on a ``Deck`` page that is not selected, under a
+                covered route, under ``visible(False)`` or in a closed
+                ``Collapsible``. Their nodes report ``is_reachable == False``.
         """
         self._require_open()
         _require_one_identifier(key, label)
@@ -761,8 +762,8 @@ class _HarnessBase:
             if not include_hidden and find_targets(root, key=key, label=label, include_hidden=True):
                 raise TargetNotFoundError(
                     f"no widget on screen matched {query}. A widget on a Deck page that "
-                    "is not selected, or under a covered route, does: show its page, or "
-                    "pass include_hidden=True to reach it."
+                    "is not selected, under a covered route, under visible(False) or in a "
+                    "closed Collapsible does: show it, or pass include_hidden=True to reach it."
                 )
             available = _available_identities(root, include_hidden=include_hidden)
             listed = ", ".join(available[:_MAX_REPORTED_IDENTITIES]) or "(nothing identifiable)"
@@ -834,12 +835,13 @@ class _HarnessBase:
     def tree(self) -> dict:
         """The tree as a dict, for ``print(app.tree())`` when a test fails.
 
-        Debug output, not an assertion source: asserting into it by index breaks
-        when the tree is restructured without any behaviour changing, which is
-        what the three query verbs exist to avoid.
+        Every mounted widget, a page that is not shown included. Debug output,
+        not an assertion source: asserting into it by index breaks when the
+        tree is restructured without any behaviour changing, which is what the
+        three query verbs exist to avoid.
         """
         self._require_open()
-        return describe_tree(self._query_root)
+        return describe_tree(self._query_root, include_hidden=True)
 
     def _ambiguous_message(self, query: str, matches: List[Any]) -> str:
         parts: List[str] = []

@@ -166,9 +166,12 @@ def build_server() -> "FastMCP":
         """Return the running app's widget tree as compact JSON.
 
         The default for reading what is on screen and for resolving `click` / `type`
-        targets. ``rect`` is ``[x, y, w, h]`` as laid out: inside a scrolled region it
-        does not subtract the scroll offset, so it is not where the widget is painted --
-        target by ``key`` / ``label`` there, never by ``rect``. ``state`` is what the
+        targets. It lists the widgets `click` searches: a ``Deck`` page that is not
+        selected, a screen under the top one, what ``visible(False)`` hides and what a
+        closed ``Collapsible`` holds are left out. ``rect`` is
+        ``[x, y, w, h]`` as laid out: inside a scrolled region it does not subtract the
+        scroll offset, so it is not where the widget is painted -- target by ``key`` /
+        ``label`` there, never by ``rect``. ``state`` is what the
         widget publishes: ``disabled`` / ``focused`` / ``selected`` appear only when
         true, ``value`` whenever the widget has one (a tri-state checkbox reports
         ``null``, a range slider a ``[start, end]`` pair).
@@ -186,8 +189,9 @@ def build_server() -> "FastMCP":
         Call it when the tree looks wrong and you need to know whether the state is
         wrong too: the value updated but the UI did not, or the reverse. Same nested
         shape as `describe_tree`, pruned to the nodes that hold state, so the two join
-        node for node. Names are the widget's own attributes (``_state_internal``), so
-        they differ per widget; a computed value is ``{"value", "kind": "computed"}``.
+        node for node; it also covers the hidden widgets `describe_tree` leaves out.
+        Names are the widget's own attributes (``_state_internal``), so they differ
+        per widget; a computed value is ``{"value", "kind": "computed"}``.
         Animation state is omitted unless ``include_animations=True`` -- pass it when
         the animation itself is the bug.
         """
@@ -424,9 +428,10 @@ def build_server() -> "FastMCP":
 
         Target it by ``key`` or ``label`` (its visible label, text or title), found
         with `describe_tree`; ``x`` / ``y`` root coordinates are the fallback. Only
-        widgets on screen match: a ``Deck`` page that is not selected and a screen under
-        the top one are skipped. A target scrolled out of view or covered fails with "not
-        visible", one only on a hidden page with "not on screen", instead of landing
+        widgets on screen match: a ``Deck`` page that is not selected, a screen under the
+        top one, what ``visible(False)`` hides and what a closed ``Collapsible`` holds are
+        skipped. A target scrolled out of view or covered fails with "not visible", one
+        only among those hidden widgets with "not on screen", instead of landing
         elsewhere.
         """
         return _client().click(key=key, label=label, x=x, y=y, window=window)

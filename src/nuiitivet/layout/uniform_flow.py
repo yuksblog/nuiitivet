@@ -9,6 +9,7 @@ from typing import List, Optional, Sequence, Tuple, Union
 
 from ..widgeting.widget import Widget
 from ..rendering.sizing import SizingLike
+from .alignment import normalize_alignment
 from .gap import normalize_gap
 from .layout_utils import expand_layout_children, layout_child_if_needed, paint_laid_out_children
 from .metrics import align_offset, compute_prefix_offsets
@@ -64,10 +65,11 @@ class UniformFlow(Widget):
                 'end'.
             run_alignment: Vertical alignment of the grid: 'start', 'center' or
                 'end'.
-            item_alignment: Where a child sits in its cell: one value for both
-                axes, or a ``(horizontal, vertical)`` pair of 'start', 'center'
-                or 'end'. A child fills its cell on an axis by its own
-                ``width`` / ``height`` of ``"wt"``.
+            item_alignment: Where a child sits in its cell: a nine-point name
+                such as "center-left", one of 'start', 'center' or 'end' for
+                both axes, or a ``(horizontal, vertical)`` pair of them. A
+                child fills its cell on an axis by its own ``width`` /
+                ``height`` of ``"wt"``.
             width: UniformFlow width.
             height: UniformFlow height.
             key: Stable widget identity for dev-bridge targeting and hot reload.
@@ -84,7 +86,7 @@ class UniformFlow(Widget):
         self.cross_gap = normalize_gap(cross_gap)
         self.main_alignment = main_alignment or "start"
         self.run_alignment = run_alignment or "start"
-        self.item_alignment = self._normalize_align_pair(item_alignment)
+        self.item_alignment = normalize_alignment(item_alignment, default=("start", "start"))
         self._row_tracks: List[Tuple[float, float]] = []
         self._column_tracks: List[Tuple[float, float]] = []
         self._lazy: Optional[LazyItems] = None
@@ -142,10 +144,11 @@ class UniformFlow(Widget):
                 'end'.
             run_alignment: Vertical alignment of the grid: 'start', 'center' or
                 'end'.
-            item_alignment: Where a child sits in its cell: one value for both
-                axes, or a ``(horizontal, vertical)`` pair of 'start', 'center'
-                or 'end'. A child fills its cell on an axis by its own
-                ``width`` / ``height`` of ``"wt"``.
+            item_alignment: Where a child sits in its cell: a nine-point name
+                such as "center-left", one of 'start', 'center' or 'end' for
+                both axes, or a ``(horizontal, vertical)`` pair of them. A
+                child fills its cell on an axis by its own ``width`` /
+                ``height`` of ``"wt"``.
             width: UniformFlow width.
             height: UniformFlow height.
             key: Stable widget identity for dev-bridge targeting and hot reload.
@@ -214,10 +217,11 @@ class UniformFlow(Widget):
             main_gap: Space between columns, in pixels.
             cross_gap: Space between rows, in pixels.
             padding: Padding around the content.
-            item_alignment: Where a child sits in its cell: one value for both
-                axes, or a ``(horizontal, vertical)`` pair of 'start', 'center'
-                or 'end'. A child fills its cell on an axis by its own
-                ``width`` / ``height`` of ``"wt"``.
+            item_alignment: Where a child sits in its cell: a nine-point name
+                such as "center-left", one of 'start', 'center' or 'end' for
+                both axes, or a ``(horizontal, vertical)`` pair of them. A
+                child fills its cell on an axis by its own ``width`` /
+                ``height`` of ``"wt"``.
             width: UniformFlow width.
             height: UniformFlow height.
             key: Stable widget identity for dev-bridge targeting and hot reload.
@@ -255,14 +259,6 @@ class UniformFlow(Widget):
             return None
         iv = int(value)
         return iv if iv > 0 else None
-
-    @staticmethod
-    def _normalize_align_pair(value: AlignValue) -> Tuple[str, str]:
-        if isinstance(value, (tuple, list)) and len(value) == 2:
-            return (str(value[0]), str(value[1]))
-        if isinstance(value, str):
-            return (value, value)
-        return ("start", "start")
 
     def preferred_size(self, max_width: Optional[int] = None, max_height: Optional[int] = None) -> Tuple[int, int]:
         if self._lazy is not None:

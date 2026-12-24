@@ -129,12 +129,12 @@ def _clean_state(monkeypatch: pytest.MonkeyPatch) -> Any:
 
 
 def _markers(app: _App) -> list[Any]:
-    reg = ao._registries.get(id(app))
+    reg = ao._registries.get(app)
     return list(reg.markers) if reg else []
 
 
 def _captions(app: _App) -> list[Optional[str]]:
-    reg = ao._registries.get(id(app))
+    reg = ao._registries.get(app)
     return [c.text for c in reg.captions] if reg else []
 
 

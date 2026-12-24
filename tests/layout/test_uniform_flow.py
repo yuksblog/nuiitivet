@@ -81,6 +81,15 @@ def test_item_alignment_positions_an_auto_child_in_its_cell():
     assert children[1].last_rect == (180, 0, 20, 30)
 
 
+def test_item_alignment_takes_a_nine_point_name():
+    children = [DummyWidget(20, 10), DummyWidget(20, 30)]
+    layout = UniformFlow(children, columns=2, item_alignment="center-right")
+    layout.layout(200, 100)
+    layout.paint(None, 0, 0, 200, 100)
+    assert layout.item_alignment == ("end", "center")
+    assert children[0].last_rect == (80, 10, 20, 10)
+
+
 def test_weight_child_fills_its_cell_whatever_the_alignment():
     children = [DummyWidget(20, 10, width="wt", height="wt"), DummyWidget(20, 30)]
     layout = UniformFlow(children, columns=2, item_alignment="center")

@@ -29,6 +29,7 @@ The concept pages, whose diagrams need not draw a module homed on them:
 | `backends/pyglet/accessibility_macos.py` | ACCESSIBILITY |
 | `backends/pyglet/accessibility_windows.py` | ACCESSIBILITY |
 | `backends/pyglet/event_loop.py` | RENDERING_PIPELINE |
+| `backends/pyglet/file_drop_macos.py` | - |
 | `backends/pyglet/first_mouse_macos.py` | - |
 | `backends/pyglet/gpu_frame.py` | RENDERING_PIPELINE |
 | `backends/pyglet/ime/linux.py` | TEXT_EDITING |

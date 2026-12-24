@@ -11,6 +11,7 @@ are purged on paint.
 
 from __future__ import annotations
 
+import gc
 from typing import Any, Callable, Optional
 
 import pytest
@@ -71,7 +72,7 @@ def _clean_state(monkeypatch: pytest.MonkeyPatch) -> Any:
 
 
 def _reg(app: _App) -> ao._Registry:
-    return ao._registries[id(app)]
+    return ao._registries[app]
 
 
 # --- Gating -----------------------------------------------------------------
@@ -81,21 +82,21 @@ def test_no_op_without_dev_session() -> None:
     set_dev_session(None)
     app = _App()
     ao.record_click(app, 10, 20, target="submit")
-    assert id(app) not in ao._registries
+    assert app not in ao._registries
     assert app.invalidated == 0
 
 
 def test_no_op_without_window() -> None:
     app = _App(window=False)
     ao.record_click(app, 10, 20, target="submit")
-    assert id(app) not in ao._registries
+    assert app not in ao._registries
 
 
 def test_env_var_disables(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("NUIITIVET_DEV_ACTION_OVERLAY", "0")
     app = _App()
     ao.record_key(app, "Enter", 0)
-    assert id(app) not in ao._registries
+    assert app not in ao._registries
 
 
 # --- Recording --------------------------------------------------------------
@@ -282,8 +283,31 @@ def test_reset_clears_registry(_clean_state: _FakeClock) -> None:
     app = _App()
     ao.record_click(app, 1, 1, target="a")
     ao.reset(app)
-    assert id(app) not in ao._registries
+    assert app not in ao._registries
     assert len(_clean_state.unscheduled) == 1
+
+
+def test_a_window_that_is_gone_leaves_no_markers_for_one_that_reuses_its_id(_clean_state: _FakeClock) -> None:
+    closed = _App()
+    ao.record_click(closed, 1, 1, target="old")
+    del closed
+    gc.collect()
+
+    # Nothing is left for a later window to find, whatever id it is given.
+    assert len(ao._registries) == 0
+    assert _App() not in ao._registries
+
+
+def test_the_pump_stops_once_its_window_is_gone(_clean_state: _FakeClock) -> None:
+    app = _App()
+    ao.record_click(app, 1, 1, target="a")
+    tick = _clean_state.scheduled[0]
+    del app
+    gc.collect()
+
+    tick(0.05)
+
+    assert _clean_state.unscheduled == [tick]
 
 
 # --- Integration with the action verbs & perception -------------------------

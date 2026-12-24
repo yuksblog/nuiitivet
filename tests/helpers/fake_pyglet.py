@@ -70,6 +70,7 @@ def fake_realize(monkeypatch: pytest.MonkeyPatch) -> Realize:
     monkeypatch.setattr(pyglet.window, "Window", FakePygletWindow)
     monkeypatch.setattr(runner, "_install_ime_patch", lambda window, win: None)
     monkeypatch.setattr(runner, "_install_text_command_patch", lambda: None)
+    monkeypatch.setattr(runner, "_install_file_drop_patch", lambda: None)
     monkeypatch.setattr(runner, "_install_first_mouse_patch", lambda window, win: None)
     monkeypatch.setattr(runner, "_install_accessibility", lambda window, win: None)
     monkeypatch.setattr(runner, "_discard_ime_conversation", lambda window: None)

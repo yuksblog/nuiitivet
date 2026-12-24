@@ -67,18 +67,19 @@ cannot — so `get()` refuses and lists the matches. The dev bridge takes the
 first match silently instead. A `key` unique enough for `get()` behaves
 identically in both.
 
-**A query skips a page that is not shown.** It reaches only the selected page
-of a `Deck` and the top screen of a `Navigator`. A label on two pages names the
-one shown. A widget on a hidden page fails `get()`, and the message says where
-it is. Pass `include_hidden=True` to reach it:
+**A query skips what is not shown.** It reaches only the selected page of a
+`Deck` and the top screen of a `Navigator`, and nothing that `visible(False)`
+hides or a closed `Collapsible` holds. A label on two pages names the one
+shown. A hidden widget fails `get()`, and the message says where it is. Pass
+`include_hidden=True` to reach it:
 
 ```python
 node = app.get(key="go", include_hidden=True)
 assert node.is_reachable is False
 ```
 
-`app.click(key="go")` raises `TargetNotVisibleError`. Show its page first:
-select its `Deck` page, or pop the screens above it.
+`app.click(key="go")` raises `TargetNotVisibleError`. Show it first: select
+its `Deck` page, pop the screens above it, or set the `State` that shows it.
 
 `tree()` is debug output. Asserting into it by index gives you a test that
 breaks when the tree is restructured and nothing about the behaviour changed;
@@ -91,15 +92,14 @@ that is what the three query verbs are for.
 | `.text` | the display string, normalized |
 | `.key` | the stable identity |
 | `.rect` | the layout rect. Available, deliberately not the front door |
-| `.is_reachable` | on a shown page, laid out, inside its clip and viewport, not covered |
+| `.is_reachable` | shown, laid out, inside its clip and viewport, not covered |
 | `.widget` | the raw widget — the marked escape hatch |
 
 `is_reachable` is the question `query(...) is not None` cannot answer: a node
 can be in the tree and scrolled below the fold, clipped by an ancestor, or
 covered by an overlay, and presence still says yes. It **says nothing about
-opacity** — a `visible(False)` widget is still laid out at full size and
-merely faded, so it reports `True`. Assert on the `State` driving `visible()`
-for that.
+opacity**: a widget under `opacity(0)`, or under a `visible()` still fading
+out, reports `True`.
 
 ### Re-query after an action
 

@@ -95,11 +95,13 @@ run it top to bottom. What each tool returns is in its own description.
 Read these tools' output as *what was recorded or built*, not as *what
 happened or is on screen*:
 
-- **`describe_tree` is structure, not rendering or visibility.** Inactive `Deck`
-  pages, overlays, and z-order are all listed as-is, so the tree alone can't say
-  which one is on screen. Decide the visible page from `describe_state` — a
-  `Deck`'s selected index shows up there, joined against the child order in the
-  tree.
+- **`describe_tree` leaves out what is hidden, not what is covered.** A `Deck`
+  page that is not selected, a screen under the top one, what
+  `nv.visible(False)` hides and what a closed `nv.Collapsible` holds are left
+  out. A widget covered by an overlay, scrolled out of view or under
+  `nv.opacity(0)` is still listed, so the tree alone can't say whether the
+  human sees it. A hidden widget's values are in `describe_state`, which covers
+  every mounted widget.
 - **`focused` sits on the node that actually holds the focus, which may be a
   child.** `nv.TextField` delegates to the `EditableText` inside it, so the flag
   lands there and not on the `TextField` you targeted. Search the subtree for
@@ -149,8 +151,9 @@ out of its region. Keep the target, call `scroll_into_view` on it, and retry
 the action.
 
 A "not on screen" error means the widget sits on a `Deck` page that is not
-selected, or on a screen under the top one. `scroll_into_view` cannot reach
-it. `click` the tab or the back button that shows its page, then retry.
+selected, on a screen under the top one, under `nv.visible(False)` or in a
+closed `nv.Collapsible`. `scroll_into_view` cannot reach it. `click` what shows
+it -- the tab, the back button, the toggle that opens it -- then retry.
 
 ### Explore a list
 

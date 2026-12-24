@@ -54,9 +54,9 @@ flowchart LR
   `dev/`.
 - `dev/client.py`, with all it imports, loads no third-party package.
 - The interaction core reaches a widget's hooks by name, never through the
-  widget's class: `focus_traversal_children()`, `visual_offset()`,
-  `visual_clip_rect()`, `is_visually_empty()`, `scroll_metrics()` and
-  `scroll_rect_into_view()`.
+  widget's class: `focus_traversal_children()`, `_shown_children()`,
+  `visual_offset()`, `visual_clip_rect()`, `is_visually_empty()`,
+  `scroll_metrics()` and `scroll_rect_into_view()`.
 - A verb dispatches its input through the window's `_dispatch_*` methods,
   never through the backend's input handlers.
 - A verb that dispatches input refuses a window a modal child blocks.
@@ -64,6 +64,7 @@ flowchart LR
   widget.
 - Every verb settles the tree before it returns.
 - The action overlay keeps its markers outside the widget tree.
+- The action overlay holds a window only weakly.
 - The interaction core and the action overlay reach the window's
   `_modal_blocked()`, `_modal_child()`, `_finish_layout()`, `_focused_node`,
   `_focused_target` and `_window` by name.
