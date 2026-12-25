@@ -325,11 +325,11 @@ class _HarnessBase:
         that raised into a containment before the harness was finished building
         is exactly the failure an author would never think to look for.
 
-        ``"off"`` installs nothing at all, so a test that opted out pays no
-        branch and the framework's own containment tests see the production
-        behaviour they are asserting on.
+        ``"off"`` queues nothing. Inside a test the plugin checks, it excuses
+        what it sees from that test-wide check; otherwise it installs nothing,
+        so the framework's own containment tests see production's empty set.
         """
-        from ._contained import install_sink, resolve_level
+        from ._contained import install_sink, resolve_level, plugin_listens
 
         resolved = resolve_level(
             level if level is not None else _callback_errors,
@@ -337,10 +337,12 @@ class _HarnessBase:
         )
         self._callback_errors_level = resolved
         if resolved == "off":
-            self._error_sink = None
             self._tasks.claims_failures = False
-            return
-        self._error_sink = self._record_contained_error
+            if not plugin_listens():
+                return
+            self._error_sink = self._excuse_contained_error
+        else:
+            self._error_sink = self._record_contained_error
         install_sink(self._error_sink)
 
     def _record_contained_error(self, error: ContainedError) -> None:
@@ -355,6 +357,12 @@ class _HarnessBase:
 
         if claim(error):
             self._tasks.record_error(error.exc, owner=error.owner, site=error.site)
+
+    def _excuse_contained_error(self, error: ContainedError) -> None:
+        """The sink at ``callback_errors="off"``: pass the failure over in the plugin's test-wide check."""
+        from ._contained import excuse
+
+        excuse(error)
 
     def _stop_observing(self) -> None:
         """Drop the task observer and the error sink. Safe to call twice.

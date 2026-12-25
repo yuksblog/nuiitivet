@@ -66,6 +66,7 @@ def test_a_widget_already_mounted_is_not_given_to_the_listener_again() -> None:
     assert seen == []
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_a_listener_that_raises_does_not_stop_the_mount() -> None:
     log: List[str] = []
     widget = _Logging("widget", log)

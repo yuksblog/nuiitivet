@@ -156,6 +156,7 @@ def test_a_publish_from_a_subscriber_reaches_every_subscriber_in_the_same_order(
     assert not echoing.is_disposed
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_a_subscriber_that_raises_does_not_stop_the_others(caplog: pytest.LogCaptureFixture) -> None:
     _clear_log_once_keys_for_tests()
     topic: Topic[int] = Topic()

@@ -1,3 +1,5 @@
+import pytest
+
 from nuiitivet.layout.for_each import ForEach
 from nuiitivet.widgeting.widget import Widget
 from nuiitivet.observable import State
@@ -97,6 +99,7 @@ def test_count_change_with_reused_value_rebuilds_when_mounted():
     assert _child_tags(fe) == [42]
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_builder_invalid_entries_fallback_to_spacer():
     items = [1, 2, 3, 4]
 

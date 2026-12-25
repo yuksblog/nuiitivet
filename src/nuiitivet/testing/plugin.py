@@ -1,24 +1,11 @@
-"""The nuiitivet pytest plugin: per-test isolation and deterministic timers.
+"""The nuiitivet pytest plugin: its fixtures and its ``nuiitivet`` marker.
 
-Registered via the ``pytest11`` entry point, so it is active on install with
-no ``conftest.py`` boilerplate. Around every test it installs a
-:class:`~nuiitivet.testing.clock.HarnessClock` and resets the framework's
-process-global state, so a test is not affected by — and does not affect —
-anything outside itself.
-
-Per-test configuration goes through one marker::
-
-    @pytest.mark.nuiitivet(clock="real")    # keep the real clock
-    @pytest.mark.nuiitivet(clock="strict")  # fail on armed-but-never-fired
-    @pytest.mark.nuiitivet(isolate=False)   # skip the process-global resets
-
-Stacked ``nuiitivet`` markers merge their keyword arguments, nearest wins per
-key. Suite-wide defaults live in ``[tool.nuiitivet.testing]`` in
-``pyproject.toml``; the marker overrides them per test.
-
-Bare ``async def`` tests run on an event loop the plugin creates, so neither
-``pytest-asyncio`` nor ``anyio`` is required. When one of those plugins is
-installed *and* the test carries its marker, the plugin stands aside.
+Registered through the ``pytest11`` entry point, so it runs on install with no
+``conftest.py``. Around every test it installs a
+:class:`~nuiitivet.testing.HarnessClock`, resets the framework's module-level
+state, and fails the test on a callback error the framework contained.
+``@pytest.mark.nuiitivet(...)`` changes that for one test, ``pytestmark`` for a
+file, and ``[tool.nuiitivet.testing]`` in ``pyproject.toml`` for the suite.
 """
 
 from __future__ import annotations
@@ -50,9 +37,18 @@ import tomllib
 
 from nuiitivet.common.contained import mark_boundary
 from nuiitivet.testing import _support
-from nuiitivet.testing._contained import CALLBACK_ERROR_LEVELS
+from nuiitivet.common.contained import ContainedError
+from nuiitivet.testing._contained import (
+    CALLBACK_ERROR_LEVELS,
+    TestSink,
+    install_sink,
+    remove_sink,
+    report_at_teardown,
+)
+from nuiitivet.testing._contained import resolve_level as resolve_callback_errors
 from nuiitivet.testing._leaks import LEAK_CHECK_LEVELS, track_subscriptions
 from nuiitivet.testing.clock import HarnessClock, NuiitivetClockWarning, PendingCallback
+from nuiitivet.testing.errors import NuiitivetHarnessWarning, NuiitivetPendingWorkWarning
 
 if TYPE_CHECKING:
     from nuiitivet.remote.function import RemoteFunction
@@ -363,10 +359,6 @@ def _format_leftover(leftover: List[PendingCallback]) -> str:
     return "\n".join(lines)
 
 
-class NuiitivetHarnessWarning(Warning):
-    """A test ended with a harness it constructed still open."""
-
-
 def _close_leaked_harnesses(item: pytest.Item) -> None:
     """Close any harness the test constructed bare and never closed.
 
@@ -394,12 +386,46 @@ def _close_leaked_harnesses(item: pytest.Item) -> None:
     )
 
 
+class _CallbackErrorCheck:
+    """The test-wide check that a callback the framework contained fails the test.
+
+    A harness reports what it sees at its actions and its close. This catches
+    the rest: a subscriber, a ``Computed`` or a ``ViewModel`` that raised in a
+    test with no ``mount()`` and no ``AppHarness``, or outside their lifetime.
+    """
+
+    def __init__(self, level: Optional[str]) -> None:
+        self._level = resolve_callback_errors(level, source="@pytest.mark.nuiitivet(callback_errors=...)")
+        self._sink: Optional[TestSink] = None
+        self._unhandled: List[ContainedError] = []
+
+    def start(self) -> None:
+        """Listen from here on. After the resets, which drop every sink."""
+        if self._level == "off":
+            return
+        self._sink = TestSink()
+        install_sink(self._sink)
+
+    def stop(self) -> None:
+        """Stop listening, once every harness of the test has closed and claimed its own."""
+        if self._sink is None:
+            return
+        remove_sink(self._sink)
+        self._unhandled = self._sink.unhandled()
+        self._sink = None
+
+    def report(self) -> None:
+        """Raise the first failure, or warn: after the test's state is put back."""
+        report_at_teardown(self._unhandled, level=self._level, demote=_support._test_already_failed())
+
+
 @pytest.fixture(autouse=True)
 def _nuiitivet_test_env(request: pytest.FixtureRequest) -> Iterator[Optional[HarnessClock]]:
     """Install the harness clock and reset process-global state per test."""
     cfg = _item_config(request.node)
     clock_mode = cfg.get("clock", "harness")
     isolate = cfg.get("isolate", True)
+    callback_errors = _CallbackErrorCheck(cfg.get("callback_errors"))
 
     # First, before this test's harnesses listen: work of an earlier test reports to none of them.
     mark_boundary()
@@ -410,17 +436,22 @@ def _nuiitivet_test_env(request: pytest.FixtureRequest) -> Iterator[Optional[Har
     _support._set_test_failed(False)
 
     if not isolate and clock_mode == "real":
+        callback_errors.start()
         try:
             try:
                 yield None  # fully opted out
             finally:
-                # Opting out keeps the globals and the clock, not a harness the test left mounted.
-                _close_leaked_harnesses(request.node)
+                try:
+                    # Opting out keeps the globals and the clock, not a harness the test left mounted.
+                    _close_leaked_harnesses(request.node)
+                finally:
+                    callback_errors.stop()
         finally:
             _support._set_clock_opted_out(False)
             _support._set_wait_timeout(None)
             _support._set_leak_check(None)
             _support._set_callback_errors(None)
+            callback_errors.report()
         return
 
     _refuse_thread_parallel()
@@ -441,7 +472,9 @@ def _nuiitivet_test_env(request: pytest.FixtureRequest) -> Iterator[Optional[Har
     saved_registries = _save_registries() if isolate else None
     if isolate:
         _clear_mutable_globals()
+    callback_errors.start()
 
+    strict_failure: Optional[str] = None
     try:
         # Around the *whole* test, not around each harness: a widget subscribes in
         # its constructor -- Toggleable.__init__ is the in-tree example -- which
@@ -462,38 +495,52 @@ def _nuiitivet_test_env(request: pytest.FixtureRequest) -> Iterator[Optional[Har
                 # fixture-owned harnesses closed before this point are inside it
                 # already: their finalizers run while this generator is still
                 # suspended at the yield.
-                _close_leaked_harnesses(request.node)
+                try:
+                    _close_leaked_harnesses(request.node)
+                finally:
+                    callback_errors.stop()
     finally:
-        _support._set_clock_opted_out(False)
-        _support._set_wait_timeout(None)
-        _support._set_leak_check(None)
-        _support._set_callback_errors(None)
-        if isolate and saved is not None:
-            _clear_mutable_globals()
-            if saved_registries is not None:
-                _restore_registries(saved_registries)
-            _restore_rebindable_globals(saved)
-        if harness is not None:
-            set_clock(previous)
-            leftover = harness.cancel_all()
-            if clock_mode == "strict" and leftover:
-                pytest.fail(
-                    "clock=\"strict\": callbacks were armed and never fired "
-                    "(explicit unschedule exempts them):\n" + _format_leftover(leftover),
-                    pytrace=False,
-                )
-            else:
-                due = [cb for cb in leftover if cb.due]
-                if due:
-                    warnings.warn(
-                        "test ended with clock callbacks due and unpumped — a "
-                        "timed effect may have been asserted absent without "
-                        "elapsing:\n" + _format_leftover(due),
-                        NuiitivetClockWarning,
-                        stacklevel=2,
+        try:
+            _support._set_clock_opted_out(False)
+            _support._set_wait_timeout(None)
+            _support._set_leak_check(None)
+            _support._set_callback_errors(None)
+            if isolate and saved is not None:
+                _clear_mutable_globals()
+                if saved_registries is not None:
+                    _restore_registries(saved_registries)
+                _restore_rebindable_globals(saved)
+            if harness is not None:
+                set_clock(previous)
+                leftover = harness.cancel_all()
+                if clock_mode == "strict" and leftover:
+                    strict_failure = (
+                        "clock=\"strict\": callbacks were armed and never fired "
+                        "(explicit unschedule exempts them):\n" + _format_leftover(leftover)
                     )
-        else:
-            _cancel_all_on(get_clock())
+                else:
+                    due = [cb for cb in leftover if cb.due]
+                    if due:
+                        warnings.warn(
+                            "test ended with clock callbacks due and unpumped, so a "
+                            "timed effect may have been asserted absent without "
+                            "firing:\n" + _format_leftover(due) + "\n"
+                            "Fire them before the assertion: nuiitivet_clock.pump() "
+                            "once the delay has passed, settle() on a harness for a "
+                            "worker thread's write, or 'await app.wait_for(...)'. "
+                            'Mark the test clock="strict" to fail it instead.',
+                            NuiitivetClockWarning,
+                            stacklevel=2,
+                        )
+            else:
+                _cancel_all_on(get_clock())
+        finally:
+            # Last, once the test's state is put back, and even when putting it back raised.
+            try:
+                callback_errors.report()
+            finally:
+                if strict_failure is not None:
+                    pytest.fail(strict_failure, pytrace=False)
 
 
 # -- the async test runner -------------------------------------------------
@@ -536,10 +583,6 @@ def _run_on_fresh_loop(coro: Coroutine[Any, Any, object]) -> None:
         loop.close()
 
 
-class NuiitivetPendingWorkWarning(Warning):
-    """A test ended with async work it started and never waited for."""
-
-
 def _warn_unobserved_tasks() -> None:
     """Report async work the test started and never awaited.
 
@@ -575,11 +618,16 @@ def _cancel_leftover_tasks(loop: asyncio.AbstractEventLoop) -> None:
 
 @pytest.fixture
 def nuiitivet_clock(_nuiitivet_test_env: Optional[HarnessClock]) -> HarnessClock:
-    """The :class:`HarnessClock` installed for this test, typed — no cast."""
+    """The :class:`~nuiitivet.testing.HarnessClock` the plugin installed for this test.
+
+    Fails the test under ``@pytest.mark.nuiitivet(clock="real")``, which installs none.
+    """
     if _nuiitivet_test_env is None:
         pytest.fail(
             'nuiitivet_clock requires the harness clock, but this test opted '
-            'out with @pytest.mark.nuiitivet(clock="real")',
+            'out with @pytest.mark.nuiitivet(clock="real"). Drop the marker to '
+            "pump the harness clock, or read the installed clock with "
+            "nv.Clocks.get().",
             pytrace=False,
         )
     return _nuiitivet_test_env
@@ -595,9 +643,9 @@ def nuiitivet_clock(_nuiitivet_test_env: Optional[HarnessClock]) -> HarnessClock
 
 @pytest.fixture
 def nuiitivet_app() -> Iterator[Any]:
-    """Construct :class:`~nuiitivet.testing.AppHarness` instances for this test.
+    """Build :class:`~nuiitivet.testing.AppHarness` instances that close when the test ends, failed or not.
 
-    ``size`` is required; there is no default::
+    The factory takes what ``AppHarness`` takes. ``size`` is required::
 
         def test_counter(nuiitivet_app):
             screen = CounterScreen()
@@ -623,9 +671,9 @@ def nuiitivet_app() -> Iterator[Any]:
 
 @pytest.fixture
 def nuiitivet_mount() -> Iterator[Any]:
-    """Construct :func:`~nuiitivet.testing.mount` hosts for this test.
+    """Build :func:`~nuiitivet.testing.mount` hosts that close when the test ends, failed or not.
 
-    The same shape as ``nuiitivet_app``, one level down::
+    The factory takes what ``mount()`` takes::
 
         def test_card(nuiitivet_mount):
             card = Card(title="hello")

@@ -48,7 +48,9 @@ Cut on sight:
 - doctrine ("a widget's value type follows its primary input mechanism")
 - why a parameter exists at all
 - a table of a function's parameters, or a section walking its signature;
-  the API reference lists them
+  the API reference lists them. Where no reference renders a setting (a
+  pytest marker's arguments, a `pyproject.toml` key), the page's chooser
+  lists every value once: it is the reference
 - instructions to the coding agent; `skills/` carries those
 
 **Keep the symptom where a rationale would have gone.** "The field ends up
@@ -86,6 +88,8 @@ axis, no two overlap, and a line or a table picks among them (`@nv.worker`
 or `@nv.server`). A sequence's
 headings are numbered and a set's are not; a level with one step takes no
 number. A set whose choices are a few lines each is tabs, not headings.
+Where every choice also applies at more than one scope (one test, a file,
+the suite), the scope is one section after the set, not a choice in it.
 
 **A heading of a sequence names one action, and its section carries that
 action alone.** An action is one thing the reader sets out to do, not one
@@ -104,12 +108,14 @@ the names as written in code** (`## popup`), and each heading below names one
 aspect ("Placement", "Let input through").
 
 **A feature the framework runs on its own has two parts, in this order: what
-the reader gets with no code, then what they change.** The first part is a
+the reader gets with no code, then what they do or change.** The first part is a
 table of what each widget yields ("a checkbox: its role and its state, no
 words"); it tells the reader whether they need the second part at all. The
 parts are a set, unnumbered: a reader with nothing to fix stops after the
 first. A section of the second part opens with what is seen or heard without
-the fix, even where its row of the table says it, then gives the fix.
+the fix, even where its row of the table says it, then gives the fix. A
+default that waits for the reader to act, such as a timer the test fires, is
+such a section: what is seen without the action, then the action.
 
 **A dictionary closes the page; a model opens its part.** A table that
 enumerates a vocabulary (every gesture) is the page's last section before
@@ -185,7 +191,13 @@ syntax `mkdocs build --strict` does not.
 
 **A sentence names the line the reader writes.** "The import publishes the
 file name" names `publish`; "your logic says what happened" names nothing.
-Everyday words; no word pair coined for the page.
+Everyday words; no word pair coined for the page. A term the reader has not
+met on an earlier page is replaced by what they write or see: not "the
+backend" or "marshal", but "the app's window" or "the write lands on the
+test thread".
+
+**The page describes the framework as it is**: no "used to", "now" or "no
+longer". A change belongs in the release notes.
 
 **Short sentences, one fact each.** "The value must be an `int`", not "It is
 important to note that…". Two facts that would each stand alone, joined by
@@ -228,7 +240,8 @@ name a widget the project does not publish.
 A `mermaid` diagram is not a screenshot. A page about what is heard, not
 seen, takes none. A hub page
 (`docs/guide/concurrency.md`) only routes: its chooser table is the content,
-with no sample and no code.
+with no sample and no code. A hub that is a section's `index.md` lists its
+rows in the section's reading order, and its Next Steps names the first page.
 
 ## Sample Code
 
@@ -247,6 +260,9 @@ Every code example is backed by a complete, runnable sample.
   edit the UI, and confirm the edit lands in `reload_log` or `describe_tree`.
 - A way the sample does not take is backed by a test that runs its snippet
   (`tests/<area>/test_guide_<page>.py`).
+- On a testing page, a snippet that is a test runs as written in
+  `tests/testing/test_guide_<page>.py`, unannotated like an app's suite.
+  mypy does not check its body, so running it is the check.
 
 ## Screenshots (visual guides only)
 

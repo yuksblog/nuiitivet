@@ -323,6 +323,7 @@ class TestThreading:
 
 
 class TestARaisingFunction:
+    @pytest.mark.nuiitivet(callback_errors="off")
     def test_publishes_nothing_and_logs(self, mock_clock, caplog):
         def raises_on_purpose(value, cancel):
             raise RuntimeError("fn is broken")

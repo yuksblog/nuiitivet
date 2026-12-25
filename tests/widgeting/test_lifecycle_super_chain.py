@@ -115,6 +115,7 @@ def test_remount_is_checked_again() -> None:
         widget.mount(app)
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_override_that_raised_before_super_is_not_blamed_on_super() -> None:
     """The real failure is already reported; a second, wrong one would mislead."""
 
@@ -198,6 +199,7 @@ def test_on_unmount_accepts_super_at_either_end(super_first: bool) -> None:
     assert calls == ["override"]
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_unmount_override_that_raised_before_super_is_not_blamed_on_super() -> None:
     class _Raises(Box):
         def on_unmount(self) -> None:

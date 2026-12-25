@@ -84,10 +84,29 @@ class StaleNodeError(RuntimeError):
     """
 
 
+class NuiitivetHarnessWarning(Warning):
+    """A test ended with a harness it built still open; the plugin closed it.
+
+    Build the harness through the ``nuiitivet_app`` or ``nuiitivet_mount``
+    fixture, or in a ``with`` block, so it closes even when the test fails.
+    """
+
+
+class NuiitivetPendingWorkWarning(Warning):
+    """A test ended with async work it started and never waited for.
+
+    Whatever that work would have changed was asserted absent. Add ``await
+    app.idle()`` after the action, or ``await app.wait_for(...)`` when a delay
+    is involved.
+    """
+
+
 __all__ = [
     "ActionNotHandledError",
     "IdleTimeoutError",
     "LayoutNotConvergedError",
+    "NuiitivetHarnessWarning",
+    "NuiitivetPendingWorkWarning",
     "StaleNodeError",
     "SubscriptionLeakError",
     "TargetNotFoundError",

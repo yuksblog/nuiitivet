@@ -11,6 +11,8 @@ focus loss. Work that belongs to leaving the field goes to ``on_focus_change``.
 
 from unittest.mock import MagicMock
 
+import pytest
+
 from nuiitivet.observable import State
 from nuiitivet.widgets.editable_text import EditableText
 from nuiitivet.widgets.interaction import FocusSource
@@ -165,6 +167,7 @@ def test_on_submit_reports_latest_value():
     assert seen == ["x", "xy"]
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_on_submit_exception_is_swallowed():
     def boom(_value: str) -> None:
         raise RuntimeError("nope")

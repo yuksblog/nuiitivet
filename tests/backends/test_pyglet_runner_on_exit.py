@@ -124,6 +124,7 @@ def test_a_loop_that_raises_runs_on_exit_then_releases_the_lock(monkeypatch: pyt
     assert calls == ["on_exit, 1 window(s) open", "lock released"]
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_an_on_exit_that_raises_is_logged_and_the_exit_goes_on(
     actions: List[Action], caplog: pytest.LogCaptureFixture
 ) -> None:

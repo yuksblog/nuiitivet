@@ -229,6 +229,7 @@ nav:
           - Testing a widget: guide/testing/widgets.md
           - Testing a screen: guide/testing/screens.md
           - Testing async flows: guide/testing/async.md
+          - The pytest plugin: guide/testing/plugin.md
           - Testing outside the harness: guide/testing/clock.md
       - Advanced:
           - Interaction Region: guide/advanced/interaction_region.md

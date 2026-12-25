@@ -1,9 +1,9 @@
 # Testing outside the harness
 
-The pytest plugin installs a [`HarnessClock`](index.md#the-harness-clock) around
-every test, and `settle()` / `pump()` are how a test plays the callbacks it
-queued. This page is for the case where the plugin is not in play — a test suite
-that does not use it, or a test whose subject *is* a clock — and you have to
+The pytest plugin installs a [`HarnessClock`](plugin.md#fire-delayed-work) around every test, and
+`settle()` / `pump()` are how a test plays the callbacks it queued. This
+page is for the case where the plugin is not in play — a test suite that
+does not use it, or a test whose subject *is* a clock — and you have to
 control delivery yourself.
 
 The indirection point is `nv.Clocks.set()`, not pyglet: nuiitivet schedules
@@ -87,4 +87,3 @@ Restore the previous clock afterwards, or later tests inherit yours.
 ## Next Steps
 
 - [Testing Overview](index.md)
-- [Thread Safety](../state-management/thread_safety.md)

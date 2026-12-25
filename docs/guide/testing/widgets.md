@@ -30,7 +30,7 @@ The widget is in `samples/testing/widgets.py`. Its tests are
 
 ### 1. Mount the widget and lay it out
 
-Ask for the `nuiitivet_mount` fixture and pass it the widget. Lay it out at a
+Ask for the [`nuiitivet_mount`](../../api/testing.md#nuiitivet.testing.plugin.nuiitivet_mount) fixture and pass it the widget. Lay it out at a
 size, then find the text by its `key`:
 
 ```python
@@ -41,7 +41,6 @@ def test_the_status_follows_the_running_downloads(nuiitivet_mount):
     assert host.get(key="downloads").text == "3 downloading"
 ```
 
-`nuiitivet_mount` is `mount()` from `nuiitivet.testing`, as a fixture.
 [Testing a screen](screens.md#finding-things) covers `get()` and the other queries.
 
 An app that passes a theme to `nv.App` passes the same one to
@@ -62,7 +61,7 @@ the new count:
     assert host.get(key="downloads").text == "No downloads"
 ```
 
-[The harness clock](index.md#the-harness-clock) shows how to fire a `debounce` in the widget.
+[The pytest plugin](plugin.md#a-debounce-or-another-delay) shows how to fire a `debounce` in the widget.
 
 ### 3. Check what the widget asked for
 

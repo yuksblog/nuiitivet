@@ -1,5 +1,7 @@
 """Tests for Widget.on_dispose() callback functionality."""
 
+import pytest
+
 from nuiitivet.widgeting.widget import Widget
 from nuiitivet.layout.container import Container
 
@@ -90,6 +92,7 @@ def test_dispose_callback_not_called_without_unmount():
     assert callback_called == []
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_dispose_callback_exception_does_not_break_unmount():
     """Test that an exception in a dispose callback doesn't prevent other callbacks from running."""
     widget = Container()

@@ -165,6 +165,7 @@ def test_a_menu_bar_entry_writes_in_one_batch() -> None:
     assert two.received == [11]
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_a_feedback_loop_in_on_pop_blocked_is_logged_not_raised_into_the_pop(
     caplog: pytest.LogCaptureFixture,
 ) -> None:

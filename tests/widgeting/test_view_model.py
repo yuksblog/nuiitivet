@@ -587,6 +587,7 @@ def fresh_log() -> Iterator[None]:
     _clear_log_once_keys_for_tests()
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_a_start_that_raises_does_not_stop_the_others(fresh_log: None, caplog: pytest.LogCaptureFixture) -> None:
     ran: List[str] = []
 
@@ -623,6 +624,7 @@ def test_a_start_that_raises_at_the_mount_reports_its_own_error_alone() -> None:
     assert raised.value.__context__ is None
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_a_stop_that_raises_does_not_stop_the_others(fresh_log: None, caplog: pytest.LogCaptureFixture) -> None:
     ran: List[str] = []
 

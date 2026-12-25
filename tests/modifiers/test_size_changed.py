@@ -226,6 +226,7 @@ async def test_async_callback_is_scheduled_as_a_task(nuiitivet_mount) -> None:
 # --- Error containment ------------------------------------------------------
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_a_raising_callback_does_not_break_the_others() -> None:
     seen: list[Size] = []
 

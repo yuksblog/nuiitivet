@@ -2,6 +2,8 @@
 
 from unittest.mock import MagicMock
 
+import pytest
+
 from nuiitivet.modifiers.transform import (
     TransformBox,
     rotate,
@@ -561,6 +563,7 @@ def test_bind_opacity_exception_handling():
     assert box._opacity == 0.5
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_paint_exception_handling():
     """Test paint handles exceptions gracefully."""
     widget = MockWidget()
@@ -578,6 +581,7 @@ def test_paint_exception_handling():
     canvas.restore.assert_called()
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_preferred_size_exception_handling():
     """Test preferred_size handles child exceptions gracefully."""
     # Create a widget that raises on preferred_size
@@ -594,6 +598,7 @@ def test_preferred_size_exception_handling():
     assert isinstance(size, tuple)
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_layout_exception_handling():
     """Test layout handles child exceptions gracefully."""
 

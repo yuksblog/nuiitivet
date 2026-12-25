@@ -65,6 +65,7 @@ sequenceDiagram
     P->>S: saves the hooks, the switches and the registries
     P->>S: clears the containers
     P->>K: starts tracking the subscriptions
+    P->>K: starts recording the contained failures
     T->>P: builds a harness through a fixture
     P->>H: builds the harness
     T->>P: tears down the harness fixtures
@@ -76,8 +77,12 @@ sequenceDiagram
         H->>K: runs the leak check
     end
     P->>K: stops tracking the subscriptions
+    P->>K: stops recording the contained failures
     P->>S: clears the containers
     P->>S: restores the hooks, the switches and the registries
+    opt a contained failure no harness claimed or excused
+        P->>T: fails the test, or warns
+    end
 ```
 
 ### Rules
@@ -103,6 +108,9 @@ sequenceDiagram
 - `testing/plugin.py` starts tracking a test's subscriptions before the
   test's own fixtures run, and stops after every harness of the test has
   run its leak check.
+- `testing/plugin.py` records every failure contained during a test, unless
+  the test sets `callback_errors="off"`, and reports only those no harness
+  claimed or excused, after every harness of the test has closed.
 - A harness lays out the tree, dispatches input to it and finds a widget by
   key or label in it only through the interaction core.
 - No module of `nuiitivet` outside `testing/` imports from `testing/`.

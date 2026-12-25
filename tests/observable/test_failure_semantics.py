@@ -65,6 +65,7 @@ def _boom(value: str) -> str:
 class TestRaisingDerivation:
     """A raising ``fn`` is logged, keeps the previous value, and escapes nowhere."""
 
+    @pytest.mark.nuiitivet(callback_errors="off")
     def test_worker_thread_write_does_not_escape_into_the_clock_callback(
         self, nuiitivet_clock: HarnessClock, caplog: pytest.LogCaptureFixture
     ) -> None:
@@ -88,6 +89,7 @@ class TestRaisingDerivation:
         assert derived.value == "OK", "the previous value must survive a failed recompute"
         assert [r.message for r in _records(caplog, _COMPUTED_LOGGER)] == [_DERIVATION_FAILED]
 
+    @pytest.mark.nuiitivet(callback_errors="off")
     def test_debounce_timer_does_not_escape_into_the_clock_callback(
         self, nuiitivet_clock: HarnessClock, caplog: pytest.LogCaptureFixture
     ) -> None:
@@ -105,6 +107,7 @@ class TestRaisingDerivation:
         assert derived.value == "OK"
         assert [r.message for r in _records(caplog, _COMPUTED_LOGGER)] == [_DERIVATION_FAILED]
 
+    @pytest.mark.nuiitivet(callback_errors="off")
     def test_ui_thread_write_does_not_reach_the_caller(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
@@ -123,6 +126,7 @@ class TestRaisingDerivation:
         assert derived.value == "OK"
         assert [r.message for r in _records(caplog, _COMPUTED_LOGGER)] == [_DERIVATION_FAILED]
 
+    @pytest.mark.nuiitivet(callback_errors="off")
     def test_construction_time_failure_is_logged_not_raised(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
@@ -141,6 +145,7 @@ class TestRaisingDerivation:
         assert derived.value is None, "no previous value to keep"
         assert [r.message for r in _records(caplog, _COMPUTED_LOGGER)] == [_DERIVATION_FAILED]
 
+    @pytest.mark.nuiitivet(callback_errors="off")
     def test_derivation_recovers_once_the_source_is_fixed(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
@@ -164,6 +169,7 @@ class TestRaisingDerivation:
         assert derived.value == "FINE"
         assert seen == ["FINE"], "the failed recompute must not emit a value"
 
+    @pytest.mark.nuiitivet(callback_errors="off")
     def test_combine_compute_is_covered_too(self, caplog: pytest.LogCaptureFixture) -> None:
         """``combine(...).compute(fn)`` is the same ``ComputedState``."""
         left: State[int] = State(1)
@@ -180,6 +186,7 @@ class TestRaisingDerivation:
 class TestRaisingFilterPredicate:
     """``filter``'s ``pred`` runs on the graph's own edge, so it guards itself."""
 
+    @pytest.mark.nuiitivet(callback_errors="off")
     def test_raising_pred_treats_the_value_as_not_passing(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
@@ -193,6 +200,7 @@ class TestRaisingFilterPredicate:
         assert positive.value == 2, "the last value that passed is kept"
         assert [r.message for r in _records(caplog, _FILTERED_LOGGER)] == [_PRED_FAILED]
 
+    @pytest.mark.nuiitivet(callback_errors="off")
     def test_filter_recovers_once_the_source_is_fixed(self) -> None:
         source: State[Optional[int]] = State(2)
         positive = source.filter(lambda n: n > 0, initial=0)  # type: ignore[operator]
@@ -206,6 +214,7 @@ class TestRaisingFilterPredicate:
 class TestRaisingScanFunction:
     """``scan``'s ``fn`` runs on the same edge as ``filter``'s ``pred``, and guards itself."""
 
+    @pytest.mark.nuiitivet(callback_errors="off")
     def test_raising_fn_leaves_the_accumulator_alone(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
@@ -221,6 +230,7 @@ class TestRaisingScanFunction:
         assert total.value == 3, "the accumulator moved on a fold that never completed"
         assert [r.message for r in _records(caplog, _SCANNED_LOGGER)] == [_FOLD_FAILED]
 
+    @pytest.mark.nuiitivet(callback_errors="off")
     def test_scan_recovers_once_the_source_is_fixed(self) -> None:
         source: State[Optional[int]] = State(2)
         total = source.scan(lambda acc, n: acc + n, initial=0)  # type: ignore[operator]
@@ -246,6 +256,7 @@ class _Thrower:
 class TestThrowingSubscriber:
     """One broken subscriber must not silence the ones registered after it."""
 
+    @pytest.mark.nuiitivet(callback_errors="off")
     def test_state_notifies_past_a_thrower(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
@@ -263,6 +274,7 @@ class TestThrowingSubscriber:
         assert seen == [1]
         assert len(_records(caplog, _VALUE_LOGGER)) == 1
 
+    @pytest.mark.nuiitivet(callback_errors="off")
     def test_computed_notifies_past_a_thrower(self, caplog: pytest.LogCaptureFixture) -> None:
         source: State[int] = State(0)
         doubled = source.map(lambda n: n * 2)
@@ -278,6 +290,7 @@ class TestThrowingSubscriber:
         assert thrower.calls == 1
         assert seen == [6]
 
+    @pytest.mark.nuiitivet(callback_errors="off")
     def test_computed_notifies_past_a_thrower_on_the_dispatched_path(
         self, nuiitivet_clock: HarnessClock, caplog: pytest.LogCaptureFixture
     ) -> None:
@@ -300,6 +313,7 @@ class TestThrowingSubscriber:
         assert thrower.calls == 1
         assert seen == [6]
 
+    @pytest.mark.nuiitivet(callback_errors="off")
     def test_wrapper_notifies_past_a_thrower(self, caplog: pytest.LogCaptureFixture) -> None:
         """Covers every operator on the wrapper base: filter, debounce, throttle."""
         source: State[int] = State(0)
@@ -316,6 +330,7 @@ class TestThrowingSubscriber:
         assert thrower.calls == 1
         assert seen == [7]
 
+    @pytest.mark.nuiitivet(callback_errors="off")
     def test_a_throwing_subscriber_does_not_stop_later_emissions(self) -> None:
         source: State[int] = State(0)
         thrower = _Thrower()
