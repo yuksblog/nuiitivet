@@ -88,7 +88,7 @@ class PointerInspector(nv.ComposableWidget):
             cross_alignment="center",
         )
 
-    def _panel(self) -> nv.Container:
+    def _panel(self) -> nv.Widget:
         return nv.Container(
             width=_PANEL_W,
             height=_PANEL_H,

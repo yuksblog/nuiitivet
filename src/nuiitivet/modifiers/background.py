@@ -1,13 +1,15 @@
 from dataclasses import dataclass
+from typing import Any
 from ..widgeting.modifier import ModifierElement
 from ..widgeting.widget import Widget
+from ..observable.protocols import StateBase
 from ..theme.types import ColorSpec
 from ..widgets.box import Box, ModifierBox
 
 
 @dataclass
 class BackgroundModifier(ModifierElement):
-    color: ColorSpec
+    color: ColorSpec | StateBase[Any]
 
     def apply(self, widget: Widget) -> Widget:
         if isinstance(widget, Box):
@@ -22,14 +24,15 @@ class BackgroundModifier(ModifierElement):
         )
 
 
-def background(color: ColorSpec) -> BackgroundModifier:
+def background(color: ColorSpec | StateBase[Any]) -> BackgroundModifier:
     """Fill the widget's box with ``color``.
 
     A ``Box`` takes the colour itself; any other widget is wrapped in a box
     with its sizing.
 
     Args:
-        color: The fill colour, or a theme token that resolves to one.
+        color: The fill colour, or a theme token that resolves to one, or a
+            State of either.
 
     Returns:
         The modifier to apply.

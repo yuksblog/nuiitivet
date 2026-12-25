@@ -1,7 +1,7 @@
 from nuiitivet.widgeting.paint_replay import replay_safe
 import math
 import logging
-from typing import Optional, Tuple, Union
+from typing import Any, Optional, Tuple, Union
 
 from nuiitivet.common.contained import report_contained
 from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
@@ -48,9 +48,9 @@ class Box(CachedPaintMixin, Widget):
         height: SizingLike = None,
         padding: PaddingLike = 0,
         # Visual properties
-        background_color: Optional[ColorSpec] = None,
+        background_color: Optional[ColorSpec] | StateBase[Any] = None,
         border_width: float = 0,
-        border_color: Optional[ColorSpec] = None,
+        border_color: Optional[ColorSpec] | StateBase[Any] = None,
         corner_radius: Union[float, Tuple[float, float, float, float]] = 0,
         shadows: ShadowLike = None,
         # Alignment for the child (if present)

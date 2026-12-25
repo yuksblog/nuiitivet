@@ -10,6 +10,8 @@ Invariants:
    reachable from the root, itself or a subclass.
 6. Importing either root imports no matplotlib; a name the core root binds on
    first access is the same object on the design system root.
+7. A type checker reads every name of either root's ``__all__``: an import binds
+   each, and ``__all__`` is written in forms mypy and pyright read.
 
 Invariant 4 binds application code — ``samples/`` here, and apps in the wild. The
 suite deliberately does not follow it: a test imports from the module that
@@ -24,6 +26,8 @@ from __future__ import annotations
 import ast
 import builtins
 import functools
+import importlib
+import importlib.util
 import inspect
 import pathlib
 import sys
@@ -73,6 +77,84 @@ def test_material_reexports_every_core_symbol() -> None:
     assert missing == [], (
         "Material root must re-export every core symbol; missing: " + ", ".join(missing)
     )
+
+
+def _is_type_checking_block(node: ast.stmt) -> bool:
+    return isinstance(node, ast.If) and ast.unparse(node.test) in ("TYPE_CHECKING", "_typing.TYPE_CHECKING")
+
+
+def _static_imports(module: types.ModuleType) -> list[tuple[str, str, str]]:
+    """``(module, name, bound as)`` of each name the module's top level or ``if TYPE_CHECKING:`` imports."""
+    tree = ast.parse(inspect.getsource(module))
+    statements = list(tree.body)
+    for node in tree.body:
+        if _is_type_checking_block(node):
+            statements.extend(node.body)  # type: ignore[attr-defined]
+    imports: list[tuple[str, str, str]] = []
+    for node in statements:
+        if isinstance(node, ast.ImportFrom) and node.module is not None:
+            source = importlib.util.resolve_name("." * node.level + node.module, module.__name__)
+            imports.extend((source, alias.name, alias.asname or alias.name) for alias in node.names)
+    return imports
+
+
+@pytest.mark.parametrize("module", [core, md], ids=["nuiitivet", "nuiitivet.material"])
+def test_an_import_binds_each_name_of_all(module: types.ModuleType) -> None:
+    """A type checker reads a name's type from the import that binds it, never from a loop or ``__getattr__``."""
+    bound = {
+        bound_as: (source, name)
+        for source, name, bound_as in _static_imports(module)
+        if name != "__all__"
+    }
+    unbound = [name for name in module.__all__ if name not in bound]
+    assert unbound == [], (
+        f"{module.__name__}.__all__ names no import binds; add each to the import list near the top: {unbound}"
+    )
+    if any(name.startswith("Matplotlib") for name in module.__all__):
+        pytest.importorskip("matplotlib")
+    other = [
+        bound_as
+        for bound_as, (source, name) in bound.items()
+        if bound_as in module.__all__
+        and getattr(importlib.import_module(source), name) is not getattr(module, bound_as)
+    ]
+    assert other == [], f"Names a type checker reads as another object than the one bound at run time: {other}"
+
+
+def test_material_imports_every_core_name_it_does_not_replace() -> None:
+    """A name added to the core root's ``__all__`` fails here until the Material root imports it by name."""
+    imported = {bound_as for source, name, bound_as in _static_imports(md) if source == "nuiitivet"} - {"__all__"}
+    expected = set(core.__all__) - md._EXPORTS.keys()
+    assert sorted(expected - imported) == [], "Import these from nuiitivet in nuiitivet/material/__init__.py"
+    assert sorted(imported - expected) == [], "These are not core names Material leaves to the core root"
+
+
+def test_mypy_and_pyright_each_read_every_name_of_material_all() -> None:
+    """Both read the literal list; mypy the core root's names from an import, pyright from ``extend``.
+
+    The import is ``from nuiitivet import __all__ as __all__``. Both forms sit
+    under ``if TYPE_CHECKING:``.
+    """
+    tree = ast.parse(inspect.getsource(md))
+    literal: list[str] = []
+    type_checking: list[str] = []
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "__all__":
+            literal = ast.literal_eval(node.value)
+        elif _is_type_checking_block(node):
+            type_checking.extend(ast.unparse(statement) for statement in node.body)  # type: ignore[attr-defined]
+    assert "from nuiitivet import __all__ as __all__" in type_checking
+    assert "__all__.extend(_core.__all__)" in type_checking
+    assert set(literal) | set(core.__all__) == set(md.__all__)
+
+
+def test_the_wheel_ships_the_typed_marker() -> None:
+    """Without ``py.typed`` a type checker reads every name of an installed nuiitivet as ``Any``."""
+    import tomllib
+
+    pyproject = tomllib.loads((_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert "py.typed" in pyproject["tool"]["setuptools"]["package-data"]["nuiitivet"]
+    assert (_ROOT / "src" / "nuiitivet" / "py.typed").is_file()
 
 
 @pytest.mark.parametrize("module", [core, md], ids=["nuiitivet", "nuiitivet.material"])

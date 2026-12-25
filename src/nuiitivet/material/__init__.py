@@ -18,9 +18,176 @@ from __future__ import annotations
 import importlib
 from typing import TYPE_CHECKING, Any
 
+import nuiitivet as _core
+
+# The core root's names, but those Material binds to its own object (the keys
+# of ``_EXPORTS``) and those the core root binds on first access (its
+# ``_LAZY_EXPORTS``). Each is named so that a type checker reads its type. A
+# test fails when this list and the core root's ``__all__`` disagree.
+from nuiitivet import (  # noqa: F401 — listed by ``__all__.extend(_core.__all__)``, which flake8 does not read
+    absorb_pointer,
+    allow,
+    Animatable,
+    AppProtocol,
+    AppScope,
+    background,
+    batch,
+    BezierMotion,
+    block_focus_traversal,
+    block_pointer,
+    Border,
+    border,
+    Box,
+    BUTTON_LEFT,
+    BUTTON_MIDDLE,
+    BUTTON_RIGHT,
+    CancelToken,
+    clickable,
+    clip,
+    Clock,
+    ClockCallback,
+    Clocks,
+    Collapsible,
+    Column,
+    combine,
+    ComposableWidget,
+    Container,
+    context_menu,
+    corner_radius,
+    CrossAligned,
+    cursor,
+    CustomChrome,
+    Deck,
+    defer_pointer,
+    deny,
+    Desktop,
+    digits_only,
+    drop_target,
+    FadePattern,
+    FileDialog,
+    FileDialogError,
+    FileDropEvent,
+    Flow,
+    focusable,
+    FocusSource,
+    Fonts,
+    ForEach,
+    FractionalSlidePattern,
+    Geometry,
+    GeometryProxy,
+    Grid,
+    GridItem,
+    HorizontalScrollable,
+    hoverable,
+    Image,
+    InputFilter,
+    InputFilterLike,
+    key_shortcut,
+    LinearMotion,
+    matching,
+    max_length,
+    MenuBar,
+    MenuBarArea,
+    MenuBarStyle,
+    MenuBarThemeData,
+    MenuEntry,
+    MenuRole,
+    MOD_ACCEL,
+    MOD_ALT,
+    MOD_CTRL,
+    MOD_META,
+    MOD_SHIFT,
+    Motion,
+    MouseCursor,
+    NavigatorProtocol,
+    on_intent,
+    on_mount,
+    on_size_changed,
+    on_unmount,
+    opacity,
+    OSChrome,
+    overlay_obstacle,
+    OverlayAware,
+    OverlayDismissReason,
+    OverlayHandle,
+    OverlayPosition,
+    OverlayResult,
+    passthrough_pointer,
+    pointer_input,
+    PointerEvent,
+    PointerEventType,
+    PointerType,
+    pop_guard,
+    popup,
+    Raster,
+    RasterSurface,
+    RemoteError,
+    RendererError,
+    RendererMode,
+    rotate,
+    Row,
+    same_object,
+    scale,
+    ScalePattern,
+    ScrollableStyle,
+    ScrollbarBehavior,
+    ScrollbarStyle,
+    ScrollController,
+    ScrollDirection,
+    ScrollPhysics,
+    semantics,
+    SemanticsRole,
+    server,
+    server_only,
+    Shadow,
+    shadows,
+    Shortcut,
+    ShortcutBinding,
+    ShortcutScope,
+    Size,
+    Sizing,
+    SizingKind,
+    SizingLike,
+    SlidePattern,
+    Slot,
+    Spacer,
+    SpringMotion,
+    Stack,
+    StackItem,
+    State,
+    stick,
+    Theme,
+    ThemeExtension,
+    ThemeManager,
+    tooltip,
+    Topic,
+    TransitionDefinition,
+    Transitions,
+    translate,
+    TrayIcon,
+    TypeScale,
+    TypeScaleToken,
+    UniformFlow,
+    VerticalScrollable,
+    ViewModel,
+    visible,
+    Widget,
+    WindowPosition,
+    WindowPositionLike,
+    WindowProtocol,
+    WindowScope,
+    WindowSizing,
+    WindowSizingLike,
+    worker,
+    WriteOnlyState,
+)
+
 if TYPE_CHECKING:
+    from nuiitivet import MatplotlibController, MatplotlibFigure  # noqa: F401
     from .badge import LargeBadge, SmallBadge
+    from .app import ExitPolicy  # noqa: F401
     from .app import MaterialApp as App
+    from .window import MaterialWindow as Window  # noqa: F401
     from .divider import HorizontalDivider, VerticalDivider
     from .buttons import (
         Button,
@@ -105,10 +272,10 @@ if TYPE_CHECKING:
     from .theme.form_factor import FormFactor
     from .theme.scheme_variant import SchemeSpec, SchemeVariant
     from .text import Text
-    from .navigator import MaterialNavigator as Navigator
+    from .navigator import MaterialNavigator as Navigator  # noqa: F401
     from .overlay import MaterialOverlay as Overlay
     from .overlay import WhileLoading
-    from .protocols import MaterialOverlayProtocol as OverlayProtocol
+    from .protocols import MaterialOverlayProtocol as OverlayProtocol  # noqa: F401
     from .theme.material_theme import MaterialThemeFactory as ThemeFactory
     from .toolbar import DockedToolbar, HorizontalFloatingToolbar, VerticalFloatingToolbar
     from .tooltip_widgets import Tooltip, RichTooltip
@@ -127,7 +294,8 @@ if TYPE_CHECKING:
     )
     from .split_button import SplitButton
     from .styles.split_button_style import SplitButtonStyle
-    from .transition_spec import MaterialTransitionSpec
+    from .transition_spec import MaterialTransitions, MaterialTransitionSpec
+    from .transitions import FadeIn, FadeOut, ScaleIn, ScaleOut, SlideInVertically, SlideOutVertically
     from .date_picker import (
         DatePicker,
         DockedDatePicker,
@@ -153,9 +321,15 @@ if TYPE_CHECKING:
         ModalDateRangePickerStyle,
         ModalDateInputStyle,
     )
-    from nuiitivet import Image, MatplotlibController, MatplotlibFigure, Raster, RasterSurface
 
-__all__ = [
+# mypy reads the core root's names from this import, and pyright from
+# ``__all__.extend(_core.__all__)`` below; neither reads the other's form.
+if TYPE_CHECKING:
+    from nuiitivet import __all__ as __all__
+
+# The names the API reference lists on Material's page: Material's own, and
+# the image and chart widgets of the core root. It reads no other form.
+__all__ = [  # noqa: F811
     "App",
     "Window",
     "ExitPolicy",
@@ -312,6 +486,11 @@ __all__ = [
     "MatplotlibFigure",
     "MatplotlibController",
 ]
+# At run time each name is listed once.
+if TYPE_CHECKING:
+    __all__.extend(_core.__all__)
+else:
+    __all__.extend([name for name in _core.__all__ if name not in __all__])
 
 
 _EXPORTS: dict[str, tuple[str, str]] = {
@@ -468,37 +647,25 @@ _EXPORTS: dict[str, tuple[str, str]] = {
 }
 
 
-# --- Re-export every core symbol (Option B: single public root) ------------
-# Core names are bound eagerly here so that ``import nuiitivet.material as nv``
-# exposes ``nv.Column`` etc. Names that Material overrides (e.g. ``Navigator``
-# -> ``MaterialNavigator``) are skipped and resolved lazily via ``_EXPORTS``.
 # Names the core root binds on first access are read from it on first access
 # here too, so that importing this package does not import matplotlib.
-import nuiitivet as _core  # noqa: E402 — must follow _EXPORTS to detect overrides
-
 _CORE_LAZY_EXPORTS: frozenset[str] = frozenset(_core._LAZY_EXPORTS.keys() - _EXPORTS.keys())
 
-_reexported_core = [name for name in _core.__all__ if name not in _EXPORTS]
-for _name in _reexported_core:
-    if _name not in _CORE_LAZY_EXPORTS:
-        globals()[_name] = getattr(_core, _name)
-
-# Extend (do not reassign) so ``__all__`` stays a literal list that static
-# analysers can read for the Material-specific exports and the names imported
-# under ``TYPE_CHECKING`` above.
-__all__.extend([name for name in _reexported_core if name not in __all__])
-
-del _core, _name, _reexported_core
+del _core
 
 
-def __getattr__(name: str) -> Any:
-    if name in _CORE_LAZY_EXPORTS:
-        return getattr(importlib.import_module("nuiitivet"), name)
-    spec = _EXPORTS.get(name)
-    if spec is None:
-        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    module_name, attr_name = spec
-    return getattr(importlib.import_module(f"{__name__}.{module_name}"), attr_name)
+# Hidden from a type checker, which would read every name it does not know as
+# this function's ``Any``.
+if not TYPE_CHECKING:
+
+    def __getattr__(name: str) -> Any:
+        if name in _CORE_LAZY_EXPORTS:
+            return getattr(importlib.import_module("nuiitivet"), name)
+        spec = _EXPORTS.get(name)
+        if spec is None:
+            raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+        module_name, attr_name = spec
+        return getattr(importlib.import_module(f"{__name__}.{module_name}"), attr_name)
 
 
 def __dir__() -> list[str]:

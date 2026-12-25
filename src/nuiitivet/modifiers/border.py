@@ -1,14 +1,15 @@
 from dataclasses import dataclass
-from typing import Optional
+from typing import Any, Optional
 from ..widgeting.modifier import ModifierElement
 from ..widgeting.widget import Widget
+from ..observable.protocols import StateBase
 from ..theme.types import ColorSpec
 from ..widgets.box import Box, ModifierBox
 
 
 @dataclass
 class BorderModifier(ModifierElement):
-    color: Optional[ColorSpec]
+    color: Optional[ColorSpec] | StateBase[Any]
     width: float = 0.0
 
     def apply(self, widget: Widget) -> Widget:
@@ -26,14 +27,15 @@ class BorderModifier(ModifierElement):
         )
 
 
-def border(color: Optional[ColorSpec], width: float = 0.0) -> BorderModifier:
+def border(color: Optional[ColorSpec] | StateBase[Any], width: float = 0.0) -> BorderModifier:
     """Draw a border inside the edge of the widget's box.
 
     A ``Box`` takes the border itself; any other widget is wrapped in a box
     with its sizing. The width insets the box's child on every side.
 
     Args:
-        color: The border colour, or ``None`` for no border.
+        color: The border colour, or ``None`` for no border, or a State of
+            either.
         width: The border width in pixels.
 
     Returns:

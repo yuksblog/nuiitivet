@@ -106,6 +106,8 @@ def test_only_the_roots_and_matplotlib_import_exports_lazily() -> None:
         if module.startswith(EXCLUDED_PACKAGES):
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
-        if any(isinstance(node, ast.FunctionDef) and node.name == "__getattr__" for node in tree.body):
+        # A root defines its ``__getattr__`` under ``if not TYPE_CHECKING:``.
+        top_level = [*tree.body, *(n for node in tree.body if isinstance(node, ast.If) for n in node.body)]
+        if any(isinstance(node, ast.FunctionDef) and node.name == "__getattr__" for node in top_level):
             lazy.add(module)
     assert lazy == {"nuiitivet", "nuiitivet.material", "nuiitivet.matplotlib"}

@@ -51,6 +51,10 @@ flowchart LR
   under that name.
 - A design system's root binds a key of `_LAZY_EXPORTS` to the core root's
   object, read when the key is accessed.
+- The core root and a design system's root name each name of their
+  `__all__` in an import, at the top level or under `if TYPE_CHECKING:`.
+- The core root and a design system's root define `__getattr__` only when
+  `TYPE_CHECKING` is false.
 - A design system's root binds no core modifier's name to its own object.
 - Importing `nuiitivet/__init__.py` imports no module of a design system's
   package.

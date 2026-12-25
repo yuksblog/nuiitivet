@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 from types import MethodType
-from typing import Callable, Generic, Optional, Protocol, TypeVar, runtime_checkable
+from typing import TYPE_CHECKING, Any, Callable, Generic, Optional, Protocol, TypeVar, runtime_checkable
 
 from .contexts import _constructing
+
+if TYPE_CHECKING:
+    from .computed import ComputedState
 
 T = TypeVar("T")
 CompareFunc = Callable[[T, T], bool]
@@ -120,7 +123,9 @@ class StateBase(Generic[T]):
     The read interface is declared here so a ``StateBase`` value is also a
     structural :class:`ReadOnlyStateProtocol`, letting callers keep the
     Protocol as the wider static type where duck typing is still wanted.
-    Subclasses provide the real implementations; the stubs never run.
+    ``map``, which every State has, is declared here too, so a property
+    typed ``StateBase`` can be mapped. Subclasses provide the real
+    implementations; the stubs never run.
     """
 
     __slots__ = ()
@@ -161,6 +166,19 @@ class StateBase(Generic[T]):
     @property
     def value(self) -> T:  # pragma: no cover - overridden
         """The current value. A read registers this State with the running derivation."""
+        raise NotImplementedError
+
+    def map(
+        self, fn: Callable[[T], Any], /, *, compare: Optional[CompareFunc[Any]] = None
+    ) -> ComputedState[Any]:  # pragma: no cover - overridden
+        """State of ``fn`` applied to this one's value.
+
+        Args:
+            fn: Computes the derived value from this State's value.
+            compare: ``compare(old, new)`` returning whether two results of
+                ``fn`` are equal; an equal result notifies nobody. ``==`` when
+                omitted.
+        """
         raise NotImplementedError
 
     def _flush_depth(self) -> int:

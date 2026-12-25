@@ -1,9 +1,11 @@
+# mypy: warn-unused-ignores
 """The tests the guide's "Testing a ViewModel" page shows, on the ViewModels of its sample.
 
 The first part is written as an app's test suite: through ``nv``, the test
 functions not annotated. A fake that has only the members a ViewModel calls is
-not the whole protocol to mypy. The second part runs the same ViewModels on
-the real navigator, overlay and app.
+not the whole protocol to mypy: the file-level ``warn-unused-ignores`` makes
+mypy fail when the ignores below go unused. The second part runs the same
+ViewModels on the real navigator, overlay and app.
 """
 
 from __future__ import annotations
@@ -82,6 +84,16 @@ async def test_cancel_keeps_the_message():
     assert mailbox.messages.value == [message]
     assert overlay.snackbars == []
     assert navigator.pops == 0
+
+
+def _a_fake_is_not_the_protocol(message: Message, mailbox: Mailbox) -> None:
+    """The page's "If a type checker rejects a fake": mypy checks this body."""
+    MessageViewModel(
+        message,
+        mailbox,
+        FakeNavigator(),  # type: ignore[arg-type]
+        FakeOverlay(answer=True),  # type: ignore[arg-type]
+    )
 
 
 async def test_a_cast_fake_passes_the_type_checker() -> None:
