@@ -1,7 +1,7 @@
-"""The catalog of the keep-alive demo, in a file of its own.
+"""The catalog of the keep-alive demo.
 
-``app.py`` loads it once in ``main()``. A save to ``app.py`` leaves this file
-alone, so the catalog stays current whatever ``app.py`` changes.
+``app.py`` loads it once in ``main()``. Edit ``search`` and save: the next
+search runs the new code on the same catalog.
 """
 
 import time

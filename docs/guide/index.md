@@ -41,7 +41,7 @@ the whole toolkit in one import. Only `nuiitivet.material` is available today.
 
 - [Overview](coding_agent/index.md)
 - [Set up](coding_agent/setup.md)
-- [Hot Reload](coding_agent/hot_reload.md)
+- [Edit the app while it runs](coding_agent/hot_reload.md)
 - [Comment mode](coding_agent/comment_mode.md)
 - [Layout edit mode](coding_agent/layout_edit_mode.md)
 - [Source jump](coding_agent/source_jump.md)

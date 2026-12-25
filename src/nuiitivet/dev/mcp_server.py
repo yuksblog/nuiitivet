@@ -274,6 +274,9 @@ def build_server() -> "FastMCP":
           restart runs the new code.
         - ``inert_windows``: window ids whose root is a widget instance, not a factory.
           No edit reaches them until ``Window(content=...)`` takes a factory.
+        - ``closed_screens``: how many pushed screens the save closed: from one
+          pushed as a widget, or one whose intent is no longer registered, to the
+          top. A screen pushed as a registered intent stays open.
 
         ``limit`` caps the result to the newest N events.
         """

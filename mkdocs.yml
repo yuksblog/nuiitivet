@@ -217,7 +217,7 @@ nav:
       - With a coding agent:
           - guide/coding_agent/index.md
           - Set up: guide/coding_agent/setup.md
-          - Hot Reload: guide/coding_agent/hot_reload.md
+          - Edit the app while it runs: guide/coding_agent/hot_reload.md
           - Comment mode: guide/coding_agent/comment_mode.md
           - Layout edit mode: guide/coding_agent/layout_edit_mode.md
           - Source jump: guide/coding_agent/source_jump.md

@@ -827,3 +827,136 @@ def test_a_factory_defined_in_a_class_is_refetched_as_itself(project: Project) -
 
     assert result.new_factory is not None
     assert result.new_factory() == 2
+
+
+# An edit outside a body that moves every line below it: it re-executes the view.
+SHIFT_THE_VIEW = ("\n\nclass AxisViewModel", "\nLABEL = 1\n\n\nclass AxisViewModel")
+EDIT_THE_LAMBDA = ("(lambda: AxisViewModel(service))", "(lambda: (AxisViewModel(service), 'edited'))")
+
+
+def test_a_lambda_made_before_a_save_that_moved_its_lines_takes_the_next_edit(project: Project) -> None:
+    view = project.load("view")
+    _service, factory = view.make()
+
+    project.edit("view.py", *SHIFT_THE_VIEW)
+    assert project.reloader.reload(old_factory=factory).reloaded == ["hr_app.view"]
+    project.edit("view.py", *EDIT_THE_LAMBDA)
+    project.reloader.reload(old_factory=factory)
+
+    assert factory()[1] == "edited"
+
+
+def test_a_lambda_edited_in_a_save_that_reexecutes_its_module_takes_the_edit(project: Project) -> None:
+    view = project.load("view")
+    _service, factory = view.make()
+
+    project.edit("view.py", *SHIFT_THE_VIEW)
+    project.edit("view.py", *EDIT_THE_LAMBDA)
+    assert project.reloader.reload(old_factory=factory).reloaded == ["hr_app.view"]
+
+    assert factory()[1] == "edited"
+
+
+def test_a_lambda_whose_edit_closes_over_another_variable_keeps_its_code(project: Project) -> None:
+    view = project.load("view")
+    _service, factory = view.make()
+
+    project.edit("view.py", *SHIFT_THE_VIEW)
+    project.edit("view.py", "    service = AxisService()\n", "    service = AxisService()\n    label = 'x'\n")
+    project.edit("view.py", "(lambda: AxisViewModel(service))", "(lambda: (AxisViewModel(service), label))")
+    project.reloader.reload(old_factory=factory)
+
+    assert isinstance(factory(), sys.modules["hr_app.view"].AxisViewModel)
+
+
+def test_a_method_of_a_replaced_class_keeps_its_code_for_the_old_objects(project: Project) -> None:
+    header = "class Meta(type):\n    pass\n\n\nclass Thing(metaclass=Meta):\n"
+    project.write("thing.py", header + "    def a(self) -> int:\n        return 1\n")
+    thing = project.load("thing")
+    old = thing.Thing()
+
+    project.edit("thing.py", "        return 1\n", "        return 2\n\n    LIMIT = 3\n")
+    project.reloader.reload()
+
+    assert old.a() == 1
+    assert thing.Thing().a() == 2
+
+
+# A lambda added before the factory: by order alone, the factory would take its code.
+ADD_A_LAMBDA_FIRST = (
+    "    service = AxisService()\n",
+    "    service = AxisService()\n    peek = (lambda: service)\n    peek()\n",
+)
+
+
+@pytest.mark.parametrize("shift", [False, True], ids=["body edit", "re-execution"])
+def test_a_lambda_added_beside_a_living_one_does_not_hand_it_its_code(project: Project, shift: bool) -> None:
+    view = project.load("view")
+    _service, factory = view.make()
+
+    if shift:
+        project.edit("view.py", *SHIFT_THE_VIEW)
+    project.edit("view.py", *ADD_A_LAMBDA_FIRST)
+    project.reloader.reload(old_factory=factory)
+
+    assert isinstance(factory(), sys.modules["hr_app.view"].AxisViewModel)
+
+
+def test_a_method_of_a_class_made_in_a_function_keeps_its_code_for_the_old_objects(project: Project) -> None:
+    project.write(
+        "local.py",
+        "def make():\n    class Thing:\n        def a(self) -> int:\n            return 1\n\n    return Thing()\n",
+    )
+    local = project.load("local")
+    old = local.make()
+
+    project.edit("local.py", "            return 1\n", "            return 2\n")
+    project.edit("local.py", "def make():", "LIMIT = 3\n\n\ndef make():")
+    project.reloader.reload()
+
+    assert old.a() == 1
+    assert local.make().a() == 2
+
+
+def test_a_lambda_of_a_replaced_class_body_keeps_its_code_for_the_old_objects(project: Project) -> None:
+    header = "class Meta(type):\n    pass\n\n\nclass Thing(metaclass=Meta):\n"
+    project.write("thing.py", header + "    key = lambda self: 1\n")
+    thing = project.load("thing")
+    old = thing.Thing()
+
+    project.edit("thing.py", "    key = lambda self: 1\n", "    key = lambda self: 2\n    LIMIT = 3\n")
+    project.reloader.reload()
+
+    assert old.key() == 1
+    assert thing.Thing().key() == 2
+
+
+def test_a_closure_a_decorator_renamed_takes_the_edit_after_a_reexecution(project: Project) -> None:
+    project.write(
+        "deco.py",
+        "import functools\n\n\ndef deco(fn):\n    @functools.wraps(fn)\n    def wrapper():\n"
+        "        return (fn(), 'a')\n\n    return wrapper\n\n\n@deco\ndef handler():\n    return 1\n",
+    )
+    deco = project.load("deco")
+    held = deco.handler
+
+    project.edit("deco.py", "(fn(), 'a')", "(fn(), 'b')")
+    project.edit("deco.py", "import functools\n", "import functools\n\nLIMIT = 3\n")
+    project.reloader.reload()
+
+    assert held()[1] == "b"
+
+
+def test_an_edited_lambda_beside_an_added_one_takes_the_edit(project: Project) -> None:
+    project.write(
+        "pair.py",
+        "def make():\n    on_a = lambda: 1\n    on_b = lambda: 2\n    return on_a, on_b\n",
+    )
+    pair = project.load("pair")
+    on_a, on_b = pair.make()
+
+    project.edit("pair.py", "on_a = lambda: 1", "on_a = lambda: 10")
+    project.edit("pair.py", "    return on_a, on_b\n", "    on_c = lambda: 3\n    return on_a, on_b, on_c\n")
+    project.reloader.reload()
+
+    assert (on_a(), on_b()) == (10, 2)

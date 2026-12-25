@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
-from nuiitivet.dev.__main__ import _parse_args
+from nuiitivet.dev.__main__ import _parse_args, _watching_line
 
 
 def test_bare_target_defaults_to_run() -> None:
@@ -317,3 +319,10 @@ def test_window_rejects_a_non_numeric_id() -> None:
 
     with pytest.raises(SystemExit):
         _parse_args(["describe-tree", "--window", "palette"])
+
+
+def test_the_startup_line_says_only_the_imported_modules_reload(tmp_path: Path) -> None:
+    line = _watching_line("app", tmp_path)
+
+    assert f"(watching {tmp_path})" in line
+    assert line.endswith("A save reloads a module the app imported from there.")

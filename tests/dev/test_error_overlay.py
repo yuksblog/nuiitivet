@@ -33,3 +33,20 @@ def test_the_next_good_reload_closes_the_banner(nuiitivet_app: Any) -> None:
     clear_reload_error(window)
 
     assert window.overlay.open_entries == ()
+
+
+async def test_the_banner_says_the_window_keeps_the_previous_ui(nuiitivet_app: Any) -> None:
+    app = nuiitivet_app(Container(), size=(400, 300))
+    show_reload_error(app.window, "SyntaxError: invalid syntax")
+    await app.idle()
+
+    assert app.query(label="⚠ Hot reload failed — keeping the previous UI") is not None
+
+
+async def test_a_banner_after_the_new_tree_went_up_does_not_say_the_previous_ui_is_kept(nuiitivet_app: Any) -> None:
+    app = nuiitivet_app(Container(), size=(400, 300))
+    show_reload_error(app.window, "RuntimeError: restore failed", kept_previous=False)
+    await app.idle()
+
+    assert app.query(label="⚠ Hot reload failed") is not None
+    assert app.query(label="⚠ Hot reload failed — keeping the previous UI") is None

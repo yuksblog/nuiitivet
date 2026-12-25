@@ -457,6 +457,32 @@ def test_a_reload_failing_after_the_commit_counts_no_object_only_the_old_tree_he
     assert event.stale == ()
 
 
+def test_a_reload_failing_after_the_commit_does_not_say_the_previous_ui_is_kept() -> None:
+    controller = _make_controller(None)
+
+    def failing_forward(root: Any, snapshot: Any) -> int:
+        raise RuntimeError("forward failed")
+
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(_patched_reload(reload=ReloadResult()))
+        stack.enter_context(mock.patch.object(controller_mod, "forward_old_states", new=failing_forward))
+        show = stack.enter_context(mock.patch.object(controller_mod, "show_reload_error"))
+        controller._do_reload()
+
+    assert show.call_args.kwargs["kept_previous"] is False
+
+
+def test_a_reload_failing_before_the_commit_says_the_previous_ui_is_kept() -> None:
+    controller = _make_controller(None)
+
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(_patched_reload(reload_side_effect=SyntaxError("bad edit")))
+        show = stack.enter_context(mock.patch.object(controller_mod, "show_reload_error"))
+        controller._do_reload()
+
+    assert show.call_args.kwargs["kept_previous"] is True
+
+
 def test_a_failed_reload_without_old_instances_has_no_hint() -> None:
     controller = _make_controller(None)
 
@@ -825,7 +851,7 @@ def test_a_failed_reload_is_reported_after_the_carried_handle_completed() -> Non
         stack.enter_context(mock.patch.object(app, "_commit_content_root", side_effect=commit))
         stack.enter_context(
             mock.patch.object(
-                controller, "_reload_failed", side_effect=lambda *_: done_when_reported.append(handle.done())
+                controller, "_reload_failed", side_effect=lambda *_, **__: done_when_reported.append(handle.done())
             )
         )
         controller._do_reload()

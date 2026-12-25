@@ -24,7 +24,7 @@ from types import CodeType, FunctionType, ModuleType
 from typing import Callable, Optional
 
 from .fold import reexecute
-from .patcher import Unpatchable, changed_constructors, patch_bodies, runs_source
+from .patcher import Unpatchable, changed_constructors, patch_bodies, patch_closures, runs_source
 from .source import record_edit
 
 logger = logging.getLogger(__name__)
@@ -460,5 +460,8 @@ class Reloader:
                 for later in order[index:]:
                     self._ran[later] = None
                 raise
+            if ran is not None:
+                # A lambda made in main() before the save holds code the re-execution did not reach.
+                result.rewritten += patch_closures(sys.modules[name], ran, source)
             result.reloaded.append(name)
             self._ran[name] = source

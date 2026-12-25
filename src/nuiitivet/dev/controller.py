@@ -29,7 +29,7 @@ import sys
 import threading
 import traceback
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Iterable, Optional, Union, cast
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Optional, Sequence, Union, cast
 
 from nuiitivet.widgeting.widget import Widget
 
@@ -198,9 +198,11 @@ class HotReloadController:
             # Out of the except block, whose traceback holds the frames that held the snapshots: the report counts
             # the old classes' objects, and what only the old tree held would read as left behind.
             del snapshot, nav_snapshot, overlay_snapshot
-            self._reload_failed(app, failure)
+            self._reload_failed(app, failure, kept_previous=False)
             return
 
+        closed_screens = _closed_screens(nav_snapshot, restored_routes)
+        closed_message = _closed_screens_message(nav_snapshot, restored_routes) if closed_screens else None
         self._factory = new_factory
         clear_reload_error(app)
         app.invalidate()
@@ -222,6 +224,7 @@ class HotReloadController:
                 stale=stale,
                 deferred=not_yet,
                 inert_windows=self._inert_window_ids(),
+                closed_screens=closed_screens,
             )
         print(
             f"[nuiitivet.dev] patched {len(result.patched)} module(s), re-executed {len(result.reloaded)}, "
@@ -237,9 +240,14 @@ class HotReloadController:
             )
         if not_yet:
             print(f"[nuiitivet.dev] {_deferred_message(not_yet)}", file=sys.stderr, flush=True)
+        if closed_screens:
+            print(f"[nuiitivet.dev] {closed_message}", file=sys.stderr, flush=True)
 
-    def _reload_failed(self, app: "Window", traceback_text: str) -> None:
-        """Report a reload that raised, with the old instances that may be its cause."""
+    def _reload_failed(self, app: "Window", traceback_text: str, *, kept_previous: bool = True) -> None:
+        """Report a reload that raised, with the old instances that may be its cause.
+
+        ``kept_previous`` is ``False`` once the new tree may be committed.
+        """
         # Before the count: here each layout edit mode drops its drag.
         self._edit_failed(traceback_text)
         result = self._reloader.last
@@ -252,7 +260,7 @@ class HotReloadController:
         )
         if self._journal is not None:
             self._journal.record_error(traceback_text, changed=result.changed, stale=stale)
-        show_reload_error(app, traceback_text, hint=hint)
+        show_reload_error(app, traceback_text, hint=hint, kept_previous=kept_previous)
 
     def _stale_instances(self, result: ReloadResult, modules: Iterable[str]) -> dict[str, int]:
         """Living non-widget instances of the old classes the re-execution of ``modules`` replaced.
@@ -354,8 +362,10 @@ class HotReloadController:
             if window is self._app:
                 continue
             snapshot = snapshot_states(window.root)
+            committed = False
             try:
                 content = window._rebuild_content_root()
+                committed = True
                 with restoring_at_mount(content.widget, snapshot) as written:
                     window._commit_content_root(content)
                 restore_states(window.root, snapshot, written)
@@ -364,7 +374,7 @@ class HotReloadController:
                 tb = traceback.format_exc()
                 if self._journal is not None:
                     self._journal.record_error(tb, changed=changed)
-                show_reload_error(window, tb)
+                show_reload_error(window, tb, kept_previous=not committed)
                 continue
             clear_reload_error(window)
             window.invalidate()
@@ -396,6 +406,27 @@ def _stale_message(modules: Iterable[str], stale: dict[str, int]) -> str:
     return (
         f"This save re-executed {', '.join(modules)}. "
         f"Objects made before it still use the old classes: {listed}."
+    )
+
+
+def _closed_screens(descriptors: Sequence[object], restored: int) -> int:
+    """How many pushed screens the replay did not push again."""
+    return max(len(descriptors) - restored, 0)
+
+
+def _closed_screens_message(descriptors: Sequence[object], restored: int) -> str:
+    """Why the replay stopped where it did, and the fix when it stopped at a screen pushed as a widget."""
+    closed = len(descriptors) - restored
+    stop = descriptors[restored]
+    if stop is None:
+        return (
+            f"This save closed {closed} screen(s): a screen pushed as a widget, and the screens above it. "
+            "Push an intent, Navigator.push(intent), to keep a screen open across saves."
+        )
+    intent = getattr(stop, "type_qualname", type(stop).__name__)
+    return (
+        f"This save closed {closed} screen(s): {intent} could not be pushed again, and the screens above it. "
+        "Its intent may no longer be registered."
     )
 
 
