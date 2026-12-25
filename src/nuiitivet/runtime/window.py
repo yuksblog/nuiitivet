@@ -109,21 +109,17 @@ _NodeT = TypeVar("_NodeT", bound=InteractionNode)
 
 
 def _batched(method: _Method) -> _Method:
-    """Run ``method`` in one batch, as a widget's pointer dispatch does.
+    """Run ``method``, a whole input event, in one batch.
 
-    The derivations the State writes of a key, text or focus event reach
-    recompute once, after the event is handled, and also when it raises.
+    The derivations the event's State writes reach recompute once, after
+    every handler the event runs, the focus change it causes included. They
+    also recompute when it raises.
     """
 
     @functools.wraps(method)
     def run(*args: Any, **kwargs: Any) -> Any:
         with batch():
-            try:
-                return method(*args, **kwargs)
-            except BaseException as exc:
-                # A batch left by an exception drops its writes' recomputes.
-                failure = exc
-        raise failure
+            return method(*args, **kwargs)
 
     return cast(_Method, run)
 
@@ -293,6 +289,7 @@ class Window:
         """
         return self._ime
 
+    @_batched
     def _set_os_active(self, active: bool) -> None:
         """Backend hook: this OS window gained or lost the OS focus.
 
@@ -300,7 +297,9 @@ class Window:
         follow the focus. On focus loss a pending IME composition is committed
         (the backend separately discards the OS-side conversation), so the
         window's text field is settled while another window types. Called from
-        the backend's activate/deactivate events, on the UI thread.
+        the backend's activate/deactivate events, on the UI thread. It runs in
+        one batch, as an input event does: the field's ``on_change`` sees the
+        committed text once.
         """
         active = bool(active)
         if self._os_active == active:
@@ -929,21 +928,26 @@ class Window:
         the event stops, rather than popping the screen the user can still see
         behind it. This is the keyboard half of what ``Overlay.hit_test`` does
         for the pointer; a pass-through layer (a snackbar) blocks neither.
+
+        The focused chain's and the overlay's back action run in one batch, as
+        an input event does. The navigator's pop runs in the steps of its own
+        task, as ``Navigator.pop`` does.
         """
 
-        claimant = self._back_claimant()
-        if claimant is not None:
-            claimant.handle_back()
-            return True
+        with batch():
+            claimant = self._back_claimant()
+            if claimant is not None:
+                claimant.handle_back()
+                return True
 
-        overlay = self._overlay
-        if overlay is not None:
-            try:
-                if overlay.takes_back_action():
-                    overlay.request_close_topmost()
-                    return True
-            except Exception:
-                exception_once(logger, "app_overlay_close_topmost_exc", "overlay.close_topmost() failed")
+            overlay = self._overlay
+            if overlay is not None:
+                try:
+                    if overlay.takes_back_action():
+                        overlay.request_close_topmost()
+                        return True
+                except Exception:
+                    exception_once(logger, "app_overlay_close_topmost_exc", "overlay.close_topmost() failed")
 
         navigator = self._navigator
         if navigator is not None:
@@ -1835,8 +1839,9 @@ class Window:
         first = rgba[:4]
         return rgba == first * (len(rgba) // 4)
 
+    @_batched
     def _dispatch_mouse_motion(self, x: int, y: int, *, buttons: int = 0, modifier_keys: Optional[int] = None):
-        """Deliver a pointer move as a drag, hover, enter or leave.
+        """Deliver a pointer move as a drag, hover, enter or leave, in one batch.
 
         ``x`` and ``y`` are logical pixels from the window's top left.
         ``modifier_keys`` is the mask the events carry. A backend whose move
@@ -2015,10 +2020,12 @@ class Window:
         """
         return build_semantics_tree(self)
 
+    @_batched
     def perform_semantics_action(self, entry_id: int, action: SemanticsAction) -> bool:
         """Do what assistive technology asked of one entry of the tree.
 
-        While an open modal child blocks this window, nothing happens.
+        The handlers it runs write in one batch, as an input event's do. While
+        an open modal child blocks this window, nothing happens.
 
         Args:
             entry_id: The entry's id in :meth:`semantics_tree`.
@@ -2760,23 +2767,29 @@ class Window:
         )
         report_contained(exc, owner=owner, site=site)
 
+    @_batched
     def _dispatch_mouse_press(self, x: int, y: int, *, button: Optional[int] = None, modifier_keys: int = 0):
-        """Deliver a button press at ``(x, y)``, in logical pixels from the window's top left."""
+        """Deliver a button press at ``(x, y)``, in logical pixels from the window's top left.
+
+        The press handler and the focus change the press causes run in one batch.
+        """
         if self._modal_blocked():
             return
         self._last_input_source = FocusSource.POINTER
         _dispatch_mouse_press_fn(self, x, y, button=button, modifier_keys=modifier_keys)
 
+    @_batched
     def _dispatch_mouse_release(self, x: int, y: int, *, button: Optional[int] = None, modifier_keys: int = 0):
-        """Deliver a button release at ``(x, y)``, in logical pixels from the window's top left."""
+        """Deliver a button release at ``(x, y)``, in logical pixels from the window's top left, in one batch."""
         if self._modal_blocked():
             return
         _dispatch_mouse_release_fn(self, x, y, button=button, modifier_keys=modifier_keys)
 
+    @_batched
     def _dispatch_mouse_scroll(
         self, x: int, y: int, scroll_x: float, scroll_y: float, *, modifier_keys: Optional[int] = None
     ) -> Optional[Widget]:
-        """Deliver a wheel event; return the widget that consumed it, if any.
+        """Deliver a wheel event in one batch; return the widget that consumed it, if any.
 
         ``x`` and ``y`` are logical pixels from the window's top left.
         ``modifier_keys`` is the mask the event carries. A backend whose wheel
@@ -2788,8 +2801,9 @@ class Window:
         held = self._modifier_keys if modifier_keys is None else modifier_keys
         return _dispatch_mouse_scroll_fn(self, x, y, scroll_x, scroll_y, modifier_keys=held)
 
+    @_batched
     def _dispatch_file_drop(self, x: int, y: int, paths: Sequence[str]) -> Optional[Widget]:
-        """Deliver an OS file drop; return the widget that consumed it, if any.
+        """Deliver an OS file drop in one batch; return the widget that consumed it, if any.
 
         ``x`` and ``y`` are logical pixels from the window's top left.
         """

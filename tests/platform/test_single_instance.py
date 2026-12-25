@@ -23,6 +23,7 @@ import pytest
 
 from nuiitivet.observable import runtime
 from nuiitivet.platform import single_instance
+from tests.helpers.two_writes import TwoWrites
 
 posix_only = pytest.mark.skipif(sys.platform == "win32", reason="flock and Unix sockets are POSIX-only")
 
@@ -496,6 +497,20 @@ def test_on_second_instance_replaces_the_default(monkeypatch: pytest.MonkeyPatch
 
     assert got == [(["app", "b.txt"], "/home")]
     assert summoned == []
+
+
+def test_on_second_instance_writes_in_one_batch(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = _FakeInstance("demo")
+    monkeypatch.setattr(single_instance, "acquire", lambda name: fake)
+    two = TwoWrites()
+    app = _app()
+
+    app.request_single_instance_lock("demo", on_second_instance=two.write)
+    app._install_single_instance()
+    assert fake.handler is not None
+    fake.handler(["app"], "/")
+
+    assert two.received == [11]
 
 
 def test_a_raising_on_second_instance_never_reaches_the_listener(monkeypatch: pytest.MonkeyPatch) -> None:

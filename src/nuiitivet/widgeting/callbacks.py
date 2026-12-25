@@ -1,15 +1,17 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import inspect
 import logging
-from collections.abc import Awaitable, Coroutine
-from typing import Any, Callable, Optional, Set, TypeVar, Union
+import types
+from collections.abc import Awaitable, Coroutine, Generator, Iterator
+from typing import Any, Callable, Optional, Set, TypeVar, Union, cast
 
 from nuiitivet.common.call_probe import CallKind, call_probe, probed_steps
 from nuiitivet.common.contained import report_contained
 from nuiitivet.common.logging_once import exception_once_per_exc, warning_once
-from nuiitivet.observable import detach_batch
+from nuiitivet.observable import batch, detach_batch
 
 logger = logging.getLogger(__name__)
 
@@ -140,8 +142,9 @@ def invoke_event_handler(
 
     An exception the handler raises never reaches the caller. It is logged once
     per distinct failure and handed to :func:`report_contained`. An async
-    handler runs outside the caller's batch. Its exception is logged in its
-    task. While a test harness observes, it also ends the task.
+    handler runs as a task, outside the caller's batch: each step from one
+    ``await`` to the next runs in a batch of its own. Its exception is logged
+    in its task. While a test harness observes, it also ends the task.
 
     Args:
         cb: The handler.
@@ -189,6 +192,35 @@ def invoke_event_handler(
     )
 
 
+@contextlib.contextmanager
+def handler_batch(*, error_key: str, owner_name: str) -> Iterator[None]:
+    """Run the body in one batch, as the window runs an input event's handlers.
+
+    For a caller the OS calls outside the window's input dispatch, such as a
+    native menu or the tray. A failure of the batch's flush, a derivation in
+    a feedback loop, is logged and reported like a handler's, not raised into
+    the OS's callback. An exception from the body itself passes through.
+
+    Args:
+        error_key: The log key of a flush failure, and the site a test harness is told.
+        owner_name: Who owns the handlers, for the log.
+    """
+    body_done = False
+    try:
+        with batch():
+            yield
+            body_done = True
+    except Exception as exc:
+        if not body_done:
+            raise
+        _report_flush_failure(exc, error_key=error_key, owner_name=owner_name)
+
+
+def _report_flush_failure(exc: Exception, *, error_key: str, owner_name: str) -> None:
+    exception_once_per_exc(logger, f"{error_key}_flush_exc:{owner_name}", "A batch flush raised (owner=%s)", owner_name)
+    report_contained(exc, owner=owner_name, site=error_key)
+
+
 def schedule_handler(
     cb: Callable[..., Any],
     awaitable: Awaitable[Any],
@@ -199,6 +231,9 @@ def schedule_handler(
     kind: CallKind = "event handler",
 ) -> "asyncio.Task[None] | None":
     """Schedule what an async handler returned, as :func:`invoke_event_handler` does.
+
+    Each step from one ``await`` to the next runs in a batch of its own. A
+    failure of that batch's flush is logged, and the handler goes on.
 
     Args:
         cb: The handler that returned *awaitable*.
@@ -250,7 +285,7 @@ async def _run_handler(
     # batch will likely exit before the task completes.
     detach_batch()
     try:
-        await awaitable
+        await cast("Awaitable[Any]", _batched_steps(awaitable, error_key=error_key, owner_name=owner_name))
     except asyncio.CancelledError:
         raise
     except Exception:
@@ -266,6 +301,67 @@ async def _run_handler(
         # as a handler that worked. The harness retrieves it from the task.
         if _task_observers:
             raise
+
+
+@types.coroutine
+def _batched_steps(awaitable: Awaitable[Any], *, error_key: str, owner_name: str) -> Generator[Any, Any, Any]:
+    """Run *awaitable* one step at a time, each step in a batch that closes before it suspends.
+
+    *awaitable* is anything ``await`` takes: a coroutine, a Future, an object
+    with ``__await__``, or a generator-based coroutine, as ``probed_steps``
+    returns in a dev session. Each step is driven as ``yield from`` drives it.
+    A failure of a step's flush is logged and reported, and the handler goes on.
+    """
+    steps: Iterator[Any]
+    if isinstance(awaitable, types.GeneratorType):
+        steps = awaitable
+    else:
+        steps = awaitable.__await__()
+    value: Any = None
+    error: BaseException | None = None
+    while True:
+        stepped = False
+        try:
+            with batch():
+                yielded = _step(steps, value, error)
+                stepped = True
+        except StopIteration as stop:
+            return stop.value
+        except Exception as exc:
+            if not stepped:
+                raise  # the step's own exception: *steps* is done
+            # The flush raised after the step suspended: a derivation in a
+            # feedback loop. Reported as a handler's failure; the handler goes on.
+            _report_flush_failure(exc, error_key=f"async_{error_key}", owner_name=owner_name)
+        except BaseException:
+            _close(steps)
+            raise
+        value, error = None, None
+        try:
+            value = yield yielded
+        except GeneratorExit:
+            _close(steps)
+            raise
+        except BaseException as exc:
+            error = exc
+
+
+def _close(steps: Iterator[Any]) -> None:
+    close = getattr(steps, "close", None)
+    if close is not None:
+        close()
+
+
+def _step(steps: Iterator[Any], value: Any, error: BaseException | None) -> Any:
+    """Resume *steps* once, as ``yield from`` does: throw *error*, else send *value*."""
+    if error is not None:
+        throw = getattr(steps, "throw", None)
+        if throw is None:
+            raise error
+        return throw(error)
+    if value is None:
+        return next(steps)
+    return cast(Generator[Any, Any, Any], steps).send(value)
 
 
 def _close_unstarted(awaitable: Awaitable[Any]) -> None:

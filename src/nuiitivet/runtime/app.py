@@ -28,7 +28,7 @@ from nuiitivet.platform.badge import BadgeBinding, BadgeValue, WindowHandle
 from nuiitivet.platform.tray import TrayIcon
 from nuiitivet.theme.manager import ThemeManager
 from nuiitivet.theme.plain_theme import PlainTheme
-from ..widgeting.callbacks import invoke_event_handler
+from ..widgeting.callbacks import handler_batch, invoke_event_handler
 from ..widgeting.context_lookup import find_app_scope, raise_if_premature_lookup
 from ..widgeting.widget import Widget
 from .proxy import AppProxy
@@ -552,16 +552,18 @@ class App:
             instance.close()
 
     def _handle_second_instance(self, argv: list[str], cwd: str) -> None:
+        """Run ``on_second_instance`` in one batch, else show the main window."""
         handler = self._on_second_instance
         if handler is not None:
-            invoke_event_handler(
-                handler,
-                argv,
-                cwd,
-                error_key="app_on_second_instance",
-                error_msg="on_second_instance raised",
-                owner_name="App",
-            )
+            with handler_batch(error_key="app_on_second_instance", owner_name="App"):
+                invoke_event_handler(
+                    handler,
+                    argv,
+                    cwd,
+                    error_key="app_on_second_instance",
+                    error_msg="on_second_instance raised",
+                    owner_name="App",
+                )
             return
         main = self._main_window
         window = main if main in self._windows else next(iter(self._windows), None)

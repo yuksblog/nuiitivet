@@ -1,25 +1,5 @@
 # Practical Controls
 
-## `batch()`
-
-Use `batch()` to group related updates and avoid redundant recalculations.
-
-This is especially useful when multiple source `State`s affect the same derived value.
-
-```python
-import nuiitivet.material as nv
-
-price = nv.State(100)
-quantity = nv.State(2)
-total = price.combine(quantity).compute(lambda p, q: p * q)
-
-with nv.batch():
-    price.value = 200
-    quantity.value = 3
-```
-
-Inside UI event handlers, batching is commonly applied automatically.
-
 ## `debounce()`
 
 Use `debounce()` when you want to run logic only after input has settled for a period of time.

@@ -27,7 +27,7 @@ from nuiitivet.common.logging_once import exception_once, warning_once
 from nuiitivet.menus import MenuEntry, MenuRole, StrOrState
 from nuiitivet.menus.model import EntriesOrState, hold_entries, path_enabled, read_entries
 from nuiitivet.observable import State, StateBase
-from nuiitivet.widgeting.callbacks import VoidCallback, invoke_event_handler
+from nuiitivet.widgeting.callbacks import VoidCallback, handler_batch, invoke_event_handler
 
 if TYPE_CHECKING:
     from nuiitivet.runtime.app import App
@@ -222,49 +222,51 @@ class TrayIcon:
         under, is disabled by now: a menu that stays open shows what it did
         when it opened. Mirrors ``MenuBarController.activate`` minus the
         window scope: update the check, route ``QUIT`` to ``app.exit()``, run
-        ``on_select``.
+        ``on_select``, all in one batch.
         """
-        if not path_enabled((*parents, item)):
-            return
-        if item.intent is not None:
-            warning_once(
-                logger,
-                "tray_intent",
-                "A TrayIcon menu belongs to no window, so the intent of %r is ignored; use on_select.",
-                item.resolved_label(),
-            )
-            return
-        item.apply_check()
-        if item.role is MenuRole.QUIT:
-            app = self._app_ref() if self._app_ref is not None else None
-            if app is not None:
-                try:
-                    app.exit()
-                except Exception:
-                    exception_once(logger, "tray_exit_exc", "app.exit() from the tray menu raised")
-            return
-        if item.role is not MenuRole.NONE:
-            warning_once(
-                logger,
-                "tray_window_scoped_role",
-                "A window-scoped standard item has no target window in a tray menu; ignored.",
-            )
-            return
-        if item.on_select is not None:
-            invoke_event_handler(
-                item.on_select,
-                error_key="tray_on_select",
-                error_msg="TrayIcon menu on_select raised",
-                owner_name="TrayIcon",
-            )
+        with handler_batch(error_key="tray_on_select", owner_name="TrayIcon"):
+            if not path_enabled((*parents, item)):
+                return
+            if item.intent is not None:
+                warning_once(
+                    logger,
+                    "tray_intent",
+                    "A TrayIcon menu belongs to no window, so the intent of %r is ignored; use on_select.",
+                    item.resolved_label(),
+                )
+                return
+            item.apply_check()
+            if item.role is MenuRole.QUIT:
+                app = self._app_ref() if self._app_ref is not None else None
+                if app is not None:
+                    try:
+                        app.exit()
+                    except Exception:
+                        exception_once(logger, "tray_exit_exc", "app.exit() from the tray menu raised")
+                return
+            if item.role is not MenuRole.NONE:
+                warning_once(
+                    logger,
+                    "tray_window_scoped_role",
+                    "A window-scoped standard item has no target window in a tray menu; ignored.",
+                )
+                return
+            if item.on_select is not None:
+                invoke_event_handler(
+                    item.on_select,
+                    error_key="tray_on_select",
+                    error_msg="TrayIcon menu on_select raised",
+                    owner_name="TrayIcon",
+                )
 
     def _fire_activate(self) -> None:
-        """Run ``on_activate``; the bridges call this on the UI thread."""
+        """Run ``on_activate`` in one batch; the bridges call this on the UI thread."""
         if self._on_activate is None:
             return
-        invoke_event_handler(
-            self._on_activate,
-            error_key="tray_on_activate",
-            error_msg="TrayIcon on_activate raised",
-            owner_name="TrayIcon",
-        )
+        with handler_batch(error_key="tray_on_activate", owner_name="TrayIcon"):
+            invoke_event_handler(
+                self._on_activate,
+                error_key="tray_on_activate",
+                error_msg="TrayIcon on_activate raised",
+                owner_name="TrayIcon",
+            )

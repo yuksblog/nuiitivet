@@ -58,7 +58,6 @@ A `State` is a value you can observe. When it changes, all subscribers are notif
 - ✅ Intuitive usage (close to normal variables)
 - ✅ Automatic change notifications
 - ✅ Automatic cleanup to reduce memory leak risk
-- ✅ Efficient grouped updates with `batch()`
 
 ### Class Attributes (Advanced)
 

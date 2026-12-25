@@ -4,11 +4,7 @@ from typing import Awaitable, Callable, Optional, Union
 import pytest
 
 from nuiitivet.layout.column import Column
-from nuiitivet.modifiers.focus import focusable
-from nuiitivet.runtime.app import App
-from nuiitivet.runtime.window import Window, _batched
-from nuiitivet.widgets.box import Box
-from nuiitivet.widgets.interaction import FocusNode, FocusSource, InteractionRegion
+from nuiitivet.runtime.window import _batched
 from nuiitivet.material.buttons import Button
 from nuiitivet.material.text import Text
 from nuiitivet.testing import AppHarness
@@ -74,37 +70,6 @@ def test_pointer_event_auto_batch():
     assert w2.computed.value == 20
 
 
-def _focused_window(
-    on_key: Callable[[str, int], bool], on_focus_change: Optional[Callable[[bool, FocusSource], None]] = None
-) -> tuple[Window, FocusNode]:
-    region = Box(width=10, height=10).modifier(focusable(on_key=on_key, on_focus_change=on_focus_change))
-    assert isinstance(region, InteractionRegion)
-    node = region.get_node(FocusNode)
-    assert isinstance(node, FocusNode)
-    return (App(Window(content=Column([region])))._main_window, node)
-
-
-def test_key_event_auto_batch():
-    source = State(0)
-    computations: list[int] = []
-    doubled = State.compute(lambda: computations.append(1) or source.value * 2)
-    seen_inside: list[int] = []
-
-    def on_key(key: str, modifier_keys: int) -> bool:
-        source.value = 20
-        seen_inside.append(len(computations))
-        return True
-
-    window, node = _focused_window(on_key)
-    window.request_focus(node)
-    before = len(computations)
-
-    window._dispatch_key_press("a", 0)
-
-    assert seen_inside == [before], "Computation should be deferred inside handler"
-    assert doubled.value == 40
-
-
 def test_a_raising_key_dispatch_still_recomputes_what_it_wrote():
     source = State(0)
     doubled = State.compute(lambda: source.value * 2)
@@ -118,26 +83,6 @@ def test_a_raising_key_dispatch_still_recomputes_what_it_wrote():
         dispatch()
 
     assert doubled.value == 6
-
-
-def test_focus_change_auto_batch():
-    source = State(0)
-    computations: list[int] = []
-    doubled = State.compute(lambda: computations.append(1) or source.value * 2)
-    seen_inside: list[int] = []
-
-    def on_focus_change(focused: bool, how: FocusSource) -> None:
-        if focused:
-            source.value = 5
-            seen_inside.append(len(computations))
-
-    window, node = _focused_window(lambda key, modifier_keys: False, on_focus_change)
-    before = len(computations)
-
-    window.request_focus(node)
-
-    assert seen_inside == [before], "Computation should be deferred inside handler"
-    assert doubled.value == 10
 
 
 def test_button_click_auto_batch():

@@ -1,7 +1,6 @@
 """Practical Controls
 
 Demonstrates:
-- batch() to group updates and suppress intermediate notifications
 - debounce() to fire only after input has settled
 - throttle() to sample high-frequency events at a fixed rate
 - filter() to update only on values that pass a predicate
@@ -10,32 +9,6 @@ Demonstrates:
 """
 
 import nuiitivet.material as nv
-
-
-class BatchModel:
-    """Two source States with a computed total.
-
-    With batch(), the subscriber fires only once per group of updates
-    instead of twice.
-    """
-
-    def __init__(self) -> None:
-        self.price = nv.State(100)
-        self.quantity = nv.State(2)
-
-        self.total = self.price.combine(self.quantity).compute(lambda p, q: p * q)
-        self.notify_count = self.total.scan(lambda n, _: n + 1, initial=0)
-
-    def update_batched(self) -> None:
-        """Update both States atomically → one notification."""
-        with nv.batch():
-            self.price.value += 10
-            self.quantity.value += 1
-
-    def update_unbatched(self) -> None:
-        """Update both without batch → two notifications."""
-        self.price.value += 10
-        self.quantity.value += 1
 
 
 class DebounceModel:
@@ -93,13 +66,11 @@ class FilterModel:
 class PracticalControlsApp(nv.ComposableWidget):
     def __init__(self) -> None:
         super().__init__()
-        self.batch_model = BatchModel()
         self.debounce_model = DebounceModel()
         self.throttle_model = ThrottleModel()
         self.filter_model = FilterModel()
 
     def build(self) -> nv.Widget:
-        bm = self.batch_model
         dm = self.debounce_model
         tm = self.throttle_model
         fm = self.filter_model
@@ -109,27 +80,6 @@ class PracticalControlsApp(nv.ComposableWidget):
             child=nv.Column(
                 gap=20,
                 children=[
-                    # --- batch() ---
-                    nv.Text("batch()"),
-                    nv.Text(bm.price.map(lambda p: f"Price: {p}")),
-                    nv.Text(bm.quantity.map(lambda q: f"Quantity: {q}")),
-                    nv.Text(bm.total.map(lambda t: f"Total: {t}")),
-                    nv.Text(bm.notify_count.map(lambda n: f"Subscriber fired: {n}x")),
-                    nv.Row(
-                        gap=12,
-                        children=[
-                            nv.Button(
-                                "Update (batched)",
-                                on_click=lambda: bm.update_batched(),
-                                style=nv.ButtonStyle.filled(),
-                            ),
-                            nv.Button(
-                                "Update (unbatched)",
-                                on_click=lambda: bm.update_unbatched(),
-                                style=nv.ButtonStyle.outlined(),
-                            ),
-                        ],
-                    ),
                     # --- debounce() ---
                     nv.Text("debounce(0.5 s)"),
                     nv.Text(dm.raw_count.map(lambda n: f"Clicks: {n}")),
