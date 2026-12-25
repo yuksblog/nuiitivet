@@ -25,6 +25,8 @@ from nuiitivet.modifiers.on_intent import on_intent
 from nuiitivet.modifiers.visible import visible
 from nuiitivet.observable import State
 from nuiitivet.runtime.window import Window
+from nuiitivet.widgets.editable_text import EditableText
+from nuiitivet.widgets.interaction import FocusNode
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="NSMenu bridge is macOS-only")
 
@@ -445,6 +447,49 @@ def test_an_item_follows_its_state_while_a_wrong_menu_is_refused(nuiitivet_app) 
     app.settle()
     _main_menu().performKeyEquivalent_(_save_shortcut_event())
     assert record == ["Save"]
+
+
+@pytest.mark.parametrize("to", ["another app", "a window without a menu", "a window with its own menu"])
+def test_an_item_follows_the_text_committed_as_the_window_loses_focus(nuiitivet_app, to: str) -> None:
+    """The commit runs in a batch: the item's derived ``enabled`` reaches AppKit after it, on the next tick."""
+    from pyglet.libs.darwin.cocoapy import cfstring_to_string
+
+    text = State("")
+    field = EditableText(text)
+    copy = MenuEntry("Copy", on_select=lambda: None, enabled=State.compute(lambda: bool(text.value)))
+    app = nuiitivet_app(field, size=(400, 300), menu=MenuBar([MenuEntry("Edit", submenu=[copy])]))
+    window = app.window
+    window._menubar_controller.install_platform_bridge()
+    other: Window | None = None
+    if to != "another app":
+        menu = MenuBar([MenuEntry("View", submenu=[_entry("Zoom", [])])]) if to.endswith("own menu") else None
+        other = Window(content=Text("other"), width=200, height=200, menu=menu).open()
+        app.settle()
+        other._menubar_controller.install_platform_bridge()
+
+    def copy_enabled() -> bool:
+        app.settle()
+        title = _main_menu().itemAtIndex_(1)
+        assert cfstring_to_string(title.title()) == "Edit"
+        return bool(title.submenu().itemAtIndex_(0).isEnabled())
+
+    window.request_focus(field.get_node(FocusNode))
+    window._set_os_active(True)
+    assert not copy_enabled()
+
+    window._dispatch_ime_composition("ka", 2, 0)
+    window._set_os_active(False)
+    if other is not None:
+        other._set_os_active(True)
+    app.settle()
+    assert text.value == "ka"
+    if other is None or other.menu is None:
+        assert copy_enabled()
+
+    if other is not None:
+        other._set_os_active(False)
+    window._set_os_active(True)
+    assert copy_enabled()
 
 
 @pytest.mark.parametrize("off", ["item", "title", "submenu", "intent"])
