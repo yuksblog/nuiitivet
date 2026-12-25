@@ -9,6 +9,8 @@ matches fire nothing.
 
 from __future__ import annotations
 
+import pytest
+
 import nuiitivet as nv
 from nuiitivet.input.codes import MOD_ACCEL, MOD_SHIFT, accel_mask
 from nuiitivet.input.shortcut import Shortcut, ShortcutScope
@@ -541,6 +543,7 @@ def test_foreground_wins_over_mount() -> None:
     assert fired == ["foreground"]
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_handler_exception_is_contained() -> None:
     def boom() -> None:
         raise RuntimeError("shortcut handler blew up")

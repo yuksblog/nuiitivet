@@ -49,6 +49,11 @@ _MAX_REPORTED_ERRORS = 20
 _claimed: "weakref.WeakSet[ContainedError | asyncio.Task[Any]]" = weakref.WeakSet()
 
 
+# Failures a harness at ``callback_errors="off"`` saw. Not claimed, so a sibling
+# harness that does report still gets them; only the test-wide check skips them.
+_excused: "weakref.WeakSet[ContainedError]" = weakref.WeakSet()
+
+
 def claim(failure: "ContainedError | asyncio.Task[Any]") -> bool:
     """Take ownership of a failure: a sink's record, or the task an async handler failed in.
 
@@ -58,6 +63,16 @@ def claim(failure: "ContainedError | asyncio.Task[Any]") -> bool:
         return False
     _claimed.add(failure)
     return True
+
+
+def excuse(failure: ContainedError) -> None:
+    """Mark a failure a harness at ``callback_errors="off"`` saw, so the test-wide check passes it over."""
+    _excused.add(failure)
+
+
+def is_handled(failure: ContainedError) -> bool:
+    """Whether a harness claimed or excused the failure: the test-wide check reports only the rest."""
+    return failure in _claimed or failure in _excused
 
 
 class ContainedCallbackWarning(Warning):
@@ -117,7 +132,7 @@ def annotate(error: ContainedError) -> BaseException:
     error.exc.add_note(
         f"nuiitivet: raised inside a callback owned by {error.owner}, and "
         f"contained by the framework at {error.site}. In production this is "
-        "logged and the frame carries on; under a test harness it fails the "
+        "logged and the frame carries on; in a test it fails the "
         'test instead. Set callback_errors="off" to opt out.'
     )
     return error.exc
@@ -174,15 +189,46 @@ def report_at_teardown(errors: List[ContainedError], *, level: str, demote: bool
     raise annotate(errors[0])
 
 
+class TestSink:
+    """Every failure the framework contains during one test, harness or not.
+
+    The plugin installs one around each test, so a subscriber that raised in a
+    test with no ``mount()`` and no ``AppHarness`` still fails it. A failure a
+    harness claimed or excused is that harness's to report; :meth:`unhandled`
+    leaves it out.
+    """
+
+    __test__ = False
+
+    def __init__(self) -> None:
+        self._errors: List[ContainedError] = []
+
+    def __call__(self, error: ContainedError) -> None:
+        self._errors.append(error)
+
+    def unhandled(self) -> List[ContainedError]:
+        """The failures no harness claimed or excused, in the order they happened."""
+        return [error for error in self._errors if not is_handled(error)]
+
+
+def plugin_listens() -> bool:
+    """Whether the plugin's test-wide check listens: a harness at ``"off"`` then has failures to excuse."""
+    return any(isinstance(sink, TestSink) for sink in tuple(_report._error_sinks))
+
+
 __all__ = [
     "CALLBACK_ERROR_LEVELS",
     "ContainedCallbackWarning",
+    "TestSink",
     "annotate",
     "claim",
     "describe",
+    "excuse",
+    "is_handled",
     "format_report",
     "install_sink",
     "remove_sink",
     "report_at_teardown",
     "resolve_level",
+    "plugin_listens",
 ]

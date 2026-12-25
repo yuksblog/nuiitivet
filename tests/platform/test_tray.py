@@ -257,6 +257,7 @@ def test_on_activate_writes_in_one_batch(monkeypatch: pytest.MonkeyPatch) -> Non
     assert two.received == [11]
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_a_feedback_loop_in_on_select_is_logged_not_raised_into_the_os(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:

@@ -112,6 +112,7 @@ def test_registering_on_a_mounted_widget_fires_immediately() -> None:
 # --- Error containment ------------------------------------------------------
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_exception_in_mount_callback_is_contained() -> None:
     calls: list[str] = []
 
@@ -127,6 +128,7 @@ def test_exception_in_mount_callback_is_contained() -> None:
     assert widget._app is not None
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_exception_in_unmount_callback_is_contained() -> None:
     calls: list[str] = []
 

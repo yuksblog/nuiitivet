@@ -399,6 +399,7 @@ class FailingOnceScopeWidget(ComposableWidget):
         return Text("content")
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_a_scope_renders_after_a_factory_that_raised() -> None:
     widget = FailingOnceScopeWidget()
     widget.rebuild()

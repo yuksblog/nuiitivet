@@ -151,6 +151,7 @@ class _CountingPage(nv.Widget):
             raise RuntimeError("page paint failed")
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_a_page_whose_paint_fails_during_a_fade_is_not_painted_twice() -> None:
     from unittest.mock import MagicMock
 
@@ -164,6 +165,7 @@ def test_a_page_whose_paint_fails_during_a_fade_is_not_painted_twice() -> None:
     assert page.paints == 1
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_a_page_whose_transform_fails_is_painted_once_untransformed() -> None:
     from unittest.mock import MagicMock
 

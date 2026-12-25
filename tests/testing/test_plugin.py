@@ -520,7 +520,7 @@ def test_teardown_warns_about_due_unpumped_callbacks(pytester: pytest.Pytester):
     )
     result = pytester.runpytest_inprocess("-p", "no:asyncio")
     result.assert_outcomes(passed=1, warnings=1)
-    result.stdout.fnmatch_lines(["*NuiitivetClockWarning*"])
+    result.stdout.fnmatch_lines(["*NuiitivetClockWarning*", "*Fire them before the assertion*"])
 
 
 def test_harness_clock_fixture_refuses_real_clock(pytester: pytest.Pytester):
@@ -535,7 +535,7 @@ def test_harness_clock_fixture_refuses_real_clock(pytester: pytest.Pytester):
     )
     result = pytester.runpytest_inprocess("-p", "no:asyncio")
     result.assert_outcomes(errors=1)
-    result.stdout.fnmatch_lines(["*nuiitivet_clock requires the harness clock*"])
+    result.stdout.fnmatch_lines(["*nuiitivet_clock requires the harness clock*Drop the marker*"])
 
 
 @pytest.mark.nuiitivet(clock="real")
@@ -991,3 +991,168 @@ def test_a_failed_test_gets_no_leak_report_from_its_fixture(pytester: pytest.Pyt
     result.assert_outcomes(failed=1, errors=0)
     result.stdout.fnmatch_lines(["*the real failure*"])
     assert "never disposed" not in result.stdout.str()
+
+
+# -- a callback error in a test with no harness --------------------------------
+
+_RAISING_SUBSCRIBER = """
+    import pytest
+    import nuiitivet.material as nv
+
+    def _show(count: int) -> None:
+        raise ValueError("the subscriber broke")
+
+    {marker}
+    def test_subscriber():
+        count = nv.State(0)
+        count.subscribe(_show)
+        count.value = 1
+        {after}
+"""
+
+
+def _raising_subscriber(marker: str = "", after: str = "pass") -> str:
+    return _RAISING_SUBSCRIBER.format(marker=marker, after=after)
+
+
+def test_a_subscriber_that_raised_with_no_harness_fails_at_teardown(pytester: pytest.Pytester):
+    pytester.makepyfile(_raising_subscriber())
+    result = pytester.runpytest_inprocess("-p", "no:asyncio")
+    result.assert_outcomes(passed=1, errors=1)
+    result.stdout.fnmatch_lines(["*ValueError: the subscriber broke*", '*callback_errors="off"*'])
+
+
+def test_warn_turns_the_teardown_failure_into_a_warning(pytester: pytest.Pytester):
+    pytester.makepyfile(_raising_subscriber('@pytest.mark.nuiitivet(callback_errors="warn")'))
+    result = pytester.runpytest_inprocess("-p", "no:asyncio")
+    result.assert_outcomes(passed=1, errors=0, warnings=1)
+    result.stdout.fnmatch_lines(["*ContainedCallbackWarning*", "*the subscriber broke*"])
+
+
+def test_off_lets_a_raising_subscriber_pass_quietly(pytester: pytest.Pytester):
+    pytester.makepyfile(_raising_subscriber('@pytest.mark.nuiitivet(callback_errors="off")'))
+    result = pytester.runpytest_inprocess("-p", "no:asyncio")
+    result.assert_outcomes(passed=1, errors=0, warnings=0)
+
+
+def test_the_suite_default_applies_to_the_test_wide_check(pytester: pytest.Pytester):
+    pytester.makepyprojecttoml(
+        """
+        [tool.nuiitivet.testing]
+        callback_errors = "off"
+        """
+    )
+    pytester.makepyfile(_raising_subscriber())
+    result = pytester.runpytest_inprocess("-p", "no:asyncio")
+    result.assert_outcomes(passed=1, errors=0)
+
+
+def test_a_test_that_already_failed_gets_the_subscriber_error_as_a_warning(pytester: pytest.Pytester):
+    pytester.makepyfile(_raising_subscriber(after="assert False, 'the real failure'"))
+    result = pytester.runpytest_inprocess("-p", "no:asyncio")
+    result.assert_outcomes(failed=1, errors=0, warnings=1)
+    result.stdout.fnmatch_lines(["*the real failure*", "*ContainedCallbackWarning*", "*the subscriber broke*"])
+
+
+def test_an_error_a_harness_raised_at_its_action_is_not_reported_again(pytester: pytest.Pytester):
+    pytester.makepyfile(
+        """
+        import pytest
+        import nuiitivet.material as nv
+
+        def _boom() -> None:
+            raise ValueError("the handler broke")
+
+        def test_click(nuiitivet_app):
+            app = nuiitivet_app(nv.Button("Go", on_click=_boom, key="go"), size=(200, 100))
+            with pytest.raises(ValueError, match="the handler broke"):
+                app.click(key="go")
+        """
+    )
+    result = pytester.runpytest_inprocess("-p", "no:asyncio")
+    result.assert_outcomes(passed=1, errors=0, warnings=0)
+
+
+def test_a_strict_clock_failure_still_comes_with_the_callback_error(pytester: pytest.Pytester):
+    pytester.makepyfile(
+        _raising_subscriber(
+            '@pytest.mark.nuiitivet(clock="strict")',
+            "nv.State(0).debounce(5.0).subscribe(lambda _value: None)\n"
+            "        nv.Clocks.get().schedule_once(lambda _dt: None, 5.0)",
+        )
+    )
+    result = pytester.runpytest_inprocess("-p", "no:asyncio")
+    result.assert_outcomes(passed=1, errors=1)
+    result.stdout.fnmatch_lines(["*the subscriber broke*", "*clock=\"strict\"*"])
+
+
+def test_a_harness_warning_raised_as_an_error_still_lets_the_subscriber_error_through(pytester: pytest.Pytester):
+    pytester.makepyprojecttoml(
+        """
+        [tool.pytest.ini_options]
+        filterwarnings = ["error::nuiitivet.testing.NuiitivetHarnessWarning"]
+        """
+    )
+    pytester.makepyfile(
+        _raising_subscriber(
+            "",
+            "from nuiitivet.testing import mount\n        mount(nv.Text('x')).layout(100, 100)",
+        )
+        + """
+
+    def test_next():
+        from nuiitivet.common import contained
+        from nuiitivet.testing._contained import TestSink
+
+        assert sum(isinstance(sink, TestSink) for sink in contained._error_sinks) == 1
+"""
+    )
+    result = pytester.runpytest_subprocess("-p", "no:asyncio")
+    result.assert_outcomes(passed=2, errors=1)
+    result.stdout.fnmatch_lines(["*nuiitivet: raised inside a callback owned by _show*"])
+
+
+def test_an_opted_out_test_whose_teardown_raises_leaves_no_sink_behind(pytester: pytest.Pytester):
+    pytester.makepyprojecttoml(
+        """
+        [tool.pytest.ini_options]
+        filterwarnings = ["error::nuiitivet.testing.NuiitivetHarnessWarning"]
+        """
+    )
+    pytester.makepyfile(
+        """
+        import pytest
+        import nuiitivet.material as nv
+        from nuiitivet.testing import mount
+
+        @pytest.mark.nuiitivet(isolate=False, clock="real")
+        def test_left_open():
+            mount(nv.Text("x"))
+
+        @pytest.mark.nuiitivet(isolate=False, clock="real", callback_errors="off")
+        def test_next():
+            from nuiitivet.common import contained
+
+            assert not contained._error_sinks
+        """
+    )
+    result = pytester.runpytest_subprocess("-p", "no:asyncio")
+    result.assert_outcomes(passed=2, errors=1)
+
+
+def test_a_clock_warning_raised_as_an_error_still_lets_the_subscriber_error_through(pytester: pytest.Pytester):
+    pytester.makepyprojecttoml(
+        """
+        [tool.pytest.ini_options]
+        filterwarnings = ["error::nuiitivet.testing.NuiitivetClockWarning"]
+        """
+    )
+    pytester.makepyfile(
+        _raising_subscriber(
+            "",
+            "import time\n        nv.Clocks.get().schedule_once(lambda _dt: None, 0)\n        time.sleep(0.01)",
+        )
+    )
+    result = pytester.runpytest_subprocess("-p", "no:asyncio")
+    result.assert_outcomes(passed=1, errors=1)
+    result.stdout.fnmatch_lines(["*nuiitivet: raised inside a callback owned by _show*"])

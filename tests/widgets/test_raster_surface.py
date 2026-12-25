@@ -355,6 +355,7 @@ async def test_changes_during_a_coroutine_call_are_drawn_once_with_the_newest(
     assert _painted(surface, 160, 80).size == (160, 80)
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 async def test_a_coroutine_call_that_raises_keeps_the_raster(fake_skia: list[tuple[int, int]]) -> None:
     data: State[int] = State(1)
 
@@ -493,6 +494,7 @@ def test_changes_during_a_thread_call_are_drawn_once_with_the_newest(
     assert len(runs.calls) == 2
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_a_thread_call_that_raises_keeps_the_raster_and_the_next_change_draws(
     fake_skia: list[tuple[int, int]], clock: _ManualClock
 ) -> None:
@@ -663,6 +665,7 @@ def test_a_result_that_cannot_be_handed_over_ends_the_run_on_the_ui_thread(
 # --- Edges every way of drawing shares -------------------------------------------
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_data_that_raises_when_read_is_a_failed_draw(fake_skia: list[tuple[int, int]]) -> None:
     broken = [False]
 

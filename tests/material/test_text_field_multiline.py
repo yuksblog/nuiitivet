@@ -97,6 +97,7 @@ def test_a_masking_state_that_is_true_raises_with_multiline() -> None:
         TextField("x", multiline=True, obscure_text=State(True))
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_a_masking_state_that_turns_true_leaves_a_multiline_field_unmasked(caplog: pytest.LogCaptureFixture) -> None:
     hidden = State(False)
     tf = TextField("x", multiline=True, obscure_text=hidden)

@@ -35,6 +35,7 @@ the whole toolkit in one import. Only `nuiitivet.material` is available today.
 - [Modifiers](modifiers/index.md)
 - [Charts](charts/index.md)
 - [Web](web/index.md)
+- [Testing](testing/index.md)
 
 ## With a coding agent
 

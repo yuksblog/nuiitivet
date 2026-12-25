@@ -10,6 +10,8 @@ resolves via the wrapper's own surface.
 
 from __future__ import annotations
 
+import pytest
+
 from nuiitivet.modifiers.absorb_pointer import (
     AbsorbPointerBox,
     absorb_pointer,
@@ -187,6 +189,7 @@ class _RaisingState(StateBase[bool]):
         raise NotImplementedError
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_invalid_state_condition_caught_at_construction() -> None:
     child = _make_child()
     # Construction must not raise; the bad read is swallowed and defaults active.

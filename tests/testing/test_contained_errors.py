@@ -828,8 +828,12 @@ def _join_threads(prefix: str) -> None:
             thread.join(5.0)
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_a_failing_switch_map_thread_run_arms_nothing_when_no_harness_listens() -> None:
-    """A report nobody hears is not armed: it would be left due and unfired at teardown."""
+    """A report nobody hears is not armed: it would be left due and unfired at teardown.
+
+    The marker takes the plugin's own sink away too, leaving production's empty set.
+    """
     from nuiitivet.observable import runtime
     from nuiitivet.testing.clock import HarnessClock
 
@@ -846,6 +850,7 @@ def test_a_failing_switch_map_thread_run_arms_nothing_when_no_harness_listens() 
         subscription.dispose()
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_a_failing_draw_in_thread_run_arms_only_its_hand_back_when_no_harness_listens() -> None:
     release = threading.Event()
 
@@ -944,8 +949,12 @@ def test_a_raising_browser_clock_callback_reaches_the_test() -> None:
         _raises_at_settle(host, clock.tick)
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_a_thread_run_that_outlives_its_test_reaches_no_later_harness() -> None:
-    """The run reports through the clock it started under, which the next test does not pump."""
+    """The run reports through the clock it started under, which the next test does not pump.
+
+    The marker takes the plugin's sink away, so the later harness is the only listener.
+    """
     from nuiitivet.observable import runtime
     from nuiitivet.testing.clock import HarnessClock
 
@@ -963,7 +972,7 @@ def test_a_thread_run_that_outlives_its_test_reaches_no_later_harness() -> None:
     try:
         source.value = 1
         runtime.set_clock(HarnessClock())
-        with mount(Widget()) as later:
+        with mount(Widget(), callback_errors="error") as later:
             later.layout(100, 100)
             release.set()
             for thread in threading.enumerate():
@@ -1130,6 +1139,7 @@ def test_two_different_errors_at_one_site_are_both_logged(
     assert {"first failure", "second failure"} <= logged
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_one_failing_sink_is_logged_once_for_like_dispose_callbacks(caplog: pytest.LogCaptureFixture) -> None:
     """The report's site names the dispose callback, never its address: the sink's log key holds the site."""
 
@@ -1165,15 +1175,32 @@ def test_warn_reports_everything_once_at_teardown(nuiitivet_app) -> None:
         app.close()
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_off_installs_no_sink_at_all(nuiitivet_app) -> None:
-    """Not merely quiet: the framework must see production's empty set."""
-    before = set(_report._error_sinks)
+    """Not merely quiet: under a test marked off, the framework must see production's empty set."""
     app = nuiitivet_app(_Screen(_boom), size=SIZE, callback_errors="off")
 
-    assert set(_report._error_sinks) == before
+    assert not _report._error_sinks
 
     app.click(key="go")
     app.close()
+
+
+def test_a_harness_at_off_excuses_its_failures_from_the_test_wide_check(nuiitivet_app) -> None:
+    """The test passes at teardown: what the harness saw is not the plugin's to report."""
+    app = nuiitivet_app(_Screen(_boom), size=SIZE, callback_errors="off")
+
+    app.click(key="go")  # does not raise
+    app.close()
+
+
+def test_two_harnesses_at_off_each_excuse_until_their_own_close(nuiitivet_app) -> None:
+    """One closing first must not take the other's excuse sink with it."""
+    first = nuiitivet_app(_Screen(_boom), size=SIZE, callback_errors="off")
+    second = nuiitivet_app(_Screen(_boom), size=SIZE, callback_errors="off")
+
+    first.close()
+    second.click(key="go")
 
 
 def test_an_invalid_level_is_refused() -> None:
@@ -1246,6 +1273,7 @@ def test_two_harnesses_do_not_both_claim_one_failure() -> None:
 # -- production behaviour is unchanged --------------------------------------
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_the_framework_still_contains_when_nothing_is_listening() -> None:
     """No harness, no sink: a raising handler must not kill the frame.
 
@@ -1267,6 +1295,7 @@ def test_the_framework_still_contains_when_nothing_is_listening() -> None:
     assert calls == ["survived"]
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_a_sink_that_raises_cannot_break_the_containment() -> None:
     """A sink runs mid-containment; an exception there defeats the whole point."""
 

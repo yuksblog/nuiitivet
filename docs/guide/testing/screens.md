@@ -294,3 +294,10 @@ the way in: it resolves the nearest **ancestor** navigator, so calling it on
 the nested one hands you the root instead. `.of()` is for widgets that want to
 navigate from inside a subtree, not for a test that already has the navigator
 in hand.
+
+---
+
+## Next Steps
+
+- [Testing async flows](async.md)
+- [Testing Overview](index.md)

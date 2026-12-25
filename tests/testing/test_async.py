@@ -21,10 +21,10 @@ from nuiitivet.observable import runtime
 from nuiitivet.testing import (
     AppHarness,
     IdleTimeoutError,
+    NuiitivetPendingWorkWarning,
     UnschedulableAsyncWork,
     WaitTimeoutError,
 )
-from nuiitivet.testing.plugin import NuiitivetPendingWorkWarning
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
 
 
@@ -158,7 +158,7 @@ async def test_close_reraises_a_handler_exception_nobody_waited_for() -> None:
         app.close()
 
 
-@pytest.mark.filterwarnings("ignore::nuiitivet.testing.plugin.NuiitivetPendingWorkWarning")
+@pytest.mark.filterwarnings("ignore::nuiitivet.testing.NuiitivetPendingWorkWarning")
 async def test_idle_times_out_on_work_that_never_stops(nuiitivet_app) -> None:
     app = nuiitivet_app(_Loader(_never), size=SIZE)
 
@@ -316,7 +316,7 @@ def test_navigator_pop_without_a_loop_does_not_crash() -> None:
 # -- the unobserved-task report --------------------------------------------
 
 
-@pytest.mark.filterwarnings("ignore::nuiitivet.testing.plugin.NuiitivetPendingWorkWarning")
+@pytest.mark.filterwarnings("ignore::nuiitivet.testing.NuiitivetPendingWorkWarning")
 async def test_forgetting_to_await_warns(nuiitivet_app) -> None:
     app = nuiitivet_app(_Loader(_never), size=SIZE)
     app.click(key="load")

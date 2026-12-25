@@ -439,6 +439,7 @@ def test_a_call_off_the_ui_thread_is_not_timed(
     assert _reports(caplog) == []
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_a_handler_that_raises_is_still_timed_and_still_contained(
     reporter: SlowCallReporter, timer: _Timer, caplog: pytest.LogCaptureFixture
 ) -> None:

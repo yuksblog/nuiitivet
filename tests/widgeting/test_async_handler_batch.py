@@ -221,6 +221,7 @@ async def test_a_dev_session_probe_still_groups_the_writes_after_an_await() -> N
     assert two.received == [11]
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 @pytest.mark.asyncio
 async def test_a_flush_that_raises_after_a_step_is_logged_and_the_handler_goes_on(
     caplog: pytest.LogCaptureFixture,

@@ -116,6 +116,7 @@ async def test_dispose_cancels_the_run_in_flight(clock: ManualClock) -> None:
     assert runs.cancelled == ["a"]
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 async def test_a_raising_run_publishes_nothing(clock: ManualClock) -> None:
     async def broken(value: str) -> str:
         raise RuntimeError("boom")

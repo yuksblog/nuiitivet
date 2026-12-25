@@ -513,6 +513,7 @@ def test_on_second_instance_writes_in_one_batch(monkeypatch: pytest.MonkeyPatch)
     assert two.received == [11]
 
 
+@pytest.mark.nuiitivet(callback_errors="off")
 def test_a_raising_on_second_instance_never_reaches_the_listener(monkeypatch: pytest.MonkeyPatch) -> None:
     fake = _FakeInstance("demo")
     monkeypatch.setattr(single_instance, "acquire", lambda name: fake)

@@ -82,7 +82,7 @@ class FakeOverlay:
 ### 3. Call the method and check
 
 Build the ViewModel with the fakes and await the method. An `async def` test
-[runs as it is](index.md#async-tests):
+[runs as it is](plugin.md#what-every-test-gets):
 
 ```python
 async def test_delete_removes_the_message_and_goes_back():
