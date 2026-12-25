@@ -580,6 +580,8 @@ class _HarnessBase:
             key: Wait for a node with this ``key``.
             label: Wait for a node with this visible identity.
             text: Wait for a node whose visible identity contains this substring.
+                The identity is the widget's own text, as for ``label``: a
+                ``Button``'s ``Text`` carries it, not the ``Button``.
             present: ``False`` waits for the match to *disappear* instead.
             timeout: Seconds, defaulting to the suite's ``wait_timeout``.
 
@@ -755,7 +757,10 @@ class _HarnessBase:
 
         Args:
             key: The ``key`` the widget was constructed with.
-            label: A visible label, text or title the widget carries.
+            label: A visible label, text or title. The node is the innermost
+                widget carrying it: for a button, the button's ``Text``, so
+                ``rect`` and ``widget`` describe the text. ``key=`` names the
+                button itself.
             include_hidden: Also match widgets that are mounted but not on
                 screen: on a ``Deck`` page that is not selected, under a
                 covered route, under ``visible(False)`` or in a closed
@@ -801,7 +806,7 @@ class _HarnessBase:
 
         Args:
             key: The ``key`` the widget was constructed with.
-            label: A visible label, text or title the widget carries.
+            label: A visible label, text or title, matched as for :meth:`get`.
             include_hidden: Also match widgets that are mounted but not on
                 screen, as for :meth:`get`.
         """
@@ -829,7 +834,7 @@ class _HarnessBase:
 
         Args:
             key: The ``key`` the widget was constructed with.
-            label: A visible label, text or title the widget carries.
+            label: A visible label, text or title, matched as for :meth:`get`.
             include_hidden: Also match widgets that are mounted but not on
                 screen, as for :meth:`get`.
         """

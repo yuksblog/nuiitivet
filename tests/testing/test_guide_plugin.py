@@ -62,6 +62,29 @@ def test_a_debounce_under_a_mounted_widget_fires_with_the_host_clock(nuiitivet_m
     assert host.get(key="files").text == "report.pdf, reply.txt"
 
 
+def test_a_mounted_text_field_arms_its_own_timer_so_the_test_sleeps_the_debounce(nuiitivet_mount):
+    query = nv.State("")
+    shown = query.debounce(0.3).map(files_matching)
+    host = nuiitivet_mount(
+        nv.Column(
+            children=[
+                nv.TextField(value=query, label="Filter", key="filter"),
+                nv.Text(shown.map(", ".join), key="files"),
+            ]
+        )
+    )
+    host.layout(300, 160)
+
+    query.value = "re"
+    wait = host.clock.next_deadline
+    assert wait is not None and wait < 0.3  # the text field's timer, not the debounce
+
+    time.sleep(0.3)
+    host.clock.pump()
+    host.settle()
+    assert host.get(key="files").text == "report.pdf, reply.txt"
+
+
 @pytest.mark.nuiitivet(clock="harness", isolate=True, callback_errors="error", leak_check="error", wait_timeout=1.0)
 def test_the_defaults_the_page_lists_are_accepted_as_a_marker(nuiitivet_clock):
     test_the_list_follows_the_filter_once_typing_pauses(nuiitivet_clock)

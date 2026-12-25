@@ -44,6 +44,26 @@ def test_overlay_dialog_unknown_intent_raises() -> None:
         overlay.dialog(_ConfirmIntent("x"), dismiss_on_outside_tap=False)
 
 
+def test_an_unknown_intent_names_where_to_register_it() -> None:
+    overlay = MaterialOverlay(intents={})
+
+    with pytest.raises(RuntimeError) as raised:
+        overlay.dialog(_ConfirmIntent("x"))
+
+    message = str(raised.value)
+    assert "nv.Overlay(intents={_ConfirmIntent: ...})" in message
+    assert "pass the same overlay= to nuiitivet_app() or AppHarness()" in message
+
+
+def test_a_harness_given_the_apps_overlay_resolves_its_intents() -> None:
+    def build_overlay() -> MaterialOverlay:
+        return MaterialOverlay(intents={_ConfirmIntent: lambda i: BasicDialog(title="Confirm", message=i.message)})
+
+    with AppHarness(Container(width=10, height=10), size=(400, 300), overlay=build_overlay) as app:
+        app.window.overlay.dialog(_ConfirmIntent("hi"))
+        assert isinstance(app.top_overlay, BasicDialog)
+
+
 def test_material_overlay_dialog_shows_widget_with_dialog_transition() -> None:
     overlay = MaterialOverlay(intents={})
     widget = BasicDialog(title="Widget dialog")

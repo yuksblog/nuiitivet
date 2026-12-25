@@ -17,6 +17,7 @@ from nuiitivet._interaction.perception import (
     find_obstruction,
     global_visual_rect,
     is_on_screen,
+    visible_children,
 )
 
 from .errors import StaleNodeError
@@ -25,13 +26,42 @@ from .errors import StaleNodeError
 Rect = Tuple[float, float, float, float]
 
 
-def _display_text(widget: Any) -> Optional[str]:
-    """The widget's display string, by the same rule the tree dump uses."""
+def _own_text(widget: Any) -> Optional[str]:
+    """The widget's own display string, by the same rule the tree dump uses."""
     for attr in ("label", "text", "title"):
         display = _coerce_display(getattr(widget, attr, None))
         if display is not None:
             return display
     return None
+
+
+def _display_text(widget: Any) -> Optional[str]:
+    """What the screen shows for ``widget``.
+
+    Its own ``label`` / ``text`` / ``title`` when it has one. Otherwise the
+    strings of the widgets it shows them through, such as a ``Button``'s
+    ``Text``: the on-screen descendants nearest to it that carry one, in tree
+    order, joined by a space.
+    """
+    own = _own_text(widget)
+    if own is not None:
+        return own
+    parts: list[str] = []
+    seen: set[int] = {id(widget)}
+
+    def collect(node: Any) -> None:
+        for child in visible_children(node):
+            if id(child) in seen:
+                continue
+            seen.add(id(child))
+            text = _own_text(child)
+            if text is not None:
+                parts.append(text)
+            else:
+                collect(child)
+
+    collect(widget)
+    return " ".join(parts) or None
 
 
 class Node:
@@ -42,7 +72,8 @@ class Node:
     after an action rather than holding one across it. A ``Node`` whose widget has
     since been unmounted raises :class:`~nuiitivet.testing.errors.StaleNodeError`
     on every attribute, naming the query it came from and the action that
-    invalidated it.
+    invalidated it. So does ``text`` once the widget shows another string: the
+    old one would fail an assertion with a value the screen no longer shows.
 
     :attr:`is_reachable` is the one exception, and computes on access: it walks
     the ancestor chain and hit-tests, which a ``get_all()`` over a long list
@@ -105,8 +136,22 @@ class Node:
 
     @property
     def text(self) -> Optional[str]:
-        """The display string: ``label`` / ``text`` / ``title``, normalized."""
-        self._live_widget()
+        """What the screen shows for the widget, normalized.
+
+        The widget's own ``label`` / ``text`` / ``title``. A widget that shows
+        its text through others, such as a ``Button`` and its ``Text``, gives
+        theirs, joined by a space. ``None`` when it shows no text. A query's
+        ``label=`` and the ``text=`` of ``wait_for()`` match a widget's own
+        text only: the ``Text``, not the ``Button`` around it.
+
+        Raises:
+            StaleNodeError: The widget has been unmounted, or now shows another
+                string than it did when the query ran.
+        """
+        widget = self._live_widget()
+        shown = _display_text(widget)
+        if shown != self._text:
+            raise StaleNodeError(self._stale_message(f"its widget now shows {shown!r}, not {self._text!r}"))
         return self._text
 
     @property

@@ -47,5 +47,10 @@ class MappingIntentResolver:
             qualname = type_qualname(type(intent))
             factory = next((f for tp, f in self._factories.items() if type_qualname(tp) == qualname), None)
         if factory is None:
-            raise RuntimeError(f"No overlay intent is registered: {type(intent).__name__}")
+            name = type(intent).__name__
+            raise RuntimeError(
+                f"No overlay intent is registered: {name}. Register it in the overlay passed to "
+                f"the window, nv.Window(overlay=lambda: nv.Overlay(intents={{{name}: ...}})); "
+                "under a test harness, pass the same overlay= to nuiitivet_app() or AppHarness()."
+            )
         return factory(intent)

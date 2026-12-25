@@ -5,9 +5,10 @@ from __future__ import annotations
 from typing import Any, Callable, Dict, Optional, Tuple
 
 from nuiitivet._interaction import action as _action
+from nuiitivet._interaction.perception import find_targets
 
-from ._support import _HarnessBase
-from .errors import ActionNotHandledError
+from ._support import _describe_query, _HarnessBase, _require_one_identifier
+from .errors import ActionNotHandledError, TargetNotFoundError
 
 
 class AppHarness(_HarnessBase):
@@ -182,8 +183,9 @@ class AppHarness(_HarnessBase):
         Raises:
             ValueError: No target and no complete ``x`` / ``y`` pair, or a modal
                 window blocks this one.
-            TargetNotFoundError: The identifier matched nothing, or matched a
-                widget with no layout rect.
+            TypeError: Both ``key`` and ``label`` were given.
+            TargetNotFoundError: The identifier matched nothing, matched more
+                than one widget on screen, or matched a widget with no layout rect.
             TargetNotVisibleError: The target is scrolled out of view, covered,
                 or on a page that is not shown. ``scroll_into_view`` fixes the
                 first.
@@ -214,8 +216,9 @@ class AppHarness(_HarnessBase):
         Raises:
             ValueError: No target and no complete ``x`` / ``y`` pair, or a modal
                 window blocks this one.
-            TargetNotFoundError: The identifier matched nothing, or matched a
-                widget with no layout rect.
+            TypeError: Both ``key`` and ``label`` were given.
+            TargetNotFoundError: The identifier matched nothing, matched more
+                than one widget on screen, or matched a widget with no layout rect.
             TargetNotVisibleError: The target is scrolled out of view, covered,
                 or on a page that is not shown.
         """
@@ -345,6 +348,8 @@ class AppHarness(_HarnessBase):
         what: Optional[str] = None,
     ) -> Dict[str, Any]:
         self._require_open()
+        if key is not None or label is not None:
+            self._require_one_target(key, label)
         description = what
         if description is None:
             target = ""
@@ -369,6 +374,18 @@ class AppHarness(_HarnessBase):
                 + "Pass require_handled=False if the test means to assert that."
             )
         return result
+
+    def _require_one_target(self, key: Optional[str], label: Optional[str]) -> None:
+        """Refuse a target the interaction core would resolve by taking its first match.
+
+        The core matches ``key`` or ``label`` and acts on the first widget on
+        screen, which suits the dev bridge, whose caller reads the result. A
+        test cannot, so two identifiers or two matches raise here, as a query does.
+        """
+        _require_one_identifier(key, label)
+        matches = find_targets(self._query_root, key=key, label=label)
+        if len(matches) > 1:
+            raise TargetNotFoundError(self._ambiguous_message(_describe_query(key, label), matches))
 
     # -- navigation / overlay ----------------------------------------------
     #
@@ -456,7 +473,8 @@ class AppHarness(_HarnessBase):
 
         The root one only. A nested navigator (tabs, a wizard inside a page) has
         its own stack, and guessing which one the test meant is worse than making
-        it say: ``Navigator.of(app.get(key="tabs").widget).stack``.
+        it say: ``app.get(key="tabs").widget.stack``. ``Navigator.of()`` on the
+        nested navigator would return the one above it.
         """
         return self._host.navigator
 

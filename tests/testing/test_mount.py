@@ -10,6 +10,8 @@ import pytest
 from nuiitivet.common.contained import report_contained
 from nuiitivet.layout.column import Column
 from nuiitivet.layout.deck import Deck
+from nuiitivet.layout.row import Row
+from nuiitivet.material.buttons import Button
 from nuiitivet.material.text import Text
 from nuiitivet.widgeting.view_model import ViewModel
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
@@ -303,6 +305,42 @@ def test_node_repr_is_readable() -> None:
     with mount(_text("hello", "greeting")) as host:
         host.layout(200, 50)
         assert "key='greeting'" in repr(host.get(key="greeting"))
+
+
+def test_node_text_of_a_button_is_the_text_it_shows() -> None:
+    with mount(Button("Send", key="send")) as host:
+        host.layout(200, 60)
+        assert host.get(key="send").text == "Send"
+
+
+def test_node_text_joins_the_texts_a_widget_shows_in_order() -> None:
+    with mount(Row([Text("Ada Lovelace"), Text("Mathematician")], key="row")) as host:
+        host.layout(400, 50)
+        assert host.get(key="row").text == "Ada Lovelace Mathematician"
+
+
+def test_node_text_leaves_out_a_page_that_is_not_shown() -> None:
+    with mount(Deck(children=[Text("one"), Text("two")], index=0, key="deck")) as host:
+        host.layout(200, 50)
+        assert host.get(key="deck").text == "one"
+
+
+def test_node_text_of_a_widget_that_shows_no_text_is_none() -> None:
+    with mount(Column([Widget()], key="empty")) as host:
+        host.layout(200, 50)
+        assert host.get(key="empty").text is None
+
+
+def test_a_held_button_node_goes_stale_once_its_text_changes() -> None:
+    label = State("Send")
+    with mount(Button(label, key="send")) as host:
+        host.layout(200, 60)
+        node = host.get(key="send")
+        label.value = "Sent"
+        host.settle()
+        with pytest.raises(StaleNodeError, match="now shows 'Sent', not 'Send'"):
+            _ = node.text
+        assert host.get(key="send").text == "Sent"
 
 
 # -- an unmount that raises ------------------------------------------------

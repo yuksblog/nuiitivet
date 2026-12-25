@@ -191,8 +191,8 @@ but does not count towards the convergence bound, so a live background thread
 never turns into `LayoutNotConvergedError`.
 
 Without the harness there is no `settle()`, and delivery is whatever the
-installed clock does. [Testing outside the harness](../testing/clock.md) covers driving a clock
-yourself.
+installed clock does. [Testing without the pytest plugin](../testing/without_plugin.md) covers driving a
+clock yourself.
 
 ---
 
