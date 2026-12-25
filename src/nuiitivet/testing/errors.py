@@ -79,8 +79,9 @@ class StaleNodeError(RuntimeError):
 
     A ``Node`` is a snapshot taken when the query ran. Once its widget has been
     unmounted -- most often because an action rebuilt the subtree it lived in --
-    every attribute would still answer plausibly, about a discarded object. Raise
-    instead, and re-query after the action.
+    every attribute would still answer plausibly, about a discarded object. Once
+    the widget shows another string, ``text`` would answer with the old one.
+    Both raise instead: re-query after the action.
     """
 
 

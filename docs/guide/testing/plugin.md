@@ -57,9 +57,11 @@ def test_the_list_follows_the_filter_once_typing_pauses(nuiitivet_clock):
 ```
 
 There is no fake time to advance. The test sleeps, then `pump()` runs what
-is due by then. Under `nuiitivet_mount`, do the same with `host.clock`, then
-call `host.settle()`. Under `nuiitivet_app`, `await app.wait_for(...)` waits
-for the result instead, as [Testing async flows](async.md#wait_for-wait-for-an-outcome) shows.
+is due by then. Under `nuiitivet_mount`, call `pump()` on `host.clock`, then
+`host.settle()`. A mounted widget that animates, such as the `TextField` the
+filter is typed in, arms a timer of its own, and `next_deadline` names that
+one. Sleep the debounce's 0.3 s instead. Under `nuiitivet_app`, the test
+awaits `wait_for()`, as [Testing async flows](async.md#test-a-result-that-comes-after-a-delay) shows.
 
 !!! warning "Assert the list after the wait"
     An assertion that the list still shows every file also passes when the
@@ -145,5 +147,5 @@ installed:
 
 ## Next Steps
 
-- [Testing outside the harness](clock.md)
+- [Testing without the pytest plugin](without_plugin.md)
 - [Testing Overview](index.md)

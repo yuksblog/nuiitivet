@@ -1,139 +1,141 @@
 # Testing async flows
 
-An `async def` handler — a fetch, an awaited dialog, a debounced search —
-needs a running event loop and something that knows when its work is
-finished. Both come from the harness. Write the test as `async def` and it
-runs on a real loop, with no `pytest-asyncio` needed:
+This page shows how to test a screen whose handler is `async def`, or whose
+result comes after a delay. An `async def` test awaits `idle()` or
+`wait_for()` after each action, then checks.
+
+## Test a handler that awaits a dialog
+
+The example is a contacts app. The contact screen's Delete button asks in a
+dialog first. When the user confirms, the handler removes the contact and
+goes back to the list:
 
 ```python
-async def test_loading(nuiitivet_app):
-    screen = ItemsScreen(api=FakeApi())
-    app = nuiitivet_app(screen, size=(800, 600))
-
-    app.click(key="load")
-    await app.idle()
-
-    assert screen.items.value == ["a", "b"]
+async def delete(self) -> None:
+    result = await nv.Overlay.of(self).dialog(ConfirmDeleteDialog(self.contact.name))
+    if not result.value:
+        return
+    self._book.remove(self.contact)
+    nv.Navigator.of(self).pop()
 ```
 
-## Two rules
+`ConfirmDeleteDialog` closes with `True` for Delete and `False` for Cancel.
+Its buttons are keyed `confirm` and `cancel`.
 
-Everything on this page follows from them.
+`click()` only starts an `async def` handler. The handler runs when the test
+awaits `idle()` or `wait_for()`. The diagram shows what runs at each await,
+from the click to the list on top:
 
-**1. Never sleep a fixed amount. Wait for a condition.** The harness runs in
-real time, so `await asyncio.sleep(0.3)` is a bet on how fast the machine
-is. It wins on your laptop and loses on a busy CI runner, and when it loses
-the failure points at the assertion rather than at the sleep.
+```mermaid
+sequenceDiagram
+    participant Test
+    participant Handler as delete()
+    participant Screen
+    Test->>Handler: click(key="delete") starts it
+    Test->>Handler: await idle()
+    Handler->>Screen: open the dialog
+    Handler-->>Test: idle() returns: delete() waits for the answer
+    Test->>Screen: click(key="confirm")
+    Screen->>Handler: the dialog closes with True
+    Handler->>Screen: remove the contact, pop()
+    Note over Screen: exit animation
+    Screen-->>Test: wait_for() returns: the list is on top
+```
 
-`await asyncio.sleep(0)` looks exempt and is not: it is *one turn* of the loop,
-which is enough for a one-hop task and not for a flow whose task starts another.
-The number of turns needed is an implementation detail of the code you are
-testing, which is exactly what a test should not encode.
+The app is `samples/testing/async_flows.py`. Its tests are
+`tests/testing/test_guide_async.py`.
 
-**2. If a test needs to wait more than about a second of real time, it is an E2E
-test.** Mock the slow thing, or drive the real app through the dev bridge.
+### 1. Click and wait for the dialog
 
-## `idle()` — drain what is already in motion
+Write the test as `async def`. It needs no [`@pytest.mark.asyncio`](plugin.md#what-every-test-gets). Click,
+then await `idle()`:
 
 ```python
-app.click(key="save")
-await app.idle()
-assert screen.saved.value is True
-```
-
-`idle()` pumps the clock, settles the tree and lets pending tasks run until the
-loop has nothing left it can do on its own. Use it after an action whose effects
-are already under way.
-
-It returns in two situations that surprise people the first time, both on
-purpose:
-
-- **with a dialog open.** A handler sitting on `await overlay.confirm(...)`
-  is an app *at rest*, waiting for input only your test can supply. Waiting
-  for that handler to finish would hang every dialog test.
-- **with an animation still running.** A spinner's timer never stops firing, so
-  "no timer fired recently" can never be the signal. Waiting for an animation to
-  *end* is waiting for a future event — that is `wait_for`.
-
-`idle()` does not wait out a timer either. A debounce, a tooltip delay, or a
-mocked call that sleeps are all future events.
-
-## `wait_for()` — wait for an outcome
-
-Whenever a delay is involved:
-
-```python
-app.type("hello", key="search")
-await app.wait_for(key="results")           # a node appeared
-await app.wait_for(key="spinner", present=False)   # ... and one went away
-await app.wait_for(lambda: vm.items.value)  # or any predicate at all
-```
-
-The delay never appears in the test, so changing a debounce from 0.3 s to 0.5 s
-breaks nothing.
-
-Conditions come in two shapes. The tree vocabulary is the dev bridge's, one for
-one — `key`, `label`, `text`, `present` — so what you learned writing E2E works
-here. The **predicate** form is for everything the tree cannot express, which
-includes the assertion this guide otherwise pushes you towards: the `State`
-your screen is driven by.
-
-`timeout` defaults to one second. To change it for a whole suite:
-
-```toml
-[tool.nuiitivet.testing]
-wait_timeout = 2.0
-```
-
-A timeout raises `WaitTimeoutError`, and the message names what was still
-outstanding in *both* queues — armed clock callbacks and pending tasks —
-plus the identities that do exist, when the condition was a tree query.
-
-## An awaited dialog, end to end
-
-```python
-async def test_delete_asks_first(nuiitivet_app):
-    screen = ItemScreen()
-    app = nuiitivet_app(screen, size=(800, 600))
+async def test_delete_asks_then_goes_back(nuiitivet_app):
+    book = AddressBook([Contact("Ada Lovelace"), Contact("Grace Hopper")])
+    app = nuiitivet_app(ContactsScreen(book), size=(480, 420))
+    app.click(key="contact-0")  # opens the contact screen; a push needs no wait
 
     app.click(key="delete")
-    await app.idle()                    # returns with the dialog up
-    assert app.get(label="Delete this item?")
-
-    app.click(label="Cancel")
-    await app.idle()                    # the handler resumes and finishes
-    assert screen.deleted.value is False
+    await app.idle()  # returns while the handler awaits the dialog
+    assert isinstance(app.top_overlay, ConfirmDeleteDialog)
 ```
 
-## What fails, and how
+### 2. Answer the dialog
 
-**A handler that raised.** In production the framework contains an exception
-in a user callback and carries on — one broken handler must not kill the
-frame. Under the harness that containment would mean a handler which raised
-on line one reads as one that worked, so `idle()` and `wait_for()` re-raise
-it, with the original traceback.
+Click Delete in the dialog:
 
-**A handler that could not be scheduled.** Calling an async handler from a
-*synchronous* test raises `UnschedulableAsyncWork`: there is no loop, so the
-handler never ran, and the assertion after it would have been meaningless. The
-fix is in the message — make the test `async def`.
+```python
+    app.click(key="confirm")
+```
 
-**Work you started and never waited for.** If a test ends with a task still
-in flight that no `idle()` or `wait_for()` ever observed, the harness warns
-and names it. A forgotten `await app.idle()` makes a positive assertion fail
-loudly, but `assert app.query(key="error") is None` passes for entirely the
-wrong reason; the warning is what catches that one.
+### 3. Wait for the list
 
-## Tasks are never your problem
+The contact screen stays until its exit animation ends, and `idle()` does
+not wait for an animation. Await `wait_for()` until the list is on top:
 
-You do not create them, cancel them or count them. The framework reports the
-work it starts — async handlers, `Navigator.pop()`, back-button handling —
-and the harness waits on exactly that set.
+```python
+    await app.wait_for(lambda: isinstance(app.current_screen, ContactsScreen))
+    assert book.contacts.value == [Contact("Grace Hopper")]
+```
 
-The one gap: a handler that calls `asyncio.create_task()` itself, fire and
-forget, is outside it. Such a task is *listed* in a timeout diagnostic rather
-than waited on, so what is missed stays visible. If you need to await one, hold
-it and await it directly.
+A test of Cancel keeps the contact screen. It waits for the dialog to close:
+
+```python
+async def test_cancel_keeps_the_contact(nuiitivet_app):
+    book = AddressBook([Contact("Ada Lovelace"), Contact("Grace Hopper")])
+    app = nuiitivet_app(ContactsScreen(book), size=(480, 420))
+    app.click(key="contact-0")
+    app.click(key="delete")
+    await app.idle()
+
+    app.click(key="cancel")
+    await app.wait_for(lambda: not app.open_overlays)
+    assert book.contacts.value == [Contact("Ada Lovelace"), Contact("Grace Hopper")]
+```
+
+## Test a result that comes after a delay
+
+The list's search field narrows the list once the typing pauses for 0.3 s:
+
+```python
+self.shown = book.contacts.combine(self.search.debounce(0.3)).compute(contacts_matching)
+```
+
+A check right after `type()` still sees Ada Lovelace. Type, then await
+`wait_for()` until she leaves the list:
+
+```python
+async def test_the_list_follows_the_search(nuiitivet_app):
+    book = AddressBook([Contact("Ada Lovelace"), Contact("Grace Hopper")])
+    app = nuiitivet_app(ContactsScreen(book), size=(480, 420))
+
+    app.type("grace", key="search")
+    await app.wait_for(label="Ada Lovelace", present=False)
+    assert app.get(key="contact-0").text == "Grace Hopper"
+```
+
+The [API reference](../../api/testing.md#nuiitivet.testing.AppHarness.wait_for) lists the conditions `wait_for()` takes. It gives up after
+one second. Its `timeout=` waits longer for one call, and [The pytest plugin](plugin.md#change-a-default)
+for a file or the suite.
+
+!!! warning "Wait with `wait_for()`, never with `asyncio.sleep()`"
+    A sleep fires no timer. Only `idle()` and `wait_for()` fire them, so
+    after a sleep the list still shows Ada Lovelace.
+
+## If a check after `idle()` sees the screen from before
+
+`idle()` returns while a handler waits for a timer, a sleep, or work it
+started with `asyncio.create_task()`, such as an upload. Await `wait_for()`
+with what the screen shows when that work ends:
+
+```python
+async def test_the_upload_finishes(nuiitivet_app):
+    app = nuiitivet_app(UploadScreen(), size=(480, 420))
+
+    app.click(key="upload")
+    await app.wait_for(label="Uploaded")
+```
 
 ---
 

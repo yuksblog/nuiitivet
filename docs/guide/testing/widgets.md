@@ -41,7 +41,7 @@ def test_the_status_follows_the_running_downloads(nuiitivet_mount):
     assert host.get(key="downloads").text == "3 downloading"
 ```
 
-[Testing a screen](screens.md#finding-things) covers `get()` and the other queries.
+The [API reference](../../api/testing.md#nuiitivet.testing.WidgetHost) lists `get()` and the other queries.
 
 An app that passes a theme to `nv.App` passes the same one to
 `nuiitivet_mount`, in place of the mount line above:
