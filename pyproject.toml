@@ -83,6 +83,12 @@ check_untyped_defs = true
 files = ["src", "tests", "samples", "benchmarks"]
 mypy_path = "stubs"
 
+# The roots as an app run with --strict reads them: a name re-exported without
+# __all__ naming it is not there.
+[[tool.mypy.overrides]]
+implicit_reexport = false
+module = ["nuiitivet", "nuiitivet.material"]
+
 [[tool.mypy.overrides]]
 check_untyped_defs = false
 disable_error_code = ["annotation-unchecked"]
@@ -120,7 +126,7 @@ module = ["catalog", "jobs", "models"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-"nuiitivet" = ["material/symbols/*", "backends/web/static/*"]
+"nuiitivet" = ["py.typed", "material/symbols/*", "backends/web/static/*"]
 
 [build-system]
 build-backend = "setuptools.build_meta"

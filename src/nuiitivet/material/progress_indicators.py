@@ -312,7 +312,7 @@ class _DeterminateProgressBase(_ProgressIndicatorBase):
 
     def __init__(
         self,
-        value: float | StateProtocol[float],
+        value: float | ReadOnlyStateProtocol[float],
         *,
         disabled: bool | ReadOnlyStateProtocol[bool],
         width: SizingLike = None,
@@ -330,9 +330,9 @@ class _DeterminateProgressBase(_ProgressIndicatorBase):
             padding: Insets from the allocated rect to the indicator.
             key: Stable widget identity for dev-bridge targeting and hot reload.
         """
-        self._value_external: StateProtocol[float] | None = None
+        self._value_external: ReadOnlyStateProtocol[float] | None = None
         if _is_state(value):
-            self._value_external = cast(StateProtocol[float], value)
+            self._value_external = cast(ReadOnlyStateProtocol[float], value)
             self._value = _clamp01(float(self._value_external.value))
         else:
             self._value = _clamp01(float(cast(float, value)))
@@ -357,8 +357,9 @@ class _DeterminateProgressBase(_ProgressIndicatorBase):
             return
         self._value = next_value
         if self._value_external is not None:
+            # A read-only State, such as one ``map()`` returns, refuses the write.
             try:
-                self._value_external.value = next_value
+                cast(StateProtocol[float], self._value_external).value = next_value
             except Exception:
                 pass
         self.invalidate()
@@ -470,7 +471,7 @@ class LinearProgressIndicator(_DeterminateProgressBase):
 
     def __init__(
         self,
-        value: float | StateProtocol[float] = 0.0,
+        value: float | ReadOnlyStateProtocol[float] = 0.0,
         *,
         disabled: bool | ReadOnlyStateProtocol[bool] = False,
         width: SizingLike = "wt",
@@ -481,7 +482,8 @@ class LinearProgressIndicator(_DeterminateProgressBase):
         """Initialize LinearProgressIndicator.
 
         Args:
-            value: Progress value in range ``[0.0, 1.0]``. Values are clamped.
+            value: Progress value in range ``[0.0, 1.0]``, or a State of it.
+                Values are clamped.
             disabled: Disabled state.
             width: Width sizing.
             padding: Insets from the allocated rect to the indicator.
@@ -761,7 +763,7 @@ class CircularProgressIndicator(_DeterminateProgressBase):
 
     def __init__(
         self,
-        value: float | StateProtocol[float] = 0.0,
+        value: float | ReadOnlyStateProtocol[float] = 0.0,
         *,
         disabled: bool | ReadOnlyStateProtocol[bool] = False,
         size: int | None = None,
@@ -772,7 +774,8 @@ class CircularProgressIndicator(_DeterminateProgressBase):
         """Initialize CircularProgressIndicator.
 
         Args:
-            value: Progress value in range ``[0.0, 1.0]``. Values are clamped.
+            value: Progress value in range ``[0.0, 1.0]``, or a State of it.
+                Values are clamped.
             disabled: Disabled state.
             size: Outer indicator size in dp. Uses style default when omitted.
             padding: Insets from the allocated rect to the indicator.

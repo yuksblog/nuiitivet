@@ -23,9 +23,9 @@ class FilterIntent:
     current: str
 
 
-def _preview(text: str | nv.State[str]) -> nv.Widget:
+def _preview(label: nv.Text) -> nv.Widget:
     return nv.Box(
-        child=nv.Text(text),
+        child=label,
         width="wt",
         height="wt",
         background_color=nv.ColorRole.SURFACE_CONTAINER_HIGH,
@@ -66,7 +66,7 @@ class FilterDialog(nv.ComposableWidget, nv.OverlayAware[str]):
             gap=4,
         )
         previews = nv.Row(
-            [_preview("Before"), _preview(self.chosen.map(lambda name: f"After: {name}"))],
+            [_preview(nv.Text("Before")), _preview(nv.Text(self.chosen.map(lambda name: f"After: {name}")))],
             width="wt",
             height="wt",
             gap=16,
