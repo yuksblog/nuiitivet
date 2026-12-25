@@ -38,6 +38,9 @@ class HomeScreen(nv.ComposableWidget):
         )
 ```
 
+A screen pushed as a widget closes at a hot reload, with every screen above
+it. A screen pushed as an [intent](intent.md) stays open.
+
 ### Popping the Current Screen
 
 To return to the previous screen, you use the `pop()` method. This removes the top screen from the navigator's stack, revealing the screen beneath it. Let's look at the `DetailsScreen` that we pushed in the previous example.

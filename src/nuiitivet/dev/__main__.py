@@ -48,6 +48,7 @@ import argparse
 import os
 import sys
 import traceback
+from pathlib import Path
 from typing import Any, Optional, Sequence
 
 from .bridge import LOOPBACK_HOST, DevBridge, dev_directory
@@ -580,11 +581,7 @@ def _run(args: argparse.Namespace) -> int:
             restarter=restarter,
         )
 
-        print(
-            f"[nuiitivet.dev] hot reload active for '{loaded.name}' "
-            f"(watching {loaded.project_root}). Save a file to reload.",
-            file=sys.stderr,
-        )
+        print(_watching_line(loaded.name, loaded.project_root), file=sys.stderr)
 
         from nuiitivet.backends.pyglet.runner import run_app
 
@@ -621,6 +618,14 @@ def _run(args: argparse.Namespace) -> int:
     if again and restarter is not None and restarter.mode is not None:
         relaunch(args.runner_args, restore=restarter.mode == "restore", cwd=started_in)
     return exit_code
+
+
+def _watching_line(name: str, project_root: Path) -> str:
+    """The startup line that says which saves reload: a data file or a module from elsewhere does not."""
+    return (
+        f"[nuiitivet.dev] hot reload active for '{name}' (watching {project_root}). "
+        "A save reloads a module the app imported from there."
+    )
 
 
 def _status(_args: argparse.Namespace) -> int:

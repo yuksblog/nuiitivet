@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 _active_banner: dict[int, tuple[Any, Any]] = {}
 
 
-def _build_banner(message: str, hint: Optional[str]) -> Any:
+def _build_banner(message: str, hint: Optional[str], title: str) -> Any:
     import nuiitivet.material as nv
 
     # Keep it short; the full traceback is on stderr.
@@ -42,7 +42,7 @@ def _build_banner(message: str, hint: Optional[str]) -> Any:
         child=nv.Column(
             gap=4,
             children=[
-                nv.Text("⚠ Hot reload failed"),
+                nv.Text(f"⚠ {title}"),
                 *([nv.Text(hint)] if hint else []),
                 nv.Text(headline),
                 nv.Text(detail),
@@ -51,7 +51,7 @@ def _build_banner(message: str, hint: Optional[str]) -> Any:
     ).modifier(nv.background("#B3261E"))
 
 
-def show_reload_error(app: Any, message: str, *, hint: Optional[str] = None) -> None:
+def show_reload_error(app: Any, message: str, *, hint: Optional[str] = None, kept_previous: bool = True) -> None:
     """Report a reload error to stderr and (best-effort) as an on-screen banner.
 
     A back action, such as Esc, closes the banner before anything of the app.
@@ -60,8 +60,12 @@ def show_reload_error(app: Any, message: str, *, hint: Optional[str] = None) -> 
         app: The window whose overlay shows the banner.
         message: The traceback.
         hint: What the developer should do about it, shown above the traceback.
+        kept_previous: Whether the window still shows the tree from before
+            the save. The banner and the console say so only when it does.
     """
-    print("\n[nuiitivet.dev] hot reload failed — keeping the previous UI:\n", file=sys.stderr)
+    outcome = "failed — keeping the previous UI" if kept_previous else "failed"
+    title = f"Hot reload {outcome}"
+    print(f"\n[nuiitivet.dev] hot reload {outcome}:\n", file=sys.stderr)
     if hint:
         print(hint + "\n", file=sys.stderr)
     print(message, file=sys.stderr, flush=True)
@@ -69,7 +73,7 @@ def show_reload_error(app: Any, message: str, *, hint: Optional[str] = None) -> 
     try:
         overlay = app.overlay
         clear_reload_error(app)
-        banner = _build_banner(message, hint)
+        banner = _build_banner(message, hint, title)
         _active_banner[id(app)] = (overlay, overlay.show(banner, passthrough=True))
     except Exception:
         # A visible banner is a nicety; stderr already carried the report.

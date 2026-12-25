@@ -192,6 +192,10 @@ Don't trust a green return or a single number; confirm against the live app.
   initial value.
   `inert_windows` on a `success` means no edit can reach those windows: their
   root is a widget instance, which is rule 6 of the **nuiitivet-app** skill.
+  `closed_screens` counts the pushed screens the save closed: from one pushed
+  as a widget, or one whose intent is no longer registered, to the top.
+  Before reading the screen, push it again; a registered intent stays open
+  across the next save.
 - **No new error appeared — check `runtime_log`, not `error_count`.**
   `error_count` (from `status`) is cumulative and a green build does not reset
   it, so a clean `last_reload: success` can still report failures from

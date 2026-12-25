@@ -107,15 +107,14 @@ does" on a page about testing. **On a name page, the looked-up headings are
 the names as written in code** (`## popup`), and each heading below names one
 aspect ("Placement", "Let input through").
 
-**A feature the framework runs on its own has two parts, in this order: what
-the reader gets with no code, then what they do or change.** The first part is a
-table of what each widget yields ("a checkbox: its role and its state, no
-words"); it tells the reader whether they need the second part at all. The
-parts are a set, unnumbered: a reader with nothing to fix stops after the
-first. A section of the second part opens with what is seen or heard without
-the fix, even where its row of the table says it, then gives the fix. A
-default that waits for the reader to act, such as a timer the test fires, is
-such a section: what is seen without the action, then the action.
+**The page says what the reader must add.** Of what the framework does on
+its own, it names only what a reader would otherwise write again, at the step
+where they would write it: "a screen pushed as an intent stays open across a
+hot reload" beside the `push()` call, not a table of what a save keeps. A
+section about a fix opens with what is seen or heard without it, then gives
+the fix. A default that waits for the reader to act, such as a timer the test
+fires, is something the reader must do: what is seen without the action,
+then the action.
 
 **A dictionary closes the page; a model opens its part.** A table that
 enumerates a vocabulary (every gesture) is the page's last section before
@@ -147,6 +146,7 @@ sees:**
 | something to do or avoid at the line they write, which no run catches | a callout in that step | at most two on a page |
 | a fact of one widget or setup, or a way to another behaviour than the default | the way's section, or a case below it | a heading when it runs a few lines, else a sentence |
 | a failure nobody in the app can see: the OS drops it silently | an "If …" heading after the round | the symptom as the heading; what they see, then the fix |
+| a failure the framework shows itself: a banner, a console line | the step where it happens | at most a sentence; the message is quoted, not explained |
 | a message another tool owns: a type checker's error | an "If …" heading after the round | the message in the reader's words ("If a type checker rejects a fake") |
 | nothing happening, where the framework cannot tell it from intent | the step where it takes effect | a sentence |
 | a limit the reader plans around before writing code | the opening, or the step it limits | a sentence, linking the page that covers what it refuses |
@@ -176,6 +176,9 @@ wrong way, not even as a "before". Work outside the subject may be a marked
 stand-in (`time.sleep(0.5)  # stand-in for importing one file`).
 
 **A comment marks what the page teaches** (`# on the worker thread`).
+
+**A line of a sample reads the same on every page that shows it**, its
+comment included.
 
 **Every snippet runs**, the inline ones too, and type-checks under `uv run
 mypy` beside the sample. A fragment continues the block just above it; a
@@ -231,11 +234,10 @@ name a widget the project does not publish.
 
 ## Guide Kinds
 
-| Kind | Directories | Samples | Screenshots |
-| --- | --- | --- | --- |
-| **Visual** | `layout/`, `modifiers/`, `design-system/`, `navigation/`, `overlay/`, `window/`, `advanced/` | `samples/<topic>/` | Yes, via the harness |
-| **Conceptual** | `state-management/`, `concurrency.md` | `samples/state-management/<page>.py`, same basename | No |
-| **Testing** | `testing/` | `samples/testing/<page>.py`; its tests `tests/testing/test_guide_<page>.py` | No |
+A page's samples sit under `samples/`, in a folder named as the page's
+folder under `docs/guide/` (`samples/layout/` for `docs/guide/layout/`). A
+page about what is seen takes screenshots through the harness. A page about
+behaviour or tests takes none.
 
 A `mermaid` diagram is not a screenshot. A page about what is heard, not
 seen, takes none. A hub page
@@ -247,7 +249,8 @@ rows in the section's reading order, and its Next Steps names the first page.
 
 Every code example is backed by a complete, runnable sample.
 
-- Visual guides: supports the screenshot harness, `main(png_path: str = "")`.
+- On a page that takes screenshots: supports the harness,
+  `main(png_path: str = "")`.
 - Imports only `import nuiitivet.material as nv`, every symbol as
   `nv.<Name>` (`tests/test_public_imports.py`). Guide code blocks make the
   sample's calls, with the literal the reader pictures for a value the block
@@ -255,7 +258,8 @@ Every code example is backed by a complete, runnable sample.
 - The root is a module-level `def build_root() -> nv.Widget:` passed uncalled,
   `nv.Window(content=build_root)`, so hot reload can rebuild it
   (`docs/guide/coding_agent/hot_reload.md`,
-  `tests/test_samples_root_factory.py`).
+  `tests/test_samples_root_factory.py`). A sample about an object made in
+  `main()` passes a `lambda` made in `main()` instead.
 - Launch every new or changed sample under `python -m nuiitivet.dev run`,
   edit the UI, and confirm the edit lands in `reload_log` or `describe_tree`.
 - A way the sample does not take is backed by a test that runs its snippet
@@ -264,7 +268,7 @@ Every code example is backed by a complete, runnable sample.
   `tests/testing/test_guide_<page>.py`, unannotated like an app's suite.
   mypy does not check its body, so running it is the check.
 
-## Screenshots (visual guides only)
+## Screenshots (pages about what is seen)
 
 1. Add the sample to `SAMPLES` in `scripts/docs/render_layout_images.py`:
    `("samples/<topic>/basic_usage.py", "<topic>_basic.png")`
@@ -337,7 +341,7 @@ change. On a passage the user wrote, change only the flagged words.
 - [ ] Each step one action, its ways under it; then If, reference, Next Steps (The structure)
 - [ ] Sequence headings numbered, set headings not (The structure)
 - [ ] Headings name the task in the subject's words; name pages use names (The structure)
-- [ ] Framework-run feature: what comes with no code first, as a table (The structure)
+- [ ] Only what the reader adds; framework work named where they would rewrite it (The structure)
 - [ ] Dictionaries last; a table carrying the model opens its part (The structure)
 - [ ] Each surprise asked first for a message: small in this PR, large an issue (Surprises)
 - [ ] Each remaining surprise placed by the table; at most two callouts (Surprises)

@@ -52,7 +52,7 @@ def build_root() -> nv.Widget:
     return nv.Container(alignment="center", child=Counter())
 
 
-def main(png: str = ""):
+def main(png: str = "") -> None:
     app = nv.App(nv.Window(content=build_root, title="Hot Reload: counter", width=360, height=240))
     if png:
         app.render_to_png(png)

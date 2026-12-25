@@ -1,39 +1,37 @@
-# Hot Reload
+# Edit the app while it runs
 
-Edit a widget, save, and see the UI update without a restart.
+Under the dev runner, each save applies to the open window: this is hot
+reload. The window keeps its counts, the text typed into it and the screens
+open on it. This page shows how to see an edit without a restart, keep an
+object that is slow to make, and restart on the same screen when an edit
+cannot apply at the save.
 
-## Reload an edit
+## Save an edit
 
 Run `samples/coding_agent/hot_reload_counter.py` under the dev runner, as in
 [Set up](setup.md#5-launch-under-the-dev-runner). Change `"increment"` to `"add one"` in the counter's `build()` and
-save. The button relabels in the open window. The count keeps its value. Saves
-anywhere under your app's directory reload.
+save. The button relabels in the open window, and the count keeps its value.
 
-A save keeps the value of each `State` that is an attribute of a widget on
-screen. It keeps each `State` of a ViewModel too, when a widget on screen
-created the ViewModel in its `__init__`. In `build()`, a `State` already has
-its kept value. [The table below](#if-state-resets-or-a-screen-closes-after-a-save) lists what resets.
+A save reloads the modules your app imported from its folder. The dev runner
+prints that folder when it starts. A data file or an image does not reload.
 
-### If a save fails
+A save that fails leaves the window under a banner that reads "Hot reload
+failed — keeping the previous UI".
 
-A syntax or build error on save leaves the **previous UI running**. The full
-traceback goes to the console (VS Code debug console / terminal). A banner
-appears over the app. Fix the code and save again.
-
-### Reload while debugging in VS Code
-
-Hot reload works under the standard **F5** debugger with no extension.
-Breakpoints keep firing in the reloaded code. A save made while stopped at a
-breakpoint is queued and applied when you resume.
+Under the VS Code debugger, breakpoints keep firing in the edited code. A
+save made while stopped at a breakpoint shows in the window when you resume.
 
 ## Keep an object alive across saves
 
 Some objects are slow to make: a catalog read from a large file, a connection
-to a device. Make such an object in `main()`. Pass a `lambda` as the root
-factory, and the `lambda` hands the object to the screen. `main()` runs once,
-so a save does not make the object again. The sample is
-`samples/coding_agent/keep_alive/app.py`, whose catalog takes a second to
-load.
+to a device. A save calls the [root factory](setup.md#4-pass-a-root-factory-to-the-window) again and builds every widget anew,
+so an object made in a widget or in the root factory is made again too. The
+window waits for the catalog on every save. A connection to a device opens
+again, and loses the settings the app sent to it.
+
+Make such an object in `main()`, and hand it to the screen from a `lambda`.
+The sample is `samples/coding_agent/keep_alive/app.py`, whose catalog takes a
+second to load:
 
 ```python
 def main() -> None:
@@ -41,81 +39,25 @@ def main() -> None:
     nv.App(nv.Window(content=lambda: CatalogScreen(catalog))).run()
 ```
 
-A save does not run the app's [`on_exit`](../window/multi_window.md#run-code-when-the-app-exits), so the object stays open. Release
-it there.
+`main()` runs once, so a save does not make the catalog again: change a label
+of `CatalogScreen` and save, and the "loaded at" time on the screen stays.
 
-Keep the object's class in a file of its own that imports nothing from
-`app.py`. Then no save to `app.py` asks for a restart because of it. The
-sample's `Catalog` is in `catalog.py`.
+The object stays open until the app exits, when the app's [`on_exit`](../window/multi_window.md#run-code-when-the-app-exits) runs.
 
-Change the screen in `app.py`, a label or a class attribute, and save. The
-screen changes, and the "loaded at" time on it stays. Change `Catalog` in
-`catalog.py` and save: the body of `search`, a new method, a changed
-signature. The next search runs the new code on the same catalog.
+A class of the last list in [Every edit that asks for a restart](#every-edit-that-asks-for-a-restart) is replaced
+by a new class on every save that changes its file outside a function body.
+Your object keeps the old class until a restart. Keep such a class in a file
+of its own that imports nothing from `app.py`. A save to `app.py` then leaves
+that file, and the object, alone.
 
-An edit to `main()` outside the `lambda` applies at the next start. So does
-an edit to `Catalog.__init__`, and to a function only `main()` or
-`Catalog.__init__` calls. The catalog the screen shows was made by the old
-code. After the save, the console names such an edit. An edit to `main()`,
-or to a function only these call, prints the first line. An edit to
-`Catalog.__init__` prints the second, with the count of objects it made:
-
-```text
-[nuiitivet.dev] Ran once at the start: app.main. Restart the app to run the edit there.
-[nuiitivet.dev] Ran with the old code for objects still alive: catalog.Catalog.__init__ x1. Restart the app to run the edit there.
-```
-
-The first line also names such a function when a button calls it again.
-Press the button, and its edit runs with no restart.
-
-An edit to the `lambda` itself applies until a save to `app.py`
-changes anything outside a function body. After that, it needs a restart
-too. No warning is logged.
-
-### If a save asks for a restart
-
-A save that changes the shape of a class whose objects are alive prints this
-line on the console:
-
-```text
-[nuiitivet.dev] This save re-executed catalog, app. Objects made before it still use the old classes: catalog.Catalog x1. Restart the app to update them.
-```
-
-Adding, removing, reordering or changing an Enum member or a NamedTuple field
-is such a save. So is adding or removing `@dataclass`, or changing its
-arguments. So is changing `__slots__` or the classes a class inherits from.
-So is removing, reordering or changing a dataclass field, except for its
-default or its `default_factory`.
-
-Adding a dataclass field asks for a restart unless it has a plain default:
-`price: int = 0` goes through, `tags: list = field(default_factory=list)`
-does not. In a `@dataclass(slots=True)`, adding any field asks for a
-restart.
-
-Some classes are replaced on any save that changes something outside a
-function body in their file:
-
-- a class with a class decorator other than `dataclass`
-- a class with a metaclass of your own or from a library, such as a pydantic
-  model
-- a class whose base class, from your app or a library, defines
-  `__init_subclass__`
-
-The line names `app` too: `app.py` imports `Catalog`, so the save
-re-executes it as well. `main()` does not run again. The catalog on screen
-is the one made before the save. It lacks what the save changed. Restart the
-app, [with the screen kept](#restart-with-the-screen-kept).
-
-When the rebuild after the save calls something the old catalog lacks, the
-save fails. The "Hot reload failed" banner names the old catalog above the
-error, and asks for a restart unless the error is in the code you just
-changed.
+[When each edit applies](#when-each-edit-applies) lists the edits that wait for the next start, with
+what the console prints.
 
 ## Restart with the screen kept
 
 A restart runs `main()` again, and the screen you were testing is gone. Write
-a snapshot while that screen is up, before the edit or after the save. Then
-restart from it:
+a snapshot while that screen is up, before or after the edit. Then restart
+from it:
 
 ```bash
 python -m nuiitivet.dev snapshot
@@ -123,47 +65,86 @@ python -m nuiitivet.dev restart
 ```
 
 A coding agent makes the same two calls with the MCP tools `snapshot` and
-`restart`. The window closes and opens again on the snapshot's screen. It
-brings back the values a save keeps, the screens pushed as [intents](../navigation/intent.md), the
-dialogs shown from intents and the window size. Try it on
+`restart`. The window closes and opens again on the screen of the snapshot,
+at the same size. The values a save keeps come back. So do the screens pushed
+as [intents](../navigation/intent.md) and the dialogs shown from intents. Try it on
 `samples/coding_agent/restart_restore.py`.
 
-`restart` prints what did not come back, with the reason. A dialog whose
-result your code awaits does not come back. Neither does a `State` value
-whose class gained a field with no default. `main()` runs again, so the
-objects it makes are made again. The old process runs the app's `on_exit`
-before the new one starts, so a device released there is free again. A
-connection opened in `main()` opens again. A connection opened from a
-button stays closed until the button is pressed again.
+After a save that prints `… Objects made before it still use the old classes:
+catalog.Catalog x1. Restart the app to update them.`, the restart makes those
+objects again from the new classes.
 
-A handler still running at the snapshot does not run again after the
-restart. Each `State` it set returns to its value from before the press:
-press "load" in the sample, snapshot during the load, and the restarted screen
-says "idle".
+`restart` prints what it could not bring back, with the reason. The old
+process runs the app's `on_exit` before the new one starts, so a device
+released there is free again.
+
+A handler still running at the snapshot does not run again: press "load" in
+the sample, snapshot during the load, and the restarted screen says "idle".
 
 `restart` keeps the snapshot, so a second `restart` returns to the same
 screen. `restart --fresh` starts without the snapshot. So does a start of
 your own, from the terminal or the debugger. A `restart` under the VS Code
 debugger ends the debug session.
 
-The snapshot holds the text typed into the app, passwords included. It
-lives in `.nuiitivet/`, one file per app. Closing the window yourself deletes
-it.
-The runner puts a `.gitignore` in `.nuiitivet`, which keeps the folder out of
-git.
+The snapshot holds the text typed into the app, passwords included. It lives
+in `.nuiitivet/`, one file per app. Git never sees it. Closing the window
+yourself deletes it.
 
-## If state resets or a screen closes after a save
+## If state, a connection or a screen is lost after a save
 
-| Pattern | After the save | What to do |
+| After the save | Cause | What to do |
 | --- | --- | --- |
-| A keyless widget holding a `State`, when widgets before it are added, removed or reordered | The `State` resets to its initial value | Give the widget a `key` |
-| A `State` at module top level | The value resets on a save that changes anything outside a function body in its file, or a save to another file that replaces a name this file imports from it | Create it inside the root factory |
-| A ViewModel created in the root factory, in `build()` or in an event handler | Its `State`s reset to their initial values | Create it in the `__init__` of the widget that shows it |
-| A connection opened in a ViewModel's `while_active` | It closes and opens again. What was set up on it, such as a mode sent to a device, is gone | Open it in [an object made in `main()`](#keep-an-object-alive-across-saves), and pass the object to the ViewModel |
-| A connection opened in an event handler and kept on a widget | The connection is gone. A `State` that says it is open still says so | Keep the connection and that `State` on an object made in `main()` |
-| A part of a widget set only by a function subscribed to a `State` in `on_mount` | The part shows the initial value, and the `State` holds the kept one | [Subscribe a method in `__init__`](../state-management/basic_api.md#3-run-your-code-when-the-value-changes) |
-| A widget pushed with `Navigator.push(widget)` | It closes, with every widget pushed above it | Push an intent: `Navigator.push(intent)` |
-| A widget shown on the Overlay: `Overlay.dialog(widget)`, `Overlay.side_sheet(widget)`, `Overlay.bottom_sheet(widget)` | It closes | Show an intent: `Overlay.dialog(intent)`, `Overlay.side_sheet(intent)`, `Overlay.bottom_sheet(intent)` |
+| A `State` returns to its initial value | A widget with no `key` holds it, and siblings before that widget were added, removed or reordered | Give the widget a `key` |
+| A `State` returns to its initial value | It sits at module top level, and the save changed its file outside a function body, or another file of your app changed a name this file imports | Create it in `main()`, and pass it to the root |
+| The `State`s of a ViewModel return to their initial values | The ViewModel was created in the root factory, in `build()` or in an event handler | Create it in the `__init__` of the widget that shows it |
+| A connection closes and opens again; what was set up on it, such as a mode sent to a device, is gone | It was opened in a ViewModel's [`while_active`](../state-management/view_model.md#3-listen-while-the-widget-is-mounted) | Open it in [an object made in `main()`](#keep-an-object-alive-across-saves), and pass the object to the ViewModel |
+| A connection is gone, and a `State` that says it is open still says so | It was opened in an event handler and kept on a widget | Keep the connection and that `State` on an object made in `main()` |
+| A part of a widget keeps its starting look while the `State` holds the kept value | A function subscribed in `on_mount` updates the part only when the `State` changes | [Subscribe a method in `__init__`](../state-management/basic_api.md#3-run-your-code-when-the-value-changes) |
+| A dialog, a side sheet or a bottom sheet closes | It was shown from a widget, such as `Overlay.dialog(widget)` | Show an [intent](../overlay/dialogs.md#custom-intents) instead of the widget |
+| A snackbar or a loading indicator closes | Always | Nothing keeps it open |
+| A screen or a dialog closes | It was pushed or shown in a window other than the main one | Nothing keeps it open |
+
+## When each edit applies
+
+The console lines are those of the sample, where `app.py` holds `main()` and
+`catalog.py` holds `Catalog`.
+
+| You edit | It applies | The console prints |
+| --- | --- | --- |
+| A widget, such as a label in `CatalogScreen.build()` | At the save | Nothing more |
+| A method of an object made in `main()`, other than `__init__`: its body, a new parameter, a new method | At the next call, on the same object | Nothing more |
+| The `lambda` in `main()` | At the save | Nothing more |
+| The `__init__` of an object made in `main()` | At the next start | `Ran with the old code for objects still alive: catalog.Catalog.__init__ x1.` |
+| `main()` outside the `lambda`, or a function `main()` calls at the start, such as one that opens a connection | At the next start, or when something calls the function again, such as a button | `Ran once at the start: app.main.` |
+| A function still running, such as a loop on a worker thread | At its next call | `Running the old code until their next call: …` |
+| The class of an object made in `main()`, in a way [Every edit that asks for a restart](#every-edit-that-asks-for-a-restart) lists | At the next start | `This save re-executed catalog, app. Objects made before it …` |
+
+Where an edit applies at the next start, [restart with the screen kept](#restart-with-the-screen-kept).
+
+## Every edit that asks for a restart
+
+These edits to a class print the line quoted in [Restart with the screen kept](#restart-with-the-screen-kept)
+while your app holds objects of it:
+
+- adding, removing, reordering or changing an Enum member or a NamedTuple
+  field
+- adding or removing `@dataclass`, or changing its arguments
+- changing `__slots__` or the classes a class inherits from
+- removing, reordering or changing an existing dataclass field, except for
+  its default or its `default_factory`
+- adding a dataclass field without a plain default: `price: int = 0` goes
+  through, `tags: list[str] = field(default_factory=list)` does not
+- adding any field to a `@dataclass(slots=True)`
+
+These classes are replaced on any save that changes something outside a
+function body in their file, or that changes a name their file imports from
+another file of your app. The save prints the same line:
+
+- a class with a class decorator other than `dataclass`
+- a class with a metaclass of your own or from a library, such as a pydantic
+  model
+- a class whose base class, from your app or a library, defines
+  `__init_subclass__`
 
 ## Next Steps
 

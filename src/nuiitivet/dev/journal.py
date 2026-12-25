@@ -89,6 +89,9 @@ class ReloadEvent:
             no reload -- this one included -- can change their tree (success
             only). A window listed here needs its ``Window(content=...)``
             changed to a factory before edits can land.
+        closed_screens: How many pushed screens the save closed (success
+            only): from the first it could not push again, one pushed as a
+            widget or one whose intent is no longer registered, to the top.
     """
 
     seq: int
@@ -101,11 +104,12 @@ class ReloadEvent:
     patched: tuple[str, ...] = ()
     stale: tuple[tuple[str, int], ...] = ()
     deferred: tuple[tuple[str, Union[str, int]], ...] = ()
+    closed_screens: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize to a JSON-friendly dict.
 
-        ``modules``, ``patched``, ``stale``, ``deferred`` and ``error`` are omitted when empty
+        ``modules``, ``patched``, ``stale``, ``deferred``, ``closed_screens`` and ``error`` are omitted when empty
         (their absence is itself the signal). ``changed`` is *always* present -- an empty ``changed`` is a
         positive signal (a no-op save), so it must be distinguishable from "not
         recorded".
@@ -128,6 +132,8 @@ class ReloadEvent:
             payload["error"] = self.error
         if self.inert_windows:
             payload["inert_windows"] = list(self.inert_windows)
+        if self.closed_screens:
+            payload["closed_screens"] = self.closed_screens
         return payload
 
 
@@ -163,6 +169,7 @@ class ReloadJournal:
         stale: Optional[dict[str, int]] = None,
         deferred: Optional[dict[str, Union[str, int]]] = None,
         inert_windows: Iterable[int] = (),
+        closed_screens: int = 0,
     ) -> ReloadEvent:
         """Record a successful reload and return the event.
 
@@ -176,6 +183,7 @@ class ReloadJournal:
                 :attr:`ReloadEvent.deferred` lists them.
             inert_windows: Ids of windows whose instance root kept this reload
                 from changing their tree.
+            closed_screens: The pushed screens the save closed.
         """
         return self._record(
             "success",
@@ -186,6 +194,7 @@ class ReloadJournal:
             patched=tuple(patched),
             stale=tuple(sorted((stale or {}).items())),
             deferred=tuple(sorted((deferred or {}).items())),
+            closed_screens=closed_screens,
         )
 
     def record_error(
@@ -221,6 +230,7 @@ class ReloadJournal:
         patched: tuple[str, ...] = (),
         stale: tuple[tuple[str, int], ...] = (),
         deferred: tuple[tuple[str, Union[str, int]], ...] = (),
+        closed_screens: int = 0,
     ) -> ReloadEvent:
         with self._lock:
             event = ReloadEvent(
@@ -234,6 +244,7 @@ class ReloadJournal:
                 patched=patched,
                 stale=stale,
                 deferred=deferred,
+                closed_screens=closed_screens,
             )
             self._events.append(event)
             return event

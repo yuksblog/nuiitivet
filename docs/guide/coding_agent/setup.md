@@ -138,7 +138,7 @@ Write the factory as a function at the top level of the file. Write it as a
 
     ```python
     def main() -> None:
-        catalog = Catalog()  # made once
+        catalog = Catalog()  # loaded once
         nv.App(nv.Window(content=lambda: CatalogScreen(catalog))).run()
     ```
 
@@ -197,6 +197,6 @@ app" error means the app is not up under the dev runner.
 
 ## Next Steps
 
-- [Hot Reload](hot_reload.md) — what a save does to the running window, and what it does not
-  restore.
+- [Edit the app while it runs](hot_reload.md) — what a save does to the running window, and
+  what it does not restore.
 - [With a coding agent](index.md) — the section overview.

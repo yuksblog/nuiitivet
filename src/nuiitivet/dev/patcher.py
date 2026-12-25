@@ -4,6 +4,7 @@ that do not run yet."""
 from __future__ import annotations
 
 import ast
+import difflib
 import gc
 import linecache
 import sys
@@ -25,7 +26,9 @@ def patch_bodies(module: ModuleType, old_source: str, new_source: str) -> list[t
     A function is matched to its new code by its place in ``old_source``: the
     same name, in the same order, under the same enclosing definitions. Closures
     and lambdas made before the call are functions like any other. A function
-    whose definition has no counterpart keeps its code.
+    whose definition has no counterpart keeps its code, and so does each one
+    whose name the edit added to or removed from its enclosing definition,
+    such as a lambda beside a new lambda.
 
     Args:
         module: The module whose file was edited.
@@ -41,6 +44,44 @@ def patch_bodies(module: ModuleType, old_source: str, new_source: str) -> list[t
             an edited body closes over different variables. Nothing was changed.
     """
     filename = str(module.__file__)
+    pairs = _paired_codes(filename, old_source, new_source)
+    for function in _own_functions(module):
+        if function.__code__.co_filename == filename and function.__code__ not in pairs:
+            raise Unpatchable(f"{function.__qualname__} does not run the source on record")
+    return _rewrite_living(filename, pairs, strict=True)
+
+
+def patch_closures(module: ModuleType, old_source: str, new_source: str) -> list[tuple[FunctionType, CodeType]]:
+    """After a re-execution, give each living closure and lambda still on ``old_source`` its code in ``new_source``.
+
+    The re-execution gives the functions the module binds their new code, but
+    not a function made by running code, such as a ``lambda`` made in
+    ``main()``. Such a function is matched as :func:`patch_bodies` matches it.
+    One whose new code closes over other variables keeps its code, and so
+    does every function a ``def`` binds at module or class level.
+
+    Args:
+        module: The module just re-executed.
+        old_source: The source the module ran with before the re-execution.
+        new_source: The source the re-execution ran.
+
+    Returns:
+        Each function object that took new code, with the code it ran before.
+    """
+    filename = str(module.__file__)
+    return _rewrite_living(filename, _paired_codes(filename, old_source, new_source), strict=False, only=_made_by_code)
+
+
+def _made_by_code(function: FunctionType) -> bool:
+    """Whether running a function made ``function``: a lambda or a def in its body, not one in a class body.
+
+    Read from the code, which a decorator's ``functools.wraps`` leaves alone.
+    """
+    parts = function.__code__.co_qualname.split(".")
+    return len(parts) > 1 and parts[-2] == "<locals>"
+
+
+def _paired_codes(filename: str, old_source: str, new_source: str) -> dict[CodeType, CodeType]:
     pairs: dict[CodeType, CodeType] = {}
     # dont_inherit: this module's own __future__ flags would change the compiled code.
     _pair_codes(
@@ -48,22 +89,38 @@ def patch_bodies(module: ModuleType, old_source: str, new_source: str) -> list[t
         compile(new_source, filename, "exec", dont_inherit=True),
         pairs,
     )
-    for function in _own_functions(module):
-        if function.__code__.co_filename == filename and function.__code__ not in pairs:
-            raise Unpatchable(f"{function.__qualname__} does not run the source on record")
+    return pairs
 
+
+def _rewrite_living(
+    filename: str,
+    pairs: dict[CodeType, CodeType],
+    *,
+    strict: bool,
+    only: Optional[Callable[[FunctionType], bool]] = None,
+) -> list[tuple[FunctionType, CodeType]]:
+    """Give each living function of ``filename`` whose code ``pairs`` maps its new code.
+
+    With ``strict``, a function whose new code closes over other variables
+    raises :class:`Unpatchable` before any is changed; without it, that
+    function keeps its code. A function ``only`` refuses keeps its code.
+    """
     targets: list[tuple[FunctionType, CodeType]] = []
     with _thawed():
         objects = gc.get_objects()
     for obj in objects:
         if type(obj) is not FunctionType or obj.__code__.co_filename != filename:
             continue
+        if only is not None and not only(obj):
+            continue
         code = obj.__code__
         new = pairs.get(code)
         if new is None or new == code:
             continue
         if new.co_freevars != code.co_freevars:
-            raise Unpatchable(f"{code.co_qualname} closes over {new.co_freevars}, not {code.co_freevars}")
+            if strict:
+                raise Unpatchable(f"{code.co_qualname} closes over {new.co_freevars}, not {code.co_freevars}")
+            continue
         targets.append((obj, new))
     rewritten = [(function, function.__code__) for function, _new in targets]
     for function, new in targets:
@@ -140,21 +197,39 @@ def _held_from_outside(cls: type, instances: list[object]) -> int:
 
 
 def _pair_codes(old: CodeType, new: CodeType, pairs: dict[CodeType, CodeType]) -> None:
-    """Map each code object nested in ``old`` to the one in ``new`` with the same name and order."""
-    candidates: dict[str, list[CodeType]] = {}
-    for const in new.co_consts:
+    """Map each code object nested in ``old`` to the one in ``new`` with the same name and order.
+
+    Where the edit added or removed one of a name, such as a ``<lambda>``,
+    the two lists are aligned on the codes the edit left alone: by order
+    alone, a lambda would take the code of its neighbour. An edited code
+    between two that were left alone pairs with the one edited code in the
+    same place; where the counts there differ, those codes stay unpaired.
+    """
+    old_codes = _codes_by_name(old)
+    for name, new_codes in _codes_by_name(new).items():
+        before = old_codes.get(name, [])
+        for old_code, new_code in _aligned(before, new_codes):
+            pairs[old_code] = new_code
+            _pair_codes(old_code, new_code, pairs)
+
+
+def _aligned(old: list[CodeType], new: list[CodeType]) -> list[tuple[CodeType, CodeType]]:
+    if len(old) == len(new):
+        return list(zip(old, new))
+    matcher = difflib.SequenceMatcher(None, [_own_part(c) for c in old], [_own_part(c) for c in new], autojunk=False)
+    found: list[tuple[CodeType, CodeType]] = []
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag == "equal" or (tag == "replace" and i2 - i1 == j2 - j1):
+            found += zip(old[i1:i2], new[j1:j2])
+    return found
+
+
+def _codes_by_name(code: CodeType) -> dict[str, list[CodeType]]:
+    found: dict[str, list[CodeType]] = {}
+    for const in code.co_consts:
         if isinstance(const, CodeType):
-            candidates.setdefault(const.co_name, []).append(const)
-    seen: dict[str, int] = {}
-    for const in old.co_consts:
-        if not isinstance(const, CodeType):
-            continue
-        index = seen.get(const.co_name, 0)
-        seen[const.co_name] = index + 1
-        same_name = candidates.get(const.co_name, [])
-        if index < len(same_name):
-            pairs[const] = same_name[index]
-            _pair_codes(const, same_name[index], pairs)
+            found.setdefault(const.co_name, []).append(const)
+    return found
 
 
 def _nested_codes(code: CodeType) -> set[CodeType]:

@@ -12,6 +12,7 @@ from unittest import mock
 import pytest
 
 from nuiitivet.dev.controller import HotReloadController
+from nuiitivet.dev.journal import ReloadJournal
 from nuiitivet.dev.reloader import ReloadResult
 from nuiitivet.dev.snapshot import restore_states, restoring_at_mount, snapshot_states
 from nuiitivet.layout.column import Column
@@ -609,6 +610,48 @@ def test_a_pushed_route_gets_its_states_back(open_screen: Any) -> None:
     (detail,) = _find(screens.window.root, _DetailScreen)
     assert (detail.count.value, detail.vm.note.value) == (5, "typed")
     assert "detail 7, 5" in [text.label for text in _find(screens.window.root, Text)]
+
+
+def test_a_screen_pushed_as_a_widget_that_a_save_closes_is_reported(open_screen: Any, capsys: Any) -> None:
+    screens = open_screen(_navigator)
+    journal = ReloadJournal()
+    screens._controller._journal = journal
+    screens.window._navigator.push(_Detail(7))
+    screens.window._navigator.push(_DetailScreen(8))
+    screens.window._navigator.push(_Detail(9))
+
+    screens.reload()
+
+    err = capsys.readouterr().err
+    assert "This save closed 2 screen(s): a screen pushed as a widget, and the screens above it." in err
+    assert "Navigator.push(intent)" in err
+    assert journal.recent()[-1].to_dict()["closed_screens"] == 2
+
+
+def test_a_screen_whose_intent_the_save_unregistered_is_reported(open_screen: Any, capsys: Any) -> None:
+    make: List[Callable[[], Widget]] = [_navigator]
+    screens = open_screen(lambda: make[0]())
+    journal = ReloadJournal()
+    screens._controller._journal = journal
+    screens.window._navigator.push(_Detail(7))
+    make[0] = lambda: Navigator.intents(initial=_Home(), routes={_Home: lambda _: Text("home")})
+
+    screens.reload()
+
+    assert "This save closed 1 screen(s):" in capsys.readouterr().err
+    assert journal.recent()[-1].to_dict()["closed_screens"] == 1
+
+
+def test_screens_pushed_as_intents_report_no_closed_screen(open_screen: Any, capsys: Any) -> None:
+    screens = open_screen(_navigator)
+    journal = ReloadJournal()
+    screens._controller._journal = journal
+    screens.window._navigator.push(_Detail(7))
+
+    screens.reload()
+
+    assert "closed" not in capsys.readouterr().err
+    assert "closed_screens" not in journal.recent()[-1].to_dict()
 
 
 # -- the mount listener ---------------------------------------------------------
