@@ -8,18 +8,24 @@ decides when it goes on.
 from __future__ import annotations
 
 import asyncio
+import json
 import multiprocessing
 import os
+import queue
+import threading
 from pathlib import Path
-from typing import Callable, Iterator
+from typing import Any, Callable, Iterator
 
 import pytest
 
 from nuiitivet.observable import State, runtime
 from nuiitivet.remote import RemoteError
+from nuiitivet.remote import process as transport
 from nuiitivet.remote.function import lookup
+from nuiitivet.remote.pool import Slot
 from nuiitivet.remote.worker import WorkerFunction, process_pool, renew_pool, warm_pool, worker
 from tests.remote import process_jobs as jobs
+from tests.remote import sigterm_jobs
 from tests.remote.models import Order
 from tests.remote.test_server_function import ManualClock
 
@@ -199,6 +205,60 @@ async def test_renew_warms_no_process_once_warm_is_taken_off(monkeypatch: pytest
     await until(lambda: not warmed & child_pids())
 
     assert process_pool().size == 0
+
+
+class _RecordingSlot(Slot):
+    """A slot with no pool behind it: it hands the child's messages to the test and records its exit."""
+
+    def __init__(self) -> None:
+        self.became_ready = threading.Event()
+        self.messages: queue.Queue[Any] = queue.Queue()
+        self.exited = threading.Event()
+
+    def ready(self) -> None:
+        self.became_ready.set()
+
+    def message(self, text: str) -> None:
+        self.messages.put(json.loads(text))
+
+    def exit(self, reason: str) -> None:
+        self.exited.set()
+
+
+@pytest.fixture
+def child(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[transport._ProcessWorker, _RecordingSlot]]:
+    """A worker process of the transport alone, which imports ``sigterm_jobs`` and no pool knows of."""
+    monkeypatch.setattr(transport, "_JOIN_TIMEOUT", 0.5)
+    slot = _RecordingSlot()
+    started = transport.ProcessTransport(lambda: [sigterm_jobs.__name__]).start(slot)
+    assert slot.became_ready.wait(_TIMEOUT)
+    yield started, slot
+    started._process.kill()
+    started._process.join()
+
+
+def test_ending_an_idle_child_that_a_sigterm_misses_still_ends_it(
+    child: tuple[transport._ProcessWorker, _RecordingSlot],
+) -> None:
+    started, slot = child
+    started.post(1, f"{sigterm_jobs.__name__}.ignore_sigterm", {})
+    assert slot.messages.get(timeout=_TIMEOUT) == {"id": 1, "r": None}
+
+    started.end()
+
+    assert slot.exited.wait(_TIMEOUT), "the child outlived end()"
+
+
+def test_ending_a_busy_child_that_a_sigterm_misses_still_ends_it(
+    child: tuple[transport._ProcessWorker, _RecordingSlot],
+) -> None:
+    started, slot = child
+    started.post(1, f"{sigterm_jobs.__name__}.ignore_sigterm_and_run", {})
+    assert slot.messages.get(timeout=_TIMEOUT) == {"id": 1, "w": "started", "v": True}
+
+    started.end()
+
+    assert slot.exited.wait(_TIMEOUT), "the child outlived end()"
 
 
 # -- the mark -----------------------------------------------------------------
