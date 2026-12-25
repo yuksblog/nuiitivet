@@ -18,6 +18,7 @@ from nuiitivet.platform.tray import TrayIcon
 from nuiitivet.runtime.app import App
 from nuiitivet.runtime.window import Window
 from nuiitivet.widgeting.widget import Widget
+from tests.helpers.two_writes import TwoWrites
 
 
 class _Root(Widget):
@@ -236,3 +237,40 @@ def test_fire_activate(monkeypatch: pytest.MonkeyPatch) -> None:
 
     silent = _installed_tray(monkeypatch, _app())
     silent._fire_activate()  # no handler; a no-op
+
+
+def test_a_tray_menu_entry_writes_in_one_batch(monkeypatch: pytest.MonkeyPatch) -> None:
+    two = TwoWrites()
+    tray = _installed_tray(monkeypatch, _app())
+
+    tray._activate_item(MenuEntry("Clear", on_select=two.write))
+
+    assert two.received == [11]
+
+
+def test_on_activate_writes_in_one_batch(monkeypatch: pytest.MonkeyPatch) -> None:
+    two = TwoWrites()
+    tray = _installed_tray(monkeypatch, _app(), on_activate=two.write)
+
+    tray._fire_activate()
+
+    assert two.received == [11]
+
+
+def test_a_feedback_loop_in_on_select_is_logged_not_raised_into_the_os(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The batch's flush raises on a derivation in a feedback loop; the tray's native callback must not see it."""
+    source = State(0)
+    echo = source.map(lambda value: value)
+    keep = echo.subscribe(lambda value: setattr(source, "value", value + 1))  # writes what it reads
+    tray = _installed_tray(monkeypatch, _app())
+
+    def on_select() -> None:
+        source.value = 1
+
+    with caplog.at_level(logging.ERROR):
+        tray._activate_item(MenuEntry("Loop", on_select=on_select))
+    keep.dispose()
+
+    assert any("A batch flush raised (owner=TrayIcon)" in message for message in caplog.messages)

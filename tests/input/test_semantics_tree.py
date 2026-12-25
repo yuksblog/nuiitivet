@@ -19,6 +19,7 @@ from nuiitivet.runtime.semantics_tree import ROOT_ID, SemanticsEntry, SemanticsT
 from nuiitivet.runtime.window import Window
 from nuiitivet.widgets.interaction import FocusNode, FocusSource
 from nuiitivet.widgets.semantics import SemanticsAction, SemanticsRole, ToggleState
+from tests.helpers.two_writes import TwoWrites
 
 
 def _mounted(root) -> Window:
@@ -382,6 +383,16 @@ def test_activate_runs_the_click_and_counts_as_keyboard_input() -> None:
 
     assert clicks == [True]
     assert window._last_input_source is FocusSource.KEYBOARD
+
+
+def test_activate_runs_the_click_in_one_batch() -> None:
+    two = TwoWrites()
+    window = _mounted(Column([Button("Save", on_click=two.write)]))
+    entry = _only(window.semantics_tree(), SemanticsRole.BUTTON)
+
+    window.perform_semantics_action(entry.id, SemanticsAction.ACTIVATE)
+
+    assert two.received == [11]
 
 
 def test_focus_moves_the_focus_to_the_entry() -> None:

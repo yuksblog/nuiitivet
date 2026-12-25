@@ -248,31 +248,33 @@ class MenuBarController:
     def activate(self, item: "MenuEntry") -> None:
         """Activate an action entry: write its check, then run its role, ``on_select`` or intent handler.
 
-        The caller checks that the entry is enabled. An intent's handler is
-        looked for again here, and does not run once it is gone or disabled. An
-        exception from ``on_select``, a handler or the role's method is logged,
-        not raised.
+        All of it runs in one batch, as an input event's handler does, also
+        when the entry comes from the global bar. The caller checks that the
+        entry is enabled. An intent's handler is looked for again here, and
+        does not run once it is gone or disabled. An exception from
+        ``on_select``, a handler or the role's method is logged, not raised.
 
         Args:
             item: The action entry the user chose.
         """
-        if item.intent is not None:
-            target = self._intent_finder()(item.intent)
-            if target is not None and target.binding.is_enabled():
-                target.run(item.intent)
-            return
-        item.apply_check()
-        if item.role is not MenuRole.NONE:
-            self.dispatch_role(item.role)
-        elif item.on_select is not None:
-            from nuiitivet.widgeting.callbacks import invoke_event_handler
+        from nuiitivet.widgeting.callbacks import handler_batch, invoke_event_handler
 
-            invoke_event_handler(
-                item.on_select,
-                error_key="menubar_on_select",
-                error_msg="MenuEntry on_select raised",
-                owner_name="MenuEntry",
-            )
+        with handler_batch(error_key="menubar_on_select", owner_name="MenuBar"):
+            if item.intent is not None:
+                target = self._intent_finder()(item.intent)
+                if target is not None and target.binding.is_enabled():
+                    target.run(item.intent)
+                return
+            item.apply_check()
+            if item.role is not MenuRole.NONE:
+                self.dispatch_role(item.role)
+            elif item.on_select is not None:
+                invoke_event_handler(
+                    item.on_select,
+                    error_key="menubar_on_select",
+                    error_msg="MenuEntry on_select raised",
+                    owner_name="MenuEntry",
+                )
 
     def dispatch_role(self, role: MenuRole) -> None:
         """Run the window method mapped to a standard-item role.

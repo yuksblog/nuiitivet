@@ -218,7 +218,8 @@ def batch() -> BatchContext:
     A write notifies the State's own subscribers at once. A derivation it
     reaches recomputes when the outermost batch exits, also when an exception
     exits it; a failure of that recompute is then logged and the exception
-    goes on.
+    goes on. Until then, reading the derivation gives its value from before
+    the writes.
 
     Exited off the UI thread, the batch leaves to the UI thread the writes
     of the dispatching States, the dispatching derivations and every

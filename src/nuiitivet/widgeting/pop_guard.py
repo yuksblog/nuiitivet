@@ -12,7 +12,7 @@ import weakref
 from typing import TYPE_CHECKING, List, Optional, Union
 
 from nuiitivet.observable.protocols import StateBase
-from nuiitivet.widgeting.callbacks import VoidCallback, invoke_event_handler
+from nuiitivet.widgeting.callbacks import VoidCallback, handler_batch, invoke_event_handler
 
 if TYPE_CHECKING:
     from nuiitivet.widgeting.widget import Widget
@@ -151,7 +151,9 @@ class PopGuardHost:
 def ask_pop_guards(host: PopGuardHost, child: Optional["Widget"]) -> bool:
     """Ask the guards under ``child`` whether a back action may take it away.
 
-    A refusal runs the ``on_pop_blocked`` of the innermost refusing guard only.
+    A refusal runs the ``on_pop_blocked`` of the innermost refusing guard
+    only, in one batch, as an input event's handler runs. A failure of that
+    batch's flush is logged, not raised into the host's pop.
 
     Args:
         host: The host the guards registered with.
@@ -163,7 +165,8 @@ def ask_pop_guards(host: PopGuardHost, child: Optional["Widget"]) -> bool:
     refusing = host._refusing_pop_guard(child)
     if refusing is None:
         return True
-    refusing.run_blocked()
+    with handler_batch(error_key="pop_guard_on_pop_blocked", owner_name="PopGuard"):
+        refusing.run_blocked()
     return False
 
 

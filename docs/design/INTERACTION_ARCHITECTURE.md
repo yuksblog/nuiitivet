@@ -44,7 +44,7 @@ flowchart LR
 | the window | the one holder of the focused `FocusNode`, through which every input event enters, found from a widget through its lookup: `runtime/window.py` and `widgeting/context_lookup.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
 | the callers | the code a widget's input comes from: the nodes and handlers it gives a widget, the focus it asks for and the hooks of a host and a scope it answers, such as `modifiers/clickable.py`, `runtime/semantics_tree.py` and a design system's widgets ([MODIFIER.md](MODIFIER.md), [ACCESSIBILITY.md](ACCESSIBILITY.md), [MATERIAL.md](MATERIAL.md)) |
 | a widget | the parts a widget is built on, which take a repaint mark and cancel an unmounting widget's captures: `widgeting/widget.py`, `widgeting/widget_kernel.py`, `widgeting/widget_children.py` and `widgeting/widget_lifecycle.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md)) |
-| the rest of the framework | the framework's other code that input and focus call, such as `observable/batching.py`, which holds back the derivations of a pointer event's `State` writes, and `widgeting/callbacks.py`, which runs an app's handler ([OBSERVABLE.md](OBSERVABLE.md), [ERROR_HANDLING.md](ERROR_HANDLING.md)) |
+| the rest of the framework | the framework's other code that input and focus call, such as `observable/batching.py`, which holds back the derivations of an input handler's `State` writes, and `widgeting/callbacks.py`, which runs an app's handler ([OBSERVABLE.md](OBSERVABLE.md), [ERROR_HANDLING.md](ERROR_HANDLING.md)) |
 
 ### Rules
 
