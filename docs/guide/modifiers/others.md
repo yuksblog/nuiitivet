@@ -116,6 +116,8 @@ edit_photo = _base_icon("photo").modifier(
 
 The `target_anchor` parameter sets the reference point on the **target widget**, and `content_anchor` sets the reference point on the **overlaid widget** that lines up with it. An optional `offset` tuple provides additional pixel adjustment.
 
+The part of an overlaid widget outside the target's rectangle takes no clicks.
+
 ## Visible
 
 The `visible()` modifier conditionally shows or hides a widget.

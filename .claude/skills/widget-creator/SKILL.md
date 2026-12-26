@@ -115,8 +115,10 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
 - A container that swaps one child for another with a
   `TransitionDefinition`, as `Deck` and `Slot` do, keeps each child's
   progress in a `ChildTransitions` and draws a moving child with
-  `paint_with_visuals` (`layout/child_transition.py`). Pointer input and
-  Tab reach only the new child from the moment of the change
+  `paint_with_visuals` (`layout/child_transition.py`)
+- A container that swaps the child it shows, as `Deck`, `Slot` and
+  `Navigator` do: pointer input and Tab reach only the new child from the
+  moment of the change
 - A child's sizing and alignment overrides are read through `width_sizing`,
   `height_sizing`, `layout_align` and `cross_align`, never their private
   fields
@@ -125,6 +127,9 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
 - `hit_test`, and any check of where a widget is, reads `layout_rect` or
   `global_visual_rect`, never `last_rect` or a rect a paint kept
 - `hit_test` returns the widget itself only through `_resolve_hit`
+- What the widget keeps from the pointer, as a hidden child or a part outside
+  a clip, `hit_test` leaves out, never `_hit_test_children` alone: a hit
+  posture such as `block_pointer()` asks `hit_test`
 - A hit region narrower than the rect, as a Material control's content
   rect, is a rectangle `_in_local_bounds` answers, never the painted shape
 - `preferred_size(self, max_width, max_height)`:

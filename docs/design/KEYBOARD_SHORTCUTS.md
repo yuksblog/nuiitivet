@@ -40,7 +40,7 @@ flowchart LR
 | the intent handlers | the lookup of the widget a menu entry's intent goes to, which asks whether a handler's widget is in the foreground: `runtime/intent_dispatch.py` ([MENU_BAR.md](MENU_BAR.md)) |
 | the interaction nodes | the nodes a widget takes input through, a binding's `ShortcutNode` among them: `widgets/interaction.py` ([INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
 | the overlay | the entries a window shows above its content, and those among them the keyboard reaches: `overlay/overlay.py` ([OVERLAY.md](OVERLAY.md)) |
-| the ancestors | the widgets above the widget asked about, each asked whether it hides it: the children it mounts, in `widgeting/widget_children.py`, a `FocusTraversalBlocker` such as `layout/collapsible.py` and `modifiers/block_focus_traversal.py`, and `widgeting/hit_participation.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [LAYOUT.md](LAYOUT.md), [MODIFIER.md](MODIFIER.md), [HIT_TESTING.md](HIT_TESTING.md)) |
+| the ancestors | the widget asked about and the widgets above it, each asked whether it keeps the keyboard out: the children it lets Tab into, in `widgeting/widget_children.py`, and a `FocusTraversalBlocker` such as `layout/collapsible.py` and `modifiers/block_focus_traversal.py` ([WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [LAYOUT.md](LAYOUT.md), [MODIFIER.md](MODIFIER.md)) |
 
 ### Rules
 

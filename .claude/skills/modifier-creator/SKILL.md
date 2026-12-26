@@ -61,8 +61,8 @@ An input modifier:
 - A modifier that reaches an existing host's `FocusNode` looks at the host
   itself when it is any `InteractionHostMixin`, so the host stays one Tab
   stop
-- A modifier that hides a subtree from Tab wraps it in a
-  `FocusTraversalBlocker`
+- A modifier that hides a subtree from Tab, and from the shortcuts of
+  `FOREGROUND` scope, wraps it in a `FocusTraversalBlocker`
 - A modifier that hides a subtree from the pointer wraps it in a
   `HitParticipationBox` with both axes off
 - A modifier that hides a subtree and keeps it mounted, as `visible()` does,

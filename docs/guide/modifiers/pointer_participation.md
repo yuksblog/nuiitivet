@@ -44,12 +44,11 @@ deviate from that default.
 | `passthrough_pointer()` | - | - | reachable | the whole subtree should be click-through (e.g. a drag ghost) |
 
 > **Stacking.** You rarely need more than one of these on a widget. If you do,
-> they nest as independent wrappers evaluated **outermost-first** (the last one
-> in an `a | b` chain is outermost), and each governs only the axes it controls:
-> an outer `passthrough_pointer` or `absorb_pointer` stops descent, so any
-> posture nested inside never runs (the most-blocking one wins); when two
-> postures only disagree about whether the *own surface* catches (e.g.
-> `defer_pointer() | block_pointer()`), the outermost one decides.
+> they nest, the last one in an `a | b` chain **outermost**. The outermost one
+> decides whether the widget's *own surface* catches. A child takes clicks only
+> when every one of them lets clicks through to the children. So under
+> `absorb_pointer() | defer_pointer()` neither the widget nor a button in it
+> takes a click: it goes to what is behind.
 
 ## defer_pointer
 
@@ -85,7 +84,8 @@ card.modifier(nv.absorb_pointer(vm.disabled))    # driven by a State[bool]
 
 Widens the widget's own surface so it catches **everywhere** on its rectangle,
 including transparent areas — nothing behind it receives the click. Its children
-keep working; only the gaps between them are caught by the widget itself.
+keep working; only the gaps between them are caught by the widget itself. A
+click there runs the widget's own click handler. A widget with none swallows it.
 
 ```python
 scrim.modifier(nv.block_pointer())               # always block what's behind

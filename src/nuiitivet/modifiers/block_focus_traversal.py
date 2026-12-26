@@ -63,7 +63,7 @@ class BlockFocusTraversalBox(FocusTraversalBlocker, Widget):
                     owner,
                 )
                 report_contained(exc, owner=owner, site="condition read")
-                return True
+                return False
         return bool(condition)
 
     @staticmethod
@@ -148,10 +148,10 @@ def block_focus_traversal(
         A :class:`BlockFocusTraversalModifier` to apply via ``widget.modifier(...)``.
 
     Note:
-        This modifier only affects keyboard traversal. Layout, painting and
-        hit-testing are unaffected; combine with :func:`passthrough_pointer` and
-        :func:`opacity` (or simply use :func:`visible`) to hide a subtree from
-        every input path.
+        Shortcuts of ``FOREGROUND`` scope and menu intents inside the subtree
+        stop running too. Layout, painting and hit-testing are unaffected;
+        combine with :func:`passthrough_pointer` and :func:`opacity` (or simply
+        use :func:`visible`) to hide a subtree from every input path.
     """
     return BlockFocusTraversalModifier(condition=condition)
 

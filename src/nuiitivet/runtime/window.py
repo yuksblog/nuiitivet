@@ -3021,6 +3021,8 @@ class Window:
         self._focus_to_reveal = None
         self._focus_handoff = None
         self._focused_target = None
+        self._overlay_focus_trap.clear()
+        self._focus_left.clear()
         self._last_hover_target = None
         self._apply_mouse_cursor(MouseCursor.DEFAULT)
         manager = getattr(self, "_pointer_capture_manager", None)

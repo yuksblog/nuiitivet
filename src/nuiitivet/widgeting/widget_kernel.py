@@ -69,7 +69,8 @@ class WidgetKernel:
     _semantics_node: Optional["SemanticsNode"] = None
     # The widget a modifier put this wrapper around; ``None`` on every other
     # widget but one that is only the box of its child, as a search bar's pane.
-    # A ``cursor()`` on the wrapper finds the control it is for through it.
+    # A ``cursor()`` on the wrapper finds the control it is for through it, and
+    # a ``defer_pointer()`` the surface it turns off.
     _wrapped_widget: Optional["WidgetKernel"] = None
     # Owned by ``LifecycleHostMixin``: true from an unmount to the next mount.
     _unmounted: bool = False
@@ -516,9 +517,6 @@ class WidgetKernel:
         Resolves the internal S x C hit-participation model: descends into
         children first, then falls back to this widget's own surface via the
         ``auto`` policy (see :meth:`_hit_self_opaque`).
-
-        An active ``HitParticipationBox`` around this widget that descends
-        calls :meth:`_hit_test_children` in place of this method.
         """
 
         return self._resolve_hit(x, y, child_hit=self._hit_test_children(x, y))
@@ -535,27 +533,26 @@ class WidgetKernel:
             return None
         children: Tuple = getattr(self, "children", tuple())
         for child in reversed(children):
-            # Try to use layout rect for coordinate translation
-            rect = getattr(child, "layout_rect", None)
+            hit = self._hit_test_child(child, x, y)
+            if hit:
+                return hit
 
-            # A zero-area rect cannot gate the point: a size-less provider such as
-            # ForEach lifts its children into this space and would otherwise hide
-            # a subtree it does not enclose.
-            if rect and rect[2] > 0 and rect[3] > 0:
-                rx, ry, rw, rh = rect
-                # Check if point is within child's bounds (in parent's coordinate space)
-                if rx <= x < rx + rw and ry <= y < ry + rh:
-                    # Translate to child's local coordinate space
-                    hit = child.hit_test(x - rx, y - ry)
-                    if hit:
-                        return hit
-            else:
-                # Fallback for non-layout widgets, unlaid-out children, and zero-area
-                # providers: with no rect to translate by, the point passes down as-is.
-                hit = child.hit_test(x, y)
-                if hit:
-                    return hit
+        return None
 
+    @staticmethod
+    def _hit_test_child(child: "WidgetKernel", x: int, y: int) -> Optional["WidgetKernel"]:
+        """Hit-test ``child`` at a point of this widget's space; ``None`` outside its layout rect."""
+        rect = getattr(child, "layout_rect", None)
+
+        # A zero-area rect cannot gate the point: a size-less provider such as
+        # ForEach lifts its children into this space and would otherwise hide
+        # a subtree it does not enclose. With no rect to translate by, the point
+        # passes down as-is.
+        if not rect or rect[2] <= 0 or rect[3] <= 0:
+            return child.hit_test(x, y)
+        rx, ry, rw, rh = rect
+        if rx <= x < rx + rw and ry <= y < ry + rh:
+            return child.hit_test(x - rx, y - ry)
         return None
 
     def _resolve_hit(

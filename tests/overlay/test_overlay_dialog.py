@@ -102,7 +102,9 @@ def test_overlay_show_stacks_backdrop_then_blocker_then_content() -> None:
     assert isinstance(built, Stack)
     layers = built.children_snapshot()
     assert len(layers) == 3
-    assert isinstance(layers[0], HitParticipationBox) and layers[0].is_inert
+    assert isinstance(layers[0], HitParticipationBox)
+    built.layout(400, 300)
+    assert layers[0].hit_test(5, 5) is None
 
     current = layers[-1]
     found_dialog = False
@@ -131,7 +133,6 @@ def test_overlay_show_without_backdrop_has_no_painted_layer() -> None:
     layers = built.children_snapshot()
     # Blocker + content only; nothing painted.
     assert len(layers) == 2
-    assert not any(isinstance(layer, HitParticipationBox) and layer.is_inert for layer in layers)
     assert _find_descendant_box(layers[0]) is not None
 
 

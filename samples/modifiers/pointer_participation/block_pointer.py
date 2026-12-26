@@ -83,8 +83,8 @@ class BlockPointerDemo(nv.ComposableWidget):
 
         # self layer: TRANSPARENT (no background) — the necessary deviation, so
         # that block's "catch even unpainted areas" differs from `auto`. No own
-        # `clickable`: block catches at the box level, so ON is a silent swallow,
-        # observed via behind (blocked) vs child (still reachable).
+        # `clickable`, which would take the clicks on the gaps: ON is a silent
+        # swallow, observed via behind (blocked) vs child (still reachable).
         self_layer = nv.Stack(
             width="wt",
             height="wt",

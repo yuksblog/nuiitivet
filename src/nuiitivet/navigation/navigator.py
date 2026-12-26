@@ -352,6 +352,8 @@ class Navigator(ComposableWidget, PopGuardHost):
         Raises:
             TypeError: If ``transition`` is given with an intent.
         """
+        # The screen a running pop shows leaving is popped: it must not end up under the new one.
+        self._force_finish_pop_transition()
         self._cancel_transition()
 
         previous_route = self._top_route()
@@ -671,18 +673,23 @@ class Navigator(ComposableWidget, PopGuardHost):
         return [] if top is None else [top.widget]
 
     def focus_traversal_children(self) -> list[Widget]:
-        """Return only the top screen, so Tab never reaches a covered one.
+        """Return only the screen that takes input, so Tab never reaches a covered or a leaving one.
 
         Covered screens stay mounted to keep their state.
         """
-        routes = self._stack.elements
-        if not routes:
-            return []
         try:
-            return [self._route_widget(routes[-1])]
+            screen = self._input_screen()
         except Exception:
             exception_once(_logger, "navigator_focus_traversal_children_exc", "Top route widget build failed")
             return []
+        return [] if screen is None else [screen]
+
+    def _input_screen(self) -> Optional[Widget]:
+        """The screen the pointer and Tab reach: the top one, or the one a running transition shows."""
+        if self._transition is not None:
+            return self._transition.to_widget
+        routes = self._stack.elements
+        return self._route_widget(routes[-1]) if routes else None
 
     def layout(self, width: int, height: int) -> None:
         self.clear_needs_layout()
@@ -751,27 +758,9 @@ class Navigator(ComposableWidget, PopGuardHost):
         self._layer_composer.paint_static(canvas=canvas, widget=top_widget, x=x, y=y, width=width, height=height)
 
     def hit_test(self, x: int, y: int):
-        transition = self._transition
-        if transition is None:
-            routes = self._stack.elements
-            if not routes:
-                return None
-            return self._route_widget(routes[-1]).hit_test(x, y)
-
-        # During transitions, prefer the visually top-most widget.
-        if transition.kind == "push":
-            hit = transition.to_widget.hit_test(x, y)
-            if hit:
-                return hit
-            return transition.from_widget.hit_test(x, y)
-
-        if transition.kind == "pop":
-            hit = transition.from_widget.hit_test(x, y)
-            if hit:
-                return hit
-            return transition.to_widget.hit_test(x, y)
-
-        return super().hit_test(x, y)
+        """Hit-test only the screen that takes input: a leaving one takes none from the moment it leaves."""
+        screen = self._input_screen()
+        return None if screen is None else screen.hit_test(x, y)
 
     def on_mount(self) -> None:
         super().on_mount()
