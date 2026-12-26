@@ -15,7 +15,26 @@ from .interaction import InteractionHostMixin, InteractionNode
 
 
 class SemanticsRole(str, Enum):
-    """What kind of thing a widget is, as assistive technology announces it."""
+    """What kind of thing a widget is, as assistive technology announces it.
+
+    Attributes:
+        BUTTON: A button.
+        CHECKBOX: A checkbox.
+        SWITCH: An on-off switch.
+        RADIO_BUTTON: One choice of a radio group.
+        RADIO_GROUP: A layout whose radio buttons are one choice.
+        SLIDER: A value the user raises and lowers.
+        TEXT_FIELD: A field the user types in.
+        COMBO_BOX: A field that opens a list to pick from.
+        MENU: A menu.
+        MENU_ITEM: One command of a menu.
+        LIST_BOX: A list the user picks from.
+        LIST_BOX_OPTION: One choice of a list box.
+        TEXT: Text to read.
+        IMAGE: An icon or an image.
+        GROUP: A layout read as one thing; what a layout with a label is
+            when no role is given.
+    """
 
     BUTTON = "button"
     CHECKBOX = "checkbox"

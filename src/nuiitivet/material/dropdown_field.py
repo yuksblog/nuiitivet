@@ -312,6 +312,11 @@ class DropdownField(ComposableWidget, Generic[T]):
             raise TypeError("DropdownField was given a read-only State; change its source instead")
 
     @property
+    def semantics_node(self) -> Optional[SemanticsNode]:
+        """The field's node: the dropdown and its field are one entry."""
+        return self._field.semantics_node
+
+    @property
     def style(self) -> DropdownFieldStyle:
         """The style in effect: the caller's, else the theme's, else the default."""
         if self._user_style is not None:

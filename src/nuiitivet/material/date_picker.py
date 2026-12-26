@@ -61,7 +61,7 @@ from nuiitivet.widgeting.paint_replay import replay_safe
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
 from nuiitivet.widgets.box import Box
 from nuiitivet.widgets.interaction import FocusChangeCallback, FocusNode, FocusSource, VoidCallback
-from nuiitivet.widgets.semantics import Semantics, SemanticsRole
+from nuiitivet.widgets.semantics import Semantics, SemanticsNode, SemanticsRole
 from nuiitivet.common.logging_once import exception_once
 
 if TYPE_CHECKING:
@@ -1879,6 +1879,11 @@ class DockedDatePicker(ComposableWidget):
         popup next polls its entry, a frame later.
         """
         self._on_calendar_cancel()
+
+    @property
+    def semantics_node(self) -> Optional[SemanticsNode]:
+        """The text field's node: the picker and its field are one entry."""
+        return self._text_field.semantics_node
 
     def build(self) -> Widget:
         """Build the text field with its anchored calendar dropdown."""

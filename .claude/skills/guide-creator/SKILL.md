@@ -119,8 +119,9 @@ then the action.
 **A dictionary closes the page; a model opens its part.** A table that
 enumerates a vocabulary (every gesture) is the page's last section before
 Next Steps, after the "If …" headings. A table that carries the reader's
-model (the widget × what-is-read table of a screen-reader page) opens the
-part it belongs to.
+model, by which they see whether they must act (where a write is already
+grouped and where it is not, on the `batch()` page), opens the part it
+belongs to.
 
 **Facts that are a cross product go in one table**, in a section of its own
 after the "If …" headings ("Where each icon shows"). Each way's section

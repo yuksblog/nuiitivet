@@ -1,48 +1,30 @@
-# Screen Reader
+# Make a screen reader say what each widget is for
 
-A screen reader reads each widget by its words, its role and its state: "Save,
-button", "Chime, checkbox, unchecked". It reads the window with no setup.
+A screen reader reads a button by its text: "Save, button". An icon button
+has no text, so the user hears "button" and cannot tell what it does. This
+page shows how to give such a widget a label with `nv.semantics(...)`.
+
+The words in quotes are examples. Each screen reader has its own words for
+"button" or "unchecked", and its own order.
 
 The runnable demo is at [`samples/window/screen_reader.py`](https://github.com/yuksblog/nuiitivet/blob/main/samples/window/screen_reader.py).
 
-## What is read with no code
+## Name an icon button
 
-| Widget | What is read |
-| --- | --- |
-| A button, a chip, a navigation rail item, a menu item, a list item with `on_click` | Its text, then its role: "Save, button" |
-| An icon button | Its role, no words: "button" |
-| An expandable list item | Its text, its role and whether it is open: "More sounds, button, collapsed" |
-| A list item in a `ListGroup` with a `selection` | Its text, then the role and the state of its control: "Chime, checkbox, unchecked" |
-| A `ListGroup` whose `selection` is a `SingleSelection` | "radio group", then its items: "Chime, radio button" |
-| A text field | Its label, its role and its text: "Name, text field, Ada" |
-| A checkbox, a switch, a radio button | Its role and its state, no words: "checkbox, unchecked" |
-| A slider | Its role and its value, no words: "slider, 30" |
-| A range slider | Two sliders, "Range start" and "Range end", each with its value |
-| A menu | "menu", then its items |
-| A text | Its words |
-| An icon, an image | Nothing |
-| A layout | Nothing of its own; its children are read one by one |
-| A layout of radio buttons of one group | Each radio button and the text beside it, one by one; nothing says they are one choice |
-
-## Change what is read
-
-A widget whose row says "no words" is read without what it is for. One
-whose row says "nothing" is not read at all. Each section below takes one
-row of the table and puts `nv.semantics(...)` on that widget.
-
-### An icon button
-
-The user hears "button" alone. Put `nv.semantics(label=...)` on it: "Close,
-button".
+Without a label, the user hears "button". Put `nv.semantics(label=...)` on
+the button, and the user hears "Close, button".
 
 ```python
 nv.IconButton("close", on_click=close).modifier(nv.semantics(label="Close"))
 ```
 
-### A checkbox, a switch, a radio button, a slider
+An `IconToggleButton` and a `Fab` are named the same way.
 
-The user hears "checkbox, unchecked": the state, and not what it is for. Put
-`nv.semantics(label=...)` on the control: "Agree, checkbox, unchecked".
+## Name a checkbox, a switch, a radio button or a slider
+
+Without a label, the user hears "checkbox, unchecked". The text you put
+beside the checkbox does not name it. Put `nv.semantics(label=...)` on the
+checkbox itself, and the user hears "Agree, checkbox, unchecked".
 
 ```python
 nv.Row(
@@ -51,15 +33,22 @@ nv.Row(
         nv.Text("I agree"),
     ],
     gap=8,
+    cross_alignment="center",
 )
 ```
 
-The text beside it is still read on its own, after the control.
+The user then hears the text too, as "I agree". A `Switch`, a `RadioButton`
+and a slider are named the same way.
 
-### A range slider's handles
+A `TextField` or a `DropdownField` is read by the `label=` you give the field.
+One made without it takes `nv.semantics(label=...)`, as the checkbox does.
 
-The user hears "Range start, slider, 20", and not what the range is of. Put
-`nv.semantics(label=[...])` on the slider: "Lowest price, slider, 20".
+## Name the two handles of a range slider
+
+Without labels, the user hears "Range start, slider, 20". Nothing says what
+the range is of. Put a list of two labels on the slider, the lower handle
+first. The user hears "Lowest price, slider, 20", then "Highest price,
+slider, 80".
 
 ```python
 nv.HorizontalRangeSlider(value_start=20, value_end=80, min_value=0, max_value=100).modifier(
@@ -67,55 +56,46 @@ nv.HorizontalRangeSlider(value_start=20, value_end=80, min_value=0, max_value=10
 )
 ```
 
-### An icon or an image on its own
+## Have an icon or an image read
 
-The user hears nothing of it. Put
-`nv.semantics(label=..., role=nv.SemanticsRole.IMAGE)` on it: "Warning,
-image".
+Without a label, an icon or an image is not read. Give it a label and
+`role=nv.SemanticsRole.IMAGE`, and the user hears "Warning, image".
 
 ```python
 nv.Icon("warning").modifier(nv.semantics(label="Warning", role=nv.SemanticsRole.IMAGE))
 ```
 
-### A row that reads as one thing
+An `nv.Image` takes the same two. If an icon only repeats the text beside it,
+give it no label.
 
-The user hears "3 items" alone. The cart icon is not read. Put
-`nv.semantics(label=...)` on the layout: it is read once, as "Cart, 3 items".
+## Have a row read as one thing
+
+Without a label, the user hears "3 items". The cart icon is not read, so
+nothing says where the items are. Put a label on the row, and the user hears
+"Cart, 3 items". The label follows the count, as the text does.
 
 ```python
 nv.Row(
-    children=[nv.Icon("shopping_cart"), nv.Text("3 items")],
+    children=[nv.Icon("shopping_cart"), nv.Text(count.map(lambda n: f"{n} items"))],
     gap=8,
-).modifier(nv.semantics(label="Cart, 3 items"))
+    cross_alignment="center",
+).modifier(nv.semantics(label=count.map(lambda n: f"Cart, {n} items")))
 ```
 
-A control inside the layout is still read, after the layout's label.
-
-### Radio buttons of one group
-
-The user hears them one by one, and not that they are one choice. Put
-`nv.semantics(role=nv.SemanticsRole.RADIO_GROUP)` on the layout that holds
-them: "radio group", then each radio button and the text beside it.
-
-```python
-nv.Column(
-    children=[
-        nv.Row(
-            children=[nv.RadioButton("small", group=size).modifier(nv.semantics(label="Small")), nv.Text("Small")],
-            gap=8,
-        ),
-        nv.Row(
-            children=[nv.RadioButton("large", group=size).modifier(nv.semantics(label="Large")), nv.Text("Large")],
-            gap=8,
-        ),
-    ],
-).modifier(nv.semantics(role=nv.SemanticsRole.RADIO_GROUP))
-```
+The label is read in place of the texts in the row. A button or a checkbox in
+the row is still read, after the label.
 
 ## Where it works
 
-| OS | Read by |
-| --- | --- |
-| macOS | VoiceOver |
-| Windows | Narrator, NVDA |
-| Linux | Orca |
+Turn a screen reader on and step through your window to hear it.
+
+| OS | Read by | Turn it on with |
+| --- | --- | --- |
+| macOS | VoiceOver | Cmd+F5 |
+| Windows | Narrator | Win+Ctrl+Enter |
+| Windows | NVDA | Ctrl+Alt+N, once installed |
+| Linux | Orca | Super+Alt+S |
+
+## Next Steps
+
+- [Window Management](index.md)

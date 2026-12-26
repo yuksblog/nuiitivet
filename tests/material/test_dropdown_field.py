@@ -16,9 +16,11 @@ from nuiitivet.material.styles.dropdown_field_style import DropdownFieldStyle
 from nuiitivet.material.styles.menu_style import MenuStyle
 from nuiitivet.material.text_fields import TextField
 from nuiitivet.material.theme.color_role import ColorRole
+from nuiitivet.modifiers.semantics import semantics
 from nuiitivet.observable.value import State
+from nuiitivet.runtime.semantics_tree import ROOT_ID
 from nuiitivet.theme.theme import Theme
-from nuiitivet.widgets.semantics import SemanticsRole
+from nuiitivet.widgets.semantics import SemanticsAction, SemanticsRole
 
 
 class Rule(Enum):
@@ -566,6 +568,27 @@ async def test_assistive_technology_hears_a_combo_box(nuiitivet_app) -> None:
 
     said = node.describe()
     assert said is not None and said.expanded is True
+
+
+async def test_a_semantics_label_names_the_combo_box_itself(nuiitivet_app) -> None:
+    dropdown = DropdownField(OPTIONS, value=Rule.STEP, key="rule")
+    dropdown.modifier(semantics(label="Rule"))  # written on the dropdown itself, which it returns
+    app = await _mount(nuiitivet_app, dropdown)
+    app.key("tab")
+    await app.idle()
+
+    tree = app.window.semantics_tree()
+
+    (entry_id,) = tree.entries[ROOT_ID].children
+    entry = tree.entries[entry_id]
+    said = entry.semantics
+    assert (said.role, said.label, said.value) == (SemanticsRole.COMBO_BOX, "Rule", "Step")
+    assert entry.children == ()
+    assert tree.focus == entry_id
+
+    assert app.window.perform_semantics_action(entry_id, SemanticsAction.ACTIVATE)
+    await app.idle()
+    assert _is_open(dropdown)
 
 
 async def test_the_focused_field_is_never_the_caret_source(nuiitivet_app) -> None:

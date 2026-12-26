@@ -118,7 +118,7 @@ class _Builder:
         node = widget.semantics_node
         # A widget that answers with a descendant's node meets it again below.
         said = _describe(node) if node is None or node.id not in self._open else None
-        if node is None or said is None:
+        if node is None or said is None or _forwards(widget, node):
             if _blocks(widget):
                 return
             for child in self._window._focus_traversal_descendants(widget):
@@ -185,6 +185,14 @@ class _Builder:
                 return node.id
             widget = widget._parent  # type: ignore[assignment]
         return ROOT_ID
+
+
+def _forwards(widget: Widget, node: SemanticsNode) -> bool:
+    """Whether ``widget`` answers with the node of the control it holds, and takes no input itself.
+
+    The entry, with its rect, is then the control's.
+    """
+    return not isinstance(widget, InteractionHostMixin) and widget._semantics_node is not node
 
 
 def _describe(node: Optional[SemanticsNode]) -> Optional[Semantics]:

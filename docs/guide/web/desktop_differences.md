@@ -29,7 +29,7 @@ too.
 | `nv.Desktop.open(...)` | Nothing |
 | `app.request_single_instance_lock(...)` | Returns `True`: each tab is an app of its own |
 | `nv.MenuBar` | Drawn in the page, as on the desktop |
-| What a screen reader reads ([Screen Reader](../window/screen_reader.md)) | Nothing: no widget of the canvas reaches a screen reader, and `nv.semantics(...)` has no effect |
+| What a screen reader says ([Make a screen reader say what each widget is for](../window/screen_reader.md)) | Nothing: no widget of the canvas reaches a screen reader, and `nv.semantics(...)` has no effect |
 
 ## What you will notice
 

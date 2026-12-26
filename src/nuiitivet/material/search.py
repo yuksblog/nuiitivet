@@ -977,6 +977,11 @@ class SearchBar(ComposableWidget):
         """Return the current query text."""
         return self._core.value
 
+    @property
+    def semantics_node(self) -> Optional[SemanticsNode]:
+        """The bar's node: the widget and its bar are one entry."""
+        return self._core.semantics_node
+
     def focus(self) -> None:
         """Programmatically focus the bar."""
         self._core.focus()
@@ -1218,6 +1223,11 @@ class DockedSearchBar(ComposableWidget):
     def value(self) -> str:
         """Return the current query text."""
         return self._core.value
+
+    @property
+    def semantics_node(self) -> Optional[SemanticsNode]:
+        """The bar's node: the widget and its bar are one entry."""
+        return self._core.semantics_node
 
     @property
     def is_open(self) -> State[bool]:

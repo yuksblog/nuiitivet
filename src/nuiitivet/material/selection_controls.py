@@ -11,10 +11,13 @@ from __future__ import annotations
 from nuiitivet.widgeting.paint_replay import replay_safe
 import logging
 import math
-from typing import TYPE_CHECKING, Any, Generic, NamedTuple, Optional, Tuple, TypeVar, Union, cast
+from typing import TYPE_CHECKING, Any, Generic, Iterator, NamedTuple, Optional, Tuple, TypeVar, Union, cast
+from weakref import WeakKeyDictionary, WeakSet
 
 from nuiitivet.animation import Animatable
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.logging_once import exception_once, warning_once
+from nuiitivet.common.target import is_web
+from nuiitivet.common.type_name import type_qualname
 from nuiitivet.observable import ReadOnlyStateProtocol
 from nuiitivet.observable.protocols import MutableStateBase, StateBase
 from nuiitivet.rendering.skia import (
@@ -30,6 +33,8 @@ from nuiitivet.rendering.skia import (
 )
 from nuiitivet.theme.dependency import ThemeKept
 from nuiitivet.widgeting.callbacks import BoolCallback, OptionalBoolCallback, ValueCallback, invoke_event_handler
+from nuiitivet.widgeting.widget import ComposableWidget
+from nuiitivet.widgeting.widget_kernel import WidgetKernel
 from nuiitivet.widgets.interaction import FocusNode, FocusSource
 from nuiitivet.widgets.semantics import SemanticsRole
 from nuiitivet.widgets.toggleable import Toggleable
@@ -508,6 +513,61 @@ class Checkbox(Toggleable, InteractiveWidget):
 
 _ARROW_STEPS = {"down": 1, "right": 1, "up": -1, "left": -1}
 
+# The mounted radios no radio group holds, by their group State.
+_loose_radios: WeakKeyDictionary[Any, WeakSet["RadioButton[Any]"]] = WeakKeyDictionary()
+
+
+def _ancestors(widget: WidgetKernel) -> Iterator[WidgetKernel]:
+    parent = widget.parent
+    while parent is not None:
+        yield parent
+        parent = parent.parent
+
+
+def _is_radio_group(widget: WidgetKernel) -> bool:
+    node = widget.semantics_node
+    said = node.describe() if node is not None else None
+    return said is not None and said.role is SemanticsRole.RADIO_GROUP
+
+
+def _warn_without_radio_group(radio: "RadioButton[Any]") -> None:
+    """Warn when ``radio`` and another mounted option of its group both sit outside a radio group."""
+    if is_web():
+        return  # No screen reader reads the canvas.
+    try:
+        above = list(_ancestors(radio))
+        if any(_is_radio_group(ancestor) for ancestor in above):
+            return
+        loose = _loose_radios.setdefault(radio._group, WeakSet())
+        for other in loose:
+            # The same option twice is one radio being replaced, not a choice of two.
+            if other.option == radio.option:
+                continue
+            others = {id(ancestor) for ancestor in _ancestors(other)}
+            shared = next((i for i, ancestor in enumerate(above) if id(ancestor) in others), None)
+            if shared is not None:
+                _warn_loose_pair(other, radio, above[shared:])
+                break
+        loose.add(radio)
+    except Exception:
+        exception_once(_logger, "radio_button_no_radio_group_exc", "The warning for a missing radio group failed")
+
+
+def _warn_loose_pair(first: "RadioButton[Any]", second: "RadioButton[Any]", holders: list[WidgetKernel]) -> None:
+    """Warn of two radios, naming the innermost of the app's composables among ``holders``, what holds both."""
+    screens = (type(holder) for holder in holders if isinstance(holder, ComposableWidget))
+    screen = next((cls for cls in screens if not cls.__module__.startswith("nuiitivet.")), None)
+    warning_once(
+        _logger,
+        f"radio_button_no_radio_group:{type_qualname(screen) if screen is not None else ''}",
+        "RadioButton(%r) and RadioButton(%r)%s share a group, and no radio group holds them: "
+        "a screen reader does not say they are one choice. "
+        "Put .modifier(nv.semantics(role=nv.SemanticsRole.RADIO_GROUP)) on the layout that holds them both.",
+        first.option,
+        second.option,
+        f" in {screen.__name__}" if screen is not None else "",
+    )
+
 
 class RadioButton(Toggleable, InteractiveWidget, Generic[_T]):
     """Material Design 3 RadioButton, one option of a group.
@@ -518,6 +578,10 @@ class RadioButton(Toggleable, InteractiveWidget, Generic[_T]):
     stop: the selected radio, or the first one while none is selected. The
     arrow keys of either axis move the focus and the selection to the next
     radio in Tab order. They wrap at the ends and skip a disabled radio.
+
+    A screen reader says the radios are one choice when the layout that holds
+    them carries ``semantics(role=SemanticsRole.RADIO_GROUP)``. Two radios of
+    one group mounted without such a layout log a warning.
     """
 
     _semantics_role = SemanticsRole.RADIO_BUTTON
@@ -607,8 +671,12 @@ class RadioButton(Toggleable, InteractiveWidget, Generic[_T]):
         super().on_mount()
         # A radio that appears selected shows its dot at once; only a change animates.
         self._selection_anim.snap_to(1.0 if self.value else 0.0)
+        _warn_without_radio_group(self)
 
     def on_unmount(self) -> None:
+        loose = _loose_radios.get(self._group)
+        if loose is not None:
+            loose.discard(self)
         _land(self._state_layer_anim, self._selection_anim)
         super().on_unmount()
 
