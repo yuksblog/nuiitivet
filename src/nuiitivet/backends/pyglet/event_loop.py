@@ -321,6 +321,12 @@ class ResponsiveEventLoop(pyglet.app.EventLoop):
             exception_once(logger, "pyglet_keep_alive_probe_exc", "keep_running_without_windows probe raised")
             return False
 
+    def on_window_close(self, window: pyglet.window.BaseWindow) -> None:
+        """Exit once the last OS window has closed, unless the loop goes on without windows."""
+        # pyglet's handler exits at the last window whatever the exit policy.
+        if not self._keep_alive_without_windows():
+            super().on_window_close(window)
+
     def _dispatch_window_events(self) -> None:
         # A window mid-close (``has_exit``) is left alone here: closing removes
         # it from ``pyglet.app.windows``, and whether the *app* exits is the
