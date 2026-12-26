@@ -851,16 +851,18 @@ async def test_docked_date_picker_outside_tap_closes_the_calendar_at_once(nuiiti
     ("text", "min_date", "focused_day"),
     [
         ("06/25/2026", None, date(2026, 6, 25)),
-        ("", None, date.today()),
+        ("", None, None),
         # The text's day is disabled and today is not in June 2026: the first enabled day.
         ("06/25/2026", date(2026, 6, 26), date(2026, 6, 26)),
     ],
     ids=["selected", "today", "first-enabled"],
 )
 async def test_docked_date_picker_keyboard_open_focuses_a_day(
-    nuiitivet_app: Any, text: str, min_date: date | None, focused_day: date
+    nuiitivet_app: Any, text: str, min_date: date | None, focused_day: date | None
 ) -> None:
     """Tab and Enter put the focus, with its ring, on the text's day, else today, else the first enabled day."""
+    # Read here: a run that crosses midnight collects the tests the day before.
+    focused_day = focused_day or date.today()
     case = _OpenDockedPicker(nuiitivet_app, text=text, min_date=min_date)
     await case.show("keyboard")
 
@@ -914,15 +916,16 @@ class _ModalOpener(ComposableWidget):
     ("picker", "focused_day"),
     [
         (lambda: ModalDatePicker(init_value=date(2026, 6, 25)), date(2026, 6, 25)),
-        (lambda: ModalDatePicker(), date.today()),
+        (lambda: ModalDatePicker(), None),
         (lambda: ModalDateRangePicker(init_value=(date(2026, 6, 10), date(2026, 6, 14))), date(2026, 6, 10)),
     ],
     ids=["selected", "today", "range-start"],
 )
 async def test_modal_date_pickers_shown_from_the_keyboard_focus_a_day(
-    nuiitivet_app: Any, picker: Callable[[], Widget], focused_day: date
+    nuiitivet_app: Any, picker: Callable[[], Widget], focused_day: date | None
 ) -> None:
     """Enter on the opener focuses the picker's day; Escape gives the focus back to the opener."""
+    focused_day = focused_day or date.today()
     screen = _ModalOpener(picker())
     app = nuiitivet_app(screen, size=(500, 800))
     app.key("tab")
