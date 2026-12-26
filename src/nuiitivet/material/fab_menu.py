@@ -43,6 +43,7 @@ from nuiitivet.overlay.obstacles import set_overlay_obstacle
 from nuiitivet.observable import runtime
 from nuiitivet.widgeting.callbacks import VoidCallback, invoke_event_handler
 from nuiitivet.widgeting.widget import Widget
+from nuiitivet.widgets.semantics import SemanticsNode
 
 if TYPE_CHECKING:
     from nuiitivet.material.symbols import Symbol
@@ -546,6 +547,11 @@ class FabMenu(Widget):
     def is_open(self) -> State[bool]:
         """State that controls (and reflects) the menu's open state."""
         return self._is_open
+
+    @property
+    def semantics_node(self) -> Optional[SemanticsNode]:
+        """The FAB's node: the menu and its FAB are one entry."""
+        return self._fab.semantics_node
 
     def _toggle(self) -> None:
         self._is_open.value = not bool(self._is_open.value)

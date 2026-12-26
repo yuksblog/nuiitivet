@@ -17,4 +17,4 @@ Please refer to the following sections for detailed information:
 - [Opening Files and Folders](open_path.md): Open a file in its default app, or a folder in the file manager, with `nv.Desktop.open`.
 - [Tray Icon](tray_icon.md): Put the app in the system tray with `App(tray=nv.TrayIcon(...))` — menus, close-to-tray, and hide/show.
 - [Single Instance](single_instance.md): Keep one running instance with `app.request_single_instance_lock(...)`, and open what a later launch asked for.
-- [Screen Reader](screen_reader.md): What a screen reader reads, and the labels `nv.semantics` adds where a control has no words.
+- [Make a screen reader say what each widget is for](screen_reader.md): Name an icon button, a checkbox or an image with `nv.semantics`.

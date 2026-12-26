@@ -182,7 +182,7 @@ nav:
           - Opening Files and Folders: guide/window/open_path.md
           - Tray Icon: guide/window/tray_icon.md
           - Single Instance: guide/window/single_instance.md
-          - Screen Reader: guide/window/screen_reader.md
+          - Make a screen reader say what each widget is for: guide/window/screen_reader.md
       - Modifiers:
           - guide/modifiers/index.md
           - Decoration: guide/modifiers/decoration.md

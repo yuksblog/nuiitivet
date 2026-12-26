@@ -146,7 +146,7 @@ catalog below), not a job for `Container` — its box is layout-only.
 | Search input | `SearchBar` | `nv.SearchBar(obs, placeholder="Search", width=440)` |
 | Search + suggestions below | `DockedSearchBar` | `nv.DockedSearchBar(obs, suggestions=matches, on_select=pick)` |
 | Boolean toggle | `Checkbox` / `Switch` | `nv.Switch(checked=obs)` |
-| Single choice | `RadioButton`, one `State` shared as `group` | `nv.RadioButton("a", group=obs)` |
+| Single choice | `RadioButton`, one `State` shared as `group`, in a layout with the radio group role | `nv.Column([nv.RadioButton("a", group=obs), nv.RadioButton("b", group=obs)]).modifier(nv.semantics(role=nv.SemanticsRole.RADIO_GROUP))` |
 | Single choice in a form of text fields, the options in a menu | `DropdownField` + `DropdownOption` | `nv.DropdownField([nv.DropdownOption("Linear", "linear"), nv.DropdownOption("Step", "step")], value=obs, label="Rule")` |
 | Numeric / range slider | `HorizontalSlider` / `HorizontalRangeSlider` (+ vertical/centered variants) | `nv.HorizontalSlider(value=obs)` |
 | Slider for a value something else owns | `HorizontalSlider.deferred` (+ vertical/centered variants) | `nv.HorizontalSlider.deferred(device.gain.map(float), on_commit=device.apply_gain)` |

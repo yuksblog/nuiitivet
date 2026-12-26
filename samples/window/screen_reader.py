@@ -39,6 +39,7 @@ class Screen(nv.ComposableWidget):
         self.saved = nv.State(0)
         self.agree = nv.State(False)
         self.size = nv.State("small")
+        self.count = nv.State(3)
 
     def _save(self) -> None:
         self.saved.value += 1
@@ -56,10 +57,10 @@ class Screen(nv.ComposableWidget):
                     children=[
                         nv.Button("Save", on_click=self._save),  # read as "Save, button": nothing to add
                         nv.IconButton("close", on_click=lambda: None).modifier(
-                            nv.semantics(label="Close")  # an icon has no words
+                            nv.semantics(label="Close")
                         ),
                         nv.Icon("warning").modifier(
-                            nv.semantics(label="Warning", role=nv.SemanticsRole.IMAGE)  # read as an image
+                            nv.semantics(label="Warning", role=nv.SemanticsRole.IMAGE)
                         ),
                     ],
                     gap=8,
@@ -73,10 +74,12 @@ class Screen(nv.ComposableWidget):
                     cross_alignment="center",
                 ),
                 nv.Row(
-                    children=[nv.Icon("shopping_cart"), nv.Text("3 items")],
+                    children=[nv.Icon("shopping_cart"), nv.Text(self.count.map(lambda n: f"{n} items"))],
                     gap=8,
                     cross_alignment="center",
-                ).modifier(nv.semantics(label="Cart, 3 items")),  # the row is read once, in these words
+                ).modifier(
+                    nv.semantics(label=self.count.map(lambda n: f"Cart, {n} items"))
+                ),
                 nv.Column(
                     children=[
                         nv.Row(
@@ -98,7 +101,7 @@ class Screen(nv.ComposableWidget):
                     ],
                 ).modifier(nv.semantics(role=nv.SemanticsRole.RADIO_GROUP)),  # the radios are read as one group
                 nv.HorizontalRangeSlider(value_start=20, value_end=80, min_value=0, max_value=100).modifier(
-                    nv.semantics(label=["Lowest price", "Highest price"])  # one label per handle
+                    nv.semantics(label=["Lowest price", "Highest price"])
                 ),
                 nv.Text(self.saved.map(lambda n: f"saved: {n}"), style=_MUTED),
             ],
