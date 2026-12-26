@@ -298,7 +298,7 @@ matches = await search(self.query.value, self.progress)   # on the desktop: a ru
 ```
 
 - **Cancelling a running `@nv.worker` call in the browser ends the worker**;
-  the page starts another, and the next call waits about two seconds for it.
+  the page starts another, and the next call waits a second or two for it.
 - **One call at a time on the page's worker**: a second call waits for the first.
 - **`@nv.worker(parallel=N)`** runs up to N calls at once: on pooled threads
   on the desktop, on N Web Workers in the browser. **`process=True`** moves the
@@ -356,7 +356,9 @@ async def start(self) -> None:
 - **Arguments and the result are copies, on the desktop as well.** A list
   appended to inside the function is unchanged in the caller.
 - **A built-in exception (`ValueError`, `KeyError`) reaches the caller as
-  itself**; any other class arrives as `nv.RemoteError`.
+  itself**; any other class arrives as `nv.RemoteError`. In a browser, a
+  `@nv.server` call whose server does not answer raises `ConnectionError`:
+  catch it too.
 - **Never `threading.Event` here**: cancellation is the `nv.CancelToken`
   parameter, set when the awaiting task is cancelled.
 

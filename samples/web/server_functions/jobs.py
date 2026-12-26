@@ -1,22 +1,14 @@
 """The work: on the desktop it runs on a thread, in a browser on the server."""
 
+from difflib import SequenceMatcher
+
 import nuiitivet.material as nv
 
-WORDS = [f"word{n}" for n in range(50_000)]
+WORDS = [f"word{n}" for n in range(200_000)]
 
 
-class Rejected(Exception):
+class QueryTooLong(Exception):
     pass
-
-
-def _distance(a: str, b: str) -> int:
-    """Edits that turn ``a`` into ``b``: the slow part of a search."""
-    row = list(range(len(b) + 1))
-    for i, x in enumerate(a, 1):
-        previous, row[0] = row[0], i
-        for j, y in enumerate(b, 1):
-            previous, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, previous + (x != y))
-    return row[-1]
 
 
 @nv.server
@@ -26,15 +18,15 @@ def search(
     cancel: nv.CancelToken = nv.CancelToken(),  # set when the caller gives up
 ) -> list[str]:
     if not query:
-        raise ValueError("type something to look for")  # built-in: raised as-is in the caller
-    if query == "secret":
-        raise Rejected("not for you")  # anything else: nv.RemoteError in the caller
+        raise ValueError("type something to look for")  # built-in: the caller gets a ValueError
+    if len(query) > 20:
+        raise QueryTooLong("at most 20 characters")  # your own class: the caller gets an nv.RemoteError
     matches: list[str] = []
     for index, word in enumerate(WORDS):
         if cancel.cancelled:
             break
-        if _distance(query, word) <= 1:
+        if SequenceMatcher(None, query, word).ratio() > 0.9:
             matches.append(word)
-        if index % 500 == 0:
+        if index % 2000 == 0:
             progress.value = index / len(WORDS)
     return matches

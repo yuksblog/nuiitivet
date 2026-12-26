@@ -6,6 +6,7 @@ import importlib
 import json
 import multiprocessing
 import os
+import sys
 import threading
 import traceback
 from multiprocessing.connection import Connection, wait
@@ -17,6 +18,34 @@ from .pool import Slot
 
 # How long the parent waits for an ended child before killing it.
 _JOIN_TIMEOUT = 5.0
+
+# A child knows itself by it: multiprocessing names the process before it imports the entry script.
+_PROCESS_NAME = "nuiitivet-worker"
+
+
+def refuse_app_in_child() -> None:
+    """Raise if this process is a child that runs the entry script as if it were the app.
+
+    ``App.run()`` calls it: such a child would open the app's window again.
+
+    Raises:
+        RuntimeError: In a child process of :class:`ProcessTransport`, or in
+            one ``multiprocessing`` started from a frozen app that does not
+            call ``multiprocessing.freeze_support()``.
+    """
+    if getattr(sys, "frozen", False) and any(
+        argument == "--multiprocessing-fork" or argument.startswith("from multiprocessing.")
+        for argument in sys.argv[1:]
+    ):
+        raise RuntimeError(
+            "a child process of this app started the app again. Call multiprocessing.freeze_support() "
+            'as the first line under `if __name__ == "__main__":`'
+        )
+    if multiprocessing.current_process().name == _PROCESS_NAME:
+        raise RuntimeError(
+            "app.run() was called while a child process of @nv.worker(process=True) imported this script. "
+            'Put the call under `if __name__ == "__main__":`'
+        )
 
 
 class ProcessTransport:
@@ -59,7 +88,7 @@ class _ProcessWorker:
         self._connection, child = context.Pipe()
         # Closed by end(): the reader, the one thread that touches the process, wakes on it.
         ended, self._ended = context.Pipe(duplex=False)
-        self._process = context.Process(target=serve, args=(child, modules), name="nuiitivet-worker", daemon=True)
+        self._process = context.Process(target=serve, args=(child, modules), name=_PROCESS_NAME, daemon=True)
         self._process.start()
         child.close()
         threading.Thread(target=self._read, args=(slot, ended), name="nuiitivet-worker-reader", daemon=True).start()
@@ -138,4 +167,4 @@ def serve(connection: Connection, modules: list[str]) -> None:
         return
 
 
-__all__ = ["ProcessTransport", "serve"]
+__all__ = ["ProcessTransport", "refuse_app_in_child", "serve"]

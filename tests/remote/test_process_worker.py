@@ -12,18 +12,24 @@ import json
 import multiprocessing
 import os
 import queue
+import subprocess
+import sys
 import threading
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
 import pytest
 
+from nuiitivet.backends.pyglet import runner
+from nuiitivet.layout.container import Container
 from nuiitivet.observable import State, runtime
 from nuiitivet.remote import RemoteError
 from nuiitivet.remote import process as transport
 from nuiitivet.remote.function import lookup
 from nuiitivet.remote.pool import Slot
 from nuiitivet.remote.worker import WorkerFunction, process_pool, renew_pool, warm_pool, worker
+from nuiitivet.runtime.app import App
+from nuiitivet.runtime.window import Window
 from tests.remote import process_jobs as jobs
 from tests.remote import sigterm_jobs
 from tests.remote.models import Order
@@ -290,3 +296,69 @@ def test_parallel_is_a_positive_int_and_warm_needs_it() -> None:
         worker(parallel=True)(plain)  # type: ignore[call-overload]
     with pytest.raises(TypeError, match=r"@worker .*plain: warm starts the workers that parallel allows"):
         worker(warm=True)(plain)
+
+
+# -- a child that would start the app again ------------------------------------
+
+_UNGUARDED_APP = """
+import asyncio
+import sys
+from types import ModuleType
+
+import nuiitivet.material as nv
+
+
+@nv.worker(process=True)
+def work() -> int:
+    return 1
+
+
+async def call() -> None:
+    try:
+        await work()
+    except ConnectionError as error:
+        print("caller:", error, flush=True)
+
+
+def loop(app: nv.App, **options: object) -> None:
+    print("app started", flush=True)  # a child that gets here would open the window again
+    if __name__ == "__main__":
+        asyncio.run(call())
+
+
+# In place of the whole module: importing the real one needs a display on Linux.
+runner = ModuleType("nuiitivet.backends.pyglet.runner")
+runner.run_app = loop
+sys.modules[runner.__name__] = runner
+
+nv.App(nv.Window(content=nv.Text("hello"))).run()
+"""
+
+
+def test_an_entry_script_without_the_main_guard_is_told_so(tmp_path: Path) -> None:
+    script = tmp_path / "unguarded.py"
+    script.write_text(_UNGUARDED_APP)
+
+    finished = subprocess.run([sys.executable, str(script)], timeout=60, capture_output=True, text=True)
+
+    assert finished.stdout.count("app started") == 1
+    assert "caller: __main__.work: the worker did not start" in finished.stdout
+    assert 'Put the call under `if __name__ == "__main__":`' in finished.stderr
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["--multiprocessing-fork", "tracker_fd=5", "pipe_handle=7"],
+        ["-B", "-c", "from multiprocessing.resource_tracker import main;main(5)"],
+    ],
+)
+def test_a_frozen_app_started_again_as_a_child_names_freeze_support(
+    monkeypatch: pytest.MonkeyPatch, arguments: list[str]
+) -> None:
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "argv", ["MyApp", *arguments])
+    monkeypatch.setattr(runner, "run_app", lambda app, **options: None)
+
+    with pytest.raises(RuntimeError, match=r"Call multiprocessing\.freeze_support\(\)"):
+        App(Window(content=Container())).run()

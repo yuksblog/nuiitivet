@@ -1,41 +1,66 @@
 # Worker and Server Functions
 
-An app runs in a browser from the source it runs on the desktop, and the
-browser has one thread. `threading.Thread(...).start()` and
-`asyncio.to_thread(...)` raise `RuntimeError: can't start new thread`, and
-the handler dies there. `switch_map` with a plain function raises
-`TypeError` when the `State` is built.
+A worker function is a plain function that your button's handler awaits,
+while the window keeps answering. It runs on a thread on the desktop. In a
+browser, which has no thread to start, it runs in a Web Worker: a second
+Python beside the app's. Marked as a server function instead, it runs on your
+server when the app is in a browser.
 
-A worker function is the API for that work. On the desktop it runs on a
-thread the runtime owns; in the browser it runs on a Web Worker, a second
-Python the page starts beside the app's. The same function marked
-`@nv.server` runs on a server instead; on the desktop it runs on a thread
-all the same. The screen's code is the same on both targets and under both
-marks, and so is the function's.
+You need one when the work takes long. A search for the words close to what
+the user typed, among 200,000, would freeze the window until it ends.
 
-## Worker Function
+## Run the work in a worker function
+
+The diagram follows one press of Search to the matches:
 
 ```mermaid
-flowchart LR
-    subgraph browser [Browser]
-        direction LR
-        screen[Page: the screen] -- "await search(...)" --> worker[Web Worker: search]
+sequenceDiagram
+    actor you as You
+    participant screen as SearchScreen
+    participant search as search()
+    you->>screen: press Search
+    screen->>search: await search("word1", progress)
+    Note over search: on a thread, or in a Web Worker in a browser
+    loop every 2,000 words
+        search->>screen: progress.value = 0.01
+        Note over screen: on the UI thread, the bar moves
     end
+    search-->>screen: the matches
+    Note over screen: on the UI thread, shows how many
 ```
 
-### Mark the function and await it
+The sample is `samples/web/worker_functions/app.py`, with `search` in the
+`jobs.py` beside it.
+
+### 1. Mark the function
+
+Write the work as a plain `def` at the top level of a module, with the type
+of each parameter and of the result. Mark it with `@nv.worker`:
 
 ```python
 # jobs.py
+from difflib import SequenceMatcher
+
 import nuiitivet.material as nv
 
-WORDS = [f"word{n}" for n in range(50_000)]
+WORDS = [f"word{n}" for n in range(200_000)]
 
 
 @nv.worker
 def search(query: str) -> list[str]:
-    return [word for word in WORDS if query in word]
+    return [word for word in WORDS if SequenceMatcher(None, query, word).ratio() > 0.9]
 ```
+
+The [API reference](../../api/nuiitivet.md#nuiitivet.server) lists the types a parameter and the result can have.
+
+!!! warning "Pass what the screen knows as an argument"
+    A thread on the desktop sees a global that the screen has set. A Web
+    Worker imports `jobs.py` anew, so in a browser the same global still has
+    its first value.
+
+### 2. Await it in the handler
+
+Make the button's handler `async def`, and await the call:
 
 ```python
 # app.py
@@ -48,99 +73,78 @@ class SearchScreen(nv.ComposableWidget):
     status = nv.State("")
 
     async def run_search(self) -> None:
-        self.status.value = f"{len(await search(self.query.value))} matches"
+        self.status.value = "searching"
+        matches = await search(self.query.value)
+        self.status.value = f"{len(matches)} words close to {self.query.value}"
 ```
 
-The function is a plain `def` at the top level of a module in the app's
-directory, with every parameter and the return annotated. The screen awaits
-it like any coroutine: the line after the `await` runs on the UI thread, with
-the result, and the screen answers clicks while it waits.
+### 3. Show the progress
 
-In the browser the page runs one worker, which starts while the page loads;
-a call made before it is up waits for it, about two seconds. Calls run one
-at a time, in the order they were made: a call made while another runs
-waits for it. On the desktop each call gets a thread of its own.
-
-### Pass arguments and get the result
-
-Arguments and the result are copied, and the type annotation decides how.
-The function never sees the caller's objects, on the desktop either: a list
-appended to inside the function stays as it was in the caller.
-
-| Annotation | Carries |
-| --- | --- |
-| `None`, `bool`, `int`, `float`, `str`, `bytes` | The value; an `int` passed for a `float` arrives as a `float` |
-| `datetime`, `date` | The value |
-| An `Enum` subclass | The member |
-| A dataclass of these | A dataclass of the same class |
-| `list[T]`, `tuple[T, ...]`, `tuple[A, B]`, `dict[str, T]`, `Optional[T]` | The container, of these |
-
-A value of another type, including a `bool` where an `int` is declared, is
-refused with the argument named. An annotation outside the table, `Any`,
-`object`, `set`, a plain `list`, is refused when the module imports.
-
-### Report progress
-
-A parameter annotated `nv.WriteOnlyState[T]` is written by the function
-and read by the screen:
+Give the function a [`nv.WriteOnlyState`](../../api/nuiitivet.md#nuiitivet.WriteOnlyState) parameter, and write to it in the
+loop:
 
 ```python
+# jobs.py
 @nv.worker
-def search(query: str, progress: nv.WriteOnlyState[float]) -> list[str]:
+def search(
+    query: str,
+    progress: nv.WriteOnlyState[float],  # the caller passes a State
+) -> list[str]:
     matches: list[str] = []
     for index, word in enumerate(WORDS):
-        if query in word:
+        if SequenceMatcher(None, query, word).ratio() > 0.9:
             matches.append(word)
-        if index % 500 == 0:
+        if index % 2000 == 0:
             progress.value = index / len(WORDS)
     return matches
 ```
 
-The caller passes an `nv.State[T]` and binds it as usual:
+In the screen, pass a `State` to the call and bind it to the progress bar:
 
 ```python
-import nuiitivet.material as nv
-from jobs import search
-
-
+# app.py
 class SearchScreen(nv.ComposableWidget):
     query = nv.State("word1")
+    status = nv.State("")
     progress = nv.State(0.0)
 
     def build(self) -> nv.Widget:
         return nv.LinearProgressIndicator(value=self.progress)
 
     async def run_search(self) -> None:
+        self.status.value = "searching"
         matches = await search(self.query.value, self.progress)
+        self.status.value = f"{len(matches)} words close to {self.query.value}"
 ```
 
-Each write lands on the caller's `State` on the UI thread. The screen shows
-the newest value once per frame, and a value written in between may never
-show.
-The function cannot read the `State` back, and a type checker says so.
+### 4. Let the user cancel
 
-### Cancel
-
-A parameter annotated `nv.CancelToken`, with `nv.CancelToken()` as its
-default, is set when the caller gives up. The function checks
-`cancel.cancelled` and returns:
+Give the function a [`nv.CancelToken`](../../api/nuiitivet.md#nuiitivet.CancelToken) parameter with a default, and leave the
+loop once `cancelled` is `True`. The caller never passes the token:
 
 ```python
+# jobs.py
 @nv.worker
 def search(
     query: str,
-    progress: nv.WriteOnlyState[float],
-    cancel: nv.CancelToken = nv.CancelToken(),
+    progress: nv.WriteOnlyState[float],  # the caller passes a State
+    cancel: nv.CancelToken = nv.CancelToken(),  # set when the caller gives up
 ) -> list[str]:
+    matches: list[str] = []
     for index, word in enumerate(WORDS):
         if cancel.cancelled:
             break
-        ...
+        if SequenceMatcher(None, query, word).ratio() > 0.9:
+            matches.append(word)
+        if index % 2000 == 0:
+            progress.value = index / len(WORDS)
+    return matches
 ```
 
-The caller gives up by cancelling the task that awaits the call:
+In the screen, keep the call as a task, for the Cancel button to cancel:
 
 ```python
+# app.py
 import asyncio
 
 import nuiitivet.material as nv
@@ -148,19 +152,18 @@ from jobs import search
 
 
 class SearchScreen(nv.ComposableWidget):
-    query = nv.State("word1")
-    progress = nv.State(0.0)
-    status = nv.State("")
+    ...  # query, status, progress and build(), as in step 3
 
     def __init__(self) -> None:
         super().__init__()
         self._task: asyncio.Task[list[str]] | None = None
 
     async def run_search(self) -> None:
-        self._task = asyncio.ensure_future(search(self.query.value, self.progress))
+        self.status.value = "searching"
+        self._task = asyncio.ensure_future(search(self.query.value, self.progress))  # starts the call
         try:
             matches = await self._task
-            self.status.value = f"{len(matches)} matches"
+            self.status.value = f"{len(matches)} words close to {self.query.value}"
         except asyncio.CancelledError:
             self.status.value = "cancelled"
 
@@ -169,180 +172,194 @@ class SearchScreen(nv.ComposableWidget):
             self._task.cancel()
 ```
 
-The caller never passes the token; the default is the one that gets set. On
-a desktop thread, a function with no `CancelToken` parameter runs to the end
-whatever the caller does. Every call still running when the app exits is cut
-off where it is.
+The screen says "cancelled" at once. On the desktop, a function that never
+checks the token still runs to its end. In a browser its Web Worker is
+stopped.
 
-In the browser a running worker function is not told to stop: the page ends
-the worker it runs on and starts another. The next call waits for that
-start, about two seconds.
+### 5. Show an error
 
-### Handle an error
-
-A built-in exception raised in the function, a `ValueError`, a `KeyError`,
-reaches the caller as itself. Any other class reaches it as
-`nv.RemoteError`, whose text is the class name and the message:
-
-```python
-        except ValueError as error:
-            self.status.value = str(error)
-        except nv.RemoteError as error:
-            self.status.value = str(error)  # "Rejected: not for you"
-```
-
-A `ConnectionError` says the function never answered: the worker stopped,
-or the server could not be reached.
-
-### Cap the calls that run at once
-
-```python
-@nv.worker(parallel=3)  # up to three calls at once
-def search(query: str, progress: nv.WriteOnlyState[float]) -> list[str]:
-    ...
-```
-
-The number is the function's ceiling: three calls of `search` run at once
-and the fourth waits for one of them to return. On the desktop each runs on
-a thread from a pool; in the browser, on a Web Worker, so the page starts
-up to three. Without a number a thread is started per call and the page
-runs one call at a time.
-
-The pool is everyone's. `search` with `parallel=3` and `export` with
-`parallel=2` share a pool of three: while three searches run, an export
-waits. On the desktop the functions marked `process` share a pool of their own,
-apart from the threads. A pool of Pythons is never larger than the machine's
-cores.
-
-### Run calls in a process
-
-```python
-@nv.worker(process=True)  # a child process instead of a thread
-def search(query: str, progress: nv.WriteOnlyState[float]) -> list[str]:
-    ...
-```
-
-On the desktop the calls run in a child process, one at a time; with
-`parallel=N` as well, in up to N child processes. Reach for it when the work
-is pure Python that should use another core, when a loop that never checks
-its token must still be stoppable, or when native code may crash and must
-not take the window with it. The browser ignores the flag: there every call
-already runs in a Web Worker.
-
-A Python starts when a call needs it. The first call waits for the first
-one, about 0.3 seconds on the desktop and about two in the browser; the
-second concurrent call waits for the second. `warm=True` starts them with
-the app instead:
-
-```python
-@nv.worker(parallel=3, process=True, warm=True)  # the three start with the app
-def search(query: str, progress: nv.WriteOnlyState[float]) -> list[str]:
-    ...
-```
-
-The warmed Pythons belong to the pool. On the desktop every function marked
-`process` uses them; in the browser every worker function does. Each one
-holds memory for as long as the app runs: tens of megabytes on the desktop,
-60 to 100 megabytes in the browser.
-
-Cancelling a call ends the Python running it, on both targets; the function's
-`CancelToken` is never set, so a function marked `process` needs none. The
-pool starts another Python when a call needs it. On a thread, cancelling
-sets the token as it always does.
-
-A child process imports the function's module by name, and your entry
-script the way `multiprocessing` does, so `app.run()` stays under
-`if __name__ == "__main__":`. An app frozen with PyInstaller calls
-`multiprocessing.freeze_support()` first under that line. Under
-`python -m nuiitivet.dev run`, a call made after a save runs the saved code.
-A call already running finishes on the old code. The Pythons `warm=True` asks
-for start again at once, without waiting for a call.
-
-## Server Function
-
-A server function does the same work on a server instead of in the browser.
-
-```mermaid
-flowchart LR
-    subgraph browser [Browser]
-        direction LR
-        screen[Page: the screen] -- "await search(...)" --> send[search: the call]
-    end
-    send -- "one request" --> server[Server: search]
-```
-
-### Mark the function and await it
+Raise in the function as usual, a built-in exception or one of your own:
 
 ```python
 # jobs.py
-import nuiitivet.material as nv
+class QueryTooLong(Exception):
+    pass
 
-WORDS = [f"word{n}" for n in range(50_000)]
 
-
-@nv.server
-def search(query: str) -> list[str]:
-    return [word for word in WORDS if query in word]
+@nv.worker
+def search(
+    query: str,
+    progress: nv.WriteOnlyState[float],  # the caller passes a State
+    cancel: nv.CancelToken = nv.CancelToken(),  # set when the caller gives up
+) -> list[str]:
+    if not query:
+        raise ValueError("type something to look for")  # built-in: the caller gets a ValueError
+    if len(query) > 20:
+        raise QueryTooLong("at most 20 characters")  # your own class: the caller gets an nv.RemoteError
+    matches: list[str] = []
+    ...  # the loop of step 4
+    return matches
 ```
 
-The screen imports and awaits it as it does a worker function, and the rest
-is written the same way: the arguments and the result, progress, cancel,
-and the errors. A function moves between the two marks without a change to
-its body or its callers.
+Catch both where the handler awaits the task:
 
-## Choose between the two
+```python
+# app.py, in run_search()
+        try:
+            matches = await self._task
+            self.status.value = f"{len(matches)} words close to {self.query.value}"
+        except asyncio.CancelledError:
+            self.status.value = "cancelled"
+        except ValueError as error:
+            self.status.value = str(error)
+        except nv.RemoteError as error:
+            self.status.value = str(error)  # "QueryTooLong: at most 20 characters"
+```
 
-A worker function runs in the browser, on the user's machine. A server
-function runs on a server, one request per call. What the table lists
-follows from that:
+Your own class arrives as an `nv.RemoteError`, on the desktop and in a
+browser. An `except QueryTooLong` here catches nothing.
+
+## Run the function on a server
+
+Some work cannot run in a browser: it reads your database, or needs a library
+that a browser does not run. Mark that function `@nv.server`, and leave the
+rest as it is. Here `WORDS` stands for a table of your database:
+
+```python
+# jobs.py
+@nv.server
+def search(
+    query: str,
+    progress: nv.WriteOnlyState[float],  # the caller passes a State
+    cancel: nv.CancelToken = nv.CancelToken(),  # set when the caller gives up
+) -> list[str]:
+    matches: list[str] = []
+    ...  # the checks of step 5 and the loop of step 4
+    return matches
+```
+
+The progress, the cancel and the errors work as in the steps above. On the
+desktop the function still runs on a thread. In a browser the two marks
+differ:
 
 | | `@nv.worker` | `@nv.server` |
 | --- | --- | --- |
-| Start-up | A second Python boots with the page, in parallel; a call made before it is up waits, about two seconds | The server process is already running |
-| A call | About a millisecond, no network | One round trip to the server |
-| Cancel | The worker is ended and another starts; the next call waits for it, about two seconds | The function stops where it checks the token |
-| Computing resources | The user's machine, within what a browser tab may hold | The server's |
-| Libraries | What Pyodide runs: pure Python, and the packages Pyodide ships. Each one is downloaded with the page | Anything installed on the server, imported in a module kept there |
-| Deployment | The site alone, on any file server | A Python process beside the site |
-| Security | The function's code and data are in the browser, where anyone can read them | The same, unless the module is kept on the server |
+| Runs on | The user's machine, with the memory a browser tab may use | Your server |
+| Libraries | The standard library, and [the packages Pyodide ships](desktop_differences.md#the-first-load) | Anything installed on the server |
+| Each call | No network | One request to the server |
+| Wait for a worker to start | A second or two, just after the page loads or after a cancel | None |
+| The function's code | In the browser, where anyone can read it | Also in the browser, unless you [keep the module on the server](#keep-a-module-on-the-server) |
+| You deploy | [The site alone](building_and_deploying.md#deploying-the-site-alone) | [The site and the server](building_and_deploying.md#deploying-the-site-and-the-server) |
 
-Mark the work `@nv.worker` unless a row above says otherwise.
+Use `@nv.worker` unless you need something from the server's column.
 
-## Keep a module on the server
+A server can be down when the user presses Search. Add one more `except` to
+the handler of step 5:
 
-Your function's module goes to the browser with the rest of the app. Two
-kinds of module should not: one that imports a package the browser's Python
-does not have, `psycopg2` say, which stops the app from starting in the
-browser; and one that holds a key you do not want anyone to read. Put
-`nv.server_only()` at the top of such a module and it stays on the server.
-For a package, the call goes in `__init__.py` and covers every module in
-it:
+```python
+# app.py, in run_search()
+        except ConnectionError:
+            self.status.value = "the server did not answer"
+```
+
+The sample is `samples/web/server_functions/app.py`.
+
+### Keep a module on the server
+
+The browser gets every module of your app. It imports the ones your screens
+import. A module that imports `psycopg2` stops the app there, because the
+browser does not have it. A module that holds a key shows the key to anyone.
+
+Call `nv.server_only()` at the top of such a module. In the `__init__.py` of
+a package, the call covers every module of the package:
 
 ```python
 # backend/__init__.py
 import nuiitivet.material as nv
 
-nv.server_only()  # nothing under here reaches the browser
+nv.server_only()  # no code under here reaches the browser
 ```
+
+Put the server functions inside the package. The screens import them as
+before: the browser gets their signatures, without the bodies.
 
 ```text
 myapp/
-├── app.py          # the screens; python -m nuiitivet.web run app.py
-├── jobs.py         # @nv.worker and @nv.server functions the browser may see
+├── app.py           # the screens: from backend.orders import load_orders
+├── jobs.py          # the @nv.worker functions
 └── backend/
-    ├── __init__.py # nv.server_only()
-    └── search.py   # @nv.server functions that import the server's libraries
+    ├── __init__.py  # nv.server_only()
+    └── orders.py    # the @nv.server functions, and import psycopg2
 ```
 
-## Full samples
+## Set how many calls run at once
 
-`samples/web/worker_functions/` and `samples/web/server_functions/` are the
-same app, with progress, a Cancel button, and a button to click while it
-runs. Their `search` keeps the words within one edit of the query, where the
-examples above keep the words that contain it. The first marks `search` in
-`jobs.py` as a worker function; the second marks it as a server function.
-Search for `word1`, cancel a search, clear the field to see the
-`ValueError`, and look for `secret` to see the `RemoteError`.
+Start three searches together. On the desktop all three run at once, and
+so would a hundred. In a browser they run one after the other. Pass
+`parallel` to set one limit for both:
+
+```python
+# jobs.py
+@nv.worker(parallel=3)  # a fourth call waits for one of the three
+def search(query: str) -> list[str]:
+    return [word for word in WORDS if SequenceMatcher(None, query, word).ratio() > 0.9]
+```
+
+The number is not reserved for `search`. With `search` at 3 and an `export`
+at 2, at most three calls run together. An export waits while three searches
+run.
+
+### Start the workers with the app
+
+The first search waits while its Web Worker starts, a second or two. So does
+each further search that runs beside it. Pass `warm=True` to start all three
+with the app:
+
+```python
+# jobs.py
+@nv.worker(parallel=3, warm=True)
+def search(query: str) -> list[str]:
+    return [word for word in WORDS if SequenceMatcher(None, query, word).ratio() > 0.9]
+```
+
+Each one holds tens of megabytes for as long as the app runs. A thread on the
+desktop starts at once, with or without `warm`.
+
+## Run calls in a process
+
+On the desktop, three searches at once take as long as three in a row,
+because Python's threads share one core. Pass `process=True` to run each in a
+child process, on a core of its own:
+
+```python
+# jobs.py
+@nv.worker(parallel=3, process=True)
+def search(query: str) -> list[str]:
+    return [word for word in WORDS if SequenceMatcher(None, query, word).ratio() > 0.9]
+```
+
+Two more kinds of work need `process=True`:
+
+- **A call with no place to check the token**, such as one long call into a
+  library. A cancel ends the process.
+- **Native code that may crash.** The window stays open. The caller gets a
+  `ConnectionError`.
+
+A child process does not see a global that the screen has set. Its start
+delays the first call by a fraction of a second. Add `warm=True` to start the
+processes with the app.
+
+An app you package with PyInstaller needs one more line, or no call gets an
+answer. Call `freeze_support()` before anything else in the entry script:
+
+```python
+# app.py
+import multiprocessing
+
+if __name__ == "__main__":
+    multiprocessing.freeze_support()
+    main()
+```
 
 ## Next Steps
 

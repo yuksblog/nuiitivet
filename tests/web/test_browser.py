@@ -47,7 +47,7 @@ MAX_DIFFERING_BLOCKS = 0.03
 # shutdown() waits out the server's poll interval in progress, half a second by default.
 _SHORT_POLL = {"poll_interval": 0.01}
 # What the search samples find for their default query, "word1".
-WORD1_RESULT = "28 words within one edit of word1"
+WORD1_RESULT = "19 words close to word1"
 
 _REQUIRED = os.environ.get("NUIITIVET_BROWSER_TESTS") == "required"
 if _REQUIRED:
@@ -477,9 +477,9 @@ def _a_worker_function_answers_reports_and_cancels_while_the_page_keeps_answerin
     app.wait_for_text("status", "type something to look for")
 
     # Any other exception, as RemoteError.
-    app.set_query("secret")
+    app.set_query("a query that is far too long")
     app.click("search")
-    app.wait_for_text("status", "Rejected: not for you")
+    app.wait_for_text("status", "QueryTooLong: at most 20 characters")
 
     # The replacement answers calls beside the worker that was not cancelled.
     app.page.wait_for_function(_WORKERS_READY, arg=len(app.first_workers) + 1, timeout=60_000)
@@ -497,9 +497,15 @@ def _a_server_function_in_a_plain_module_is_answered_by_the_server(app: _Page) -
     app.wait_for_text("status", WORD1_RESULT)
 
     # Any other exception, as RemoteError, across the request.
-    app.set_query("secret")
+    app.set_query("a query that is far too long")
     app.click("search")
-    app.wait_for_text("status", "Rejected: not for you")
+    app.wait_for_text("status", "QueryTooLong: at most 20 characters")
+
+    # A server that does not answer, as ConnectionError.
+    app.page.route("**/nv/call/**", lambda route: route.abort())
+    app.click("search")
+    app.wait_for_text("status", "the server did not answer")
+    app.page.unroute("**/nv/call/**")
 
 
 _NO_GESTURE = """

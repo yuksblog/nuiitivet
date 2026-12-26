@@ -733,7 +733,15 @@ class App:
             SystemExit: Once the loop has ended, when :meth:`exit` was called
                 with an ``exit_code`` other than ``0``; the process exits
                 with that status unless the caller catches it.
+            RuntimeError: In a child process of a function marked
+                ``@worker(process=True)``: the script calls ``run()`` outside
+                ``if __name__ == "__main__":``, or a frozen app does not call
+                ``multiprocessing.freeze_support()`` first.
         """
+        if not is_web():
+            from nuiitivet.remote.process import refuse_app_in_child
+
+            refuse_app_in_child()
 
         resolved_renderer = parse_renderer_mode(renderer)
 

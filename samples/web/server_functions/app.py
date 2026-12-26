@@ -18,7 +18,7 @@ class SearchScreen(nv.ComposableWidget):
 
     def __init__(self) -> None:
         super().__init__()
-        self._task: asyncio.Task | None = None
+        self._task: asyncio.Task[list[str]] | None = None
 
     def build(self) -> nv.Widget:
         return nv.Box(
@@ -56,16 +56,18 @@ class SearchScreen(nv.ComposableWidget):
 
     async def run_search(self) -> None:
         self.status.value = "searching"
-        self._task = asyncio.ensure_future(search(self.query.value, self.progress))  # await the call
+        self._task = asyncio.ensure_future(search(self.query.value, self.progress))  # starts the call
         try:
             matches = await self._task
-            self.status.value = f"{len(matches)} words within one edit of {self.query.value}"
+            self.status.value = f"{len(matches)} words close to {self.query.value}"
         except asyncio.CancelledError:
             self.status.value = "cancelled"
         except ValueError as error:
             self.status.value = str(error)
         except nv.RemoteError as error:
-            self.status.value = str(error)  # "Rejected: not for you"
+            self.status.value = str(error)  # "QueryTooLong: at most 20 characters"
+        except ConnectionError:
+            self.status.value = "the server did not answer"
         self.progress.value = 0.0
 
     def cancel(self) -> None:

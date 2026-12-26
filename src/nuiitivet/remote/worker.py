@@ -264,9 +264,11 @@ def worker(
         @nv.worker(parallel=3, process=True)  # three child processes; three Web Workers
 
     The number is the function's ceiling, the pool of Pythons is shared by
-    every such function, and ``warm=True`` starts that many with the app,
-    and again after each save under the hot reload, instead of at the first
-    call that needs them. Cancelling a running call
+    every such function, with the desktop's threads and child processes in a
+    pool each. A pool holds as many as the largest number, and, threads
+    aside, never more than the machine's cores. ``warm=True`` starts that
+    many with the app, and again after each save under the hot reload,
+    instead of at the first call that needs them. Cancelling a running call
     in a child process or a Web Worker ends it; on a thread it sets the
     function's ``CancelToken``, as without a number.
 
