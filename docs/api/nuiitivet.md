@@ -11,3 +11,7 @@ The `nuiitivet` package exposes the core primitives, layout widgets, and state m
 ::: nuiitivet.observable.combine.combine
     options:
       show_root_full_path: false
+
+::: nuiitivet.remote.worker.worker
+    options:
+      show_root_full_path: false

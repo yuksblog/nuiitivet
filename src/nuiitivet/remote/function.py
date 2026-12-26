@@ -286,7 +286,7 @@ class ServerFunction(RemoteFunction[P, R]):
     async def _call_on_web(self, values: dict[str, Json], writers: dict[str, CallWriter]) -> Json:
         """One POST; progress arrives on the streamed response, the result ends it."""
         import js
-        from pyodide.ffi import to_js
+        from pyodide.ffi import JsException, to_js
 
         controller = js.AbortController.new()
         options = to_js(
@@ -321,6 +321,9 @@ class ServerFunction(RemoteFunction[P, R]):
             # The server sees the connection close and sets its token.
             controller.abort()
             raise
+        except JsException as error:
+            # fetch rejects when nothing answers, and the reader when the connection drops.
+            raise ConnectionError(f"{self.name}: the server could not be reached: {error}") from None
         raise ConnectionError(f"{self.name}: the response ended without a result")
 
 
@@ -485,7 +488,8 @@ def server(fn: Callable[P, R]) -> Callable[P, Coroutine[Any, Any, R]]:
     and may only be of the types that survive a connection -- ``None``,
     ``bool``, ``int``, ``float``, ``str``, ``bytes``, ``datetime``, ``date``,
     an ``Enum``, a dataclass of these, ``list[T]``, ``tuple[T, ...]``,
-    ``dict[str, T]`` and ``T | None``. An ``Enum`` or dataclass in the
+    ``tuple[A, B]``, ``dict[str, T]`` and ``T | None``. An ``int`` passed for
+    a ``float`` arrives as a ``float``. An ``Enum`` or dataclass in the
     signature is defined in a module the page gets, not in a server-only one.
 
     Two parameter types are not data. ``WriteOnlyState[T]`` receives a
@@ -494,7 +498,8 @@ def server(fn: Callable[P, R]) -> Callable[P, Coroutine[Any, Any, R]]:
     is set when the awaiting task is cancelled.
 
     An exception reaches the caller: a built-in one as itself, any other as
-    :class:`RemoteError`.
+    :class:`RemoteError`. In a browser, ``ConnectionError`` says the server
+    could not be reached, or stopped before it answered.
 
     The function's module reaches the browser like any other, and the
     function's body never runs there. A module that must stay on the server

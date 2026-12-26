@@ -200,7 +200,7 @@ _SIMPLE: dict[Any, Callable[[], Codec]] = {
 
 _SUPPORTED = (
     "None, bool, int, float, str, bytes, datetime, date, an Enum, a dataclass, "
-    "list[T], tuple[T, ...], dict[str, T] and T | None"
+    "list[T], tuple[T, ...], tuple[A, B], dict[str, T] and T | None"
 )
 
 
