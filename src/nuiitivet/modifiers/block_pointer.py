@@ -5,7 +5,7 @@ wrapped widget catches a pointer anywhere on its own rectangle — including
 transparent, unpainted areas (self takes, S = all) — so nothing behind it
 receives the click. Hit-testing still descends into the subtree first (C), so
 the widget's own children remain fully interactive; only points not covered by a
-child are caught by the widget itself.
+child are caught by the widget itself, whose own handlers run there.
 
 Typical uses are scrims, modal blockers, and expanded (invisible) hit targets
 that must swallow background clicks while their contents still work.

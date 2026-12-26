@@ -14,7 +14,8 @@ class ModifierElement:
 
         The element decides which, by the widget it is given.
         ``Widget.modifier()`` calls it. Called by hand, it leaves a ``cursor()``
-        applied later unable to find the widget inside the wrapper.
+        or a ``defer_pointer()`` applied later unable to find the widget inside
+        the wrapper.
         """
         raise NotImplementedError
 

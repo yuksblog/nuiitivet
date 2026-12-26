@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Callable
 
+import pytest
+
 from nuiitivet.animation import LinearMotion
 from nuiitivet.animation.transition_definition import TransitionDefinition
 from nuiitivet.animation.transition_pattern import FadePattern
@@ -11,7 +13,7 @@ from nuiitivet.modifiers.block_focus_traversal import BlockFocusTraversalBox
 from nuiitivet.modifiers.passthrough_pointer import PassthroughPointerBox
 from nuiitivet.modifiers.transform import TransformBox
 from nuiitivet.modifiers.visible import _AnimatedVisibleBox, visible
-from nuiitivet.observable import runtime as observable_runtime
+from nuiitivet.observable import StateBase, runtime as observable_runtime
 from nuiitivet.observable.value import _StateValue
 from nuiitivet.rendering.sizing import Sizing
 from nuiitivet.widgeting.widget import Widget
@@ -369,3 +371,26 @@ def test_visible_unmounted_mid_transition_lands_and_animates_again_once_back() -
         assert paint_box._progress == 1.0
     finally:
         observable_runtime.set_clock(prev_clock)
+
+
+class _UnreadableState(StateBase[bool]):
+    @property
+    def value(self) -> bool:  # type: ignore[override]
+        raise RuntimeError("boom")
+
+    def subscribe(self, callback):
+        raise NotImplementedError
+
+
+@pytest.mark.nuiitivet(callback_errors="off")
+def test_visible_with_a_condition_that_cannot_be_read_shows_what_it_leaves_clickable() -> None:
+    fade = TransitionDefinition(motion=LinearMotion(0.2), pattern=FadePattern(start_alpha=0.0, end_alpha=1.0))
+    wrapped = Box(width=Sizing.fixed(10), height=Sizing.fixed(10)).modifier(
+        visible(_UnreadableState(), transition=fade)
+    )
+
+    assert isinstance(wrapped, PassthroughPointerBox)
+    assert wrapped._active is False
+    paint_box = wrapped.children[0].children[0]
+    assert isinstance(paint_box, _AnimatedVisibleBox)
+    assert paint_box._is_gone is False

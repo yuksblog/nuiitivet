@@ -10,8 +10,19 @@ resolves via the wrapper's own surface.
 
 from __future__ import annotations
 
+from typing import Callable
+
 import pytest
 
+from nuiitivet.animation.motion import LinearMotion
+from nuiitivet.animation.transition_definition import TransitionDefinition
+from nuiitivet.animation.transition_pattern import FadePattern
+from nuiitivet.layout.collapsible import Collapsible
+from nuiitivet.layout.column import Column
+from nuiitivet.layout.deck import Deck
+from nuiitivet.layout.scrollable import VerticalScrollable
+from nuiitivet.layout.slot import Slot
+from nuiitivet.material.buttons import Button
 from nuiitivet.modifiers.absorb_pointer import (
     AbsorbPointerBox,
     absorb_pointer,
@@ -19,11 +30,15 @@ from nuiitivet.modifiers.absorb_pointer import (
 from nuiitivet.modifiers.block_pointer import BlockPointerBox, block_pointer
 from nuiitivet.modifiers.defer_pointer import DeferPointerBox, defer_pointer
 from nuiitivet.modifiers.passthrough_pointer import passthrough_pointer
-from nuiitivet.observable import StateBase
+from nuiitivet.modifiers import background, block_focus_traversal, clickable, opacity, visible
+from nuiitivet.navigation import Navigator
+from nuiitivet.observable import State, StateBase
 from nuiitivet.observable.value import _StateValue
 from nuiitivet.layout.container import Container
 from nuiitivet.layout.stack import Stack
 from nuiitivet.rendering.sizing import Sizing
+from nuiitivet.widgeting.modifier import ModifierElement
+from nuiitivet.widgeting.widget import Widget
 from nuiitivet.widgets.box import Box
 
 
@@ -192,10 +207,10 @@ class _RaisingState(StateBase[bool]):
 @pytest.mark.nuiitivet(callback_errors="off")
 def test_invalid_state_condition_caught_at_construction() -> None:
     child = _make_child()
-    # Construction must not raise; the bad read is swallowed and defaults active.
+    # Construction must not raise; the bad read is reported and turns the box off.
     wrapped = child.modifier(defer_pointer(_RaisingState()))
     assert isinstance(wrapped, DeferPointerBox)
-    assert wrapped._active is True
+    assert wrapped._active is False
     wrapped.layout(100, 50)
     # And a click does not surface the error either.
     wrapped.hit_test(*_EMPTY_POINT)
@@ -255,3 +270,218 @@ def test_stacking_passthrough_pointer_dominates_whole_subtree() -> None:
     wrapped.layout(100, 50)
     assert wrapped.hit_test(*_INNER_POINT) is None
     assert wrapped.hit_test(*_EMPTY_POINT) is None
+
+
+# -- What the wrapped widget keeps out of reach stays out of reach ------------
+
+_DESCENDING = pytest.mark.parametrize("posture", [block_pointer, defer_pointer])
+_FADE = TransitionDefinition(motion=LinearMotion(60.0), pattern=FadePattern(start_alpha=0.0, end_alpha=1.0))
+
+
+def _page(child: Widget) -> Widget:
+    return Container(child, width="wt", height="wt", alignment="center")
+
+
+@_DESCENDING
+def test_a_hidden_deck_page_is_not_clicked(nuiitivet_app, posture) -> None:
+    clicks: list[str] = []
+    index = State(0)
+    pages: list[Widget] = [_page(Button(name, on_click=lambda n=name: clicks.append(n))) for name in ("a", "b")]
+    pages[0] = _page(Box(width=10, height=10))
+    app = nuiitivet_app(Deck(pages, index=index, width="wt", height="wt").modifier(posture()), size=(200, 100))
+
+    app.click(x=100, y=50)
+    assert clicks == []
+
+    index.value = 1
+    app.settle()
+    app.click(x=100, y=50)
+    assert clicks == ["b"]
+
+
+@_DESCENDING
+def test_a_slot_child_that_is_leaving_is_not_clicked(nuiitivet_app, posture) -> None:
+    clicks: list[int] = []
+    value = State(0)
+
+    def build(v: int) -> Widget:
+        return _page(Button("old", on_click=lambda: clicks.append(v)) if v == 0 else Box(width=10, height=10))
+
+    slot = Slot(value, build, transition=_FADE, width="wt", height="wt")
+    app = nuiitivet_app(slot.modifier(posture()), size=(200, 100))
+    value.value = 1
+    app.settle()
+    assert len(slot.children_snapshot()) == 2
+
+    app.click(x=100, y=50)
+
+    assert clicks == []
+
+
+@_DESCENDING
+def test_a_collapsible_that_is_closing_is_not_clicked(nuiitivet_app, posture) -> None:
+    clicks: list[int] = []
+    opened = State(True)
+    panel = Collapsible(Button("inside", on_click=lambda: clicks.append(1)), opened=opened)
+    app = nuiitivet_app(Column([panel.modifier(posture())]), size=(200, 100))
+    opened.value = False
+    app.settle()
+    rect = panel.layout_rect
+    assert rect is not None and rect[3] > 20
+
+    app.click(x=20, y=10)
+
+    assert clicks == []
+
+
+@_DESCENDING
+def test_a_covered_screen_is_not_clicked(nuiitivet_app, posture) -> None:
+    clicks: list[int] = []
+    navigator = Navigator(_page(Button("covered", on_click=lambda: clicks.append(1))))
+    app = nuiitivet_app(navigator.modifier(posture()), size=(200, 100))
+    navigator.push(_page(Box(width=10, height=10)))
+    app.settle()
+
+    app.click(x=100, y=50)
+
+    assert clicks == []
+
+
+@_DESCENDING
+def test_a_hit_test_of_an_app_widget_is_kept(posture) -> None:
+    class LeftHalf(Container):
+        def hit_test(self, x: int, y: int):
+            return super().hit_test(x, y) if x < 50 else None
+
+    content = Box(width=Sizing.fixed(100), height=Sizing.fixed(50), background_color=(1, 2, 3, 255))
+    wrapped = LeftHalf(content).modifier(posture())
+    wrapped.layout(100, 50)
+
+    assert wrapped.hit_test(25, 25) is content
+    assert wrapped.hit_test(75, 25) is not content
+
+
+@pytest.mark.parametrize("transition", [None, _FADE])
+@_DESCENDING
+def test_a_hidden_button_is_not_clicked(nuiitivet_app, posture, transition) -> None:
+    clicks: list[int] = []
+    button = Button("hidden", on_click=lambda: clicks.append(1))
+    app = nuiitivet_app(button.modifier(visible(False, transition=transition) | posture()), size=(200, 100))
+
+    app.click(x=20, y=20)
+
+    assert clicks == []
+
+
+# -- The wrapped widget's own surface -----------------------------------------
+
+
+def _over_a_canvas(nuiitivet_app, build: Callable[[list[str]], Widget]):
+    """Mount ``build(log)`` over a canvas that logs ``"behind"``; return the app and the log."""
+    log: list[str] = []
+    canvas = Container(width="wt", height="wt").modifier(clickable(on_click=lambda: log.append("behind")))
+    app = nuiitivet_app(Stack([canvas, build(log)], width="wt", height="wt"), size=(400, 300))
+    return app, log
+
+
+def _card(log: list[str], *modifiers: ModifierElement) -> Widget:
+    button = Button("button", on_click=lambda: log.append("button"))
+    card: Widget = Container(button, width=300, height=200, alignment="center")
+    for modifier in (clickable(on_click=lambda: log.append("card")), *modifiers):
+        card = card.modifier(modifier)
+    return card
+
+
+_ON_BUTTON = (150, 100)
+_ON_GAP = (20, 20)
+
+
+def _click(app, log: list[str], point: tuple[int, int]) -> list[str]:
+    log.clear()
+    app.click(x=point[0], y=point[1])
+    return list(log)
+
+
+def test_block_pointer_leaves_a_button_clickable(nuiitivet_app) -> None:
+    app, log = _over_a_canvas(
+        nuiitivet_app, lambda log: Button("ok", on_click=lambda: log.append("ok")).modifier(block_pointer())
+    )
+
+    assert _click(app, log, (20, 20)) == ["ok"]
+
+
+def test_a_gap_under_block_pointer_runs_the_widgets_own_handler(nuiitivet_app) -> None:
+    app, log = _over_a_canvas(nuiitivet_app, lambda log: _card(log, block_pointer()))
+
+    assert _click(app, log, _ON_BUTTON) == ["button"]
+    assert _click(app, log, _ON_GAP) == ["card"]
+
+
+def test_the_wheel_scrolls_over_a_gap_under_block_pointer(nuiitivet_app) -> None:
+    rows = Column([Container(Box(width=20, height=20), height=80) for _ in range(20)])
+    app = nuiitivet_app(VerticalScrollable(rows, width="wt", height="wt").modifier(block_pointer()), size=(200, 100))
+
+    app.window._dispatch_mouse_scroll(150, 50, 0.0, 3.0)
+    app.settle()
+
+    rect = rows.global_visual_rect
+    assert rect is not None and rect[1] < 0
+
+
+@pytest.mark.parametrize("between", [opacity(0.9), visible(True), clickable(on_click=lambda: None)])
+def test_defer_pointer_turns_off_a_surface_with_a_modifier_between(nuiitivet_app, between: ModifierElement) -> None:
+    def overlay(log: list[str]) -> Widget:
+        button = Button("button", on_click=lambda: log.append("button"))
+        panel = Container(button, width=300, height=200, alignment="center")
+        return panel.modifier(background("#2196F3") | between | defer_pointer())
+
+    app, log = _over_a_canvas(nuiitivet_app, overlay)
+
+    assert _click(app, log, _ON_BUTTON) == ["button"]
+    assert _click(app, log, _ON_GAP) == ["behind"]
+
+
+_POSTURES = {
+    "defer": defer_pointer,
+    "block": block_pointer,
+    "absorb": absorb_pointer,
+    "passthrough": passthrough_pointer,
+}
+_NOTHING: list[str] = []
+
+
+@pytest.mark.parametrize(
+    ("inner", "outer", "on_button", "on_gap"),
+    [
+        ("defer", "defer", ["button"], ["behind"]),
+        ("defer", "block", ["button"], _NOTHING),
+        ("defer", "absorb", _NOTHING, _NOTHING),
+        ("defer", "passthrough", ["behind"], ["behind"]),
+        ("block", "defer", ["button"], ["behind"]),
+        ("block", "block", ["button"], ["card"]),
+        ("block", "absorb", _NOTHING, _NOTHING),
+        ("block", "passthrough", ["behind"], ["behind"]),
+        ("absorb", "defer", ["behind"], ["behind"]),
+        ("absorb", "block", _NOTHING, _NOTHING),
+        ("absorb", "absorb", _NOTHING, _NOTHING),
+        ("absorb", "passthrough", ["behind"], ["behind"]),
+        ("passthrough", "defer", ["behind"], ["behind"]),
+        ("passthrough", "block", _NOTHING, _NOTHING),
+        ("passthrough", "absorb", _NOTHING, _NOTHING),
+        ("passthrough", "passthrough", ["behind"], ["behind"]),
+    ],
+)
+def test_stacked_postures_on_a_clickable_card(
+    nuiitivet_app, inner: str, outer: str, on_button: list[str], on_gap: list[str]
+) -> None:
+    app, log = _over_a_canvas(nuiitivet_app, lambda log: _card(log, _POSTURES[inner](), _POSTURES[outer]()))
+
+    assert _click(app, log, _ON_BUTTON) == on_button
+    assert _click(app, log, _ON_GAP) == on_gap
+
+
+@pytest.mark.nuiitivet(callback_errors="off")
+def test_a_raising_condition_leaves_the_subtree_in_the_tab_sequence() -> None:
+    wrapped = _make_child().modifier(block_focus_traversal(_RaisingState()))
+
+    assert getattr(wrapped, "blocks_focus_traversal") is False

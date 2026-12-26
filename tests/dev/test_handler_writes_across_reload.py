@@ -22,6 +22,7 @@ from nuiitivet.dev.presets import family_of
 from nuiitivet.dev.restart import HandlerWrites, Restarter, report_lines
 from nuiitivet.layout import layout_utils
 from nuiitivet.observable.value import State
+from nuiitivet.testing._leaks import active_registry
 from nuiitivet.widgeting.callbacks import schedule_handler
 from nuiitivet.widgeting.view_model import flush_view_model_stops
 
@@ -234,6 +235,62 @@ async def test_a_save_does_not_report_the_value_a_waiting_handler_replaced(
     assert "hw_app.model" in event["modules"]
     assert "stale" not in event
     assert "Restart the app" not in capsys.readouterr().err
+
+
+_DIALOG = """\
+class OrderDialog(nv.ComposableWidget):
+    def __init__(self, order):
+        super().__init__()
+        self.order = order
+
+    def build(self):
+        return nv.Button("Close", on_click=lambda: None)
+
+
+class OrderScreen("""
+
+
+async def test_a_save_does_not_report_what_only_the_old_tree_s_open_dialog_held(run: _DevRun) -> None:
+    run.edit_view("class OrderScreen(", _DIALOG)
+    run.start()
+    window = run.app._main_window
+    dialog = sys.modules["hw_app.view"].OrderDialog(run.model.Order("tea", 3))
+    window.overlay.show(dialog)
+    del dialog
+    window._release_focus_if_blocked()
+    assert window._focused_node is not None
+    # The leak check keeps every subscription made in a test, and through the dialog's own the dialog.
+    registry = active_registry()
+    assert registry is not None
+    registry.records.clear()
+
+    event = run.save(*_REPLACE_ORDER)
+
+    assert "stale" not in event
+
+
+async def test_a_dialog_opened_after_a_save_gives_the_focus_back(run: _DevRun) -> None:
+    run.edit_view("class OrderScreen(", _DIALOG)
+    run.edit_view('nv.Text("orders")', 'nv.Button("Open", on_click=lambda: None)')
+    run.start()
+    window = run.app._main_window
+
+    def open_and_close() -> None:
+        [opener] = window._collect_focus_nodes()
+        window.request_focus(opener)
+        dialog = window.overlay.show(sys.modules["hw_app.view"].OrderDialog(None))
+        window._release_focus_if_blocked()
+        assert window._focused_node is not None and window._focused_node is not opener
+        dialog.close()
+        window._release_focus_if_blocked()
+        assert window._focused_node is opener
+
+    open_and_close()
+    window.overlay.show(sys.modules["hw_app.view"].OrderDialog(None))
+    window._release_focus_if_blocked()
+    run.save(*_REPLACE_ORDER)
+    window._release_focus_if_blocked()
+    open_and_close()
 
 
 _CART = '''\

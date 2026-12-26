@@ -90,7 +90,8 @@ def _read_initial_condition(condition: VisibleConditionLike, owner: str) -> bool
                 owner,
             )
             report_contained(exc, owner=owner, site="condition read")
-            return False
+            # Shown, as the pointer and Tab boxes around it are off then too.
+            return True
     return bool(condition)
 
 

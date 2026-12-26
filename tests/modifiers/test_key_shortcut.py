@@ -13,7 +13,7 @@ import pytest
 
 import nuiitivet as nv
 from nuiitivet.input.codes import MOD_ACCEL, MOD_SHIFT, accel_mask
-from nuiitivet.input.shortcut import Shortcut, ShortcutScope
+from nuiitivet.input.shortcut import Shortcut, ShortcutBinding, ShortcutScope
 from nuiitivet.layout.collapsible import Collapsible
 from nuiitivet.layout.column import Column
 from nuiitivet.layout.container import Container
@@ -184,6 +184,42 @@ def test_foreground_does_not_fire_when_hidden() -> None:
 
     shown.value = False
     assert _press_accel_s(app) is False
+    assert saved == ["save"]
+
+
+@pytest.mark.parametrize(
+    ("modifier", "reached"),
+    [
+        (nv.passthrough_pointer(), True),
+        (nv.absorb_pointer(), True),
+        (nv.block_focus_traversal(), False),
+        (nv.passthrough_pointer() | nv.block_focus_traversal(), False),
+        (nv.visible(False), False),
+    ],
+    ids=["passthrough", "absorb", "block_focus_traversal", "both", "hidden"],
+)
+def test_foreground_fires_where_tab_reaches(nuiitivet_app, modifier, reached: bool) -> None:
+    saved: list[str] = []
+    stop = Clickable(on_click=lambda: None, width=20, height=20)
+    panel = Column([stop]).modifier(key_shortcut("Accel+S", on_trigger=lambda: saved.append("save")))
+    window = nuiitivet_app(Column([panel.modifier(modifier)]), size=(200, 100)).window
+
+    assert [node.owner for node in window._collect_focus_nodes()] == ([stop] if reached else [])
+    assert _press_accel_s(window) is reached
+    assert saved == (["save"] if reached else [])
+
+
+def test_foreground_does_not_fire_on_an_owner_that_blocks_tab_itself() -> None:
+    saved: list[str] = []
+    owner = Clickable(on_click=lambda: None, disabled=True, width=20, height=20)
+    node = ShortcutNode()
+    node.bind(ShortcutBinding(Shortcut("s", MOD_ACCEL), lambda: saved.append("save"), ShortcutScope.FOREGROUND))
+    owner.add_node(node)
+    with AppHarness(Column([owner]), size=(200, 100)) as app:
+        assert _press_accel_s(app.window) is False
+
+        owner.disabled = False
+        assert _press_accel_s(app.window) is True
     assert saved == ["save"]
 
 

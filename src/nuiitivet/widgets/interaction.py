@@ -126,6 +126,14 @@ class InteractionNode:
         # Fallback: subclasses might override or use explicit state
         return InteractionState()
 
+    @property
+    def acts_on_pointer(self) -> bool:
+        """Whether this node answers a press, a drag or a scroll.
+
+        ``False`` for a node that only watches the pointer pass, as hover does.
+        """
+        return False
+
     def handle_pointer_event(self, event: PointerEvent, bounds: Optional[Sequence[float]] = None) -> bool:
         """Handle a pointer event. Return True if consumed."""
         return False
@@ -178,6 +186,10 @@ class PointerInputNode(InteractionNode):
     @property
     def click_enabled(self) -> bool:
         """Whether a click, press or release handler was enabled on this node."""
+        return self._click_enabled
+
+    @property
+    def acts_on_pointer(self) -> bool:
         return self._click_enabled
 
     def enable_hover(self, *, on_change: Optional[BoolCallback] = None) -> None:
@@ -457,6 +469,10 @@ class PointerListenerNode(InteractionNode):
         self._buttons: Optional[frozenset[int]] = frozenset(buttons) if buttons is not None else None
         self._capture = capture
 
+    @property
+    def acts_on_pointer(self) -> bool:
+        return any(callback is not None for callback in (self._on_press, self._on_release, self._on_scroll))
+
     def _invoke_callback(self, cb: Callable[..., Any], *args: Any, error_key: str, error_msg: str) -> None:
         owner_name = type(self.owner).__name__ if self.owner is not None else "<none>"
         invoke_event_handler(cb, *args, error_key=error_key, error_msg=error_msg, owner_name=owner_name)
@@ -717,6 +733,10 @@ class DraggableNode(InteractionNode):
         self._active_pointer_id: Optional[int] = None
         self._active_button: Optional[int] = None
         self._last_pos: Optional[Tuple[float, float]] = None
+
+    @property
+    def acts_on_pointer(self) -> bool:
+        return True
 
     def _invoke_callback(self, cb: Callable[..., Any], *args: Any, error_key: str, error_msg: str) -> None:
         owner_name = type(self.owner).__name__ if self.owner is not None else "<none>"

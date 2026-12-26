@@ -1,7 +1,7 @@
 """Scope predicates for keyboard-shortcut dispatch.
 
-A shortcut's scope asks a question about the widget's place in the tree — is it
-displayed? is it merely mounted? — and this module answers it.
+A shortcut's ``FOREGROUND`` scope asks whether the user can act on the widget,
+and this module answers it.
 """
 
 from __future__ import annotations
@@ -12,7 +12,6 @@ from typing import Optional
 from nuiitivet.common.logging_once import exception_once
 from nuiitivet.overlay import Overlay
 from nuiitivet.overlay.overlay import _LayerStack
-from nuiitivet.widgeting.hit_participation import HitParticipationBox
 from nuiitivet.widgets.interaction import FocusTraversalBlocker
 
 from ..widgeting.widget import Widget
@@ -42,8 +41,8 @@ def is_foreground(widget: Widget) -> bool:
 
     It asks every question the Tab sequence asks, so a widget Tab cannot reach
     is never in the foreground: a shortcut buried in hidden content and a Tab
-    stop buried in hidden content agree about being out of reach. It also
-    rejects a subtree that takes no pointer hit, which Tab still walks.
+    stop buried in hidden content agree about being out of reach. Whether the
+    pointer reaches the widget does not count, for either.
     """
     try:
         if _is_occluded_by_overlay(widget):
@@ -68,23 +67,17 @@ def _is_occluded_by_overlay(widget: Widget) -> bool:
 
 
 def _is_displayed(widget: Widget) -> bool:
-    """Walk to the root, rejecting any ancestor that hides ``widget``."""
-    parent: Optional[Widget] = getattr(widget, "_parent", None)
-    while parent is not None:
-        # A blocking ancestor is closed, disabled, or otherwise inert — the same
-        # test that drops its subtree out of the Tab sequence.
-        if isinstance(parent, FocusTraversalBlocker) and parent.blocks_focus_traversal:
+    """Walk to the root, rejecting ``widget`` when it or an ancestor hides it."""
+    current: Optional[Widget] = widget
+    while current is not None:
+        # A blocker is closed, disabled, or otherwise inert — the same test that
+        # drops it and its subtree out of the Tab sequence.
+        if isinstance(current, FocusTraversalBlocker) and current.blocks_focus_traversal:
             return False
-        # An inert subtree is not on the interactable layer. visible(False) is
-        # one: it composes passthrough_pointer(True) with opacity(0) and
-        # block_focus_traversal.
-        if isinstance(parent, HitParticipationBox) and parent.is_inert:
+        parent: Optional[Widget] = getattr(current, "_parent", None)
+        if parent is not None and (_covers(parent, widget) or _keeps_offstage(parent, widget)):
             return False
-        if _covers(parent, widget):
-            return False
-        if _keeps_offstage(parent, widget):
-            return False
-        parent = getattr(parent, "_parent", None)
+        current = parent
     return True
 
 

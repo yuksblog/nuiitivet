@@ -62,7 +62,7 @@ def test_overlay_makes_the_composed_backdrop_click_through() -> None:
 
     # backdrop (click-through) -> blocker -> content
     assert len(layers) == 3
-    assert isinstance(layers[0], HitParticipationBox) and layers[0].is_inert
+    assert isinstance(layers[0], HitParticipationBox)
     assert layers[0].children_snapshot()[0] is backdrop
     assert layers[-1] is sentinel
 

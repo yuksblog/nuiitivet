@@ -9,8 +9,9 @@ click-through layers from it directly. The public modifiers
 
 * ``descend_children`` — the **C** axis: whether hit-testing descends into the
   wrapped subtree.
-* ``self_opaque`` — the **S** axis: whether the box's own rectangle catches a
-  hit that no child claimed.
+* ``self_opaque`` — the **S** axis: whether the wrapped widget's own surface
+  catches a hit that no child claimed, and the box's own rectangle a hit the
+  widget did not take either.
 
 These map onto the internal S / C hit-testing model without ever exposing the
 S tri-state or any string enum publicly. Each modifier fixes the two flags to name one posture:
@@ -38,6 +39,7 @@ from nuiitivet.common.contained import report_contained
 from nuiitivet.common.logging_once import exception_once_per_exc
 from nuiitivet.observable import StateBase
 from nuiitivet.widgeting.widget import Widget
+from nuiitivet.widgeting.widget_kernel import WidgetKernel
 
 logger = logging.getLogger(__name__)
 
@@ -48,13 +50,13 @@ HitConditionLike = Union[bool, StateBase[bool]]
 class HitParticipationBox(Widget):
     """Single-child wrapper that overrides its subtree's hit participation.
 
-    While *condition* is truthy the box resolves hits through the shared
-    :meth:`WidgetKernel._resolve_hit` helper using the fixed ``descend_children``
-    (C) and ``self_opaque`` (S) axes. It descends through the wrapped widget's
-    ``_hit_test_children``, never its ``hit_test``. A point its own rect takes
-    hits the box itself, not the wrapped widget, so a handler on the wrapped
-    widget never sees it. While falsy it defers to the ``auto`` default.
-    Layout, painting and focus traversal are unaffected.
+    While *condition* is truthy, ``descend_children`` (C) and ``self_opaque``
+    (S) decide what a point reaches. With C on, the box asks the wrapped
+    widget's ``hit_test``, so whatever that widget leaves out, as a ``Deck``
+    does a hidden page, stays out of reach. S then decides about the wrapped
+    widget's own surface: on, the widget takes the point, and the box takes the
+    points the widget leaves; off, neither does. While falsy it defers to the
+    ``auto`` default. Layout, painting and focus traversal are unaffected.
     """
 
     def __init__(
@@ -91,7 +93,7 @@ class HitParticipationBox(Widget):
                     owner,
                 )
                 report_contained(exc, owner=owner, site="condition read")
-                return True
+                return False
         return bool(condition)
 
     @staticmethod
@@ -107,17 +109,17 @@ class HitParticipationBox(Widget):
         if isinstance(self._condition, StateBase):
             self._observe(self._condition, self._set_active)
 
-    @property
-    def is_inert(self) -> bool:
-        """Whether the whole subtree takes no hit right now: active with both axes off."""
-        return self._active and not self._descend_children and not self._self_opaque
-
     def _set_active(self, value: bool) -> None:
         next_active = bool(value)
         if next_active == self._active:
             return
         self._active = next_active
         self.invalidate()
+
+    @property
+    def stops_pointer(self) -> bool:
+        """Whether no point on this box reaches what is behind it, right now."""
+        return self._active and self._self_opaque
 
     def _child(self) -> Optional[Widget]:
         if not self.children:
@@ -157,17 +159,26 @@ class HitParticipationBox(Widget):
             # Inactive: behave as a transparent wrapper (the ``auto`` default),
             # deferring to the child's own hit_test (self + children).
             return super().hit_test(x, y)
-        # The wrapped widget fills this box at the origin, so its C axis (its own
-        # children) is reached with the same coordinates. Descending into the
-        # child's *children* -- rather than the child itself -- lets the S axis
-        # (the wrapped widget's own surface) be governed entirely by this box,
-        # so e.g. ``defer_pointer`` suppresses a painted widget's self-catch.
+        # The wrapped widget fills this box at the origin: the same coordinates reach it.
         child_hit = None
-        if self._descend_children:
-            child = self._child()
-            if child is not None:
-                child_hit = child._hit_test_children(x, y)
+        child = self._child()
+        if self._descend_children and child is not None:
+            child_hit = child.hit_test(x, y)
+            if not self._self_opaque and self._is_own_surface(child_hit):
+                child_hit = None
         return self._resolve_hit(x, y, child_hit=child_hit, self_opaque=self._self_opaque)
+
+    def _is_own_surface(self, hit: Optional[WidgetKernel]) -> bool:
+        """Whether ``hit`` is the wrapped widget, or one of the modifier wrappers around it.
+
+        The root a ``build()`` returns is content of its widget, not its surface.
+        """
+        current: Optional[WidgetKernel] = self._child()
+        while current is not None:
+            if current is hit:
+                return True
+            current = current._wrapped_widget
+        return False
 
 
 __all__ = [

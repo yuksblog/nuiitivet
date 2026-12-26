@@ -724,16 +724,6 @@ class BuilderHostMixin:
             return hit
         return super().hit_test(x, y)  # type: ignore
 
-    def _hit_test_children(self, x: int, y: int):
-        # The built subtree *is* this widget's C axis. Without this, a wrapper
-        # that governs the S axis itself and descends only into ``children``
-        # (``HitParticipationBox``) would never see the content of a widget
-        # with a ``build()``.
-        hit = self._hit_test_built(x, y)
-        if hit:
-            return hit
-        return super()._hit_test_children(x, y)  # type: ignore
-
     def _measure_built(self, built: "Widget", max_width: Optional[int], max_height: Optional[int]) -> Tuple[int, int]:
         l, t, r, b = self.padding  # type: ignore[attr-defined]
         inner_w = None if max_width is None else max(0, int(max_width) - l - r)
