@@ -707,6 +707,35 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
     _install_first_mouse_patch(window, win)
     accessibility = _install_accessibility(window, win)
 
+    if sys.platform == "win32":
+        # A close request can just hide the window. is_open turns false on
+        # actual close, while the HWND and its GL context are still valid.
+        def release_on_close(is_open: bool) -> None:
+            if is_open:
+                return
+            subscription.dispose()
+            if accessibility is not None:
+                accessibility.detach()
+            if gr_context is None:
+                return
+
+            # A collected Skia context can call GL after pyglet has destroyed
+            # the window. Release it here, on its own context.
+            previous = pyglet.gl.current_context
+            try:
+                window.switch_to()
+                win._gpu_frame_cache = None
+                win._gpu_frame_cache_size = None
+                gr_context.releaseResourcesAndAbandonContext()
+            except Exception:
+                gr_context.abandonContext()
+                exception_once(logger, "pyglet_release_gl_context_exc", "Failed to release the window's GL resources")
+            finally:
+                if previous is not None and previous is not pyglet.gl.current_context:
+                    previous.set_current()
+
+        subscription = win.is_open.subscribe(release_on_close)
+
     if show_on_create:
         try:
             win._show_os_window()

@@ -8,6 +8,7 @@ import threading
 import time
 import types
 from typing import Any, Callable, Optional
+import weakref
 
 import pytest
 
@@ -216,6 +217,25 @@ def _bridge(root) -> tuple[AccessKitBridge, Window, list[Callable[[], None]], _F
     adapter = _FakeAdapter()
     bridge.attach(adapter)
     return bridge, window, deferred, adapter
+
+
+def test_the_windows_adapter_lives_until_the_window_closes(monkeypatch: pytest.MonkeyPatch) -> None:
+    from nuiitivet.backends.pyglet import runner
+    from tests.helpers.fake_pyglet import fake_realize
+
+    realize = fake_realize(monkeypatch)
+    bridge, window, _, adapter = _bridge(Column([]))
+    monkeypatch.setattr(runner, "_install_accessibility", lambda *_: bridge)
+    realize(window, "win32")
+    native = weakref.ref(adapter)
+    del adapter
+
+    window.hide()
+    bridge.sync()
+    assert native() is not None
+
+    window.close()
+    assert native() is None
 
 
 def test_sync_pushes_the_tree_and_raises_its_events_only_while_active() -> None:

@@ -13,6 +13,7 @@ from ctypes import wintypes
 import logging
 import sys
 from typing import TYPE_CHECKING, Any
+from weakref import WeakValueDictionary
 
 from nuiitivet.common.logging_once import exception_once
 
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
 
 _logger = logging.getLogger(__name__)
 
+WM_NCDESTROY = 0x0082
 WM_IME_STARTCOMPOSITION = 0x010D
 WM_IME_ENDCOMPOSITION = 0x010E
 WM_IME_COMPOSITION = 0x010F
@@ -207,10 +209,10 @@ if sys.platform == "win32":
     # Keyed by HWND: the original window procedure, the pyglet window the text
     # events are dispatched to, and the window model the caret is read from.
     _original_wndprocs: dict[int, int] = {}
-    _hwnd_to_window: dict[int, Any] = {}
-    _hwnd_to_win: dict[int, Window] = {}
+    _hwnd_to_window: WeakValueDictionary[int, Any] = WeakValueDictionary()
+    _hwnd_to_win: WeakValueDictionary[int, Window] = WeakValueDictionary()
 
-    def _wnd_proc_hook(hwnd, msg, wParam, lParam):
+    def _wnd_proc_hook(hwnd: int, msg: int, wParam: int, lParam: int) -> int:
         window = _hwnd_to_window.get(hwnd)
         win = _hwnd_to_win.get(hwnd)
         if msg in _IME_MESSAGES and window is not None and win is not None:
@@ -223,9 +225,14 @@ if sys.platform == "win32":
                 return 0
 
         original = _original_wndprocs.get(hwnd)
-        if original:
-            return CallWindowProc(original, hwnd, msg, wParam, lParam)
-        return 0
+        try:
+            return CallWindowProc(original, hwnd, msg, wParam, lParam) if original else 0
+        finally:
+            # Forward the last message before forgetting the procedure for this HWND.
+            if msg == WM_NCDESTROY:
+                _original_wndprocs.pop(hwnd, None)
+                _hwnd_to_window.pop(hwnd, None)
+                _hwnd_to_win.pop(hwnd, None)
 
     # Keep reference to the hook to prevent GC
     _hook_proto = WNDPROC(_wnd_proc_hook)

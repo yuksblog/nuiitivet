@@ -20,7 +20,7 @@ from nuiitivet.layout.container import Container
 from nuiitivet.observable.value import State
 from nuiitivet.runtime.app import App, ExitPolicy
 from nuiitivet.runtime.window import Window
-from tests.helpers.fake_pyglet import fake_realize
+from tests.helpers.fake_pyglet import FakePygletWindow, fake_realize
 from tests.helpers.headless_run import stand_in_display
 
 Step = Callable[[], None]
@@ -148,6 +148,39 @@ def test_closing_the_main_window_exits_under_its_policy(steps: List[Step]) -> No
 
     assert seen == []
     assert not second.is_open.value
+
+
+def test_win32_releases_skia_before_pyglet_drops_the_gl_context(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+    previous = SimpleNamespace(set_current=lambda: calls.append("restore"))
+    gl = SimpleNamespace(current_context=previous)
+
+    class _Window(FakePygletWindow):
+        def switch_to(self) -> None:
+            gl.current_context = self._context
+            calls.append("switch")
+
+        def close(self) -> None:
+            calls.append("close")
+            super().close()
+
+    win = Window(content=Container())
+    app = App(win)
+    app._build_windows()
+    fake_realize(monkeypatch)
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(pyglet.window, "Window", _Window)
+    monkeypatch.setattr(pyglet, "gl", gl)
+    monkeypatch.setitem(sys.modules, "OpenGL", SimpleNamespace(GL=gl))
+    context = SimpleNamespace(releaseResourcesAndAbandonContext=lambda: calls.append("release"))
+    skia = SimpleNamespace(GrDirectContext=SimpleNamespace(MakeGL=lambda: context))
+    monkeypatch.setattr(runner, "get_skia", lambda **_: skia)
+    runner._realize_window(app, win, event_loop=None, renderer="gpu")
+
+    win.hide()
+    assert calls == []
+    win.close()
+    assert calls == ["switch", "release", "restore", "close"]
 
 
 def test_a_window_opened_while_the_loop_is_idle_asks_for_its_first_frame(monkeypatch: pytest.MonkeyPatch) -> None:
