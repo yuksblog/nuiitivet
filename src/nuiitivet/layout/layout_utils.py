@@ -438,7 +438,8 @@ _stale_paints = 0
 # A recording's canvas bounds: far enough that its clip is only what the widgets below set.
 _FAR = 1.0e8
 
-_replay_safe_types: dict[type, bool] = {}
+# Weak: a class a hot reload replaced would keep the objects in its attributes, which the reload counts.
+_replay_safe_types: "weakref.WeakKeyDictionary[type, bool]" = weakref.WeakKeyDictionary()
 
 # (matrix, scale_x, scale_y, translate_x, translate_y)
 _Replay = Tuple[Any, float, float, float, float]

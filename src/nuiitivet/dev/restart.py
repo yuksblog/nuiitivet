@@ -33,8 +33,9 @@ import sys
 import textwrap
 import time
 import types
+import weakref
 from pathlib import Path as FilePath
-from typing import Any, Callable, Iterator, NoReturn, Optional, Sequence
+from typing import Any, Callable, Iterator, Mapping, NoReturn, Optional, Sequence, Union
 
 from nuiitivet.common.call_probe import CallKind
 from nuiitivet.common.type_name import type_qualname
@@ -44,13 +45,20 @@ from nuiitivet.overlay.overlay_aware import OverlayAware
 from nuiitivet.widgeting.callbacks import set_handler_task_listener
 
 from .patcher import _thawed
-from .snapshot import Path, restore_states, restoring_roots_at_mount, snapshot_states
+from .snapshot import (
+    Path,
+    StateSnapshot,
+    _ForwardingState,
+    restore_states,
+    restoring_roots_at_mount,
+    snapshot_states,
+)
 
 # Set by a restart that restores; the new process removes it at once, so the app's own children never see it.
 RESTORE_ENV = "NUIITIVET_DEV_RESTORE"
 # Set on Windows, where the new process starts before the old one ends and waits for it.
 AFTER_PID_ENV = "NUIITIVET_DEV_AFTER_PID"
-_FORMAT = 1
+_FORMAT = 2
 
 
 def _where(path: Path) -> str:
@@ -60,14 +68,54 @@ def _where(path: Path) -> str:
     return f"{holder}.{path[-1]} at {place}"
 
 
+@dataclasses.dataclass(frozen=True)
+class _Pickled:
+    """A value's pickle.
+
+    Attributes:
+        data: The pickle.
+        shapes: The slot names each app class in it had when it was taken.
+    """
+
+    data: bytes
+    shapes: dict[str, list[str]]
+
+
+@dataclasses.dataclass(frozen=True)
+class _Unpicklable:
+    """Stands for a value that did not pickle.
+
+    Attributes:
+        reason: Why it did not.
+    """
+
+    reason: str
+
+
+def _target(state: _StateValue[Any]) -> _StateValue[Any]:
+    """The ``State`` that takes a write to ``state``: itself, or the one an old tree's ``State`` forwards to."""
+    while isinstance(state, _ForwardingState):
+        state = state._forward_to
+    return state
+
+
 class HandlerWrites:
-    """Under the dev runner, the value each ``State`` held before a running event handler first wrote it."""
+    """Under the dev runner, the value each ``State`` held before a running event handler first wrote it.
+
+    From a save on, such a value is kept as its pickle, so the reload's count
+    of the old classes' objects finds none here. The record moves to the
+    ``State`` that takes the old one's place, unless the new tree wrote that
+    ``State`` itself. A value that does not pickle is lost at the save, and a
+    snapshot skips it.
+    """
 
     def __init__(self) -> None:
         # Per running handler task: its name, and per State it wrote, the State and its value before.
-        self._tasks: dict[asyncio.Task[Any], tuple[str, dict[int, tuple[Any, Any]]]] = {}
-        # Per State a running handler wrote last: the State and that handler's task.
-        self._last: dict[int, tuple[Any, asyncio.Task[Any]]] = {}
+        self._tasks: dict[
+            asyncio.Task[Any], tuple[str, dict[int, tuple["weakref.ref[_StateValue[Any]]", Any]]]
+        ] = {}
+        # Per State a running handler wrote last. Weak, as in _tasks: a dropped State would keep its value alive.
+        self._last: dict[int, tuple["weakref.ref[_StateValue[Any]]", asyncio.Task[Any]]] = {}
         self._previous_write: Any = None
         self._previous_task: Any = None
         self._installed = False
@@ -88,16 +136,70 @@ class HandlerWrites:
         set_write_listener(self._previous_write)
         set_handler_task_listener(self._previous_task)
 
-    def rollback(self, state: object) -> Optional[tuple[Any, str]]:
+    def rollback(self, state: MutableStateBase) -> Optional[tuple[Any, str]]:
         """The value ``state`` held before the running handler that wrote it last, and that handler's name.
 
-        ``None`` when the last write came from finished work or from other code.
+        The value is a ``_Pickled`` or an ``_Unpicklable`` when a save came
+        since. ``None`` when the last write came from finished work or from
+        other code.
         """
-        last = self._last.get(id(state))
-        if last is None or last[0] is not state or last[1].done():
+        record = self._record(state)
+        return None if record is None else (record[1], self._tasks[record[0]][0])
+
+    def _record(self, state: MutableStateBase) -> Optional[tuple[asyncio.Task[Any], Any]]:
+        """The running handler that wrote ``state`` last, and the value before it."""
+        if not isinstance(state, _StateValue):
             return None
-        name, before = self._tasks[last[1]]
-        return before[id(state)][1], name
+        state = _target(state)
+        last = self._last.get(id(state))
+        if last is None or last[0]() is not state or last[1].done():
+            return None
+        return last[1], self._tasks[last[1]][1][id(state)][1]
+
+    def pickle_values(self, snapshot: StateSnapshot, root: FilePath) -> dict[Path, tuple[asyncio.Task[Any], Any]]:
+        """Keep each value as its pickle from here on; return the records of ``snapshot``'s States, for :meth:`carry`.
+
+        Call it right after the snapshot, before the save is applied: an
+        object of a class the save replaced does not pickle.
+
+        Args:
+            snapshot: The values of the tree about to be replaced.
+            root: The app's directory.
+        """
+        for _name, before in self._tasks.values():
+            for key, (ref, value) in before.items():
+                if not isinstance(value, (_Pickled, _Unpicklable)):
+                    before[key] = (ref, _pickled(value, root))
+        records = ((path, self._record(state)) for path, state in snapshot.states.items())
+        return {path: record for path, record in records if record is not None}
+
+    def carry(
+        self,
+        snapshot: StateSnapshot,
+        records: dict[Path, tuple[asyncio.Task[Any], Any]],
+        new_states: Mapping[Path, MutableStateBase],
+    ) -> None:
+        """Give each record to the ``State`` at its path in the new tree.
+
+        That is the old ``State`` itself when the new tree holds it too, though
+        the old tree's unmount wrote it. A ``State`` that no longer holds the
+        snapshot's value was written by the new tree, such as by an
+        ``on_mount``; that write stays.
+
+        Args:
+            snapshot: The old tree's values.
+            records: What :meth:`pickle_values` returned for ``snapshot``.
+            new_states: The ``State`` at each path of the new tree.
+        """
+        for path, (task, before) in records.items():
+            new, value = new_states.get(path), snapshot[path]
+            entry = self._tasks.get(task)
+            if entry is None or not isinstance(new, _StateValue):
+                continue
+            if new._value is value or new._is_equal(value):
+                ref = weakref.ref(new)
+                entry[1][id(new)] = (ref, before)
+                self._last[id(new)] = (ref, task)
 
     def _started(self, task: asyncio.Task[Any], kind: CallKind, handler: Callable[..., Any]) -> None:
         if kind != "event handler":
@@ -126,21 +228,23 @@ class HandlerWrites:
         if entry is None or task is None:
             self._last.pop(id(state), None)
             return
+        ref = weakref.ref(state)
         last = self._last.get(id(state))
-        if last is None or last[0] is not state or last[1] is not task:
+        if last is None or last[0]() is not state or last[1] is not task:
             # The value to roll back to is the one no running handler wrote.
-            earlier = self._tasks.get(last[1]) if last is not None and last[0] is state else None
+            earlier = self._tasks.get(last[1]) if last is not None and last[0]() is state else None
             before = earlier[1][id(state)][1] if earlier is not None else state._value
-            entry[1][id(state)] = (state, before)
-        self._last[id(state)] = (state, task)
+            entry[1][id(state)] = (ref, before)
+        self._last[id(state)] = (ref, task)
 
 
 # Per class and app directory: whether the class's module file lies under the directory.
-_app_classes: dict[tuple[type, FilePath], bool] = {}
+# Weak: a class a save replaced would keep the objects it holds, which the reload counts.
+_app_classes: "weakref.WeakKeyDictionary[type, dict[FilePath, bool]]" = weakref.WeakKeyDictionary()
 
 
 def _is_app_class(cls: type, root: FilePath) -> bool:
-    known = _app_classes.get((cls, root))
+    known = _app_classes.setdefault(cls, {}).get(root)
     if known is not None:
         return known
     module = sys.modules.get(cls.__module__)
@@ -149,7 +253,7 @@ def _is_app_class(cls: type, root: FilePath) -> bool:
         inside = file is not None and FilePath(file).resolve().is_relative_to(root)
     except OSError:
         inside = False
-    _app_classes[(cls, root)] = inside
+    _app_classes[cls][root] = inside
     return inside
 
 
@@ -180,6 +284,14 @@ def _dumps(value: Any, root: FilePath, shapes: dict[str, list[str]]) -> bytes:
     buffer = io.BytesIO()
     _Pickler(buffer, root, shapes).dump(value)
     return buffer.getvalue()
+
+
+def _pickled(value: Any, root: FilePath) -> Union[_Pickled, _Unpicklable]:
+    shapes: dict[str, list[str]] = {}
+    try:
+        return _Pickled(_dumps(value, root, shapes), shapes)
+    except Exception as exc:
+        return _Unpicklable(f"does not pickle: {type(exc).__name__}: {exc}")
 
 
 class _Unpickler(pickle.Unpickler):
@@ -222,7 +334,7 @@ def _objects(value: Any) -> Iterator[Any]:
 
 
 # Per class: the attributes its ``__init__`` assigns with ``self.x = ...`` at its top level.
-_init_attributes: dict[type, tuple[str, ...]] = {}
+_init_attributes: "weakref.WeakKeyDictionary[type, tuple[str, ...]]" = weakref.WeakKeyDictionary()
 
 
 def _assigned_in_init(cls: type, root: FilePath) -> tuple[str, ...]:
@@ -362,18 +474,19 @@ class Restarter:
             if window not in app.windows or getattr(window, "root", None) is None:
                 windows.append({"root": None, "size": None, "states": {}})
                 continue
-            states: dict[Path, bytes] = {}
+            states: dict[Path, _Pickled] = {}
             taken = snapshot_states(window.root)
             for path, value in taken.items():
                 rolled = self._writes.rollback(taken.states[path]) if self._writes is not None else None
                 if rolled is not None:
                     value = rolled[0]
-                    unfinished.setdefault(rolled[1], []).append(_where(path))
-                try:
-                    states[path] = _dumps(value, self._root, shapes)
-                except Exception as exc:
-                    skips.add("value", _where(path), f"does not pickle: {type(exc).__name__}: {exc}")
+                pickled = value if isinstance(value, (_Pickled, _Unpicklable)) else _pickled(value, self._root)
+                if isinstance(pickled, _Unpicklable):
+                    skips.add("value", _where(path), pickled.reason)
                     continue
+                states[path] = pickled
+                if rolled is not None:
+                    unfinished.setdefault(rolled[1], []).append(_where(path))
                 values += 1
             windows.append(
                 {"root": type(window.root).__name__, "size": [window.width, window.height], "states": states}
@@ -497,7 +610,10 @@ class _Restore:
         self._shapes: dict[str, list[str]] = data["shapes"]
         self._windows: list[dict[Path, Any]] = [self._decode_states(window) for window in data["windows"]]
 
-    def _decode(self, data: bytes, what: str, where: str) -> tuple[bool, Any]:
+    def _decode(
+        self, data: bytes, what: str, where: str, shapes: Optional[dict[str, list[str]]] = None
+    ) -> tuple[bool, Any]:
+        shapes = self._shapes if shapes is None else shapes
         unpickler = _Unpickler(data)
         try:
             value = unpickler.load()
@@ -509,7 +625,7 @@ class _Restore:
             for obj in _objects(value):
                 if type(obj) not in app_classes:
                     continue
-                problem = _shape_problem(obj, self._shapes.get(type_qualname(type(obj))), self._root)
+                problem = _shape_problem(obj, shapes.get(type_qualname(type(obj))), self._root)
                 if problem is not None:
                     self._skips.add(what, where, problem)
                     return False, None
@@ -517,8 +633,8 @@ class _Restore:
 
     def _decode_states(self, window: dict[str, Any]) -> dict[Path, Any]:
         decoded: dict[Path, Any] = {}
-        for path, data in window["states"].items():
-            ok, value = self._decode(data, "value", _where(path))
+        for path, pickled in window["states"].items():
+            ok, value = self._decode(pickled.data, "value", _where(path), pickled.shapes)
             if ok:
                 decoded[path] = value
         return decoded
@@ -564,6 +680,8 @@ class _Restore:
             for path in states
             if (index, path) not in self._matched
         ]
+        # The dev runner keeps this object: a later save would count the values in it.
+        self._windows = []
         report = {
             "restored": {"values": values, "routes": self._routes, "dialogs": self._dialogs},
             "skipped": self._skips.items,

@@ -398,7 +398,6 @@ class State(_StateValue[T]):
                 thread. ``False`` is for a State no widget binds to.
         """
         super().__init__(initial=default, owner=None, name=None, compare=compare, dispatch=dispatch)
-        self.default = default
         self.name: Optional[str] = None
         self.compare = compare
         self.dispatch = dispatch
@@ -406,6 +405,13 @@ class State(_StateValue[T]):
     def __set_name__(self, owner, name):
         self._name = name
         self.name = name
+        self._class_default()
+
+    def _class_default(self) -> T:
+        """The value each instance starts from: the one held when the State was first seen on a class."""
+        # Not kept by any other State: it would keep its first value alive after a write replaced it.
+        default: T = self.__dict__.setdefault("default", self._value)
+        return default
 
     def _storage_name(self) -> str:
         """The instance attribute that keeps the State of a ``name = State(...)`` in a class body."""
@@ -416,7 +422,7 @@ class State(_StateValue[T]):
         storage = instance.__dict__.get(storage_name)
         if storage is None:
             storage = _StateValue(
-                self.default,
+                self._class_default(),
                 owner=instance,
                 name=self.name,
                 compare=self.compare,
@@ -427,6 +433,7 @@ class State(_StateValue[T]):
 
     def __get__(self, instance, owner=None):
         if instance is None:
+            self._class_default()
             return self
         return self._ensure(instance)
 

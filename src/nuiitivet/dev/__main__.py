@@ -551,6 +551,7 @@ def _run(args: argparse.Namespace) -> int:
             slow_calls=slow_calls,
             entry=entry,
             startup_calls=startup_calls,
+            writes=handler_writes,
         )
         # The journals are shared; each window has its own recorder and modes, so hover state stays per window.
         interaction_journal = InteractionJournal()

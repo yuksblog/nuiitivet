@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import inspect
 import typing
+import weakref
 from dataclasses import dataclass, replace
-from functools import lru_cache
 from typing import Any, Iterable, Mapping, Optional
 
 
@@ -113,7 +113,11 @@ def same(value: Any, other: Any) -> bool:
         return False
 
 
-@lru_cache(maxsize=None)
+# Per companion class: its presets, and whether they are calls.
+# Weak: a class a save replaced would keep the objects it holds, which the reload counts.
+_choices: "weakref.WeakKeyDictionary[type, tuple[tuple[Choice, ...], bool]]" = weakref.WeakKeyDictionary()
+
+
 def choices_of(companion: type) -> tuple[tuple[Choice, ...], bool]:
     """The presets ``companion`` offers, and whether they are calls.
 
@@ -121,6 +125,13 @@ def choices_of(companion: type) -> tuple[tuple[Choice, ...], bool]:
     a ``Literal`` annotation. ``default`` is not one: it names the default.
     A class with no classmethod offers its uppercase attributes.
     """
+    known = _choices.get(companion)
+    if known is None:
+        known = _choices[companion] = _read_choices(companion)
+    return known
+
+
+def _read_choices(companion: type) -> tuple[tuple[Choice, ...], bool]:
     methods = [name for name, member in vars(companion).items() if _is_public_classmethod(name, member)]
     if methods:
         found = (_choice(companion, name) for name in methods if name != "default")
