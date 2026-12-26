@@ -18,6 +18,7 @@ from nuiitivet.material.text_fields import TextField
 from nuiitivet.material.theme.color_role import ColorRole
 from nuiitivet.modifiers.semantics import semantics
 from nuiitivet.observable.value import State
+from nuiitivet.runtime.app_events import resolve_mouse_cursor
 from nuiitivet.runtime.semantics_tree import ROOT_ID
 from nuiitivet.theme.theme import Theme
 from nuiitivet.widgets.semantics import SemanticsAction, SemanticsRole
@@ -478,8 +479,8 @@ async def test_the_field_has_no_caret_and_the_arrow_cursor(nuiitivet_app) -> Non
     app.key("tab")
 
     assert dropdown._field._editable._DRAWS_CARET is False
-    assert dropdown._field._default_mouse_cursor() is MouseCursor.DEFAULT
-    assert dropdown._field._editable._default_mouse_cursor() is MouseCursor.DEFAULT
+    assert dropdown._field.mouse_cursor is MouseCursor.DEFAULT
+    assert resolve_mouse_cursor(dropdown._field._editable) is MouseCursor.DEFAULT
 
 
 async def test_the_field_looks_focused_while_its_menu_is_open(nuiitivet_app) -> None:

@@ -32,6 +32,7 @@ The concept pages, whose diagrams need not draw a module homed on them:
 | `backends/pyglet/file_drop_macos.py` | - |
 | `backends/pyglet/first_mouse_macos.py` | - |
 | `backends/pyglet/gpu_frame.py` | RENDERING_PIPELINE |
+| `backends/pyglet/ime/keys.py` | TEXT_EDITING |
 | `backends/pyglet/ime/linux.py` | TEXT_EDITING |
 | `backends/pyglet/ime/macos.py` | TEXT_EDITING |
 | `backends/pyglet/ime/windows.py` | TEXT_EDITING |

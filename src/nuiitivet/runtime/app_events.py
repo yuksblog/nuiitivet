@@ -13,7 +13,9 @@ from nuiitivet.input.events import FileDropEvent
 from nuiitivet.input.pointer import PointerEvent, PointerEventType
 from nuiitivet.common.contained import report_contained
 from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
+from nuiitivet.widgeting.widget_builder import BuilderHostMixin
 from nuiitivet.widgeting.widget_input import InputHubMixin
+from nuiitivet.widgets.interaction import InteractionHostMixin
 
 logger = logging.getLogger(__name__)
 
@@ -100,17 +102,44 @@ def _track_pointer_pos(app: Any, x: int, y: int, buttons: int) -> None:
         exception_once(logger, "app_events_track_pointer_pos_exc", "Failed to record pointer position")
 
 
+def _is_around(wrapper: Any, host: Any) -> bool:
+    """Whether ``wrapper`` is ``host`` with modifiers on it, or on a component that builds it."""
+    current = wrapper
+    visited: set[int] = set()
+    while current is not None and id(current) not in visited:
+        if current is host:
+            return True
+        visited.add(id(current))
+        inner = getattr(current, "_wrapped_widget", None)
+        if inner is None and isinstance(current, BuilderHostMixin):
+            inner = current.built_child
+        current = inner
+    return False
+
+
 def resolve_mouse_cursor(target: Any) -> MouseCursor:
-    """The cursor to show over ``target``: its own answer, else the nearest ancestor's, else the arrow."""
+    """The cursor to show over ``target``: its own answer, else the nearest ancestor's, else the arrow.
+
+    An answer a host gives from its role gives way to a cursor set on a
+    wrapper around that same host, as ``cursor()`` on a button sets it.
+    """
+    host: Optional[InteractionHostMixin] = None
+    answer = MouseCursor.DEFAULT
     current = target
     visited: set[int] = set()
     while current is not None and id(current) not in visited:
         visited.add(id(current))
-        answer = getattr(current, "mouse_cursor", None)
-        if isinstance(answer, MouseCursor):
-            return answer
+        is_host = isinstance(current, InteractionHostMixin)
+        if host is None:
+            own = getattr(current, "mouse_cursor", None)
+            if isinstance(own, MouseCursor):
+                if not is_host or current.is_mouse_cursor_set:
+                    return own
+                host, answer = current, own
+        elif is_host and current.is_mouse_cursor_set and _is_around(current, host):
+            return current.mouse_cursor or answer
         current = getattr(current, "_parent", None)
-    return MouseCursor.DEFAULT
+    return answer
 
 
 def _show_mouse_cursor_for(app: Any, target: Any) -> None:

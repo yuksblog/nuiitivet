@@ -73,6 +73,16 @@ else:
     # void (*)(NSRect *, id, SEL, NSRange, NSRangePointer)
     IMP_TYPE_RECT = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, NSRange, ctypes.c_void_p)
 
+    def composition_update(text: str, start: int, length: int) -> tuple[str, int, int]:
+        """Read a marked half-width space, selected whole, as the empty update that ends the composition.
+
+        The Japanese input method leaves one behind a cancelled conversion, and
+        removes it only from a view that says it has marked text; this one says
+        it has none. A half-width space chosen as a candidate looks the same:
+        the text input shows it only once it is confirmed.
+        """
+        return ("", 0, 0) if (text, start, length) == (" ", 0, 1) else (text, start, length)
+
     def setMarkedText_impl(self, cmd, text, selectedRange, replacementRange):
         # self is the pointer to the PygletTextView instance
         window = _ptr_to_window.get(self)
@@ -87,7 +97,8 @@ else:
         text_str = cocoapy.cfstring_to_string(text_obj)
 
         try:
-            window.dispatch_event("on_ime_composition", text_str, selectedRange.location, selectedRange.length)
+            update = composition_update(text_str, selectedRange.location, selectedRange.length)
+            window.dispatch_event("on_ime_composition", *update)
         except Exception:
             exception_once(_logger, "ime_macos_dispatch_on_ime_composition_exc", "IME composition dispatch raised")
 
@@ -223,10 +234,10 @@ else:
     def discard_conversation(window: Any) -> None:
         """Drop the input method's conversation for ``window``.
 
-        Called when the window loses the OS focus, after the model side
-        committed the pending composition: ``discardMarkedText`` resets the
-        input context without inserting or removing any text, so refocusing
-        the window later starts a clean composition.
+        Called when the focus leaves the window or a text input in it, after
+        the model side committed the pending composition: ``discardMarkedText``
+        resets the input context without inserting or removing any text, so the
+        next composition starts clean.
         """
         try:
             view = _find_text_view(window)

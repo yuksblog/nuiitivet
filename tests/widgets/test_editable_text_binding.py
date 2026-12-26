@@ -11,17 +11,51 @@ across an IME composition, which neither reports until it commits.
 
 from unittest.mock import MagicMock
 
+import pytest
+
 from nuiitivet.observable import State
 from nuiitivet.widgets.editable_text import EditableText
 from nuiitivet.widgets.input_filter import digits_only
 from nuiitivet.input.codes import TEXT_MOTION_LEFT
-from nuiitivet.widgets.text_editing import TextRange
+from nuiitivet.widgets.text_editing import TextEditingValue, TextRange
 
 
 def _mounted(**kwargs) -> EditableText:
     w = EditableText(**kwargs)
     w.mount(MagicMock())
     return w
+
+
+@pytest.mark.parametrize("through", ["state", "value"])
+def test_text_the_app_rewrites_while_it_is_composed_is_not_there_twice(through: str) -> None:
+    obs = State("abc")
+    w = _mounted(value=obs)
+    w._update_value(w._state_internal.value.copy_with(selection=TextRange(3, 3)))
+
+    def upper(text: str) -> None:
+        if through == "state":
+            obs.value = text.upper()
+        else:
+            w.value = text.upper()
+
+    w._on_user_edit = upper
+    w._handle_ime_composition("ｋ", 1, 0)
+    assert w.value == "ABCＫ"
+    w._handle_ime_composition("か", 1, 0)
+    assert w.value == "ABCか"
+    w._handle_text("蚊")
+
+    assert (w.value, obs.value) == ("ABC蚊", "ABC蚊")
+
+
+def test_a_write_that_replaces_the_composed_text_ends_the_composition() -> None:
+    obs = State("abc")
+    w = _mounted(value=obs)
+    w._handle_ime_composition("か", 1, 0)
+
+    obs.value = "xyz"
+
+    assert w._state_internal.value == TextEditingValue("xyz", w._state_internal.value.selection)
 
 
 def test_typing_is_written_back_to_the_state():

@@ -1336,6 +1336,11 @@ class FocusNode(InteractionNode):
             return p.handle_ime_composition_event(text, start, length)
         return False
 
+    @property
+    def takes_ime_composition(self) -> bool:
+        """Whether this node or one around it takes the input method's updates."""
+        return self._on_ime_composition is not None or (self.parent is not None and self.parent.takes_ime_composition)
+
     def handle_ime_commit_event(self) -> bool:
         """Commit a pending IME composition (the window lost the OS focus)."""
         if self._on_ime_commit:
@@ -1708,10 +1713,12 @@ class InteractionHostMixin:
     def mouse_cursor(self) -> Optional[MouseCursor]:
         """The cursor shown while the pointer rests on this host.
 
-        The one set here, through the ``cursor()`` modifier or this setter,
-        wins over the host's own answer; set ``None`` to hand the choice back
-        to it. The host's own answer follows its role: a disabled host answers
-        the arrow, a host with nothing to say defers to its parent. A write
+        The one set here wins over the host's own answer; set ``None`` to hand
+        the choice back to it. A ``cursor()`` on the host may set it on a
+        wrapper instead, which the window reads as the host's.
+
+        The host's own answer follows its role: a disabled host answers the
+        arrow, a host with nothing to say defers to its parent. A write
         reaches the window at once, so a pointer at rest shows it.
         """
         if self._mouse_cursor_override is not None:
@@ -1724,6 +1731,11 @@ class InteractionHostMixin:
             return
         self._mouse_cursor_override = value
         self._mouse_cursor_changed()
+
+    @property
+    def is_mouse_cursor_set(self) -> bool:
+        """Whether ``mouse_cursor`` was set on this host, rather than answered from its role."""
+        return self._mouse_cursor_override is not None
 
     def _default_mouse_cursor(self) -> Optional[MouseCursor]:
         """The cursor this host's role calls for; ``None`` defers to the parent."""

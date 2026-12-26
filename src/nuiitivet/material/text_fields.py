@@ -400,6 +400,7 @@ class TextField(InteractiveWidget):
             obscure_text=initial_obscure_text,
         )
         self._editable.semantics_label = self.label
+        self._editable.defers_mouse_cursor = True
         if isinstance(obscure_text, StateBase):
             self._observe(obscure_text, self._set_obscure_text)
         _focus_text_on_icon_press(self._editable, self.leading_icon, self.trailing_icon)

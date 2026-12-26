@@ -38,6 +38,7 @@ from nuiitivet.input.codes import (
 )
 
 from .gpu_frame import draw_gpu_frame
+from .ime.keys import ImeKeys
 from .mouse_cursor_macos import macos_mouse_cursor
 from .window_placement import apply_initial_position
 
@@ -578,6 +579,12 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
 
     win._mouse_cursor_sink = _show_mouse_cursor
 
+    ime_keys = ImeKeys(lambda: _appkit_event_time())
+
+    # X11 has no call for it here: there the composition moves on with the focus.
+    if sys.platform in ("darwin", "win32"):
+        win._ime_discard_sink = lambda: _discard_ime_conversation(window)
+
     # The window (and on macOS the NSApplication) now exists: give the App a
     # chance to attach platform integrations that need it (the menu bar's
     # NSMenu bridge).
@@ -1054,6 +1061,14 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
         except Exception:
             exception_once(logger, "pyglet_on_key_press_set_modifier_keys_exc", "Failed to update modifier-key mask")
 
+        if ime_keys.erased_all(key_name, modifier_keys):
+            on_ime_composition("", 0, 0)
+        # Passed on, an Escape that cancels a conversion would close the dialog the
+        # text field is in, and an Enter that confirms one would submit.
+        ime_took_key = ime_keys.takes_press(key_name, modifier_keys)
+        if ime_took_key and key_name == "escape":
+            return True
+
         # Dev-only: the modes own their Ctrl+Shift chords, and every key while
         # one is latched. Checked before the recorder and the escape latch so a
         # mode's own exit key reaches it rather than closing a dialog behind it.
@@ -1063,6 +1078,9 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
         # default ESC behaviour closes the window. Falling out of here without a
         # value would quit the win on the mode's own exit key.
         if _dev_consumed(win, "on_key_press", win, key_name, modifier_keys):
+            return True
+        # Checked after the modes: their inline field tells its confirming Enter itself.
+        if ime_took_key:
             return True
 
         # Dev-only: record semantic keys (shortcuts / navigation) for the
@@ -1112,9 +1130,13 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
         except Exception:
             exception_once(logger, "pyglet_on_key_release_set_modifier_keys_exc", "Failed to update modifier-key mask")
 
+        ime_took_key = ime_keys.takes_release(key_name)
+
         # Dev-only: a latched mode consumed the press, so its release must not
         # reach the focused widget on its own.
         if _dev_consumed(win, "on_key_release", win, key_name, modifier_keys):
+            return True
+        if ime_took_key:
             return True
 
         try:
@@ -1142,6 +1164,7 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
 
     @window.event
     def on_text(text):
+        enter_told = ime_keys.note_text(text)
         if _dev_consumed(win, "on_text", win, text):
             try:
                 win.invalidate()
@@ -1153,6 +1176,9 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
         except Exception:
             exception_once(logger, "pyglet_on_text_dispatch_exc", "Text dispatch raised")
             handled = False
+        if enter_told:
+            # After a commit the field holds back the next Enter as the confirming one, which it never gets.
+            win._commit_ime_composition()
         # Dev-only: record a content-free "typed here" marker. Only the
         # printable/non-control payload counts as typing -- Enter/Tab emit control
         # characters (\r, \t) through on_text on some platforms, which would leave
@@ -1173,6 +1199,7 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
 
     @window.event
     def on_text_motion(motion):
+        ime_keys.note_command()
         motion_code = _normalize_text_motion(motion)
         if motion_code is None:
             return
@@ -1195,6 +1222,7 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
 
     @window.event
     def on_text_motion_select(motion):
+        ime_keys.note_command()
         motion_code = _normalize_text_motion(motion)
         if motion_code is None:
             return
@@ -1218,6 +1246,7 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
     @window.event
     def on_ime_composition(text, start, length):
         if _dev_consumed(win, "on_ime_composition", win, text, start, length):
+            ime_keys.note_composition(text, start, length)
             try:
                 win.invalidate()
             except Exception:
@@ -1229,6 +1258,7 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
             exception_once(logger, "pyglet_on_ime_composition_dispatch_exc", "IME composition dispatch raised")
             handled = False
         if handled:
+            ime_keys.note_composition(text, start, length)
             try:
                 win.invalidate()
             except Exception:
@@ -1350,13 +1380,25 @@ def _install_file_drop_patch() -> None:
         exception_once(logger, "pyglet_install_file_drop_patch_exc", "Failed to install the file drop patch")
 
 
+def _appkit_event_time() -> Optional[float]:
+    """macOS: the timestamp of the event being handled, or ``None`` outside one. Always ``None`` off macOS."""
+    try:
+        if sys.platform == "darwin":
+            from .text_commands_macos import _event_time
+
+            return _event_time()
+    except Exception:
+        exception_once(logger, "pyglet_appkit_event_time_exc", "Failed to read the AppKit event's timestamp")
+    return None
+
+
 def _discard_ime_conversation(window: object) -> None:
     """Drop the OS input method's pending conversation for ``window``.
 
-    Called on OS focus loss, after the model side committed the composition:
-    without this, refocusing the window can resume marked text that the
-    widget already turned into committed text. No-op on platforms without an
-    implementation.
+    Called on OS focus loss, and when the focus leaves a text input with a
+    composition open, after the model side committed it: without this, the
+    input method resumes marked text that the widget already turned into
+    committed text. No-op on platforms without an implementation.
     """
     try:
         import sys

@@ -79,9 +79,6 @@ class _ChoiceText(EditableText):
             disabled=self.state.disabled,
         )
 
-    def _default_mouse_cursor(self) -> Optional[MouseCursor]:
-        return MouseCursor.DEFAULT
-
     def _activate(self) -> None:
         field = self._field()
         if field is not None:

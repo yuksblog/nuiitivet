@@ -248,6 +248,7 @@ class _SearchBarCore(InteractiveWidget):
         )
         # The placeholder is painted here, not by a Text; it names the field.
         self._editable.semantics_label = placeholder
+        self._editable.defers_mouse_cursor = True
         _focus_text_on_icon_press(self._editable, self.leading_icon, self.trailing_icon)
 
         # Tab follows child order: leading icon, then the text, then trailing icon.
@@ -551,6 +552,7 @@ class _SearchPane(Widget):
     ) -> None:
         super().__init__(width=width)
         self._child = child
+        self._wrapped_widget = child
         self._core = core
         self._margin = Animatable(core._dense.margin, motion=SEARCH_BAR_FOCUS_MARGIN)
         self.add_child(child)

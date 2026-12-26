@@ -13,6 +13,8 @@ class ModifierElement:
         """Return ``widget`` changed in place, or a new widget that wraps it.
 
         The element decides which, by the widget it is given.
+        ``Widget.modifier()`` calls it. Called by hand, it leaves a ``cursor()``
+        applied later unable to find the widget inside the wrapper.
         """
         raise NotImplementedError
 
@@ -21,6 +23,15 @@ class ModifierElement:
         modifier = Modifier()
         modifier = modifier.then(self)
         return modifier.then(other)
+
+
+def _apply_element(element: ModifierElement, widget: "Widget") -> "Widget":
+    """Apply ``element``, and link a wrapper it returns to ``widget``."""
+    result = element.apply(widget)
+    # A chain links its own wrappers, one by one.
+    if result is not widget and not isinstance(element, Modifier):
+        result._wrapped_widget = widget
+    return result
 
 
 class Modifier(ModifierElement):
@@ -43,5 +54,5 @@ class Modifier(ModifierElement):
         """Apply all modifier elements to a widget."""
         result = widget
         for element in self._modifiers:
-            result = element.apply(result)
+            result = _apply_element(element, result)
         return result

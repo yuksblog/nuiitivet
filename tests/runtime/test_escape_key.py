@@ -202,6 +202,33 @@ def test_pyglet_runs_the_back_action_on_the_release(realize: Realize, monkeypatc
     assert fired == []
 
 
+def test_pyglet_drops_an_escape_in_a_window_a_modal_child_blocks(
+    realize: Realize, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    backs: list[str] = []
+    fired: list[str] = []
+    nav = Navigator.routes([Text("home"), Text("detail").modifier(_escape_counter(fired))])
+    parent = _mounted(nav)
+    os_window = realize(parent, "linux")
+    modal = Window(content=Text("modal"), parent=parent, modal=True).open()
+
+    def spawn_task(coro: Any, **_: Any) -> None:
+        coro.close()
+        backs.append("back")
+
+    monkeypatch.setattr("nuiitivet.runtime.window.spawn_task", spawn_task)
+
+    assert parent.can_handle_back_event() is True
+    # A falsy return would let pyglet's default close the parent.
+    assert os_window.handlers["on_key_press"](pyglet_key.ESCAPE, 0) is True
+    os_window.handlers["on_key_release"](pyglet_key.ESCAPE, 0)
+
+    assert backs == []
+    assert fired == []
+    assert parent.is_open.value is True
+    assert modal.is_open.value is True
+
+
 # ---------------------------------------------------------------------------
 # The browser runner
 # ---------------------------------------------------------------------------

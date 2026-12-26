@@ -140,7 +140,8 @@ def insert_text(
     nothing is left. The composition ends, and the caret lands after the
     insertion. A caller that must tell an IME's confirming Enter from a submit
     remembers ``value.is_composing`` at this call: on macOS the commit arrives
-    here before that Enter's key press.
+    here before that Enter's key press. *filter* gets the text as it was
+    without the composition, so a commit it refuses takes the composition with it.
     """
     text = normalize_input(text, line_breaks=line_breaks)
     if not text:
@@ -152,7 +153,9 @@ def insert_text(
         selection=TextRange(caret, caret),
         composing=TextRange(-1, -1),
     )
-    return filter(value, new) if filter is not None else new
+    if filter is None:
+        return new
+    return filter(compose_text(value, "", 0, 0) or value, new)
 
 
 def compose_text(value: TextEditingValue, text: str, start: int, length: int) -> Optional[TextEditingValue]:
@@ -188,6 +191,20 @@ def end_composition(value: TextEditingValue) -> Optional[TextEditingValue]:
     if not value.is_composing:
         return None
     return value.copy_with(composing=TextRange(-1, -1))
+
+
+def composition_in(value: TextEditingValue, text: str) -> TextRange:
+    """The composing range *value* has once code replaces its text with *text*.
+
+    It stays where *text* holds the same composition at the same place, up to
+    upper and lower case: without it, the next update would add the composition
+    again. The empty range ``(-1, -1)`` elsewhere.
+    """
+    composing = value.composing
+    kept = value.is_composing and (
+        composing.text_inside(text).casefold() == composing.text_inside(value.text).casefold()
+    )
+    return composing if kept else TextRange(-1, -1)
 
 
 def apply_motion(value: TextEditingValue, motion: int, *, select: bool = False) -> Optional[TextEditingValue]:

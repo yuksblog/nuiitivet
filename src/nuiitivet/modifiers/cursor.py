@@ -33,8 +33,9 @@ def cursor(cursor: MouseCursorLike) -> CursorModifier:
 
     The cursor set here wins over the one the widget's role calls for: a
     button keeps its pointing hand unless this says otherwise, and keeps the
-    one set here while disabled. A descendant with its own answer still
-    wins inside its own bounds.
+    one set here while disabled. The other modifiers on the widget do not
+    change that, before or after this one. A descendant with its own answer
+    still wins inside its own bounds, as a button in a card does.
 
     A State changes the cursor when its value changes, with the pointer
     sitting still.
