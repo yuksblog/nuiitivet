@@ -1245,6 +1245,9 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
             exception_once(logger, "pyglet_on_close_exc", "Window close request raised")
         return True
 
+    # The window was shown before on_show was wired, and an idle loop draws only on request.
+    win.invalidate()
+
 
 def _draw_raster_frame(app: Any, skia: Any) -> bool:
     try:
