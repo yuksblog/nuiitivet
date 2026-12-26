@@ -441,7 +441,7 @@ def test_a_reload_failing_after_the_commit_counts_no_object_only_the_old_tree_he
     result = ReloadResult(changed=["model"], edited=["model"], replaced={"model": [weakref.ref(_Service)]})
     controller._reloader.last = result
 
-    def failing_forward(root: Any, snapshot: Any) -> int:
+    def failing_forward(root: Any, snapshot: Any) -> dict[Any, Any]:
         raise RuntimeError("forward failed")
 
     with contextlib.ExitStack() as stack:
@@ -460,7 +460,7 @@ def test_a_reload_failing_after_the_commit_counts_no_object_only_the_old_tree_he
 def test_a_reload_failing_after_the_commit_does_not_say_the_previous_ui_is_kept() -> None:
     controller = _make_controller(None)
 
-    def failing_forward(root: Any, snapshot: Any) -> int:
+    def failing_forward(root: Any, snapshot: Any) -> dict[Any, Any]:
         raise RuntimeError("forward failed")
 
     with contextlib.ExitStack() as stack:

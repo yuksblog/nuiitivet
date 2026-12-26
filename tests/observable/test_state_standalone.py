@@ -1,3 +1,8 @@
+from __future__ import annotations
+
+import gc
+import weakref
+
 from nuiitivet.observable import State
 
 
@@ -69,3 +74,40 @@ def test_state_descriptor_behavior_still_works():
     # The key is that c1.count is NOT MyComponent.count
     assert c1.count is not MyComponent.count
     assert c1.count is not c2.count
+
+
+class _Order:
+    """An initial value whose life can be watched."""
+
+
+def test_a_state_outside_a_class_body_lets_its_replaced_first_value_go() -> None:
+    first = _Order()
+    alive = weakref.ref(first)
+    state: State[object] = State(first)
+    del first
+
+    state.value = None
+    gc.collect()
+
+    assert alive() is None
+
+
+def test_each_instance_starts_from_the_default_whatever_was_written_since() -> None:
+    class Counter:
+        count = State(3)
+
+    first = Counter()
+    first.count.value = 9
+    Counter.count.value = 7
+
+    assert Counter().count.value == 3
+
+
+def test_a_state_put_on_a_class_after_its_body_starts_from_its_value() -> None:
+    class Counter:
+        pass
+
+    Counter.count = State(3)  # type: ignore[attr-defined]
+    Counter.count.value = 7  # type: ignore[attr-defined]
+
+    assert Counter().count.value == 3  # type: ignore[attr-defined]

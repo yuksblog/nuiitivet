@@ -28,6 +28,7 @@ import logging
 import sys
 import threading
 import traceback
+import weakref
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Optional, Sequence, Union, cast
 
@@ -42,6 +43,7 @@ from .overlay_snapshot import end_overlay_carry, restore_overlay, snapshot_overl
 from .comments import Comments
 from .patcher import DeferredEdits, LivingObjects, count_instances
 from .reloader import Reloader, ReloadResult
+from .restart import HandlerWrites
 from .slow_calls import SlowCallReporter
 from .startup_calls import StartupCalls, Watch
 from .snapshot import forward_old_states, restore_states, restoring_at_mount, snapshot_states
@@ -71,6 +73,7 @@ class HotReloadController:
         slow_calls: Optional[SlowCallReporter] = None,
         entry: Optional[Callable[[], object]] = None,
         startup_calls: Optional[StartupCalls] = None,
+        writes: Optional[HandlerWrites] = None,
     ) -> None:
         self._app = app
         self._project_root = project_root.resolve()
@@ -94,6 +97,8 @@ class HotReloadController:
         self._entry = entry
         # The app's functions that ran at the start, for an edit to one the rebuild does not call.
         self._startup_calls = startup_calls
+        # What running handlers wrote; a reload moves it to the new tree's States.
+        self._writes = HandlerWrites() if writes is None else writes
         # Watches what ran only at the start and the save in progress rewrote.
         self._watch: Optional[Watch] = None
         self._reloader = Reloader(self._project_root)
@@ -150,6 +155,7 @@ class HotReloadController:
         app = self._app
         self._note_comment_widgets()
         snapshot = snapshot_states(app.root)
+        records = self._writes.pickle_values(snapshot, self._project_root)
         # Capture the declarative navigation stack before the rebuild replaces
         # the App's navigator with a fresh one at its initial route.
         nav_snapshot = snapshot_navigation(app)
@@ -188,7 +194,7 @@ class HotReloadController:
                     restored_routes = restore_navigation(app, nav_snapshot)
                 # For the widgets the mount could not place.
                 restored = restore_states(app.root, snapshot, written)
-                forward_old_states(app.root, snapshot)
+                self._writes.carry(snapshot, records, forward_old_states(app.root, snapshot))
             finally:
                 end_overlay_carry(app, overlay_snapshot)
         except Exception:
@@ -268,10 +274,7 @@ class HotReloadController:
         A tree owns its widgets, so an old widget is the old tree's and not what the save left behind.
         """
         classes = [
-            ref
-            for name in modules
-            for ref in result.replaced.get(name, ())
-            if (cls := ref()) is not None and not issubclass(cls, Widget)
+            ref for name in modules for ref in result.replaced.get(name, ()) if _is_living_non_widget_class(ref)
         ]
         result.replaced.clear()
         counts = count_instances(classes)
@@ -362,6 +365,7 @@ class HotReloadController:
             if window is self._app:
                 continue
             snapshot = snapshot_states(window.root)
+            records = self._writes.pickle_values(snapshot, self._project_root)
             committed = False
             try:
                 content = window._rebuild_content_root()
@@ -369,7 +373,7 @@ class HotReloadController:
                 with restoring_at_mount(content.widget, snapshot) as written:
                     window._commit_content_root(content)
                 restore_states(window.root, snapshot, written)
-                forward_old_states(window.root, snapshot)
+                self._writes.carry(snapshot, records, forward_old_states(window.root, snapshot))
             except Exception:
                 tb = traceback.format_exc()
                 if self._journal is not None:
@@ -442,6 +446,12 @@ def _deferred_message(deferred: dict[str, Union[str, int]]) -> str:
     if made:
         parts.append(f"Ran with the old code for objects still alive: {', '.join(made)}.")
     return " ".join(parts) + " Restart the app to run the edit there."
+
+
+def _is_living_non_widget_class(ref: "weakref.ref[type]") -> bool:
+    # Apart from the caller: a local there would hold the class, and the objects it holds, through the count.
+    cls = ref()
+    return cls is not None and not issubclass(cls, Widget)
 
 
 def _living_objects(classes: list[type]) -> list[LivingObjects]:

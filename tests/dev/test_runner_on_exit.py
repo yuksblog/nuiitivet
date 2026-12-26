@@ -134,3 +134,17 @@ def test_a_hot_reload_does_not_run_on_exit(
     lines = _run_driven(tmp_path, monkeypatch, _reload_then_exit)
 
     assert lines == ["after run()", "reloaded, width 60", "on_exit"]
+
+
+def test_the_reload_and_the_snapshot_share_the_record_of_the_running_handlers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, isolated_runner: None
+) -> None:
+    shared: List[bool] = []
+
+    def _compare_then_exit(restarter: Restarter, app: Any, controller: HotReloadController) -> None:
+        shared.append(controller._writes is restarter._writes)
+        app.exit()
+
+    _run_driven(tmp_path, monkeypatch, _compare_then_exit)
+
+    assert shared == [True]

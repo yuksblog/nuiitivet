@@ -65,6 +65,6 @@ flowchart LR
 - The reload calls `record_edit` of `dev/source.py` for each module it
   gives a new text, before it changes any code of that module.
 - When the reload counts the objects of the old classes, no module of
-  `dev/` holds an object of the old tree.
+  `dev/` holds one of them.
 - In a start that restores, `dev/__main__.py` starts the bridge only after
   the restore has finished.

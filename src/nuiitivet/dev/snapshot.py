@@ -240,7 +240,8 @@ def restore_states(
 
 
 # Per class: each State it declares in its body, its bases' included, as (name, the attribute that keeps it).
-_declared: dict[type, tuple[tuple[str, str], ...]] = {}
+# Weak: a class a save replaced would keep the objects it holds, which the reload counts.
+_declared: "weakref.WeakKeyDictionary[type, tuple[tuple[str, str], ...]]" = weakref.WeakKeyDictionary()
 
 
 def _create_declared_states(holder: Any, path: Path, snapshot: dict[Path, Any]) -> None:
@@ -445,8 +446,9 @@ class _ForwardingState(_StateValue[Any]):
         return self._forward_to._attach(cb)
 
 
-# Per class of an old State: its forwarding subclass.
-_forwarding: dict[type, type] = {}
+# The attribute of an old State's class that keeps its forwarding subclass.
+# On the class, not in a dict here: a class a save replaced would keep the objects it holds, which the reload counts.
+_FORWARDING = "_forwarding_class"
 
 
 def _relay_to_old_subscribers(old: _StateValue[Any], new: _StateValue[Any]) -> Optional[Disposable]:
@@ -470,10 +472,11 @@ def _forward(old: _StateValue[Any], new: _StateValue[Any]) -> None:
     if isinstance(old, _ForwardingState):
         _stop_forwarding(old)
     cls = type(old)
-    forwarding = _forwarding.get(cls)
+    # Not getattr: a subclass would find its base's.
+    forwarding = vars(cls).get(_FORWARDING)
     if forwarding is None:
         forwarding = type(cls.__name__, (_ForwardingState, cls), {"__module__": cls.__module__, "_unforwarded": cls})
-        _forwarding[cls] = forwarding
+        setattr(cls, _FORWARDING, forwarding)
     # Set ahead of the swap: a worker thread may read the State between the two.
     old.__dict__["_forward_to"] = new
     old.__dict__["_relay"] = _relay_to_old_subscribers(old, new)
@@ -491,7 +494,7 @@ def _stop_forwarding(state: _ForwardingState) -> None:
     state.__dict__.pop("_relay", None)
 
 
-def forward_old_states(root: Any, snapshot: StateSnapshot) -> int:
+def forward_old_states(root: Any, snapshot: StateSnapshot) -> dict[Path, MutableStateBase]:
     """Make each State ``snapshot`` was read from forward to the State at its path in ``root``'s tree.
 
     After the call, a read of an old State returns the new State's value, and a
@@ -505,22 +508,20 @@ def forward_old_states(root: Any, snapshot: StateSnapshot) -> int:
         snapshot: The mapping from :func:`snapshot_states`.
 
     Returns:
-        The number of old States that forward.
+        The State at each path of ``root``'s tree.
     """
     old_states = snapshot.states
     if not old_states:
-        return 0
+        return {}
     new_states: dict[Path, MutableStateBase] = {}
     for path, widget in _walk(root):
         for holder_path, holder in [*_view_models(path, widget), (path, widget)]:
             for attr, state in _states(holder):
                 new_states.setdefault(holder_path + (attr,), state)
     still_held = {id(state) for state in new_states.values()}
-    count = 0
     for path, old in old_states.items():
         new = new_states.get(path)
         if not isinstance(old, _StateValue) or not isinstance(new, _StateValue) or id(old) in still_held:
             continue
         _forward(old, new)
-        count += 1
-    return count
+    return new_states
