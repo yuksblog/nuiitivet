@@ -9,8 +9,14 @@ IMM32 on any platform. A live IME needs a manual pass on Windows.
 
 from __future__ import annotations
 
+import ctypes
+import gc
+import importlib.util
+import sys
 from types import SimpleNamespace
 from typing import Any, Optional
+from unittest.mock import Mock
+import weakref
 
 import pytest
 
@@ -92,6 +98,49 @@ def _win(*, focused: bool, pixel_ratio: float = 1.0) -> Any:
 
 def _send(imm: _FakeImm, window: Any, win: Any, msg: int, lparam: int = 0) -> tuple[bool, int]:
     return process_message(imm, HWND, window, win, msg, lparam)
+
+
+@pytest.fixture
+def win32_hook(monkeypatch: pytest.MonkeyPatch) -> Any:
+    """Load the hook over fake Win32 DLLs so the lifetime checks run on Linux too."""
+    dll = Mock()
+    dll.user32.GetWindowLongPtrW.return_value = dll.user32.GetWindowLongW.return_value = 17
+    dll.user32.CallWindowProcW.return_value = 42
+    with monkeypatch.context() as patch:
+        patch.setattr(sys, "platform", "win32")
+        patch.setattr(ctypes, "windll", dll, raising=False)
+        patch.setattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE, raising=False)
+        spec = importlib.util.find_spec(ime_windows.__name__)
+        assert spec is not None and spec.loader is not None
+        hook = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hook)
+    return hook
+
+
+def test_the_hook_holds_neither_window_alive(win32_hook: Any) -> None:
+    window = Mock(_hwnd=HWND)
+    win = Mock()
+    backend, model = weakref.ref(window), weakref.ref(win)
+    win32_hook.install_patch(window, win)
+    win32_hook._wnd_proc_hook(HWND, WM_IME_SETCONTEXT, 1, ISC_SHOWUICOMPOSITIONWINDOW)
+    win32_hook.CallWindowProc.assert_called_once_with(17, HWND, WM_IME_SETCONTEXT, 1, 0)
+
+    del window, win
+    gc.collect()
+
+    assert backend() is None and model() is None
+
+
+def test_the_hook_forwards_the_last_message_and_forgets_the_handle(win32_hook: Any) -> None:
+    window = Mock(_hwnd=HWND)
+    win = Mock()
+    win32_hook.install_patch(window, win)
+
+    assert win32_hook._wnd_proc_hook(HWND, 0x0082, 0, 0) == 42  # WM_NCDESTROY
+    win32_hook.CallWindowProc.assert_called_once_with(17, HWND, 0x0082, 0, 0)
+    assert HWND not in win32_hook._original_wndprocs
+    assert HWND not in win32_hook._hwnd_to_window
+    assert HWND not in win32_hook._hwnd_to_win
 
 
 def test_the_os_is_told_not_to_show_its_composition_box() -> None:
