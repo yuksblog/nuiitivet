@@ -79,8 +79,8 @@ flowchart LR
 - Outside `App` and `Window`, only `backends/pyglet/runner.py` and
   `backends/web/runner.py` write `App._event_loop`,
   `App._realize_window_hook`, `Window._window`, `Window._event_loop`,
-  `Window._mouse_cursor_sink`, `Window._ui_scale_sink` and
-  `Window._title_sink`.
+  `Window._mouse_cursor_sink`, `Window._ime_discard_sink`,
+  `Window._ui_scale_sink` and `Window._title_sink`.
 - A runner hands the OS close button to `Window._handle_close_request`,
   never to `Window.close`.
 - A desktop runner calls `App._run_on_exit()` once its loop has ended,

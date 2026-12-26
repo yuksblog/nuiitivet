@@ -73,6 +73,7 @@ def fake_realize(monkeypatch: pytest.MonkeyPatch) -> Realize:
     monkeypatch.setattr(runner, "_install_file_drop_patch", lambda: None)
     monkeypatch.setattr(runner, "_install_first_mouse_patch", lambda window, win: None)
     monkeypatch.setattr(runner, "_install_accessibility", lambda window, win: None)
+    monkeypatch.setattr(runner, "_appkit_event_time", lambda: None)
     monkeypatch.setattr(runner, "_discard_ime_conversation", lambda window: None)
 
     def _realize(win: Window, platform: str) -> FakePygletWindow:

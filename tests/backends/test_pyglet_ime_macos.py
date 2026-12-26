@@ -3,6 +3,9 @@
 On Apple silicon, AppKit's caret query returns its rect in registers. A
 ctypes callback cannot fill them: one that writes through a hidden result
 pointer overwrote the text view, and the next key crashed the process.
+
+The conversion tests send a real text view what was recorded from the Japanese
+input method, and read the field after it.
 """
 
 from __future__ import annotations
@@ -13,9 +16,19 @@ import subprocess
 import sys
 import textwrap
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Callable
 
 import pytest
+from pyglet.window import key as pyglet_key
+
+from nuiitivet.backends.pyglet import runner
+from nuiitivet.layout.column import Column
+from nuiitivet.runtime.app import App
+from nuiitivet.runtime.window import Window
+from nuiitivet.widgets.editable_text import EditableText
+from nuiitivet.widgets.interaction import FocusNode
+from nuiitivet.widgets.text_editing import TextRange
+from tests.helpers.fake_pyglet import fake_realize
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="macOS IME hook")
 
@@ -111,3 +124,171 @@ def test_the_text_view_survives_appkits_caret_query() -> None:
     assert result.returncode == 0, result.stderr
     assert "alive True" in result.stdout
     assert "Failed to install IME patch" not in result.stderr
+
+
+# --- conversions, as the Japanese input method sends them -----------------------
+
+
+class _Conversion:
+    """Two fields in a window whose events come from a real text view, through the hook."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from pyglet.libs.darwin.cocoapy import ObjCClass
+
+        from nuiitivet.backends.pyglet.ime import macos as ime_macos
+
+        self.changes: list[str] = []
+        self.submits: list[str] = []
+        self.field = EditableText("abc", on_change=self.changes.append, on_submit=self.submits.append)
+        self.other = EditableText("")
+        self.win = Window(content=Column([self.field, self.other]), width=300, height=200)
+        App(self.win)
+        self.win.app._build_windows()
+        self.win.root.mount(self.win)
+
+        self._time = 0.0
+        self._hook: Any = ime_macos
+        self.handlers = fake_realize(monkeypatch)(self.win, "darwin").handlers
+        monkeypatch.setattr(runner, "_appkit_event_time", lambda: self._time)
+
+        self._os_window = SimpleNamespace(
+            register_event_type=lambda name: None, dispatch_event=lambda name, *args: self.handlers[name](*args)
+        )
+        self.view: Any = ObjCClass("PygletTextView").alloc().initWithCocoaWindow_(self._os_window)
+        monkeypatch.setattr(ime_macos, "_find_text_view", lambda window: self.view)
+        monkeypatch.setattr(runner, "_discard_ime_conversation", ime_macos.discard_conversation)
+        ime_macos.install_patch(self._os_window, self.win)
+        self.focus(self.field)
+
+    def focus(self, field: EditableText) -> None:
+        node = field.get_node(FocusNode)
+        assert isinstance(node, FocusNode)
+        node.request_focus()
+
+    def select(self, start: int, end: int) -> None:
+        self.field._update_value(self.field._state_internal.value.copy_with(selection=TextRange(start, end)))
+
+    def mark(self, text: str, start: int, length: int) -> None:
+        from pyglet.libs.darwin.cocoapy import CFSTR, send_message
+
+        ns_range = self._hook.NSRange
+        no_result: Any = None
+        send_message(
+            self.view,
+            "setMarkedText:selectedRange:replacementRange:",
+            CFSTR(text),
+            ns_range(start, length),
+            ns_range(2**63 - 1, 0),
+            restype=no_result,
+            argtypes=[ctypes.c_void_p, ns_range, ns_range],
+        )
+
+    def insert(self, text: str) -> None:
+        from pyglet.libs.darwin.cocoapy import CFSTR
+
+        self.view.insertText_(CFSTR(text))
+
+    def key(self, symbol: int, *before: Callable[[], None]) -> None:
+        """Press and release a key: ``before`` is what the input method does with it first, in its event."""
+        self._time += 1.0
+        for act in before:
+            act()
+        self.handlers["on_key_press"](symbol, 0)
+        self._time += 1.0
+        self.handlers["on_key_release"](symbol, 0)
+
+    def compose(self, text: str) -> None:
+        self.key(pyglet_key.K, lambda: self.mark(text, len(text), 0))
+
+    def convert(self) -> None:
+        """かんじ, then Space."""
+        self.compose("かんじ")
+        self.key(pyglet_key.SPACE, lambda: self.mark("感じ", 0, 2))
+
+    def cancel(self) -> None:
+        self.key(pyglet_key.ESCAPE, lambda: self.mark(" ", 0, 1))
+
+    def confirm(self, text: str) -> None:
+        self.key(pyglet_key.RETURN, lambda: self.insert(text))
+
+    def backspace(self) -> None:
+        """One the input method lets through."""
+        self.key(pyglet_key.BACKSPACE, lambda: self.view.deleteBackward_(None))
+
+    def state(self) -> tuple[str, TextRange, bool]:
+        value = self.field._state_internal.value
+        return value.text, value.selection, value.is_composing
+
+
+@pytest.fixture
+def conversion(monkeypatch: pytest.MonkeyPatch) -> _Conversion:
+    made = _Conversion(monkeypatch)
+    made.select(1, 1)
+    return made
+
+
+def test_a_cancelled_conversion_leaves_the_text_and_the_caret(conversion: _Conversion) -> None:
+    """The input method puts a marked half-width space in its place."""
+    conversion.convert()
+    conversion.key(pyglet_key.ESCAPE, lambda: conversion.mark("かんじ", 3, 0))
+    conversion.cancel()
+    assert conversion.state() == ("abc", TextRange(1, 1), False)
+    assert conversion.changes == []
+
+    conversion.backspace()
+    assert conversion.state() == ("bc", TextRange(0, 0), False)
+
+
+def test_a_confirmed_conversion_is_announced_once_and_does_not_submit(conversion: _Conversion) -> None:
+    conversion.convert()
+    conversion.confirm("感じ")
+    assert conversion.state() == ("a感じbc", TextRange(3, 3), False)
+    assert conversion.changes == ["a感じbc"]
+    assert conversion.submits == []
+
+    conversion.backspace()
+    assert conversion.state() == ("a感bc", TextRange(2, 2), False)
+
+    conversion.key(pyglet_key.RETURN, lambda: conversion.insert("\r"))
+    assert conversion.submits == ["a感bc"]
+
+
+@pytest.mark.parametrize("leave", ["window", "field"])
+def test_leaving_an_open_conversion_keeps_its_text_once(conversion: _Conversion, leave: str) -> None:
+    conversion.compose("か")
+    if leave == "window":
+        conversion.win._os_active = True
+        conversion.handlers["on_deactivate"]()
+    else:
+        conversion.focus(conversion.other)
+
+    assert conversion.state() == ("aかbc", TextRange(2, 2), False)
+    assert conversion.changes == ["aかbc"]
+    assert conversion.other.value == ""
+
+
+def test_a_half_width_space_chosen_as_a_candidate_is_inserted(conversion: _Conversion) -> None:
+    conversion.compose("すぺーす")
+    conversion.key(pyglet_key.SPACE, lambda: conversion.mark(" ", 0, 1))
+    conversion.confirm(" ")
+
+    assert conversion.state() == ("a bc", TextRange(2, 2), False)
+    assert conversion.submits == []
+
+
+def test_text_typed_with_no_conversion_reaches_the_field(conversion: _Conversion) -> None:
+    conversion.key(pyglet_key.X, lambda: conversion.insert("x"))
+    conversion.key(pyglet_key.SPACE, lambda: conversion.insert(" "))
+    conversion.key(pyglet_key.SPACE, lambda: conversion.insert("\u3000"))
+
+    assert conversion.state() == ("ax \u3000bc", TextRange(4, 4), False)
+
+
+def test_two_windows_compose_apart(conversion: _Conversion, monkeypatch: pytest.MonkeyPatch) -> None:
+    second = _Conversion(monkeypatch)
+    conversion.compose("か")
+    second.compose("き")
+    second.cancel()
+
+    assert conversion.state()[0] == "aかbc"
+    assert second.state()[0] == "abc"

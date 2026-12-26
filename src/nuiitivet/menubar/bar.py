@@ -119,10 +119,10 @@ class MenuBarWidget(ComposableWidget):
             background_color=self._palette.bar_background,
         )
         # The overlay never sees a click on the bar, so the bar closes the menu itself.
-        bar = ClickableModifier(self.close_menu, any_button=True).apply(bar)
+        bar = bar.modifier(ClickableModifier(self.close_menu, any_button=True))
 
         for binding in self._collect_bindings(self._items):
-            bar = KeyShortcutModifier(binding).apply(bar)
+            bar = bar.modifier(KeyShortcutModifier(binding))
         return bar
 
     def _collect_bindings(

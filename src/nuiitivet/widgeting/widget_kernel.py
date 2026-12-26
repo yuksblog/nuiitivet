@@ -67,6 +67,10 @@ class WidgetKernel:
     _app_scope: Any = None
     # Set by ``attach_semantics``; ``None`` while the widget says nothing.
     _semantics_node: Optional["SemanticsNode"] = None
+    # The widget a modifier put this wrapper around; ``None`` on every other
+    # widget but one that is only the box of its child, as a search bar's pane.
+    # A ``cursor()`` on the wrapper finds the control it is for through it.
+    _wrapped_widget: Optional["WidgetKernel"] = None
     # Owned by ``LifecycleHostMixin``: true from an unmount to the next mount.
     _unmounted: bool = False
 

@@ -36,6 +36,7 @@ from nuiitivet.widgets.text_editing import (
     apply_motion,
     apply_shortcut,
     compose_text,
+    composition_in,
     end_composition,
     insert_text,
 )
@@ -86,6 +87,9 @@ class EditableText(InteractionHostMixin, Widget):
     # caret source. A subclass that takes no text input, as a dropdown's field
     # does, has no insertion point to show or to hand the IME.
     _DRAWS_CARET = True
+
+    # Set by a field that draws itself around this text: the field answers for the whole of it.
+    defers_mouse_cursor: bool = False
 
     def __init__(
         self,
@@ -189,8 +193,8 @@ class EditableText(InteractionHostMixin, Widget):
         self._drafting = False
         self._internal_sub: Optional[Disposable] = None
         # Tracks whether the most recent input event committed an IME
-        # composition. On macOS the commit arrives as ``on_text`` *before* the
-        # Enter key's ``on_key_press`` (the composition is already cleared by
+        # composition. A commit can arrive as text *before* the Enter key's
+        # press (the composition is already cleared by
         # the time ``_handle_key`` sees the Enter), so ``is_composing`` alone
         # cannot tell the confirming Enter apart from a genuine submit. This
         # flag mirrors the browser's ``KeyboardEvent.isComposing`` signal: it
@@ -289,7 +293,9 @@ class EditableText(InteractionHostMixin, Widget):
         return SemanticsNode(self._semantics)
 
     def _default_mouse_cursor(self) -> Optional[MouseCursor]:
-        """The I-beam while enabled; the arrow while disabled."""
+        """The I-beam while enabled; the arrow while disabled; nothing where the field around it answers."""
+        if self.defers_mouse_cursor:
+            return None
         return MouseCursor.DEFAULT if self.state.disabled else MouseCursor.TEXT
 
     def _semantics(self) -> Optional[Semantics]:
@@ -423,6 +429,7 @@ class EditableText(InteractionHostMixin, Widget):
                 _clamp_index(current.selection.start, len(new_text)),
                 _clamp_index(current.selection.end, len(new_text)),
             ),
+            composing=composition_in(current, new_text),
         )
         self._state_internal.value = new_val
         self._announced_text = new_text
@@ -502,7 +509,8 @@ class EditableText(InteractionHostMixin, Widget):
 
         # Assigned by code, not typed: no input filter, since a filter governs
         # what is typeable rather than what the owner may store.
-        new_val = TextEditingValue(text=new_text, selection=TextRange(len(new_text), len(new_text)))
+        caret = TextRange(len(new_text), len(new_text))
+        new_val = TextEditingValue(text=new_text, selection=caret, composing=composition_in(current, new_text))
         self._update_value(new_val, user_edit=False)
 
     def _update_value(self, new_value: TextEditingValue, *, user_edit: bool = True) -> None:
@@ -697,13 +705,27 @@ class EditableText(InteractionHostMixin, Widget):
     def _handle_press(self, event: PointerEvent) -> None:
         # Not ``focus()``: it would re-announce the press as keyboard focus and show the ring.
         self.request_focus_from_pointer()
+        self._drag_anchor = None
+        if not self._pointer_may_move_caret():
+            return
 
         index = self._index_at_event(event)
         self._drag_anchor = index
 
         current = self._state_internal.value
         if current.selection.start != index or current.selection.end != index:
-            self._update_value(current.copy_with(selection=TextRange(index, index), composing=TextRange(-1, -1)))
+            self._update_value(current.copy_with(selection=TextRange(index, index)))
+
+    def _pointer_may_move_caret(self) -> bool:
+        """End an open IME composition where it stands, so that the pointer can move the caret.
+
+        ``False`` where the OS side cannot be dropped: the input method goes on
+        and sends its whole text again, so the caret stays with it.
+        """
+        window = find_window(self)
+        if window is not None and self._state_internal.value.is_composing:
+            window._end_ime_composition(None)
+        return not self._state_internal.value.is_composing
 
     def _handle_drag_start(self, event: PointerEvent) -> None:
         # Selection anchor is set on press; the fallback below covers the
@@ -714,14 +736,14 @@ class EditableText(InteractionHostMixin, Widget):
             self._drag_anchor = self._index_at_event(event)
 
     def _handle_drag_update(self, event: PointerEvent, dx: float, dy: float) -> None:
-        if self._drag_anchor is None:
+        if self._drag_anchor is None or not self._pointer_may_move_caret():
             return
         index = self._index_at_event(event)
         anchor = self._drag_anchor
         current = self._state_internal.value
         new_selection = TextRange(anchor, index)
         if new_selection != current.selection:
-            self._update_value(current.copy_with(selection=new_selection, composing=TextRange(-1, -1)))
+            self._update_value(current.copy_with(selection=new_selection))
 
     def _handle_drag_end(self, event: PointerEvent) -> None:
         self._drag_anchor = None

@@ -2,13 +2,24 @@
 
 from __future__ import annotations
 
+from typing import Callable
+
+import pytest
+
 import nuiitivet as nv
 from nuiitivet.input.cursor import MouseCursor
+from nuiitivet.layout.container import Container
 from nuiitivet.material.buttons import Button, IconButton
+from nuiitivet.material.dropdown_field import DropdownField, DropdownOption
+from nuiitivet.material.search import SearchBar
+from nuiitivet.material.selection_controls import Checkbox
 from nuiitivet.material.text_fields import TextField
 from nuiitivet.modifiers.cursor import CursorModifier, cursor
 from nuiitivet.observable.value import State
 from nuiitivet.rendering.sizing import Sizing
+from nuiitivet.runtime.app_events import resolve_mouse_cursor
+from nuiitivet.testing import AppHarness
+from nuiitivet.widgeting.widget import ComposableWidget, Widget
 from nuiitivet.widgets.box import Box
 from nuiitivet.widgets.clickable import Clickable
 from nuiitivet.widgets.editable_text import EditableText
@@ -186,3 +197,91 @@ def test_a_later_cursor_replaces_a_state_before_and_after_mount() -> None:
     second.value = MouseCursor.TEXT
     assert wrapped.mouse_cursor is MouseCursor.DEFAULT
     wrapped.unmount()
+
+
+# --- cursor() on a control ------------------------------------------------------
+
+
+def _save(disabled: bool = False) -> Button:
+    return Button("Save", on_click=lambda: None, disabled=disabled)
+
+
+class _SaveButton(ComposableWidget):
+    """An app's own component, which is a button."""
+
+    def build(self) -> Widget:
+        return _save()
+
+
+def _shown_at(app: AppHarness, widget: Widget, fraction: float = 0.5) -> MouseCursor:
+    """The cursor over the point ``fraction`` of the way across ``widget``, at half its height."""
+    rect = widget.global_visual_rect
+    assert rect is not None
+    x, y, width, height = rect
+    return resolve_mouse_cursor(app.window.root.hit_test(int(x + width * fraction), int(y + height / 2)))
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        pytest.param(_save, id="button"),
+        pytest.param(lambda: _save(disabled=True), id="disabled-button"),
+        pytest.param(lambda: Checkbox(checked=False), id="checkbox"),
+        pytest.param(lambda: TextField(label="Name", width=200), id="text-field"),
+        pytest.param(lambda: DropdownField([DropdownOption("A", 1)], value=1), id="dropdown"),
+        pytest.param(lambda: SearchBar(width=300), id="search-bar"),
+        pytest.param(_SaveButton, id="component"),
+        pytest.param(lambda: _save().modifier(nv.background("#FF0000")), id="after-background"),
+        pytest.param(lambda: _save().modifier(nv.tooltip(Text("Saves"))), id="after-tooltip"),
+        pytest.param(lambda: _save().modifier(nv.visible(True) | nv.opacity(0.5)), id="after-visible"),
+    ],
+)
+def test_a_cursor_on_a_control_replaces_its_own(build: Callable[[], Widget]) -> None:
+    control = build().modifier(cursor(MouseCursor.NOT_ALLOWED))
+    with AppHarness(control, size=(400, 200)) as app:
+        assert _shown_at(app, control) is MouseCursor.NOT_ALLOWED
+
+
+def test_a_modifier_after_the_cursor_keeps_it() -> None:
+    control = _save().modifier(cursor(MouseCursor.NOT_ALLOWED) | nv.background("#FF0000") | nv.opacity(0.5))
+    with AppHarness(control, size=(400, 200)) as app:
+        assert _shown_at(app, control) is MouseCursor.NOT_ALLOWED
+
+
+def test_a_state_on_a_control_changes_the_cursor_shown() -> None:
+    shape = State(MouseCursor.NOT_ALLOWED)
+    control = _save().modifier(cursor(shape))
+    with AppHarness(control, size=(400, 200)) as app:
+        assert _shown_at(app, control) is MouseCursor.NOT_ALLOWED
+        shape.value = MouseCursor.CROSSHAIR
+        assert _shown_at(app, control) is MouseCursor.CROSSHAIR
+
+
+def test_a_button_in_a_container_keeps_its_own() -> None:
+    button = _save()
+    card = Container(button, padding=40).modifier(nv.background("#FF0000") | cursor(MouseCursor.NOT_ALLOWED))
+    with AppHarness(card, size=(400, 200)) as app:
+        assert _shown_at(app, button) is MouseCursor.POINTER
+        assert _shown_at(app, card, 0.02) is MouseCursor.NOT_ALLOWED
+
+
+def test_a_tappable_icon_keeps_its_own_in_a_field_with_a_cursor() -> None:
+    field = TextField(label="Name", width=200, trailing_icon="close", on_tap_trailing_icon=lambda: None)
+    control = field.modifier(cursor(MouseCursor.NOT_ALLOWED))
+    assert field.trailing_icon is not None
+    with AppHarness(control, size=(400, 200)) as app:
+        assert _shown_at(app, field.trailing_icon) is MouseCursor.POINTER
+        assert _shown_at(app, control) is MouseCursor.NOT_ALLOWED
+
+
+def test_the_inner_of_two_cursors_wins() -> None:
+    inner = cursor(MouseCursor.CROSSHAIR) | nv.background("#FF0000")
+    control = _save().modifier(inner).modifier(cursor(MouseCursor.NOT_ALLOWED))
+    with AppHarness(control, size=(400, 200)) as app:
+        assert _shown_at(app, control) is MouseCursor.CROSSHAIR
+
+
+def test_text_fields_without_a_cursor_show_the_i_beam_over_their_text() -> None:
+    field = TextField(label="Name", width=200)
+    with AppHarness(field, size=(400, 200)) as app:
+        assert _shown_at(app, field) is MouseCursor.TEXT

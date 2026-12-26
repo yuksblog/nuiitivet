@@ -309,27 +309,54 @@ class Window:
             self._commit_ime_composition()
         self._menubar_controller.os_focus_changed(active)
 
-    def _commit_ime_composition(self) -> None:
-        """Commit a pending IME composition on the focused node, if any.
+    def _commit_ime_composition(self) -> bool:
+        """Commit a pending IME composition on the focused node. Returns whether there was one.
 
         The provisional text of a half-converted composition is kept as
         committed text — matching what native fields do when their window
-        loses focus — rather than dropped.
+        loses focus — rather than dropped. A widget that has left the tree
+        writes nothing: the app may have cleared its State since.
         """
         node = self._focused_node
-        if node is None:
-            return
+        if node is None or self._has_left_the_tree(node):
+            return False
         handler = getattr(node, "handle_ime_commit_event", None)
         if handler is None:
-            return
+            return False
         try:
-            handler()
+            return bool(handler())
         except Exception:
             exception_once(
                 logger,
                 "app_focused_node_ime_commit_exc",
                 "Focused node IME commit raised",
             )
+            return False
+
+    def _end_ime_composition(self, successor: Optional[FocusNode]) -> None:
+        """End the focused node's composition, here and at the OS, before the focus moves to ``successor``.
+
+        A text input also calls it, with ``None``, before the pointer moves its caret.
+
+        Where the OS side cannot be dropped, the input method goes on: in a
+        ``successor`` that takes its text, which the text then goes to, else in
+        this node once it is focused again.
+        """
+        node = self._focused_node
+        if node is None:
+            return
+        gone = self._has_left_the_tree(node)
+        sink = self._ime_discard_sink
+        if sink is None:
+            if not gone and successor is not None and successor.takes_ime_composition:
+                self._dispatch_ime_composition("", 0, 0)
+        elif self._commit_ime_composition() or gone:
+            sink()
+
+    @staticmethod
+    def _has_left_the_tree(node: FocusNode) -> bool:
+        owner = node.owner
+        return isinstance(owner, Widget) and owner._unmounted
 
     @staticmethod
     def _resolve_window_sizing(spec: WindowSizingLike, *, preferred: int, fallback: int) -> int:
@@ -728,6 +755,8 @@ class Window:
         # Installed by the backend once the OS window exists; it shows the
         # shape it is handed. ``None`` while there is no OS window.
         self._mouse_cursor_sink: Optional[Callable[[MouseCursor], None]] = None
+        # Drops the OS side of an IME composition. ``None`` where that cannot be done.
+        self._ime_discard_sink: Optional[Callable[[], None]] = None
         # Installed by the backend once the OS window exists; it re-reads the
         # UI scale. ``None`` while there is no OS window.
         self._ui_scale_sink: Optional[Callable[[], None]] = None
@@ -1879,7 +1908,13 @@ class Window:
         A keyboard focus scrolls the widget on screen after the next layout,
         also when the node is already focused. A pointer focus does not scroll.
         A request for the node already focused tells it the new source.
+        On macOS and Windows, a text input the focus leaves keeps the text of
+        its open IME composition. On Linux and in the browser, the composition
+        moves on to the text input that takes the focus.
         """
+        # First: the commit runs the app's on_change, which may focus a node itself.
+        if self._focused_node is not node:
+            self._end_ime_composition(node)
         self._focus_handoff = None
         # A pointer focus leaves the content where it is: the clicked widget is under the cursor.
         keyboard = source is FocusSource.KEYBOARD

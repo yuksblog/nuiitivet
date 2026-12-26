@@ -10,7 +10,7 @@ from ..rendering.sizing import Sizing, SizingLike
 from nuiitivet.common.logging_once import exception_once
 from nuiitivet.input.pointer import PointerEvent
 from nuiitivet.observable.protocols import ReadOnlyStateProtocol, StateBase
-from .modifier import Modifier, ModifierElement
+from .modifier import Modifier, ModifierElement, _apply_element
 from .widget_binding import BindingHostMixin
 from .widget_builder import BuilderHostMixin
 from .widget_children import ChildContainerMixin
@@ -176,7 +176,7 @@ class Widget(
         Returns:
             The wrapped widget (e.g. ModifierBox) or the widget itself if modified in-place.
         """
-        return modifier.apply(self)
+        return _apply_element(modifier, self)
 
     # --- Dependency invalidation ------------------------------------------
     def _invalidate_layout_cache(self) -> None:

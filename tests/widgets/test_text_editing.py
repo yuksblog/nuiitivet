@@ -10,6 +10,7 @@ from nuiitivet.input.codes import (
     TEXT_MOTION_LEFT,
     TEXT_MOTION_RIGHT,
 )
+from nuiitivet.widgets.input_filter import digits_only, matching
 from nuiitivet.widgets.text_editing import (
     TextEditingValue,
     TextRange,
@@ -53,6 +54,19 @@ def test_insert_replaces_the_composition_and_ends_it() -> None:
     composing = TextEditingValue("aかc", TextRange(2, 2), TextRange(1, 2))
 
     assert insert_text(composing, "火") == _at("a火c", 2)
+
+
+def test_a_commit_the_filter_refuses_takes_the_composition_with_it() -> None:
+    composing = TextEditingValue("aかc", TextRange(2, 2), TextRange(1, 2))
+
+    assert insert_text(composing, "火", filter=lambda old, _new: old) == _at("ac", 1)
+
+
+def test_a_refused_commit_leaves_the_text_a_later_filter_reads_alone() -> None:
+    composing = TextEditingValue("12か34", TextRange(3, 3), TextRange(2, 3))
+    refuse_then_strip = matching(r"\d*") | digits_only()
+
+    assert insert_text(composing, "火", filter=refuse_then_strip.apply) == _at("1234", 2)
 
 
 def test_insert_runs_the_filter_over_before_and_after() -> None:

@@ -328,7 +328,7 @@ class StackItem(Widget):
         """
         child = self.child
         self.remove_child(child)
-        self.add_child(modifier.apply(child))
+        self.add_child(child.modifier(modifier))
         return self
 
     @property

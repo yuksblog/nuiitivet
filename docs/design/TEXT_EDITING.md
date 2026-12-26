@@ -39,7 +39,7 @@ flowchart LR
 | `widgets/editable_text.py` | `EditableText`, the widget with no design system through which the user edits a text with the keys, the pointer and the input method |
 | the edits | `TextEditingValue`, a text with its selection and its composition, and the functions that keep no state an editor computes its next value with: the edits in `widgets/text_editing.py`, the lines at a width in `widgets/text_lines.py`, and the filters an insertion passes in `widgets/input_filter.py` |
 | `platform/ime.py` | `IMEManager`, one per window, which holds the caret source and the window's place on the screen that the input method is placed by |
-| the IME patches | the hooks on an OS window's input method, through which its composition reaches the window and, on Windows and an Intel Mac, its candidates open at the caret: `backends/pyglet/ime/windows.py`, `backends/pyglet/ime/linux.py` and `backends/pyglet/ime/macos.py` (Platforms) |
+| the IME patches | the hooks on an OS window's input method, through which its composition reaches the window and, on Windows and an Intel Mac, its candidates open at the caret: `backends/pyglet/ime/windows.py`, `backends/pyglet/ime/linux.py` and `backends/pyglet/ime/macos.py`, and `backends/pyglet/ime/keys.py`, which tells the keys the input method took (Platforms) |
 | `backends/pyglet/text_commands_macos.py` | on macOS, the hook that raises as text motions the text commands pyglet's text view drops |
 | the callers | the code that builds a text input, subclasses `EditableText`, composes a text input's filters, or edits or lays out a text of its own with the edits, such as the app's code, `material/text_fields.py` and `dev/inline_field.py` ([MATERIAL.md](MATERIAL.md), [DEV_MODES.md](DEV_MODES.md)) |
 | the window | the window and the backend that runs it, through which every input event enters, found from a widget through its lookup: `runtime/window.py` and `widgeting/context_lookup.py`, with `backends/pyglet/runner.py` over pyglet on the desktop and `backends/web/runner.py` in the browser ([APP_WINDOW.md](APP_WINDOW.md), [WEB_TARGET.md](WEB_TARGET.md)) |
@@ -50,7 +50,7 @@ flowchart LR
 
 | Role | Windows | Linux | macOS | Browser |
 | --- | --- | --- | --- | --- |
-| the IME patches | `backends/pyglet/ime/windows.py` | `backends/pyglet/ime/linux.py` | `backends/pyglet/ime/macos.py` | none: the browser composes in the page's own input element ([WEB_TARGET.md](WEB_TARGET.md)) |
+| the IME patches | `backends/pyglet/ime/windows.py` | `backends/pyglet/ime/linux.py` | `backends/pyglet/ime/macos.py`, with `backends/pyglet/ime/keys.py` | none: the browser composes in the page's own input element ([WEB_TARGET.md](WEB_TARGET.md)) |
 | `backends/pyglet/text_commands_macos.py` | none: pyglet raises the text motions | none: pyglet raises the text motions | `backends/pyglet/text_commands_macos.py` | none: `backends/web/runner.py` raises the text motions |
 
 ### Sequence
@@ -71,8 +71,8 @@ sequenceDiagram
         P->>W: an empty composition, then the commit as text
         W->>I: the empty composition, then the text
     else the commit comes first, on macOS
+        P->>W: the commit as text, then the confirming key press
         W->>I: the commit as text, into the open composition
-        W->>I: the confirming key press, which follows a commit
     end
 ```
 
@@ -90,6 +90,9 @@ sequenceDiagram
 - An input method's commit reaches the text input that holds the focus as
   one text event. It lands in an open composition only when the key press
   that confirmed it comes after it.
+- On macOS, a key press that `backends/pyglet/ime/keys.py` says the input
+  method took reaches neither the text input nor a shortcut, and neither
+  does its release.
 - The IME patches hold a `Window` by a weak reference.
 - No method that `backends/pyglet/ime/macos.py` or
   `backends/pyglet/text_commands_macos.py` adds to pyglet's text view
