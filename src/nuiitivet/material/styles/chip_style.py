@@ -41,7 +41,7 @@ class ChipStyle:
 
     background: ColorSpec = ColorRole.SURFACE
     foreground: ColorSpec = ColorRole.ON_SURFACE
-    border_color: ColorSpec = ColorRole.OUTLINE
+    border_color: ColorSpec = ColorRole.OUTLINE_VARIANT
     border_width: float = 1.0
     corner_radius: int = 8
 
@@ -70,7 +70,7 @@ class ChipStyle:
         return cls(
             background=ColorRole.SURFACE,
             foreground=ColorRole.ON_SURFACE,
-            border_color=ColorRole.OUTLINE,
+            border_color=ColorRole.OUTLINE_VARIANT,
             border_width=1.0,
             state_layer_color=ColorRole.ON_SURFACE,
         )
@@ -81,7 +81,7 @@ class ChipStyle:
         return cls(
             background=ColorRole.SURFACE,
             foreground=ColorRole.ON_SURFACE,
-            border_color=ColorRole.OUTLINE,
+            border_color=ColorRole.OUTLINE_VARIANT,
             border_width=1.0,
             state_layer_color=ColorRole.ON_SURFACE,
             selected_background=ColorRole.SECONDARY_CONTAINER,
@@ -95,7 +95,7 @@ class ChipStyle:
         return cls(
             background=ColorRole.SURFACE,
             foreground=ColorRole.ON_SURFACE,
-            border_color=ColorRole.OUTLINE,
+            border_color=ColorRole.OUTLINE_VARIANT,
             border_width=1.0,
             state_layer_color=ColorRole.ON_SURFACE,
         )
@@ -106,7 +106,7 @@ class ChipStyle:
         return cls(
             background=ColorRole.SURFACE,
             foreground=ColorRole.ON_SURFACE,
-            border_color=ColorRole.OUTLINE,
+            border_color=ColorRole.OUTLINE_VARIANT,
             border_width=1.0,
             state_layer_color=ColorRole.ON_SURFACE,
         )

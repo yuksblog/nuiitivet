@@ -3,11 +3,12 @@
 # Chips MD3 Specs
 
 **Source:** <https://m3.material.io/components/chips/specs>  
-**Collected:** 2026-04-30
+**Collected:** 2026-04-30; outline 2026-12-27
 
 ## Summary
 
 - The live MD3 token viewer exposes four non-deprecated chip token sets in the Default, Light context: Assist (51), Filter (107), Input (107), and Suggestion (51) for a total of 316 active component tokens.
+- The unselected outline is `outline-variant` on all four chips. The page's first viewer now shows an expressive **Chips** set (`md.comp.chips.*`, for filter and input chips), not tabulated here: `unselected.outline.color` is `outline-variant` and `selected.outline.width` 0dp. The Chip - Input set still holds `md.comp.input-chip.outline.color` = `outline` beside its `unselected.outline.color` = `outline-variant`; the Overview records the change "from outline to outline variant" in Aug 2024.
 - All four chip families share a 32dp container height and an 8dp container corner radius, with 18dp icons where icons are present.
 - Filter and Input chips carry the largest state surface because they combine flat and elevated treatments with selected and unselected states; Assist and Suggestion are smaller token families with 51 rows each.
 - Input chips add avatar geometry and close-icon affordances beyond the shared chip baseline, including a 24dp avatar, a 12dp avatar corner radius, and a minimum 48dp target for the close icon.

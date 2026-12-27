@@ -3,7 +3,7 @@
 # Button Groups MD3 Specs
 
 Source: <https://m3.material.io/components/button-groups/specs>
-Collected: 2026-04-07
+Collected: 2026-04-07; color 2026-12-27
 
 Source: <https://m3.material.io/components/button-groups/guidelines>
 Collected: 2026-11-29
@@ -13,6 +13,9 @@ Collected: 2026-11-29
 - Tokens and specs provide 10 non-deprecated token sets: 5 `standard` sizes and 5 `connected` sizes.
 - Standard sets define per-size container height, between-space, and pressed-width motion tokens.
 - Connected sets define per-size container height, 2dp between-space, fully rounded container shape, and inner-corner tokens.
+- "Button groups have no color properties. They can use the default button or toggle button color styles, like filled,
+  tonal, and outlined." The colors are those of `buttons.md`, where the outlined outline is `outline-variant` and a
+  selected outlined toggle has no outline token.
 - Measurements specify standard inner padding by size and fixed connected padding of 2dp at all sizes.
 - XS and S connected groups must keep a 48dp minimum width and 48x48dp target area.
 - No page states a minimum or maximum number of buttons; a group stays on one line, and trailing buttons

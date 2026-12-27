@@ -7,9 +7,12 @@ from typing import List
 import pytest
 
 from nuiitivet.input.pointer import PointerEventType
+from nuiitivet.material.icon import Icon
 from nuiitivet.material.split_button import SplitButton
 from nuiitivet.material.styles.button_size import ButtonSize
 from nuiitivet.material.styles.split_button_style import SplitButtonStyle, SPLIT_BUTTON_SIZE_TOKENS
+from nuiitivet.material.text import Text
+from nuiitivet.material.theme.color_role import ColorRole
 from nuiitivet.observable import State
 from tests.helpers.pointer import send_pointer_event_for_test
 
@@ -29,6 +32,10 @@ def _mount(widget) -> None:
             pass
 
     widget.mount(_FakeApp())
+
+
+def _descendants(widget) -> list:
+    return [d for child in widget.children for d in (child, *_descendants(child))]
 
 
 def _click(widget) -> None:
@@ -74,6 +81,14 @@ class TestSplitButtonStyle:
         style = SplitButtonStyle.outlined()
         assert style.border_color is not None
         assert style.border_width == 1.0
+
+    def test_outlined_draws_label_and_icons_in_on_surface_variant(self):
+        button = SplitButton("Send", icon="send", style=SplitButtonStyle.outlined())
+        _mount(button)
+        glyphs = [w for w in _descendants(button) if isinstance(w, (Icon, Text))]
+
+        assert len(glyphs) == 3  # the leading icon, the label, the menu arrow
+        assert {w._style.color for w in glyphs} == {ColorRole.ON_SURFACE_VARIANT}
 
     def test_copy_with(self):
         style = SplitButtonStyle.filled()

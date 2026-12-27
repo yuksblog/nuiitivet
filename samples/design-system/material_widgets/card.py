@@ -8,7 +8,7 @@ import nuiitivet.material as nv
 def _card(label: str, style: nv.CardStyle) -> nv.Card:
     return nv.Card(
         nv.Column(gap=4, children=[nv.Text(label), nv.Text("Card body content")]),
-        width=160,
+        width=168,
         height=110,
         padding=16,
         style=style,

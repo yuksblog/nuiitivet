@@ -14,10 +14,13 @@ from nuiitivet.material.button_group import (
     ConnectedButtonGroup,
     StandardButtonGroup,
 )
+from nuiitivet.material.icon import Icon
 from nuiitivet.material.styles.button_group_style import (
     StandardButtonGroupStyle,
     ConnectedButtonGroupStyle,
 )
+from nuiitivet.material.text import Text
+from nuiitivet.material.theme.color_role import ColorRole
 from nuiitivet.observable import State, StateBase
 from nuiitivet.widgeting.callbacks import VoidCallback
 from tests.helpers.pointer import send_pointer_event_for_test
@@ -244,6 +247,62 @@ def test_variant_outlined():
     s = item._style
     assert s.border_width > 0
     assert s.border_color is not None
+
+
+_OUTLINED_GROUPS = [
+    (StandardButtonGroup, StandardButtonGroupStyle.outlined()),
+    (ConnectedButtonGroup, ConnectedButtonGroupStyle.outlined()),
+]
+
+
+def _mount_pair(group_type, style) -> tuple[GroupToggleButton, GroupToggleButton]:
+    """Mount a group of a selected and an unselected item, and return the two."""
+    picked, other = GroupToggleButton("A", selected=True), GroupToggleButton("B")
+    _mount_group(group_type([picked, other], style=style))
+    return picked, other
+
+
+@pytest.mark.parametrize("group_type, style", _OUTLINED_GROUPS)
+@pytest.mark.parametrize("background", [None, ColorRole.SURFACE])
+def test_a_selected_outlined_segment_borders_itself_in_its_fill(group_type, style, background) -> None:
+    picked, other = _mount_pair(group_type, style.copy_with(background=background))
+
+    assert picked.bgcolor == ColorRole.INVERSE_SURFACE
+    assert picked.border_color == picked.bgcolor
+    assert other.border_color == ColorRole.OUTLINE_VARIANT
+
+
+@pytest.mark.parametrize(
+    "group_type, style",
+    [
+        (StandardButtonGroup, StandardButtonGroupStyle.filled()),
+        (ConnectedButtonGroup, ConnectedButtonGroupStyle.filled()),
+    ],
+)
+def test_a_border_added_to_filled_stays_while_selected(group_type, style) -> None:
+    bordered = style.copy_with(border_color=ColorRole.OUTLINE_VARIANT, border_width=1.0)
+    picked, _other = _mount_pair(group_type, bordered)
+
+    assert picked.border_color == ColorRole.OUTLINE_VARIANT
+
+
+@pytest.mark.parametrize("group_type, style", _OUTLINED_GROUPS)
+def test_a_selected_segment_uses_the_apps_selected_border_color(group_type, style) -> None:
+    picked, other = _mount_pair(group_type, style.copy_with(selected_border_color=ColorRole.ERROR))
+
+    assert picked.border_color == ColorRole.ERROR
+    assert other.border_color == ColorRole.OUTLINE_VARIANT
+
+
+@pytest.mark.parametrize("group_type, style", _OUTLINED_GROUPS)
+def test_an_outlined_segment_draws_label_and_icon_in_on_surface_variant(group_type, style) -> None:
+    item = GroupToggleButton("A", icon="search")
+    _mount_group(group_type([item, GroupToggleButton("B")], style=style))
+
+    label, icon = item._text_widget, item._icon_widget_ref
+    assert isinstance(label, Text) and isinstance(icon, Icon)
+    assert label.style.color == ColorRole.ON_SURFACE_VARIANT
+    assert icon.style.color == ColorRole.ON_SURFACE_VARIANT
 
 
 # ===========================================================================

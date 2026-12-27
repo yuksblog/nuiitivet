@@ -152,6 +152,9 @@ class StandardButtonGroupStyle:
     junction-corner concept; ``inner_corner_radius`` always equals
     ``outer_corner_radius`` (exposed as a read-only property).
 
+    A selected segment's border takes ``selected_border_color``, or
+    ``border_color`` when that is ``None``.
+
     Use ``filled()``, ``tonal()``, or ``outlined()`` to create a preset,
     optionally passing a ``ButtonSize``.
     """
@@ -165,6 +168,7 @@ class StandardButtonGroupStyle:
     # Selection colours
     selected_background: Optional[ColorSpec] = None
     selected_foreground: Optional[ColorSpec] = None
+    selected_border_color: Optional[ColorSpec] = None
 
     # Sizing
     container_height: int = 40
@@ -210,11 +214,6 @@ class StandardButtonGroupStyle:
     def selected_inner_corner_radius(self) -> float:
         """Not applicable; returns ``0.0``."""
         return 0.0
-
-    @property
-    def selected_border_color(self) -> Optional[ColorSpec]:
-        """No distinct selected border; falls back to ``border_color``."""
-        return self.border_color
 
     # -- Mutations ----------------------------------------------------------
 
@@ -282,19 +281,23 @@ class StandardButtonGroupStyle:
     def outlined(cls, size: ButtonSize = "s") -> "StandardButtonGroupStyle":
         """Create an outlined-variant style.
 
+        A selected segment's border has the colour of its fill. A copy that
+        replaces ``selected_background`` replaces ``selected_border_color`` too.
+
         Args:
             size: M3 size token preset (``"xs"``–``"xl"``).
         """
         t = _STANDARD_SIZE_TOKENS[size]
         return cls(
             background=None,
-            foreground=ColorRole.ON_SURFACE,
-            border_color=ColorRole.OUTLINE,
+            foreground=ColorRole.ON_SURFACE_VARIANT,
+            border_color=ColorRole.OUTLINE_VARIANT,
             border_width=1.0,
             overlay_color=ColorRole.PRIMARY,
             overlay_alpha=0.08,
             selected_background=ColorRole.INVERSE_SURFACE,
             selected_foreground=ColorRole.INVERSE_ON_SURFACE,
+            selected_border_color=ColorRole.INVERSE_SURFACE,
             container_height=int(t["container_height"]),
             item_gap=int(t["item_gap"]),
             icon_size=int(t["icon_size"]),
@@ -350,6 +353,9 @@ class ConnectedButtonGroupStyle:
     Segments are tightly connected with distinct junction corners.
     Supports selection-state colours and a separate
     ``selected_inner_corner_radius``.
+
+    A selected segment's border takes ``selected_border_color``, or
+    ``border_color`` when that is ``None``.
 
     Use ``filled()``, ``tonal()``, or ``outlined()`` to create a preset,
     optionally passing a ``ButtonSize``.
@@ -455,20 +461,23 @@ class ConnectedButtonGroupStyle:
     def outlined(cls, size: ButtonSize = "s") -> "ConnectedButtonGroupStyle":
         """Create an outlined-variant style.
 
+        A selected segment's border has the colour of its fill. A copy that
+        replaces ``selected_background`` replaces ``selected_border_color`` too.
+
         Args:
             size: M3 size token preset (``"xs"``–``"xl"``).
         """
         t = _CONNECTED_SIZE_TOKENS[size]
         return cls(
             background=None,
-            foreground=ColorRole.ON_SURFACE,
-            border_color=ColorRole.OUTLINE,
+            foreground=ColorRole.ON_SURFACE_VARIANT,
+            border_color=ColorRole.OUTLINE_VARIANT,
             border_width=1.0,
             overlay_color=ColorRole.PRIMARY,
             overlay_alpha=0.08,
             selected_background=ColorRole.INVERSE_SURFACE,
             selected_foreground=ColorRole.INVERSE_ON_SURFACE,
-            selected_border_color=ColorRole.OUTLINE,
+            selected_border_color=ColorRole.INVERSE_SURFACE,
             container_height=int(t["container_height"]),
             item_gap=int(t["item_gap"]),
             icon_size=int(t["icon_size"]),
