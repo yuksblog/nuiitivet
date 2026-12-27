@@ -27,6 +27,7 @@ from nuiitivet.widgets.interaction import (
     DraggableNode,
     FocusChangeCallback,
     FocusSource,
+    FocusTraversalBlocker,
 )
 from nuiitivet.widgets.input_filter import InputFilter, InputFilterLike, to_input_filter
 from nuiitivet.widgets.semantics import Semantics, SemanticsNode, SemanticsRole, attach_semantics
@@ -69,7 +70,7 @@ def _clamp_index(index: int, length: int) -> int:
     return 0 if index < 0 else (length if index > length else index)
 
 
-class EditableText(InteractionHostMixin, Widget):
+class EditableText(InteractionHostMixin, FocusTraversalBlocker, Widget):
     """
     A basic text input widget that handles text editing, selection, and cursor rendering.
     It does not include any decoration (borders, labels, etc.).
@@ -291,6 +292,31 @@ class EditableText(InteractionHostMixin, Widget):
 
     def _create_semantics_node(self) -> SemanticsNode:
         return SemanticsNode(self._semantics)
+
+    @property
+    def blocks_focus_traversal(self) -> bool:
+        """Keep a disabled field out of the Tab sequence."""
+        return self.state.disabled
+
+    @property
+    def disabled(self) -> bool:
+        """Whether the field ignores input. A field disabled while it holds the focus gives it up at once."""
+        return self.state.disabled
+
+    @disabled.setter
+    def disabled(self, value: bool) -> None:
+        self.state.disabled = bool(value)
+        if self.state.disabled:
+            # A drag left open would go on selecting once the field is enabled again.
+            drag = self.get_node(DraggableNode)
+            if isinstance(drag, DraggableNode):
+                drag.cancel()
+            self._drag_anchor = None
+            node = self.get_node(FocusNode)
+            if isinstance(node, FocusNode):
+                node.release_focus()
+        self._mouse_cursor_changed()
+        self.invalidate()
 
     def _default_mouse_cursor(self) -> Optional[MouseCursor]:
         """The I-beam while enabled; the arrow while disabled; nothing where the field around it answers."""
