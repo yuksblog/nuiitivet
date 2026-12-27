@@ -447,12 +447,12 @@ class _HarnessBase:
         tree by the flush in the same pass. Delayed callbacks and intervals stay
         armed: no time has passed in this call that the test asked for.
 
-        A pass can itself arm new zero-delay work -- a popup re-position retry
-        scheduled *from* a layout is the in-tree example -- which the core's
-        loop, converging on layout alone, would return without pumping. So this
-        re-runs the core settle while such work remains, bounded, and raises if
-        it never stops. Work armed by *another* thread does not extend the loop;
-        see :func:`_has_immediate_work`.
+        A pass can itself arm new zero-delay work -- a widget that schedules a
+        callback *from* its layout -- which the core's loop, converging on
+        layout alone, would return without pumping. So this re-runs the core
+        settle while such work remains, bounded, and raises if it never stops.
+        Work armed by *another* thread does not extend the loop; see
+        :func:`_has_immediate_work`.
         """
         self._require_open()
         clock = self._ensure_clock()

@@ -27,7 +27,7 @@ from nuiitivet.transition.spec import (
     Transitions,
     resolve_phase_motion,
 )
-from nuiitivet.transition.stack import StackRuntime
+from nuiitivet.transition.stack import EntryLifecycle, StackRuntime
 from nuiitivet.transition.state import TransitionState
 from nuiitivet.common.logging_once import exception_once
 from .overlay_aware import OverlayAware
@@ -135,6 +135,12 @@ class _LayerStack(ComposableWidget, PopGuardHost):
             except Exception:
                 exception_once(logger, "overlay_layer_on_disposed_exc", "Overlay layer on_disposed raised")
         self._remove_layer_widget(layer)
+
+    def finish_exit_of(self, content: Widget) -> None:
+        """Drop the layer whose exit motion still shows ``content``, so another layer can take it."""
+        for item in self._stack.entries:
+            if item.state is EntryLifecycle.EXITING and item.element._content_widget is content:
+                self._finalize_exit(item.element)
 
     def dispose_all(self) -> None:
         """Drop every layer at once, without exit transitions."""
@@ -611,6 +617,8 @@ class Overlay(ComposableWidget):
             - On a mounted overlay, the content mounts once, as it is shown. It
               unmounts once, after its exit motion. The other entries stay
               mounted through a show or a close.
+            - Content shown again during its exit motion ends that motion: it
+              unmounts, and mounts for the new entry.
         """
         if timeout is not None and float(timeout) < 0:
             raise ValueError("timeout must be >= 0 or None")
@@ -621,6 +629,11 @@ class Overlay(ComposableWidget):
                 "Observing without consuming would need pass-behind (multi-target) "
                 "dispatch, which the overlay does not do."
             )
+
+        # The end of that exit motion would unmount the content under the new entry.
+        # Before the new handle exists: content that closes its handle as it
+        # unmounts closes the old one.
+        self._finish_exit_of(content)
 
         entry: OverlayEntry
 
@@ -714,6 +727,10 @@ class Overlay(ComposableWidget):
 
         return handle
 
+    def _finish_exit_of(self, content: Widget) -> None:
+        """End the exit motion that still shows ``content``, if there is one; ``content`` unmounts."""
+        self._layer_stack.finish_exit_of(content)
+
     def hit_test(self, x: int, y: int):
         """Hit test that passes through wherever no entry is hit."""
         if not self.has_entries():
@@ -749,9 +766,11 @@ class Overlay(ComposableWidget):
 
         self._settle_entry(entry, OverlayResult(value=None, reason=OverlayDismissReason.DISPOSED))
         self._cancel_timeout_if_any(entry)
-        self._entry_to_outcome.pop(entry, None)
+        outcome = self._entry_to_outcome.pop(entry, None)
 
         self._layer_stack.remove(layer, on_disposed=entry.dispose)
+        if outcome is not None:
+            outcome.tell_ended()
 
     @property
     def open_entries(self) -> tuple[OverlayEntry, ...]:
@@ -821,14 +840,14 @@ class Overlay(ComposableWidget):
             old_handle = record.handle
             old_overlay, old_entry = old_handle._overlay, old_handle._entry
             if not isinstance(old_overlay, Overlay):
-                old_handle._outcome.settle(OverlayResult(value=None, reason=OverlayDismissReason.DISPOSED))
+                old_handle._outcome.end(OverlayResult(value=None, reason=OverlayDismissReason.DISPOSED))
                 continue
             try:
                 new_handle = record.replay(self, record.intent)
             except Exception:
                 exception_once(logger, "overlay_restore_replay_exc", "Overlay entry could not be shown again")
                 old_overlay._carried_entries.discard(old_entry)
-                old_handle._outcome.settle(OverlayResult(value=None, reason=OverlayDismissReason.DISPOSED))
+                old_handle._outcome.end(OverlayResult(value=None, reason=OverlayDismissReason.DISPOSED))
                 continue
             new_entry = new_handle._entry
             old_overlay._carried_entries.discard(old_entry)
@@ -845,13 +864,18 @@ class Overlay(ComposableWidget):
 
     def on_unmount(self) -> None:
         # Leaving the tree drops every entry, so no ``await`` on a handle is left pending.
+        outcomes: list[_Outcome] = []
         for entry in list(self._entry_to_layer):
             self._entry_to_layer.pop(entry, None)
             self._entry_to_record.pop(entry, None)
             self._cancel_timeout_if_any(entry)
             entry.dispose()
-            self._entry_to_outcome.pop(entry, None)
+            outcome = self._entry_to_outcome.pop(entry, None)
+            if outcome is not None:
+                outcomes.append(outcome)
         self._layer_stack.dispose_all()
+        for outcome in outcomes:
+            outcome.tell_ended()
         super().on_unmount()
 
     def has_entries(self) -> bool:
@@ -991,4 +1015,4 @@ def end_carry(records: Sequence[_ShowRecord], *, on_screen: Overlay | None) -> N
             overlay._carried_entries.discard(entry)
             if overlay is on_screen and entry in overlay._entry_to_layer:
                 continue
-        handle._outcome.settle(OverlayResult(value=None, reason=OverlayDismissReason.DISPOSED))
+        handle._outcome.end(OverlayResult(value=None, reason=OverlayDismissReason.DISPOSED))

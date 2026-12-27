@@ -115,3 +115,46 @@ def test_closing_an_entry_awaited_on_a_closed_loop_still_removes_it() -> None:
 
     assert overlay.open_entries == ()
     assert handle.result().value == "closed"
+
+
+def test_the_listener_of_a_handle_runs_once_with_the_entry_off_the_overlay() -> None:
+    overlay = Overlay()
+    handle = overlay.show(BasicDialog(title="Title"))
+    seen: list[tuple[bool, int]] = []
+    handle._on_ended(lambda: seen.append((handle.done(), len(overlay.open_entries))))
+    assert seen == []
+
+    handle.close("first")
+    handle.close("second")
+
+    assert seen == [(True, 0)]
+
+
+def test_a_listener_added_to_an_ended_entry_runs_at_once() -> None:
+    handle = Overlay().show(BasicDialog(title="Title"))
+    handle.close()
+    seen: list[bool] = []
+
+    handle._on_ended(lambda: seen.append(True))
+
+    assert seen == [True]
+
+
+@pytest.mark.nuiitivet(callback_errors="off")
+def test_a_listener_that_raises_does_not_stop_the_overlay_from_unmounting(nuiitivet_mount: Any) -> None:
+    overlay = Overlay()
+    host = nuiitivet_mount(overlay)
+    host.layout(400, 300)
+    seen: list[str] = []
+
+    def raise_() -> None:
+        seen.append("raised")
+        raise ValueError("listener")
+
+    overlay.show(BasicDialog(title="One"))._on_ended(raise_)
+    overlay.show(BasicDialog(title="Two"))._on_ended(lambda: seen.append("told"))
+
+    host.close()
+
+    assert seen == ["raised", "told"]
+    assert overlay.open_entries == ()

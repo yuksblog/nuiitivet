@@ -515,7 +515,7 @@ def test_tooltip_esc_suppresses_reopen_while_hovered() -> None:
     box._is_hovered = True
     box._is_open.value = True
 
-    # ESC closes externally — mirrors what the handle monitor does.
+    # ESC closes externally — mirrors what the box does as its entry ends.
     box._on_closed_externally()
     box._is_open.value = False
     assert box._user_dismissed is True

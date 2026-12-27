@@ -31,9 +31,8 @@ class ContextMenuBox(PopupBox):
     point — transient, and different on every open — so this subclass overrides
     :meth:`_rect_provider` to report a zero-size rect at the most recent
     secondary-click position, and falls back to the widget's rect before the
-    first one. The open and close, the watch on the overlay entry and the
-    unmount cleanup are inherited; the unmount also disarms the click listener,
-    and a mount arms it again.
+    first one. The open and close and the unmount cleanup are inherited; the
+    unmount also disarms the click listener, and a mount arms it again.
     """
 
     def __init__(
@@ -133,8 +132,7 @@ class ContextMenuBox(PopupBox):
         """Return a zero-size rect at the last secondary-click point, else the widget's rect."""
         point = self._point
         if point is None:
-            # Opened through is_open before any secondary click: with no point
-            # the open would retry every frame and never show.
+            # Opened through is_open before any secondary click.
             return super()._rect_provider()
         px, py = point
         return (int(round(px)), int(round(py)), 0, 0)
