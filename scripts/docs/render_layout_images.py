@@ -101,7 +101,7 @@ SAMPLES = [
     ("samples/modifiers/others/visible_static.py", "modifier_others_visible_static.png"),
     ("samples/modifiers/others/visible_animated.py", "modifier_others_visible_animated.png"),
     # Popup modifiers
-    ("samples/modifiers/popup/popup_passthrough.py", "modifier_popup_passthrough.png"),
+    ("samples/modifiers/popup/popup_field_hint.py", "modifier_popup_field_hint.png"),
     ("samples/modifiers/popup/popup_menu.py", "modifier_popup_menu.png"),
     ("samples/modifiers/popup/tooltip_basic.py", "modifier_popup_tooltip.png"),
     ("samples/modifiers/popup/rich_tooltip_actions.py", "modifier_popup_rich_tooltip.png"),

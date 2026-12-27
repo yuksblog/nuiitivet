@@ -48,56 +48,40 @@ nv.Button("File", on_click=show).modifier(nv.popup(menu, is_open=is_open))
 A click on an item leaves the menu open, so each item's handler sets `is_open`
 back to `False`.
 
-### Let input through
+The menu opens below the button. The [API reference](../../api/modifiers.md#nuiitivet.modifiers.popup.popup) lists the options for where a
+popup opens and what closes it.
 
-Pass `passthrough=True` for a panel the user works around, such as a list of
-keyboard shortcuts:
+### Show a hint while a field has the focus
 
-```python
-nv.popup(info_panel, is_open=is_open, passthrough=True)
-```
-
-![popup Modifier (passthrough)](../../assets/modifier_popup_passthrough.png)
-
-The user clicks the widgets behind the panel while it stays up. Esc closes it.
-Over a dialog, that Esc does not reach the dialog. Pass `dismiss_on_back=False`
-as well, and Esc closes the dialog instead.
-
-### Let clicks reach the widget
-
-On a search field with suggestions, a click on the field closes the
-suggestions instead of moving the caret. Pass `anchor_passthrough=True`, and
-the click moves the caret while the suggestions stay.
-
-### Placement
-
-To centre the content 4 px above the widget, place the content's bottom centre
-(`content_anchor`) on the widget's top centre (`target_anchor`). Both take the
-nine points of [alignment](../layout/alignment.md#positioning-a-single-element):
+A password field shows its rules while the user types in it. Set `is_open`
+from the field's `on_focus_change`, and pass `passthrough=True`. Without it,
+the popup takes the focus from the field, and the rules close as soon as they
+open.
 
 ```python
-nv.popup(
-    panel,
-    is_open=is_open,
-    target_anchor="top-center",
-    content_anchor="bottom-center",
-    offset=(0.0, -4.0),
+is_open = nv.State(False)
+
+rules = nv.Card(
+    nv.Column([nv.Text("At least 8 characters"), nv.Text("At least one number")], gap=4),
+    padding=12,
+)
+
+
+def follow_focus(focused: bool, source: nv.FocusSource) -> None:
+    is_open.value = focused
+
+
+nv.TextField(label="Password", obscure_text=True, on_focus_change=follow_focus).modifier(
+    nv.popup(rules, is_open=is_open, passthrough=True, offset=(0.0, 4.0))
 )
 ```
 
-#### Staying on screen
+![popup Modifier (field hint)](../../assets/modifier_popup_field_hint.png)
 
-Near the bottom of the window, content anchored below the widget opens above
-it instead. The gap from `offset` stays between the widget and the content.
-
-Pass `flip=False` when the content must stay on the side you asked for, such as
-a calendar below its date field:
-
-```python
-field.modifier(nv.popup(calendar, is_open=is_open, offset=(0.0, 2.0), flip=False))
-```
-
-In a short window, the calendar then runs past the bottom edge.
+Use this for content the user only reads. For suggestions the user clicks, use
+[`DockedSearchBar`](../design-system/material_widgets.md#searchbar). In the popup above, a click on a suggestion would take the
+focus from the field. The popup would close, and the suggestion's `on_click`
+would not run.
 
 ## tooltip
 
@@ -152,6 +136,8 @@ nv.IconButton("info", on_click=show).modifier(
 ```
 
 ![Rich tooltip with actions](../../assets/modifier_popup_rich_tooltip.png)
+
+The two anchors and `offset` place the tooltip 4 px above the icon button.
 
 ## context_menu
 
