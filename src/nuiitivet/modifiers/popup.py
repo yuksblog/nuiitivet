@@ -374,8 +374,10 @@ def popup(
             When ``None``, an internal State is created and exposed via
             :attr:`PopupBox.is_open`. Callers are responsible for toggling it.
         passthrough: Whether input reaches the content behind the popup.
-            ``False`` (the default) blocks it, as a menu does; ``True`` lets it
-            through, as a toast or tooltip does.
+            ``False`` (the default) blocks it, as a menu does, and moves the
+            focus off the widget until the popup closes; ``True`` lets it
+            through and leaves the focus where it is, as a toast or tooltip
+            does.
         dismiss_on_outside_tap: Whether an outside tap closes the popup.
             ``None`` (the default) resolves to ``not passthrough``, so each of
             the two legal combinations is spellable with a single flag.
@@ -386,8 +388,9 @@ def popup(
             rect: ``True`` exempts it from the blocking layer, so a tap there
             reaches the anchor instead of counting as an outside tap. Use it
             when the tap *means something on* the anchor — a search field
-            where a click moves the caret. ``False`` (the default) suits a
-            toggle anchor — a menu button re-tapped to put the menu away.
+            where a click moves the caret. The focus stays on the anchor too.
+            ``False`` (the default) suits a toggle anchor — a menu button
+            re-tapped to put the menu away.
             Inert with ``passthrough=True``, where nothing is blocked to
             begin with.
         target_anchor: Reference point on the anchor widget (default
