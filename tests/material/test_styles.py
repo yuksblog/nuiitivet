@@ -1,5 +1,7 @@
 """Tests for widget style classes."""
 
+import pytest
+
 
 def test_checkbox_style_defaults():
     """CheckboxStyle has correct M3 defaults."""
@@ -189,3 +191,32 @@ def test_style_classes_are_immutable():
         assert False, "Should not be able to modify frozen dataclass"
     except Exception:
         pass
+
+
+def _outline_variant_borders():
+    from nuiitivet.material.styles.button_group_style import ConnectedButtonGroupStyle, StandardButtonGroupStyle
+    from nuiitivet.material.styles.button_style import IconButtonStyle, IconToggleButtonStyle
+    from nuiitivet.material.styles.card_style import CardStyle
+    from nuiitivet.material.styles.chip_style import ChipStyle
+    from nuiitivet.material.styles.split_button_style import SplitButtonStyle
+
+    return {
+        "card": CardStyle.outlined(),
+        "icon_button": IconButtonStyle.outlined(),
+        "icon_toggle_button": IconToggleButtonStyle.outlined().unselected,
+        "chip": ChipStyle(),
+        "assist_chip": ChipStyle.assist(),
+        "filter_chip": ChipStyle.filter(),
+        "input_chip": ChipStyle.input(),
+        "suggestion_chip": ChipStyle.suggestion(),
+        "split_button": SplitButtonStyle.outlined(),
+        "standard_button_group": StandardButtonGroupStyle.outlined(),
+        "connected_button_group": ConnectedButtonGroupStyle.outlined(),
+    }
+
+
+@pytest.mark.parametrize("name", _outline_variant_borders())
+def test_outlined_presets_draw_the_outline_in_outline_variant(name: str) -> None:
+    from nuiitivet.material.theme.color_role import ColorRole
+
+    assert _outline_variant_borders()[name].border_color == ColorRole.OUTLINE_VARIANT

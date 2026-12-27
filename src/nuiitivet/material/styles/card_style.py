@@ -80,7 +80,7 @@ class CardStyle:
             background=ColorRole.SURFACE,
             elevation=0,
             border_width=1.0,
-            border_color=ColorRole.OUTLINE,
+            border_color=ColorRole.OUTLINE_VARIANT,
             border_radius=12.0,
         )
 

@@ -1,5 +1,7 @@
 from nuiitivet.material.card import Card
 from nuiitivet.material.styles.card_style import CardStyle
+from nuiitivet.material.theme.color_role import ColorRole
+from nuiitivet.material.theme.theme_data import MaterialThemeData
 from nuiitivet.widgeting.widget import Widget
 from nuiitivet.rendering.sizing import Sizing
 
@@ -146,3 +148,7 @@ def test_filled_card_no_shadow():
     container = Card(None)
     left, top, right, bottom = container.paint_outsets()
     assert (left, top, right, bottom) == (0, 0, 0, 0)
+
+
+def test_a_theme_without_an_outlined_card_style_answers_the_outline_variant_one():
+    assert MaterialThemeData(roles={}).outlined_card_style.border_color == ColorRole.OUTLINE_VARIANT

@@ -264,7 +264,7 @@ class SplitButtonStyle:
     def outlined(cls, size: ButtonSize = "s") -> "SplitButtonStyle":
         """Create an outlined-variant style.
 
-        Uses a transparent background with an ``Outline``-coloured border.
+        Uses a transparent background with an ``Outline variant``-coloured border.
 
         Args:
             size: M3 size token preset (``"xs"``–``"xl"``).
@@ -275,8 +275,8 @@ class SplitButtonStyle:
         t = SPLIT_BUTTON_SIZE_TOKENS[size]
         return cls(
             background=None,
-            foreground=ColorRole.ON_SURFACE,
-            border_color=ColorRole.OUTLINE,
+            foreground=ColorRole.ON_SURFACE_VARIANT,
+            border_color=ColorRole.OUTLINE_VARIANT,
             border_width=1.0,
             overlay_color=ColorRole.PRIMARY,
             overlay_alpha=0.08,

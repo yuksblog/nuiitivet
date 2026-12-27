@@ -3,13 +3,14 @@
 # Split Button MD3 Specs
 
 Source: <https://m3.material.io/components/split-button/specs>
-Collected: 2026-04-07
+Collected: 2026-04-07; color 2026-12-27
 
 ## Summary
 
 - Tokens and specs expose five non-deprecated size token sets in order: Xsmall, Small, Medium, Large, Xlarge.
 - Each size set keeps `between-space` at 2dp and uses a fully rounded outer shape with size-specific inner corner behavior.
 - Inner corner sizes scale by size and increase for hovered/pressed states; selected trailing-button inner corner stays 50% across all sizes.
+- Color has no split-button token: a second viewer on the page shows the standard button's color sets, "Button - Color - Elevated / Filled / Tonal / Outlined". Only the outlined outline is copied here; the rest is in `buttons.md`.
 - Measurements explicitly define unselected menu icon offset by size (XS/S -1dp, M -2dp, L -3dp, XL -6dp).
 - Measurements also state that split-button inner spacing should always be 2dp and that inner corner sizing varies by button size.
 
@@ -24,6 +25,7 @@ Collected: 2026-04-07
 | Split button - Size - Medium | Non-deprecated size token set under Tokens & specs menu. |
 | Split button - Size - Large  | Non-deprecated size token set under Tokens & specs menu. |
 | Split button - Size - Xlarge | Non-deprecated size token set under Tokens & specs menu. |
+| Button - Color - Outlined    | Shown in the page's Color section; a set of the button.  |
 
 ### Extracted tokens
 
@@ -90,6 +92,11 @@ Collected: 2026-04-07
 | Split button - Size - Xlarge | State shape | Split button xlarge inner corner hovered size                  | md.comp.split-button.xlarge.inner-corner.hovered.corner-size                  | 20dp                        |                                                         |
 | Split button - Size - Xlarge | State shape | Split button xlarge inner corner pressed size                  | md.comp.split-button.xlarge.inner-corner.pressed.corner-size                  | 20dp                        |                                                         |
 | Split button - Size - Xlarge | State shape | Split button xlarge trailing button inner corner selected size | md.comp.split-button.xlarge.trailing-button.inner-corner.selected.corner-size | 50%                         |                                                         |
+| Button - Color - Outlined    | Color       | Button outlined outline color                                  | md.comp.button.outlined.outline.color                                         | #CAC4D0                     | md.sys.color.outline-variant                            |
+| Button - Color - Outlined    | State color | Button outlined hovered outline color                          | md.comp.button.outlined.hovered.outline.color                                 | #CAC4D0                     | md.sys.color.outline-variant                            |
+| Button - Color - Outlined    | State color | Button outlined focused outline color                          | md.comp.button.outlined.focused.outline.color                                 | #CAC4D0                     | md.sys.color.outline-variant                            |
+| Button - Color - Outlined    | State color | Button outlined pressed outline color                          | md.comp.button.outlined.pressed.outline.color                                 | #CAC4D0                     | md.sys.color.outline-variant                            |
+| Button - Color - Outlined    | State color | Button outlined disabled outline color                         | md.comp.button.outlined.disabled.outline.color                                | #CAC4D0                     | md.sys.color.outline-variant                            |
 
 ## Measurements
 

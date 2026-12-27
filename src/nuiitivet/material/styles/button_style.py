@@ -327,7 +327,7 @@ class IconButtonStyle:
         return ButtonStyle(
             background=None,
             foreground=ColorRole.ON_SURFACE_VARIANT,
-            border_color=ColorRole.OUTLINE,
+            border_color=ColorRole.OUTLINE_VARIANT,
             border_width=t["outline_width"],
             elevation=0,
             overlay_color=ColorRole.ON_SURFACE,
