@@ -207,8 +207,8 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
     node's `release_focus()`
   - Taking the focus on its own, as a menu does when it opens: with the
     window's `last_input_source`
-  - A subtree hidden from Tab at times: the widget inherits
-    `FocusTraversalBlocker`
+  - A subtree hidden from Tab at times, or a host other than `Clickable`
+    that can be disabled: the widget inherits `FocusTraversalBlocker`
   - A child kept mounted while not shown, or leaving in a transition:
     `focus_traversal_children()` leaves it out, read anew on each call
   - Parts the widget roves: a `FocusScope` with a policy; the parts' nodes

@@ -588,7 +588,6 @@ class TextField(InteractiveWidget):
         next_disabled = bool(value)
 
         self.state.disabled = next_disabled
-        self._editable.state.disabled = next_disabled
 
         # Tappable icons are IconButton children with their own interaction
         # state; disable them alongside the field so they stop responding to
@@ -604,9 +603,7 @@ class TextField(InteractiveWidget):
             self.state.pointer_position = None
             self.state.press_position = None
 
-            node = self._editable.get_node(FocusNode)
-            if isinstance(node, FocusNode):
-                node.release_focus()
+        self._editable.disabled = next_disabled
 
         self._sync_editable_colors()
         self._update_label_state()
