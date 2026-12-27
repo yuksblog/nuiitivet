@@ -5,7 +5,7 @@ from typing import Optional
 
 from ..widgeting.modifier import ModifierElement
 from ..widgeting.widget import Widget
-from ..widgets.semantics import SemanticsLabel, SemanticsNode, SemanticsRole, attach_semantics
+from ..widgets.semantics import SemanticsLabel, SemanticsNode, SemanticsRole, attach_semantics, semantics_target
 
 
 @dataclass(slots=True)
@@ -16,10 +16,11 @@ class SemanticsModifier(ModifierElement):
     role: Optional[SemanticsRole] = None
 
     def apply(self, widget: Widget) -> Widget:
-        node = widget.semantics_node
+        target = semantics_target(widget)
+        node = target.semantics_node
         if node is None:
             node = SemanticsNode()
-            attach_semantics(widget, node)
+            attach_semantics(target, node)
         # A part left out keeps what an earlier semantics() wrote.
         if self.label is not None:
             node.label = self.label
@@ -37,6 +38,11 @@ def semantics(label: Optional[SemanticsLabel] = None, *, role: Optional[Semantic
     one entry, a group unless ``role`` says otherwise. A list of labels names
     the parts of a widget that has them, a range slider's two handles, in
     their order.
+
+    Its place among the widget's modifiers makes no difference. Of two
+    labels, or two roles, on one widget the later wins. A widget kept across
+    rebuilds keeps its label when a later ``build()`` writes none; a State
+    changes it.
 
     Args:
         label: The name to read, a string or a State of one; or one

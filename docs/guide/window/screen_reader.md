@@ -41,7 +41,8 @@ The user then hears the text too, as "I agree". A `Switch`, a `RadioButton`
 and a slider are named the same way.
 
 A `TextField` or a `DropdownField` is read by the `label=` you give the field.
-One made without it takes `nv.semantics(label=...)`, as the checkbox does.
+A field made without `label=` takes `nv.semantics(label=...)`, as the checkbox
+does.
 
 ## Name the two handles of a range slider
 
@@ -65,14 +66,14 @@ Without a label, an icon or an image is not read. Give it a label and
 nv.Icon("warning").modifier(nv.semantics(label="Warning", role=nv.SemanticsRole.IMAGE))
 ```
 
-An `nv.Image` takes the same two. If an icon only repeats the text beside it,
-give it no label.
+An `nv.Image` takes the same label and role. If an icon only repeats the text
+beside it, give it no label.
 
 ## Have a row read as one thing
 
 Without a label, the user hears "3 items". The cart icon is not read, so
 nothing says where the items are. Put a label on the row, and the user hears
-"Cart, 3 items". The label follows the count, as the text does.
+"Cart, 3 items". Here `count` is a `State`, and the label changes with it.
 
 ```python
 nv.Row(
@@ -82,8 +83,31 @@ nv.Row(
 ).modifier(nv.semantics(label=count.map(lambda n: f"Cart, {n} items")))
 ```
 
-The label is read in place of the texts in the row. A button or a checkbox in
-the row is still read, after the label.
+A button or a checkbox in the row is still read, after the label. VoiceOver
+reads such a row as a group: Ctrl+Option+Shift+Down goes into it, to the
+button.
+
+A component of your own is read as one thing the same way, with the label on
+the component.
+
+## Name a button inside your own component
+
+Say you write a `CloseButton` whose `build()` returns an icon button. Put the
+label on the icon button, inside `build()`, and the user hears "Close,
+button".
+
+```python
+class CloseButton(nv.ComposableWidget):
+    def __init__(self, on_click: Callable[[], None]) -> None:
+        super().__init__()
+        self._on_click = on_click
+
+    def build(self) -> nv.Widget:
+        return nv.IconButton("close", on_click=self._on_click).modifier(nv.semantics(label="Close"))
+```
+
+A label put on `CloseButton(...)` does not name the button. The user hears
+"Close", then "button".
 
 ## Where it works
 

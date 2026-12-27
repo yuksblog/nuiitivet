@@ -281,6 +281,18 @@ def attach_semantics(widget: Widget, node: SemanticsNode) -> None:
     widget._semantics_node = node
 
 
+def semantics_target(widget: Widget) -> Widget:
+    """Return the widget a label or a role on ``widget`` belongs to.
+
+    A wrapper a modifier put around a widget says nothing itself, so it is
+    the widget inside: the first that has a node, else the innermost.
+    """
+    current = widget
+    while current.semantics_node is None and current._wrapped_widget is not None:
+        current = cast(Widget, current._wrapped_widget)
+    return current
+
+
 __all__ = [
     "CONTAINER_ROLES",
     "Semantics",
@@ -290,4 +302,5 @@ __all__ = [
     "SemanticsRole",
     "ToggleState",
     "attach_semantics",
+    "semantics_target",
 ]

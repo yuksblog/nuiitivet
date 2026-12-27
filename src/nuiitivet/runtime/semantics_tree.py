@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Mapping, Optional
 
 from nuiitivet.common.logging_once import exception_once
+from nuiitivet.widgeting.shown import is_shown
 from nuiitivet.widgeting.widget import Widget
 from nuiitivet.widgets.interaction import (
     FocusNode,
@@ -21,6 +22,7 @@ from nuiitivet.widgets.semantics import (
     SemanticsAction,
     SemanticsNode,
     SemanticsRole,
+    semantics_target,
 )
 
 if TYPE_CHECKING:
@@ -46,8 +48,9 @@ class SemanticsEntry:
         rect: Where it is painted, ``(x, y, width, height)`` in the window's
             logical pixels.
         children: The ids of the entries beneath it, in reading order.
-        actions: What assistive technology can ask of it; nothing while it
-            is disabled.
+        actions: What assistive technology can ask of it. While it is
+            disabled, at most the focus, where a ``focusable()`` around it
+            takes one.
     """
 
     id: int
@@ -86,13 +89,17 @@ class _Builder:
         self.entries: dict[int, SemanticsEntry] = {}
         self.sources: dict[int, _Source] = {}
         self._open: set[int] = set()
+        # The modifier's wrapper that takes the focus for a widget, by the widget's node.
+        self._focus_wrappers: dict[int, Widget] = {}
+        # The nodes read at a blocking wrapper that such a focus wrapper is around.
+        self._read_at_blocker: set[int] = set()
 
     def build(self) -> SemanticsTree:
         window = self._window
         top: list[int] = []
         roots = window._focus_traversal_roots()
         for root in roots:
-            self._walk(root, top, None)
+            self._walk(root, top, None, in_control=False)
         self.entries[ROOT_ID] = SemanticsEntry(
             id=ROOT_ID,
             semantics=Semantics(role=SemanticsRole.GROUP, label=window.title),
@@ -109,26 +116,38 @@ class _Builder:
             if active is not None and active not in self.entries:
                 self.entries[entry_id] = replace(entry, semantics=replace(entry.semantics, active_descendant=None))
 
-    def _walk(self, widget: Widget, siblings: list[int], folded: Optional[list[str]]) -> None:
+    def _walk(self, widget: Widget, siblings: list[int], folded: Optional[list[str]], *, in_control: bool) -> None:
         """Add ``widget``'s subtree beneath ``siblings``.
 
-        ``folded`` collects the text an enclosing control takes as its label;
-        ``None`` when no control encloses the widget.
+        ``folded`` collects the text an enclosing control or labelled layout
+        is read in place of; ``None`` when neither encloses the widget.
+        ``in_control`` says it is a control.
         """
         node = widget.semantics_node
+        if node is None:
+            inner = semantics_target(widget).semantics_node
+            if inner is not None and _takes_focus(widget):
+                self._focus_wrappers[inner.id] = widget
+            elif inner is not None and inner.id in self._focus_wrappers and _blocks(widget):
+                # Tab stops outside the blocker: the widget is read, and nothing beneath it.
+                if inner.owner is not None and is_shown(inner.owner):
+                    self._read_at_blocker.add(inner.id)
+                    node = inner
         # A widget that answers with a descendant's node meets it again below.
         said = _describe(node) if node is None or node.id not in self._open else None
-        if node is None or said is None or _forwards(widget, node):
+        if node is None or said is None or (_forwards(widget, node) and node.id not in self._read_at_blocker):
             if _blocks(widget):
                 return
             for child in self._window._focus_traversal_descendants(widget):
-                self._walk(child, siblings, folded)
+                self._walk(child, siblings, folded, in_control=in_control)
             return
 
         if said.role is SemanticsRole.TEXT and folded is not None:
-            if said.label:
-                folded.append(said.label)
-            return
+            # In a layout, a text that takes the focus stays an entry, for the focus to be on.
+            if in_control or self.focus_host(node, -1) is None:
+                if said.label:
+                    folded.append(said.label)
+                return
 
         folds = said.label is not None or said.role not in CONTAINER_ROLES
         children: list[int] = []
@@ -140,13 +159,13 @@ class _Builder:
         else:
             self._open.add(node.id)
             for child in self._window._focus_traversal_descendants(widget):
-                self._walk(child, children, text)
+                self._walk(child, children, text, in_control=in_control or said.role not in CONTAINER_ROLES)
             self._open.discard(node.id)
         if said.label is None and text:
             said = replace(said, label=" ".join(text))
 
         rect = _rect_of(widget)
-        for index, part in enumerate(_parts(node)):
+        for index, part in enumerate(_parts(node) if node.id not in self._read_at_blocker else ()):
             part_id = node.part_id(index)
             self._add(part_id, part, rect, (), node, index)
             children.append(part_id)
@@ -156,6 +175,8 @@ class _Builder:
     def _collect_text(self, widget: Widget, text: list[str]) -> None:
         """Append the text beneath ``widget`` to ``text``, adding no entry."""
         for child in self._window._focus_traversal_descendants(widget):
+            if not is_shown(child):
+                continue
             said = _describe(child.semantics_node)
             if said is not None and said.role is SemanticsRole.TEXT:
                 if said.label:
@@ -167,13 +188,35 @@ class _Builder:
         self, entry_id: int, said: Semantics, rect: Rect, children: tuple[int, ...], node: SemanticsNode, part: int
     ) -> None:
         self.entries[entry_id] = SemanticsEntry(
-            id=entry_id, semantics=said, rect=rect, children=children, actions=_actions(node, said)
+            id=entry_id,
+            semantics=said,
+            rect=rect,
+            children=children,
+            actions=_actions(node, said, self.focus_host(node, part), blocked=node.id in self._read_at_blocker),
         )
         self.sources[entry_id] = (node, part)
+
+    def focus_host(self, node: SemanticsNode, part: int) -> Optional[Widget]:
+        """The widget whose ``FocusNode`` an entry of ``node`` focuses: its owner, else a wrapper around it.
+
+        A wrapper focuses no part of the widget.
+        """
+        owner = node.owner
+        wrapper = self._focus_wrappers.get(node.id) if part < 0 else None
+        if not _takes_focus(owner):
+            return wrapper
+        if wrapper is not None and (node.id in self._read_at_blocker or _is_disabled(owner)):
+            return wrapper
+        return owner
 
     def _focused_entry(self) -> int:
         focused = self._window._focused_node
         owner = focused.owner if focused is not None else None
+        if owner is not None and owner.semantics_node is None:
+            # A wrapper takes the focus for the widget inside.
+            inner = semantics_target(owner).semantics_node
+            if inner is not None and inner.id in self.entries:
+                return inner.id
         widget: Optional[Widget] = owner
         while widget is not None:
             node = widget.semantics_node
@@ -195,6 +238,14 @@ def _forwards(widget: Widget, node: SemanticsNode) -> bool:
     return not isinstance(widget, InteractionHostMixin) and widget._semantics_node is not node
 
 
+def _takes_focus(widget: Optional[Widget]) -> bool:
+    return isinstance(widget, InteractionHostMixin) and widget.get_node(FocusNode) is not None
+
+
+def _is_disabled(widget: Optional[Widget]) -> bool:
+    return isinstance(widget, InteractionHostMixin) and widget.state.disabled
+
+
 def _describe(node: Optional[SemanticsNode]) -> Optional[Semantics]:
     if node is None:
         return None
@@ -213,13 +264,14 @@ def _parts(node: SemanticsNode) -> tuple[Semantics, ...]:
         return ()
 
 
-def _actions(node: SemanticsNode, said: Semantics) -> frozenset[SemanticsAction]:
-    if said.disabled:
-        return frozenset()
+def _actions(
+    node: SemanticsNode, said: Semantics, focus_host: Optional[Widget], *, blocked: bool
+) -> frozenset[SemanticsAction]:
     actions = set()
-    owner = node.owner
-    if isinstance(owner, InteractionHostMixin) and owner.get_node(FocusNode) is not None:
+    if focus_host is not None and not (said.disabled and focus_host is node.owner):
         actions.add(SemanticsAction.FOCUS)
+    if said.disabled or blocked:
+        return frozenset(actions)
     if node.supports_activate:
         actions.add(SemanticsAction.ACTIVATE)
     if node.supports_adjust and said.role is SemanticsRole.SLIDER:
@@ -289,7 +341,7 @@ def perform_semantics_action(window: "Window", entry_id: int, action: SemanticsA
     window._last_input_source = FocusSource.KEYBOARD
 
     if action is SemanticsAction.FOCUS:
-        _focus(node, part)
+        _focus(builder.focus_host(node, part), part)
     elif action is SemanticsAction.ACTIVATE:
         node.activate()
     else:
@@ -297,14 +349,13 @@ def perform_semantics_action(window: "Window", entry_id: int, action: SemanticsA
     return True
 
 
-def _focus(node: SemanticsNode, part: int) -> None:
-    owner = node.owner
-    if not isinstance(owner, InteractionHostMixin):
+def _focus(host: Optional[Widget], part: int) -> None:
+    if not isinstance(host, InteractionHostMixin):
         return
-    focus = owner.get_node(FocusNode)
+    focus = host.get_node(FocusNode)
     if isinstance(focus, FocusNode):
         focus.request_focus(FocusSource.KEYBOARD)
-    scope = _scope_of(owner)  # type: ignore[arg-type]
+    scope = _scope_of(host)  # type: ignore[arg-type]
     if part >= 0 and scope is not None:
         scope.policy.set_current(part)
 

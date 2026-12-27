@@ -8,10 +8,13 @@ import pytest
 
 from nuiitivet.layout.column import Column
 from nuiitivet.material.date_picker import DockedDatePicker
+from nuiitivet.material.dropdown_field import DropdownField, DropdownOption
 from nuiitivet.material.fab_menu import FabMenu, FabMenuItem
 from nuiitivet.material.search import DockedSearchBar, SearchBar
 from nuiitivet.material.text import Text
+from nuiitivet.material.text_fields import TextField
 from nuiitivet.modifiers.semantics import semantics
+from nuiitivet.modifiers.transform import opacity
 from nuiitivet.observable import State
 from nuiitivet.runtime.semantics_tree import ROOT_ID, SemanticsEntry, SemanticsTree
 from nuiitivet.widgeting.widget import Widget
@@ -38,6 +41,14 @@ def _fab_menu() -> Widget:
     return FabMenu("add", [FabMenuItem("New note", "add")])
 
 
+def _text_field() -> Widget:
+    return TextField(State(""))
+
+
+def _dropdown_field() -> Widget:
+    return DropdownField([DropdownOption("Oslo", 1)], value=1)
+
+
 # The widget, the role of its control, and the name the control has with no label.
 _WRAPPERS = [
     pytest.param(_search_bar, SemanticsRole.TEXT_FIELD, "Search", id="search-bar"),
@@ -45,6 +56,8 @@ _WRAPPERS = [
     pytest.param(_docked_with_content, SemanticsRole.TEXT_FIELD, None, id="docked-search-bar-content"),
     pytest.param(_docked_date_picker, SemanticsRole.TEXT_FIELD, "Date", id="docked-date-picker"),
     pytest.param(_fab_menu, SemanticsRole.BUTTON, None, id="fab-menu"),
+    pytest.param(_text_field, SemanticsRole.TEXT_FIELD, None, id="text-field"),
+    pytest.param(_dropdown_field, SemanticsRole.COMBO_BOX, None, id="dropdown-field"),
 ]
 
 
@@ -70,11 +83,13 @@ async def test_without_a_label_the_control_keeps_its_own_name(
     assert (entry.semantics.role, entry.semantics.label) == (role, name)
 
 
+@pytest.mark.parametrize("after_a_wrapper", [False, True], ids=["alone", "after-opacity"])
 @pytest.mark.parametrize(("make", "role", "name"), _WRAPPERS)
 async def test_a_label_names_the_control_and_adds_no_group(
-    nuiitivet_app: Any, make: Callable[[], Widget], role: SemanticsRole, name: Optional[str]
+    nuiitivet_app: Any, make: Callable[[], Widget], role: SemanticsRole, name: Optional[str], after_a_wrapper: bool
 ) -> None:
-    tree = await _tree_with_the_control_focused(nuiitivet_app, make().modifier(semantics(label="City")))
+    widget = make().modifier(opacity(0.9)) if after_a_wrapper else make()
+    tree = await _tree_with_the_control_focused(nuiitivet_app, widget.modifier(semantics(label="City")))
     entry = _control(tree)
 
     assert (entry.semantics.role, entry.semantics.label) == (role, "City")

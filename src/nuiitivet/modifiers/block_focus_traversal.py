@@ -149,9 +149,12 @@ def block_focus_traversal(
 
     Note:
         Shortcuts of ``FOREGROUND`` scope and menu intents inside the subtree
-        stop running too. Layout, painting and hit-testing are unaffected;
-        combine with :func:`passthrough_pointer` and :func:`opacity` (or simply
-        use :func:`visible`) to hide a subtree from every input path.
+        stop running too. Assistive technology does not read the subtree, nor a
+        ``semantics()`` label on it; a :func:`focusable` applied after this one
+        makes the whole one Tab stop, read by its label. Layout, painting and
+        hit-testing are unaffected; combine with :func:`passthrough_pointer`
+        and :func:`opacity` (or simply use :func:`visible`) to hide a subtree
+        from every input path.
     """
     return BlockFocusTraversalModifier(condition=condition)
 
