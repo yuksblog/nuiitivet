@@ -85,6 +85,54 @@ def test_a_browser_on_a_mac_gets_no_gesture_the_browser_keeps(monkeypatch: pytes
     assert MenuEntry.minimize().shortcut is None
 
 
+@pytest.mark.parametrize("platform", ["MacIntel", "Win32"])
+def test_close_window_in_a_browser_gets_no_gesture_the_browser_keeps(
+    monkeypatch: pytest.MonkeyPatch, platform: str
+) -> None:
+    in_browser(monkeypatch, platform)
+
+    assert MenuEntry.close_window().shortcut is None
+    assert MenuEntry.close_window(shortcut="Accel+W").shortcut is None
+    assert MenuEntry.close_window(shortcut=" primary + w ").shortcut is None
+    assert MenuEntry.close_window(shortcut=Shortcut.parse("Accel+W")).shortcut is None
+    assert MenuEntry.close_window(shortcut=None).shortcut is None
+    assert MenuEntry.close_window(shortcut="Accel+Shift+X").shortcut == Shortcut.parse("Accel+Shift+X")
+    assert MenuEntry.close_window(shortcut="Accel+Shift+W").shortcut == Shortcut.parse("Accel+Shift+W")
+
+
+@pytest.mark.parametrize(
+    ("platform", "kept_by_the_browser", "free"),
+    [("MacIntel", "Cmd+W", "Ctrl+W"), ("Win32", "Ctrl+W", "Meta+W")],
+)
+def test_close_window_in_a_browser_compares_the_keys_pressed(
+    monkeypatch: pytest.MonkeyPatch, platform: str, kept_by_the_browser: str, free: str
+) -> None:
+    in_browser(monkeypatch, platform)
+
+    assert MenuEntry.close_window(shortcut=kept_by_the_browser).shortcut is None
+    assert MenuEntry.close_window(shortcut=free).shortcut == Shortcut.parse(free)
+
+
+@pytest.mark.parametrize("platform", ["darwin", "win32", "linux"])
+def test_close_window_on_the_desktop_gets_the_gesture_as_written(
+    monkeypatch: pytest.MonkeyPatch, platform: str
+) -> None:
+    monkeypatch.setattr(sys, "platform", platform)
+
+    assert MenuEntry.close_window().shortcut == Shortcut.parse("Accel+W")
+    assert MenuEntry.close_window(shortcut="Accel+W").shortcut == Shortcut.parse("Accel+W")
+    assert MenuEntry.close_window(shortcut="Accel+Shift+X").shortcut == Shortcut.parse("Accel+Shift+X")
+    assert MenuEntry.close_window(shortcut=None).shortcut is None
+
+
+def test_an_entry_of_the_app_keeps_its_gesture_in_a_browser(monkeypatch: pytest.MonkeyPatch) -> None:
+    in_browser(monkeypatch, "MacIntel")
+
+    entry = MenuEntry("Close Tab", on_select=lambda: None, shortcut="Accel+W")
+
+    assert entry.shortcut == Shortcut.parse("Accel+W")
+
+
 def test_the_macos_desktop_gets_the_minimize_gesture(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sys, "platform", "darwin")
 
