@@ -19,7 +19,7 @@ from nuiitivet.layout.row import Row  # noqa: E402
 from nuiitivet.material import Checkbox, Icon, Text  # noqa: E402
 from nuiitivet.material.buttons import Button  # noqa: E402
 from nuiitivet.material.slider import HorizontalRangeSlider  # noqa: E402
-from nuiitivet.modifiers import semantics  # noqa: E402
+from nuiitivet.modifiers import focusable, semantics  # noqa: E402
 from nuiitivet.observable import State  # noqa: E402
 from nuiitivet.runtime.app import App  # noqa: E402
 from nuiitivet.runtime.semantics_tree import ROOT_ID, SemanticsEntry, SemanticsTree  # noqa: E402
@@ -98,6 +98,17 @@ def test_a_labelled_group_with_nothing_beneath_it_is_said_as_a_text() -> None:
     assert node.role == accesskit.Role.LABEL
     assert node.value == "Cart, 3 items"
     assert node.label is None
+
+
+def test_a_labelled_icon_that_takes_the_focus_is_said_as_a_text() -> None:
+    icon = Icon("star").modifier(semantics(label="Star") | focusable())
+    tree = _mounted(Column([icon])).semantics_tree()
+
+    node = _nodes(tree_update(tree, 1.0))[_entry(tree, SemanticsRole.GROUP).id]
+
+    assert node.role == accesskit.Role.LABEL
+    assert node.value == "Star"
+    assert node.supports_action(accesskit.Action.FOCUS)
 
 
 def test_a_group_with_children_stays_a_group() -> None:

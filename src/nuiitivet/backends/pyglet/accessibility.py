@@ -78,9 +78,9 @@ class Adapter(Protocol):
 def _is_text(entry: SemanticsEntry) -> bool:
     """Whether ``entry`` goes out as a static text.
 
-    A labelled group with nothing beneath it and no action, such as a row
-    whose texts folded into its label, counts as one: Narrator skips a group
-    with nothing in it, and reads a text.
+    A labelled group with nothing beneath it and no action but the focus,
+    such as a row whose texts folded into its label, counts as one: Narrator
+    skips a group with nothing in it, and reads a text.
     """
     said = entry.semantics
     if said.role is SemanticsRole.TEXT:
@@ -90,7 +90,7 @@ def _is_text(entry: SemanticsEntry) -> bool:
         and said.role is SemanticsRole.GROUP
         and said.label is not None
         and not entry.children
-        and not entry.actions
+        and entry.actions <= {SemanticsAction.FOCUS}
     )
 
 

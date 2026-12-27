@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Callable, Optional
 
 import pytest
 
@@ -114,3 +114,21 @@ def test_a_labelled_row_is_read_once_and_keeps_its_button() -> None:
 
     assert _said(row()) == [("text", "3 items"), ("button", "Pay")]
     assert _said(labelled) == [("group", "Cart, 3 items"), ("button", "Pay")]
+
+
+class _CloseButton(nv.ComposableWidget):
+    def __init__(self, on_click: Callable[[], None], label: Optional[str]) -> None:
+        super().__init__()
+        self._on_click = on_click
+        self._label = label
+
+    def build(self) -> nv.Widget:
+        return nv.IconButton("close", on_click=self._on_click).modifier(nv.semantics(label=self._label))
+
+
+def test_a_button_in_a_component_is_named_inside_build() -> None:
+    assert _said(_CloseButton(_close, "Close")) == [("button", "Close")]
+    assert _said(_CloseButton(_close, None).modifier(nv.semantics(label="Close"))) == [
+        ("group", "Close"),
+        ("button", None),
+    ]

@@ -69,8 +69,9 @@ class WidgetKernel:
     _semantics_node: Optional["SemanticsNode"] = None
     # The widget a modifier put this wrapper around; ``None`` on every other
     # widget but one that is only the box of its child, as a search bar's pane.
-    # A ``cursor()`` on the wrapper finds the control it is for through it, and
-    # a ``defer_pointer()`` the surface it turns off.
+    # A ``cursor()`` on the wrapper finds the control it is for through it, a
+    # ``defer_pointer()`` the surface it turns off, and a ``semantics()`` the
+    # widget it names.
     _wrapped_widget: Optional["WidgetKernel"] = None
     # Owned by ``LifecycleHostMixin``: true from an unmount to the next mount.
     _unmounted: bool = False

@@ -13,9 +13,9 @@ class ModifierElement:
         """Return ``widget`` changed in place, or a new widget that wraps it.
 
         The element decides which, by the widget it is given.
-        ``Widget.modifier()`` calls it. Called by hand, it leaves a ``cursor()``
-        or a ``defer_pointer()`` applied later unable to find the widget inside
-        the wrapper.
+        ``Widget.modifier()`` calls it. Called by hand, it leaves a
+        ``cursor()``, a ``defer_pointer()`` or a ``semantics()`` applied later
+        unable to find the widget inside the wrapper.
         """
         raise NotImplementedError
 
