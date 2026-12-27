@@ -3,16 +3,19 @@
 ## Shown Widgets
 
 A widget that works with no user action, such as a looping indicator, works
-only while it is shown.
+only while it is shown. A shortcut of `FOREGROUND` scope runs, and an overlay
+obstacle counts, only while its widget is shown.
 
 ### Structure
 
-The roles that keep such work to the widgets shown, and who reaches whom.
+The roles that decide or follow whether a widget is shown, and who reaches
+whom.
 
 ```mermaid
 flowchart LR
     containers[the hiding containers]
     workers[the self-working widgets]
+    askers[the askers]
     frame[the frame]
     subgraph S[being shown]
         shown["widgeting/<br>shown.py"]
@@ -20,17 +23,19 @@ flowchart LR
 
     containers <--> S
     workers <--> S
+    askers --> S
     frame --> S
 
     classDef endpoint fill:none
-    class containers,workers,frame endpoint
+    class containers,workers,askers,frame endpoint
 ```
 
 | Box | Role |
 | --- | --- |
-| `widgeting/shown.py` | the one answer to whether a self-working widget is shown, told to it when it changes |
+| `widgeting/shown.py` | the one answer to whether a widget is shown, told to a self-working widget when it changes |
 | the hiding containers | the widgets that hide a child and keep it mounted: `layout/deck.py`, `layout/collapsible.py`, `navigation/navigator.py` and `modifiers/visible.py` ([LAYOUT.md](LAYOUT.md), [NAVIGATION.md](NAVIGATION.md), [MODIFIER.md](MODIFIER.md)) |
 | the self-working widgets | the widgets that work with no user action, such as `material/loading_indicator.py`, `material/progress_indicators.py` and `widgets/raster_surface.py` ([MATERIAL.md](MATERIAL.md)) |
+| the askers | the code that asks whether a widget is shown at the moment it needs the answer: `runtime/shortcut_dispatch.py`, `overlay/obstacles.py` and `runtime/semantics_tree.py` ([KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md), [OVERLAY.md](OVERLAY.md), [ACCESSIBILITY.md](ACCESSIBILITY.md)) |
 | the frame | what brings the widget tree up to date at each frame: `runtime/window.py` and `widgeting/frame_start.py` ([APP_WINDOW.md](APP_WINDOW.md)) |
 
 ### Rules
@@ -42,7 +47,10 @@ flowchart LR
 - A widget behind an overlay entry, under `opacity(0)` or scrolled out of
   view is shown.
 - Whether a widget is shown is read from the hiding containers above it,
-  never from its size or from whether its paint ran.
+  never from its size or from whether its paint ran. For a modifier's
+  wrapper, they are the ones above the widget the modifier was applied to.
+- Code that stops while a widget is hidden asks `is_shown`, with no walk of
+  its own.
 - A frame tells the self-working widgets what changed after its layout and
   before its paint.
 - A hidden widget is laid out as a shown one is.

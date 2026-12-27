@@ -175,7 +175,8 @@ class _Builder:
     def _collect_text(self, widget: Widget, text: list[str]) -> None:
         """Append the text beneath ``widget`` to ``text``, adding no entry."""
         for child in self._window._focus_traversal_descendants(widget):
-            if not is_shown(child):
+            # A hidden widget's wrapper may show more than the widget, as ``stick()`` does its badge.
+            if child._wrapped_widget is None and not is_shown(child):
                 continue
             said = _describe(child.semantics_node)
             if said is not None and said.role is SemanticsRole.TEXT:

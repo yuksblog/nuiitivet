@@ -265,6 +265,21 @@ def test_a_pane_that_left_the_screen_is_no_target(nuiitivet_app: Callable[..., A
     assert _save_item(app).disabled
 
 
+def test_a_widget_hidden_by_a_visible_applied_before_the_handler_is_no_target(
+    nuiitivet_app: Callable[..., Any],
+) -> None:
+    seen: List[object] = []
+    shown = State(True)
+    content = Text("content").modifier(visible(shown) | on_intent(Save, seen.append))
+    app = nuiitivet_app(content, size=(800, 600), menu=_menu())
+    assert not _save_item(app).disabled
+    shown.value = False
+    app.settle()
+    assert _save_item(app).disabled
+    _press_save(app)
+    assert seen == []
+
+
 async def test_the_target_follows_the_route_and_a_dialog(nuiitivet_app: Callable[..., Any]) -> None:
     seen: List[str] = []
 

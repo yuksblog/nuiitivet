@@ -459,6 +459,9 @@ that also has text fields.
 navigation route another route now covers, or that is behind a modal dialog. In
 each case the user cannot act on it, so its commands must not fire.
 
+`disabled` stops a button's own `on_click`. It does not stop the `on_trigger`
+of a `key_shortcut` on that button.
+
 `MOUNT` is how an **app-wide** command is expressed. `App(Window(content=X))` keeps `X`
 mounted for the life of the app — a route push covers it but does not unmount it
 — so binding there survives navigation:
