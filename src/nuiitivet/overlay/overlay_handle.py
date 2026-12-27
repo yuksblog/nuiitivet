@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from typing import Any, Generic, Protocol, TypeVar
 
-from nuiitivet.common.logging_once import exception_once
+from nuiitivet.common.contained import report_contained
+from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
 
 from .result import OverlayDismissReason, OverlayResult
 
@@ -31,14 +32,19 @@ class _OverlayHandleHost(Protocol):
 class _Outcome:
     """How one entry ended. Its handles share it; its overlay holds it until it dismisses the entry."""
 
-    __slots__ = ("result", "_future")
+    __slots__ = ("result", "_future", "_listener")
 
     def __init__(self) -> None:
         self.result: OverlayResult[Any] | None = None
         self._future: asyncio.Future[OverlayResult[Any]] | None = None
+        self._listener: Callable[[], None] | None = None
 
     def settle(self, result: OverlayResult[Any]) -> bool:
-        """Record the result unless one is already recorded; return whether this call did."""
+        """Record the result unless one is already recorded; return whether this call did.
+
+        The caller then calls :meth:`tell_ended`, once the entry's layer is
+        removed or in its exit motion: the listener may show the content again.
+        """
         if self.result is not None:
             return False
         self.result = result
@@ -49,6 +55,28 @@ class _Outcome:
                 # A closed loop raises here; the overlay must still finish removing the entry.
                 exception_once(logger, "overlay_outcome_set_result_exc", "Overlay handle future.set_result raised")
         return True
+
+    def listen(self, listener: Callable[[], None]) -> None:
+        """Call ``listener`` once the entry has ended, at once if it has."""
+        self._listener = listener
+        self.tell_ended()
+
+    def tell_ended(self) -> None:
+        """Call the listener of a settled outcome, once, and let it go."""
+        listener = self._listener
+        if listener is None or self.result is None:
+            return
+        self._listener = None
+        try:
+            listener()
+        except Exception as exc:
+            exception_once_per_exc(logger, "overlay_outcome_listener_exc", "The listener of an ended entry raised")
+            report_contained(exc, owner="OverlayHandle", site="end of an overlay entry")
+
+    def end(self, result: OverlayResult[Any]) -> None:
+        """Settle an outcome whose entry no overlay shows, and tell its listener."""
+        self.settle(result)
+        self.tell_ended()
 
     def future(self) -> asyncio.Future[OverlayResult[Any]]:
         """Return the future an ``await`` on a handle shields, made at the first call.
@@ -115,6 +143,14 @@ class OverlayHandle(Generic[T]):
         """
         self._overlay._request_dismiss_entry(self._entry, value=value, reason=OverlayDismissReason.CLOSED)
 
+    def _on_ended(self, listener: Callable[[], None]) -> None:
+        """Framework-internal: call ``listener`` once, as the entry ends, or at once if it has ended.
+
+        ``done()`` is true by then, and the listener may show the entry's
+        content again. A handle has one listener, and drops it as it calls it.
+        """
+        self._outcome.listen(listener)
+
     def __await__(self) -> Generator[Any, None, OverlayResult[T]]:
         # Shielded: a cancelled waiter would otherwise cancel the result every other waiter shares.
         future: asyncio.Future[OverlayResult[T]] = asyncio.shield(self._outcome.future())
@@ -153,5 +189,5 @@ def disposed_handle() -> OverlayHandle[Any]:
     ``close()`` does nothing.
     """
     handle: OverlayHandle[Any] = OverlayHandle(overlay=_DisposedHost(), entry=None)
-    handle._outcome.settle(OverlayResult(value=None, reason=OverlayDismissReason.DISPOSED))
+    handle._outcome.end(OverlayResult(value=None, reason=OverlayDismissReason.DISPOSED))
     return handle

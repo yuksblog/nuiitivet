@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Callable, Optional, Tuple
+from typing import TYPE_CHECKING, Optional, Tuple
 
+from nuiitivet.common.back_reference import weak_method_call
 from nuiitivet.layout.alignment import AlignmentLike
 from nuiitivet.layout.measure import preferred_size as _measure_preferred_size
-from nuiitivet.observable import runtime
 from nuiitivet.overlay.overlay import Overlay
 from nuiitivet.overlay.overlay_position import OverlayPosition
+from nuiitivet.rendering.size import Size
 from nuiitivet.rendering.sizing import SizingLike
+from nuiitivet.widgeting.context_lookup import find_window
 from nuiitivet.widgeting.modifier import ModifierElement
 from nuiitivet.widgeting.widget import Widget
 from nuiitivet.widgeting.paint_replay import replay_safe
@@ -115,8 +117,8 @@ class PopupBox(Widget):
 
         # Handle returned by Overlay.show(); None when the overlay is closed.
         self._handle: Optional["OverlayHandle[Any]"] = None
-        self._open_retry_callback: Optional[Callable[[float], None]] = None
-        self._handle_monitor_callback: Optional[Callable[[float], None]] = None
+        # Set by the first open that came before the anchor had a rect.
+        self._follows_size = False
 
         # Single State drives all open/close state.
         from nuiitivet.observable.value import State as _State
@@ -145,9 +147,7 @@ class PopupBox(Widget):
         self._observe(self._is_open, self._on_is_open_changed)
 
     def on_unmount(self) -> None:
-        """Release scheduled callbacks and close overlay during unmount."""
-        self._cancel_open_retry()
-        self._cancel_handle_monitor()
+        """Close the overlay entry; *is_open* keeps its value, so a remount opens the popup again."""
         self._do_close()
         super().on_unmount()
 
@@ -162,19 +162,26 @@ class PopupBox(Widget):
             self._do_close()
 
     def _do_open(self) -> None:
-        """Open the popup overlay or schedule retry until layout rect is ready."""
+        """Open the popup overlay, or wait for the first layout to give the anchor a rect."""
         if self._handle is not None:
             # Already open.
             return
-        opened = self._try_open_now()
-        if not opened:
-            self._schedule_open_retry()
-
-    def _try_open_now(self) -> bool:
         if self._rect_provider() is None:
-            return False
-        if self._handle is not None:
-            return True
+            self._open_once_measured()
+            return
+        try:
+            overlay = Overlay.of(self, root=True)
+        except RuntimeError:
+            # A tree with no window has no overlay.
+            return
+
+        overlay._finish_exit_of(self._content)
+        if not self._is_open.value:
+            # The content wrote it as it unmounted. That ends the last showing, not this one.
+            self._is_open.value = True
+            if self._handle is not None or not self._is_open.value:
+                # The write has already run this method.
+                return
 
         position = OverlayPosition.anchored(
             self._rect_provider,
@@ -184,11 +191,6 @@ class PopupBox(Widget):
             flip=self._flip,
             shift=self._shift,
         )
-        try:
-            overlay = Overlay.of(self, root=True)
-        except RuntimeError:
-            return False
-
         self._handle = overlay.show(
             self._content,
             passthrough=self._passthrough,
@@ -198,80 +200,52 @@ class PopupBox(Widget):
             position=position,
             transition=self._transition,
         )
-        self._cancel_open_retry()
-        self._ensure_handle_monitor()
-        return True
+        self._handle._on_ended(weak_method_call(self._on_entry_ended))
+        if not self._is_open.value:
+            # The content closed the popup as it mounted, before there was a handle to close.
+            self._do_close()
 
-    def _schedule_open_retry(self) -> None:
-        if self._open_retry_callback is not None:
+    def _open_once_measured(self) -> None:
+        if self._follows_size:
             return
+        self._follows_size = True
+        self.add_size_callback(weak_method_call(self._on_measured))
 
-        def _retry(_dt: float) -> None:
-            self._open_retry_callback = None
-            if getattr(self, "_app", None) is None:
-                return
-            if not self._is_open.value:
-                return
-            if self._handle is not None:
-                return
-            if not self._try_open_now():
-                self._schedule_open_retry()
+    def _on_measured(self, _size: Size) -> None:
+        if self._is_open.value:
+            self._do_open()
 
-        self._open_retry_callback = _retry
-        runtime.clock.schedule_once(_retry, 0.0)
-
-    def _cancel_open_retry(self) -> None:
-        callback = self._open_retry_callback
-        if callback is None:
+    def _on_entry_ended(self) -> None:
+        """Follow an entry something else closed, such as Escape or an outside tap."""
+        handle = self._handle
+        if handle is None or not handle.done():
+            # This box closed it, and may have opened another since.
             return
-        self._open_retry_callback = None
-        runtime.clock.unschedule(callback)
-
-    def _ensure_handle_monitor(self) -> None:
-        if self._handle_monitor_callback is not None:
-            return
-
-        def _monitor(_dt: float) -> None:
-            if getattr(self, "_app", None) is None:
-                self._cancel_handle_monitor()
-                return
-            handle = self._handle
-            if handle is None:
-                self._cancel_handle_monitor()
-                return
-            if handle.done():
-                self._handle = None
-                self._cancel_handle_monitor()
-                if self._is_open.value:
-                    self._on_closed_externally()
-                    self._is_open.value = False
-
-        self._handle_monitor_callback = _monitor
-        runtime.clock.schedule_interval(_monitor, 1.0 / 60.0)
+        self._handle = None
+        window = find_window(self)
+        if window is not None:
+            # The focus returns to the anchor while ``is_open`` is still True:
+            # after it, an anchor that opens its popup on focus would open it again.
+            window._give_back_overlay_focus()
+        if self._is_open.value:
+            self._on_closed_externally()
+            self._is_open.value = False
 
     def _on_closed_externally(self) -> None:
         """Hook called when the overlay is closed by an external actor.
 
         Called while ``is_open`` is still ``True``, immediately before it is
-        set to ``False`` by the handle monitor.  Subclasses may override to
-        react to externally-initiated closes (e.g. ESC, light-dismiss tap).
-        The default implementation is a no-op.
+        set to ``False``. Subclasses may override to react to
+        externally-initiated closes (e.g. ESC, light-dismiss tap). The default
+        implementation is a no-op.
         """
-
-    def _cancel_handle_monitor(self) -> None:
-        callback = self._handle_monitor_callback
-        if callback is None:
-            return
-        self._handle_monitor_callback = None
-        runtime.clock.unschedule(callback)
 
     def _do_close(self) -> None:
         """Close the popup overlay if it is open."""
-        self._cancel_open_retry()
-        self._cancel_handle_monitor()
-        if self._handle is not None:
-            self._handle.close()
-            self._handle = None
+        # Cleared first: the end of the entry then finds nothing to follow.
+        handle, self._handle = self._handle, None
+        if handle is not None:
+            handle.close()
 
     # ------------------------------------------------------------------
     # Rect provider for OverlayPosition.anchored()
@@ -393,7 +367,10 @@ def popup(
 
     Args:
         content: Widget to display as the popup overlay.
-        is_open: ``State[bool]`` to control open/close state.
+        is_open: ``State[bool]`` to control open/close state. ``True`` from the
+            start, it opens the popup once the first layout has placed the
+            widget. It is ``False`` as soon as Esc or an outside tap has
+            closed the popup.
             When ``None``, an internal State is created and exposed via
             :attr:`PopupBox.is_open`. Callers are responsible for toggling it.
         passthrough: Whether input reaches the content behind the popup.
@@ -449,7 +426,7 @@ def popup(
                 target_anchor="bottom-left",
                 content_anchor="top-left",
                 offset=(0.0, 4.0),
-                transition=MaterialTransitions.menu(),
+                transition=MaterialTransitions.dialog(),
             )
         )
     """

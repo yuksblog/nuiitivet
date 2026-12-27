@@ -2239,22 +2239,30 @@ class Window:
         trapping = self._focus_trapping_overlay_content()
         trap = self._overlay_focus_trap
 
-        if trapping is not None:
-            if any(widget is trapping for widget, _ in trap):
-                # Already trapped here; unwind only the entries closed above it.
-                while trap and trap[-1][0] is not trapping:
-                    self._restore_focus_to(trap.pop()[1])
-                return
-            focused = self._focused_node
-            if not self._is_focus_reachable(focused):
-                trap.append((trapping, focused))
-                self._focus_first_stop()
-                return
-            outside = [node for node in left if node is not None and not self._is_focus_reachable(node)]
-            trap.append((trapping, outside[-1] if outside else focused))
+        if trapping is None or any(widget is trapping for widget, _ in trap):
+            self._give_back_overlay_focus()
             return
+        focused = self._focused_node
+        if not self._is_focus_reachable(focused):
+            trap.append((trapping, focused))
+            self._focus_first_stop()
+            return
+        outside = [node for node in left if node is not None and not self._is_focus_reachable(node)]
+        trap.append((trapping, outside[-1] if outside else focused))
 
-        while trap:
+    def _give_back_overlay_focus(self) -> None:
+        """Return the focus the closed blocking entries took, down to the one that traps it now.
+
+        Safe between frames. While an entry that has not taken the focus yet
+        blocks the window, it does nothing: that entry has no layout to pick a
+        first Tab stop from, so :meth:`_sync_overlay_focus_trap` handles both in
+        the next frame.
+        """
+        trapping = self._focus_trapping_overlay_content()
+        trap = self._overlay_focus_trap
+        if trapping is not None and not any(widget is trapping for widget, _ in trap):
+            return
+        while trap and trap[-1][0] is not trapping:
             self._restore_focus_to(trap.pop()[1])
 
     def _focus_first_stop(self) -> None:

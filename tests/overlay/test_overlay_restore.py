@@ -127,6 +127,30 @@ def test_a_handle_kept_across_a_reload_completes_when_the_re_shown_dialog_closes
     assert handle.result() is result
 
 
+def test_the_listener_of_a_handle_hears_the_re_shown_dialog_close_and_not_the_reload() -> None:
+    ask = _intent_class("Ask")
+    window = _window(_overlay_factory(1, ask))
+    seen: list[bool] = []
+    window.overlay.dialog(ask("hello"))._on_ended(lambda: seen.append(True))  # type: ignore[attr-defined]
+
+    _reload(window, _overlay_factory(2, _intent_class("Ask")))
+    assert seen == []
+
+    window.overlay.close("yes")
+    assert seen == [True]
+
+
+def test_the_listener_of_a_handle_hears_of_a_dialog_the_reload_drops() -> None:
+    ask = _intent_class("Ask")
+    window = _window(_overlay_factory(1, ask))
+    seen: list[bool] = []
+    window.overlay.dialog(ask("hello"))._on_ended(lambda: seen.append(True))  # type: ignore[attr-defined]
+
+    assert _reload(window, _overlay_factory(2)) == 0
+
+    assert seen == [True]
+
+
 def test_a_widget_dialog_closes_on_reload() -> None:
     window = _window(_overlay_factory(1))
     handle = window.overlay.dialog(_Card(1, "widget"))  # type: ignore[attr-defined]

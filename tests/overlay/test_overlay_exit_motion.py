@@ -11,11 +11,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable
 
+from nuiitivet.layout.container import Container
 from nuiitivet.layout.stack import Stack
 from nuiitivet.material.dialogs import BasicDialog
 from nuiitivet.material.transition_spec import MaterialTransitions
 from nuiitivet.observable import runtime as observable_runtime
 from nuiitivet.overlay import Overlay
+from nuiitivet.overlay.overlay_aware import OverlayAware
 
 
 class _FakeClock:
@@ -83,3 +85,51 @@ def test_dialog_exit_finishes_on_spec_motion_duration() -> None:
         assert env.overlay.has_entries() is False
     finally:
         observable_runtime.set_clock(prev_clock)
+
+
+async def test_a_dialog_shown_again_during_its_exit_motion_stays(nuiitivet_app) -> None:
+    """The end of the first entry's exit motion once unmounted the dialog under the second entry."""
+    app = nuiitivet_app(Stack(children=[]), size=(480, 360))
+    overlay = app.window.overlay
+    dialog = BasicDialog(title="Again")
+    overlay.dialog(dialog).close(None)
+    assert app.open_overlays == (dialog,), "the exit motion still shows it"
+
+    handle = overlay.dialog(dialog)
+    app.settle()
+    assert app.open_overlays == (dialog,)
+    layer = overlay._layer_stack.layers[-1]
+    await app.wait_for(lambda: layer.transition_progress_obs.value == 1.0, timeout=10.0)
+
+    assert app.open_overlays == (dialog,)
+    assert dialog._mounted
+    assert not handle.done()
+
+
+class _ClosesAsItUnmounts(Container, OverlayAware[str]):
+    """Content that closes its own entry when it leaves the tree."""
+
+    def on_unmount(self) -> None:
+        self.overlay_handle.close("left")
+        super().on_unmount()
+
+
+async def test_content_that_closes_its_handle_as_it_unmounts_can_be_shown_again_during_its_exit_motion(
+    nuiitivet_app,
+) -> None:
+    """It unmounts with the handle of the first showing, so the second one stays open."""
+    app = nuiitivet_app(Stack(children=[]), size=(480, 360))
+    overlay = app.window.overlay
+    content = _ClosesAsItUnmounts(width=80, height=40)
+    first = overlay.show(content, transition=MaterialTransitions.dialog())
+    app.settle()
+    first.close("first")
+    assert app.open_overlays == (content,), "the exit motion still shows it"
+
+    second = overlay.show(content, transition=MaterialTransitions.dialog())
+    app.settle()
+
+    assert not second.done()
+    assert content.overlay_handle is second
+    second.close("second")
+    await app.wait_for(lambda: not app.open_overlays, timeout=10.0)

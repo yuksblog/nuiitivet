@@ -326,17 +326,6 @@ class TestPopupBox:
         box._do_open()
         assert box._handle is None
 
-    def test_do_close_cancels_callbacks_without_open_handle(self) -> None:
-        child = _FixedWidget(80, 40)
-        content = _FixedWidget(120, 80)
-        box = PopupBox(child, content)
-        box._open_retry_callback = lambda _dt: None
-        box._handle_monitor_callback = lambda _dt: None
-
-        box._do_close()
-        assert box._open_retry_callback is None
-        assert box._handle_monitor_callback is None
-
     def test_do_close_noop_when_not_open(self) -> None:
         child = _FixedWidget(80, 40)
         content = _FixedWidget(120, 80)
