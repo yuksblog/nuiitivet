@@ -56,7 +56,12 @@ class Motion(Protocol):
     def step(self, state: MotionState, dt: float) -> bool: ...
 
     def retarget(self, state: MotionState, target: list[float]) -> None:
-        """Aim ``state`` at ``target`` from its current value, never from where the motion began."""
+        """Aim ``state`` at ``target`` from its current value, never from where the motion began.
+
+        ``state`` may come from another motion that was running. A motion
+        that does not move by ``velocity`` sets it to zero: a state at its
+        target with a velocity is still stepped, one without is at rest.
+        """
         ...
 
 
@@ -88,6 +93,7 @@ class LinearMotion:
         state.start = state.value.copy()
         state.target = _copy_vector(target)
         state.elapsed = 0.0
+        state.velocity = [0.0 for _ in state.velocity]
         state.done = False
 
     def step(self, state: MotionState, dt: float) -> bool:
@@ -139,6 +145,7 @@ class BezierMotion:
         state.start = state.value.copy()
         state.target = _copy_vector(target)
         state.elapsed = 0.0
+        state.velocity = [0.0 for _ in state.velocity]
         state.done = False
 
     def step(self, state: MotionState, dt: float) -> bool:

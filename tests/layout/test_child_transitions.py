@@ -552,6 +552,25 @@ async def test_a_child_that_changes_direction_takes_the_timing_of_its_new_direct
         assert second not in switcher.leaving()
 
 
+@pytest.mark.parametrize("kind", KINDS)
+async def test_a_change_back_before_the_first_step_settles_both_children(kind: Kind) -> None:
+    switcher = _Switcher(kind, _cached(), transition=_fade(_LONG))
+    with _running(Column([switcher.container])) as app:
+        first = switcher.child(0)
+        switcher.go(1)
+        app.settle()
+        second = switcher.child(1)
+        assert switcher.progress(second) == 0.0
+
+        switcher.go(0)
+        app.settle()
+
+        assert switcher.progress(first) is None
+        assert switcher.progress(second) is None
+        assert switcher.shown() == [first]
+        assert not any(pending.is_interval for pending in app.clock.pending())
+
+
 # --- Input -------------------------------------------------------------------------
 
 

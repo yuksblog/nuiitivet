@@ -417,6 +417,20 @@ async def test_an_animated_visible_turned_back_midway_never_hides_its_child() ->
         assert follower.heard == [True]
 
 
+async def test_an_animated_visible_hidden_again_before_its_first_step_hides_its_child() -> None:
+    condition = State(False)
+    follower = _Follower()
+    with _running(follower.modifier(visible(condition, transition=_fade()))) as app:
+        await app.idle()
+        condition.value = True
+        app.settle()
+        assert follower.heard == [True]
+        condition.value = False
+        app.settle()
+        assert follower.heard == [True, False]
+        assert not any(pending.is_interval for pending in app.clock.pending())
+
+
 async def test_a_navigator_unmounted_during_a_transition_mounts_again_settled() -> None:
     below, top = _Follower(), _Follower()
     navigator = Navigator(below)
@@ -556,6 +570,7 @@ async def test_a_collapsible_closed_again_before_its_first_step_hides_its_child(
         opened.value = False
         app.settle()
         assert follower.heard == [True, False]
+        assert not any(pending.is_interval for pending in app.clock.pending())
 
 
 @pytest.mark.parametrize("axis", _AXES)
