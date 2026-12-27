@@ -84,7 +84,7 @@ class Animatable(StateBase[T]):
     Assign to ``target`` to retarget motion without reversing.
     ``value`` is read-only and reflects the current animated value.
     When the motion ends, the last value published is exactly ``target``.
-    It ticks only while its value differs from ``target``. While it ticks,
+    It ticks only until its value rests at ``target``. While it ticks,
     the installed clock holds it and its subscribers; ``stop`` releases them.
 
     Subclasses :class:`StateBase` so it is recognised by the pure-C
@@ -138,6 +138,13 @@ class Animatable(StateBase[T]):
 
     @property
     def target(self) -> T:
+        """The value the motion ends at.
+
+        Assigning it moves the value there from where it is now. Assigning
+        the current value ends the motion with no further step, so no
+        subscriber hears of the end; a spring still carrying speed goes on
+        until it rests.
+        """
         return self._target
 
     @target.setter
@@ -154,10 +161,7 @@ class Animatable(StateBase[T]):
         if self._state is None:
             current_vector = self._converter.to_vector(self.value)
             self._state = self._motion.create_state(current_vector, target_vector)
-        else:
-            self._motion.retarget(self._state, target_vector)
-
-        self._start_ticking()
+        self._aim(self._motion, self._state, target_vector)
 
     def snap_to(self, value: T) -> None:
         """Immediately set both value and target without animating.
@@ -177,40 +181,36 @@ class Animatable(StateBase[T]):
             if self._state is None:
                 self._state = self._motion.create_state(vector, vector)
             else:
-                self._state.value = vector.copy()
-                self._state.start = vector.copy()
-                self._state.target = vector.copy()
-                self._state.velocity = [0.0 for _ in vector]
-                self._state.done = True
+                self._rest_at(self._state, vector)
 
     def set_motion(self, motion: Motion) -> None:
         """Replace the active motion model.
 
         Useful when the same animatable must switch motions depending on
-        direction (e.g. distinct enter/exit timing). Any in-flight motion
-        continues from its current value/velocity, stepped by the new motion
-        from the next tick.
+        direction (e.g. distinct enter/exit timing). A running value goes on
+        from where it is to the same ``target`` and takes the new motion's
+        full duration; from one spring to another it keeps its speed. A value
+        at rest stays at rest. The motion already in use changes nothing.
 
         Args:
-            motion: New motion model to drive subsequent retargets.
+            motion: New motion model for the running motion and later retargets.
         """
+        if motion is self._motion:
+            return
         self._motion = motion
         if self._state is None:
             current_vector = self._converter.to_vector(self.value)
             target_vector = self._converter.to_vector(self._target)
             self._state = motion.create_state(current_vector, target_vector)
+        elif self._ticker is not None:
+            self._aim(motion, self._state, self._state.target)
 
     def stop(self) -> None:
         """Stop any active motion and keep the current value."""
         self._stop_ticking()
         self._target = self.value
         if self._state is not None:
-            current_vector = self._converter.to_vector(self.value)
-            self._state.value = current_vector.copy()
-            self._state.start = current_vector.copy()
-            self._state.target = current_vector.copy()
-            self._state.velocity = [0.0 for _ in current_vector]
-            self._state.done = True
+            self._rest_at(self._state, self._converter.to_vector(self.value))
 
     def _attach(self, cb: Callable[[T], None]) -> Disposable:
         return self._value._attach(cb)
@@ -218,6 +218,35 @@ class Animatable(StateBase[T]):
     def map(self, transform: Callable[[T], Any], *, compare: Optional[CompareFunc[Any]] = None) -> ComputedState[Any]:
         """State of ``transform`` applied to the animated value, as ``State.map``."""
         return self._value.map(transform, compare=compare)
+
+    def _aim(self, motion: Motion, state: MotionState, target: list[float]) -> None:
+        """Move ``state`` to ``target`` under ``motion``, or end there when it is there at rest."""
+        motion.retarget(state, target)
+        if not any(state.velocity) and self._shown(state.value) == self._shown(state.target):
+            self._land(state)
+            return
+        state.done = False
+        self._start_ticking()
+
+    def _shown(self, vector: list[float]) -> list[float]:
+        # A converter may round: a colour part-way between two steps already shows one of them.
+        return self._converter.to_vector(self._converter.from_vector(vector))
+
+    def _land(self, state: MotionState) -> None:
+        """End the motion at its target, and publish it."""
+        self._rest_at(state, state.target)
+        self._value.value = self._converter.from_vector(state.target)
+        # A subscriber may have started the next motion from here.
+        if state.done:
+            self._stop_ticking()
+
+    @staticmethod
+    def _rest_at(state: MotionState, vector: list[float]) -> None:
+        state.value = vector.copy()
+        state.start = vector.copy()
+        state.target = vector.copy()
+        state.velocity = [0.0 for _ in vector]
+        state.done = True
 
     def _start_ticking(self) -> None:
         if self._ticker is not None:
@@ -238,14 +267,10 @@ class Animatable(StateBase[T]):
             self._stop_ticking()
             return
 
-        done = self._motion.step(self._state, dt)
-        self._value.value = self._converter.from_vector(self._state.value)
-
-        if done:
-            self._value.value = self._converter.from_vector(self._state.target)
-            self._state.value = self._state.target.copy()
-            self._state.done = True
-            self._stop_ticking()
+        if self._motion.step(self._state, dt):
+            self._land(self._state)
+        else:
+            self._value.value = self._converter.from_vector(self._state.value)
 
 
 __all__ = ["Animatable"]

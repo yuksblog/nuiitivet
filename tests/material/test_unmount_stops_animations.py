@@ -35,7 +35,8 @@ def _intervals(clock: HarnessClock) -> list[str]:
 async def test_a_text_field_closed_mid_label_float_leaves_no_ticker() -> None:
     """The issue's reproduction, checked on the clock instead of with a sleep."""
     value = nv.State("")
-    root = nv.Container(nv.TextField(value, label="Name", key="name", width=200))
+    style = nv.TextFieldStyle.outlined()
+    root = nv.Container(nv.TextField(value, label="Name", key="name", width=200, style=style))
     with AppHarness(root, size=(300, 100)) as app:
         harness_clock = app.clock
         await app.idle()

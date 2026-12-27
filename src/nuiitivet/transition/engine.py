@@ -90,9 +90,8 @@ class TransitionEngine:
         apply: Callable[[float], None],
         on_complete: Callable[[], None] | None = None,
         motion: Motion | None = None,
-        restart: bool = True,
     ) -> TransitionHandle:
-        """Start or retarget a transition animation.
+        """Start a transition animation from ``start``, ending the one that runs.
 
         A new start, or a cancel, drops the previous ``on_complete`` uncalled.
 
@@ -101,15 +100,9 @@ class TransitionEngine:
             target: Target value (0.0 or 1.0).
             apply: Callback to apply value.
             on_complete: Callback on completion.
-            motion: Optional specific motion to use. If provided, animation is forced to restart with this motion.
-            restart: Whether to force a restart from start value.
+            motion: Motion to use. The engine's preset when omitted.
         """
-        # If a specific motion is requested, we must reset the animatable to use it.
-        motion_changed = motion is not None
-        should_restart = restart or self._anim is None or motion_changed
-
-        if should_restart:
-            self._reset_anim(float(start), motion=motion)
+        anim = self._reset_anim(float(start), motion=motion)
 
         self._token_counter += 1
         token = self._token_counter
@@ -118,9 +111,6 @@ class TransitionEngine:
         self._apply = apply
         self._on_complete = on_complete
         self._target = float(target)
-
-        anim = self._anim
-        assert anim is not None
 
         if abs(float(anim.value) - self._target) <= self._epsilon:
             self._emit_value(float(anim.value))
@@ -148,10 +138,11 @@ class TransitionEngine:
         if callable(dispose):
             dispose()
 
-    def _reset_anim(self, start: float, motion: Motion | None = None) -> None:
+    def _reset_anim(self, start: float, motion: Motion | None = None) -> Animatable[float]:
         self.cancel()
         anim_motion = motion or self._preset.create_motion()
-        self._anim = Animatable(float(start), motion=anim_motion)
+        anim = Animatable(float(start), motion=anim_motion)
+        self._anim = anim
 
         unsubscribe = self._unsubscribe
         if unsubscribe is not None:
@@ -159,7 +150,8 @@ class TransitionEngine:
             if callable(dispose):
                 dispose()
 
-        self._unsubscribe = self._anim.subscribe(self._on_value)
+        self._unsubscribe = anim.subscribe(self._on_value)
+        return anim
 
     def _on_value(self, value: float) -> None:
         self._emit_value(float(value))
