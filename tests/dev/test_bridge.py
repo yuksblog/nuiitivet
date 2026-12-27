@@ -1217,6 +1217,38 @@ def test_resolve_window_treats_a_bare_host_as_the_window() -> None:
     assert _resolve_window(host, None) is host
 
 
+def test_status_skips_a_closed_main_window() -> None:
+    from unittest.mock import Mock
+
+    app: Any = _FakeMultiWindowApp()
+    app.windows = (app._palette,)
+    app._main._frame_is_blank = Mock(return_value=True)
+
+    title, blank, windows = bridge_mod._probe_app(app)
+
+    assert title is None
+    assert blank is False
+    app._main._frame_is_blank.assert_not_called()
+    assert windows == [{"id": 2, "title": "Palette", "main": False, "focused": False}]
+
+
+def test_closed_main_window_requires_an_open_window_id(tmp_path: Path, dev_run: None) -> None:
+    app: Any = _FakeMultiWindowApp()
+    app.windows = (app._palette,)
+    bridge = DevBridge(app, tmp_path)
+    bridge.start()
+    try:
+        with _Pump(bridge):
+            client = BridgeClient(_port_of(bridge))
+            with pytest.raises(RuntimeError, match="main window is closed.*open window ids: 2"):
+                client.describe_tree()
+            with pytest.raises(RuntimeError, match="main window is closed.*open window ids: 2"):
+                client.click(label="Save")
+            assert client.describe_tree(window=2)["key"] == "root-2"
+    finally:
+        bridge.shutdown()
+
+
 def test_list_windows_reports_identity_and_flags() -> None:
     from nuiitivet.dev.bridge import _list_windows
 

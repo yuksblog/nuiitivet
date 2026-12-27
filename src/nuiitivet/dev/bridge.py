@@ -281,13 +281,18 @@ def _resolve_window(app: Any, spec: Any) -> Any:
         if spec not in (None, "", "main"):
             raise TargetNotFoundError(f"no window addressing on this host (window={spec!r})")
         return app
+    windows = getattr(app, "windows", ()) or ()
     if spec in (None, "", "main"):
+        if main not in windows:
+            ids = ", ".join(str(win.id) for win in windows)
+            detail = f"open window ids: {ids}" if ids else "no open windows"
+            raise TargetNotFoundError(f"main window is closed ({detail})")
         return main
     try:
         wid = int(spec)
     except (TypeError, ValueError):
         raise ValueError(f"invalid window id: {spec!r}") from None
-    for win in getattr(app, "windows", ()) or ():
+    for win in windows:
         if getattr(win, "id", None) == wid:
             return win
     raise TargetNotFoundError(f"no open window with id {wid}")
@@ -331,7 +336,11 @@ def _probe_app(app: "App") -> tuple[Optional[str], bool, Optional[list[dict[str,
     probe renders, so it is defended -- a render failure reports
     ``blank=False`` (do not claim blank) rather than aborting the status call.
     """
-    host = _resolve_window(app, None)
+    try:
+        host = _resolve_window(app, None)
+    except TargetNotFoundError:
+        # Keep the open windows discoverable without rendering the closed main window.
+        return None, False, _list_windows(app)
     title = host.title
     try:
         blank = bool(host._frame_is_blank())
