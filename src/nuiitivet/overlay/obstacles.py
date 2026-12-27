@@ -13,6 +13,7 @@ from typing import List, Optional
 
 from nuiitivet._interaction.perception import is_on_screen
 from nuiitivet.common.logging_once import exception_once
+from nuiitivet.widgeting.shown import is_shown
 from nuiitivet.widgeting.widget import Widget
 from nuiitivet.widgeting.widget_kernel import Rect
 
@@ -108,9 +109,9 @@ def obstacle_rects(content: Widget) -> List[Rect]:
     """Return the global rects of the obstacles the overlay holding ``content`` keeps it off.
 
     An obstacle counts while it is marked, laid out with an area, and on
-    screen: not on a hidden ``Deck`` page or under a covered route. One inside
-    the overlay's own entries does not count. An obstacle under a modal entry
-    still counts.
+    screen: not on a hidden ``Deck`` page, under a covered route or under
+    ``visible(False)``. One inside the overlay's own entries does not count. An
+    obstacle under a modal entry still counts.
 
     Args:
         content: A widget inside an overlay entry.
@@ -128,7 +129,8 @@ def obstacle_rects(content: Widget) -> List[Rect]:
             rect = widget.content_rect(*rect)
         if rect is None or rect[2] <= 0 or rect[3] <= 0:
             continue
-        if not is_on_screen(_tree_root(widget), widget):
+        # The mark may be on a modifier's wrapper, on screen though the widget in it is hidden.
+        if not is_on_screen(_tree_root(widget), widget) or not is_shown(widget):
             continue
         rects.append(rect)
     return rects

@@ -432,3 +432,23 @@ def test_a_focusable_row_with_no_label_leaves_the_focus_to_what_holds_it(nuiitiv
     (group,) = _entries(tree)
     assert group.semantics.label == "Rating"
     assert tree.focus == group.id
+
+
+@pytest.mark.parametrize(
+    ("modifier", "name"),
+    [
+        (lambda: visible(False) | stick(Text("3")), "3 Mail"),
+        (lambda: visible(False) | stick(Text("3")) | hoverable(), "3 Mail"),
+        (lambda: visible(True) | stick(Text("3")), "secret 3 Mail"),
+        (lambda: stick(Text("3")) | visible(False), "Mail"),
+        (lambda: visible(False) | hoverable(), "Mail"),
+    ],
+    ids=["badge_outside", "badge_inside_another_wrapper", "shown", "badge_hidden_too", "no_badge"],
+)
+def test_a_badge_on_a_hidden_text_is_part_of_a_disabled_buttons_name(
+    nuiitivet_app: Any, modifier: MakeModifier, name: str
+) -> None:
+    row = Row([Text("secret").modifier(modifier()), Text("Mail")])
+    button = Clickable(child=row, on_click=lambda: None, disabled=True)
+
+    assert _said(_tree(nuiitivet_app, button)) == [(SemanticsRole.BUTTON, name)]

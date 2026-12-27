@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass, field
-from typing import Callable, Literal, Optional
+from typing import Callable, Literal, Optional, cast
 
 import pytest
 
 from nuiitivet.animation.motion import LinearMotion
 from nuiitivet.animation.transition_definition import TransitionDefinition
 from nuiitivet.animation.transition_pattern import FadePattern
+from nuiitivet.input.cursor import MouseCursor
 from nuiitivet.layout.collapsible import Collapsible
 from nuiitivet.layout.column import Column
 from nuiitivet.layout.container import Container
@@ -25,11 +26,34 @@ from nuiitivet.material.progress_indicators import (
     IndeterminateCircularProgressIndicator,
     IndeterminateLinearProgressIndicator,
 )
-from nuiitivet.modifiers.transform import opacity
+from nuiitivet.modifiers.absorb_pointer import absorb_pointer
+from nuiitivet.modifiers.background import background
+from nuiitivet.modifiers.block_focus_traversal import block_focus_traversal
+from nuiitivet.modifiers.block_pointer import block_pointer
+from nuiitivet.modifiers.border import border
+from nuiitivet.modifiers.clickable import clickable
+from nuiitivet.modifiers.clip import clip
+from nuiitivet.modifiers.context_menu import context_menu
+from nuiitivet.modifiers.corner_radius import corner_radius
+from nuiitivet.modifiers.cursor import cursor
+from nuiitivet.modifiers.defer_pointer import defer_pointer
+from nuiitivet.modifiers.drop_target import drop_target
+from nuiitivet.modifiers.focus import focusable
+from nuiitivet.modifiers.hover import hoverable
+from nuiitivet.modifiers.key_shortcut import key_shortcut
+from nuiitivet.modifiers.on_intent import on_intent
+from nuiitivet.modifiers.passthrough_pointer import passthrough_pointer
+from nuiitivet.modifiers.pointer_input import pointer_input
+from nuiitivet.modifiers.popup import popup
+from nuiitivet.modifiers.shadow import shadows
+from nuiitivet.modifiers.stick import stick
+from nuiitivet.modifiers.tooltip import tooltip
+from nuiitivet.modifiers.transform import opacity, rotate, scale, translate
 from nuiitivet.modifiers.visible import visible
 from nuiitivet.navigation.navigator import Navigator
 from nuiitivet.observable import State
 from nuiitivet.testing import AppHarness
+from nuiitivet.widgeting.modifier import ModifierElement
 from nuiitivet.widgeting.shown import WorksWhileShown, is_shown
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
 
@@ -128,6 +152,118 @@ async def test_visible_follows_its_state() -> None:
         condition.value = True
         await app.idle()
         assert follower.heard == [True, False, True]
+
+
+_WRAPPING: dict[str, Callable[[], ModifierElement]] = {
+    "absorb_pointer": absorb_pointer,
+    "background": lambda: background("#ffffff"),
+    "block_focus_traversal": block_focus_traversal,
+    "block_pointer": block_pointer,
+    "border": lambda: border("#000000", 1.0),
+    "clickable": lambda: clickable(lambda: None),
+    "clip": clip,
+    "context_menu": lambda: context_menu(_page(), is_open=State(False)),
+    "corner_radius": lambda: corner_radius(4),
+    "cursor": lambda: cursor(MouseCursor.POINTER),
+    "defer_pointer": defer_pointer,
+    "drop_target": lambda: drop_target(on_drop=lambda _files: None),
+    "focusable": focusable,
+    "hoverable": hoverable,
+    "key_shortcut": lambda: key_shortcut("Accel+S", on_trigger=lambda: None),
+    "on_intent": lambda: on_intent(str, lambda _intent: None),
+    "opacity": lambda: opacity(0.5),
+    "passthrough_pointer": passthrough_pointer,
+    "pointer_input": lambda: pointer_input(on_press=lambda _event: None),
+    "popup": lambda: popup(_page()),
+    "rotate": lambda: rotate(10.0),
+    "scale": lambda: scale(0.5),
+    "shadows": lambda: shadows(None),
+    "stick": lambda: stick(_page()),
+    "tooltip": lambda: tooltip(_page()),
+    "translate": lambda: translate((1.0, 1.0)),
+    "visible": lambda: visible(True),
+}
+
+
+@pytest.mark.parametrize("transition", [None, _fade()], ids=["instant", "fade"])
+@pytest.mark.parametrize("name", _WRAPPING)
+async def test_a_modifiers_wrapper_is_shown_as_its_widget_whatever_the_order(
+    name: str, transition: Optional[TransitionDefinition]
+) -> None:
+    condition = State(False)
+    hiding = visible(condition, transition=transition)
+    widget = _page()
+    before = widget.modifier(hiding | _WRAPPING[name]())
+    after = _page().modifier(_WRAPPING[name]())
+    assert before._wrapped_widget is not None
+    with _running(Column([before, after.modifier(hiding)])) as app:
+        await app.idle()
+        assert [is_shown(before), is_shown(after)] == [False, False]
+        condition.value = True
+        await app.idle()
+        assert [is_shown(before), is_shown(after)] == [True, True]
+
+
+class _FollowerBox(_Follower):
+    """A modifier's wrapper that follows whether its widget is shown."""
+
+    def __init__(self, child: Widget) -> None:
+        super().__init__()
+        self.add_child(child)
+
+    def layout(self, width: int, height: int) -> None:
+        super().layout(width, height)
+        child = self.children[0]
+        child.layout(width, height)
+        child.set_layout_rect(0, 0, width, height)
+
+
+class _Following(ModifierElement):
+    def apply(self, widget: Widget) -> Widget:
+        return _FollowerBox(widget)
+
+
+async def test_a_wrapper_hears_of_a_visible_applied_before_it() -> None:
+    condition = State(True)
+    box = cast(_FollowerBox, _page().modifier(visible(condition) | _Following()))
+    with _running(box) as app:
+        await app.idle()
+        condition.value = False
+        await app.idle()
+        assert box.heard == [True, False]
+        condition.value = True
+        await app.idle()
+        assert box.heard == [True, False, True]
+
+
+async def test_a_wrapper_hears_of_a_visible_applied_before_it_when_the_exit_has_ended() -> None:
+    condition = State(True)
+    box = cast(_FollowerBox, _page().modifier(visible(condition, transition=_fade()) | _Following()))
+    with _running(box) as app:
+        await app.idle()
+        condition.value = False
+        await app.idle()
+        assert is_shown(box)
+        await app.wait_for(lambda: box.heard == [True, False])
+        assert not is_shown(box)
+
+
+async def test_a_wrapper_around_a_component_that_builds_something_hidden_is_shown() -> None:
+    class _Hidden(ComposableWidget):
+        def build(self) -> Widget:
+            return _page().modifier(visible(False))
+
+    box = _Hidden().modifier(hoverable())
+    with _running(box) as app:
+        await app.idle()
+        assert is_shown(box)
+
+
+async def test_a_wrapper_around_a_closed_collapsible_is_shown() -> None:
+    box = Collapsible(_page(), opened=False).modifier(hoverable())
+    with _running(box) as app:
+        await app.idle()
+        assert is_shown(box)
 
 
 async def test_a_covered_screen_is_not_shown_until_it_is_on_top_again() -> None:

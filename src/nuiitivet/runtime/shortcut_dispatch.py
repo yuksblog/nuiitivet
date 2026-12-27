@@ -14,6 +14,7 @@ from nuiitivet.overlay import Overlay
 from nuiitivet.overlay.overlay import _LayerStack
 from nuiitivet.widgets.interaction import FocusTraversalBlocker
 
+from ..widgeting.shown import is_shown
 from ..widgeting.widget import Widget
 
 logger = logging.getLogger(__name__)
@@ -40,14 +41,18 @@ def is_foreground(widget: Widget) -> bool:
     means the user cannot act on the widget, so its shortcuts must not fire.
 
     It asks every question the Tab sequence asks, so a widget Tab cannot reach
-    is never in the foreground: a shortcut buried in hidden content and a Tab
-    stop buried in hidden content agree about being out of reach. Whether the
-    pointer reaches the widget does not count, for either.
+    is never in the foreground. Whether the pointer reaches the widget does not
+    count.
+
+    A modifier's wrapper is hidden with the widget the modifier was applied to.
+    What only keeps Tab out of that widget, such as being disabled or a
+    ``block_focus_traversal()`` applied before the modifier, leaves the wrapper
+    in the foreground.
     """
     try:
         if _is_occluded_by_overlay(widget):
             return False
-        return _is_displayed(widget)
+        return is_shown(widget) and _tab_reaches(widget)
     except Exception:
         exception_once(logger, "shortcut_is_foreground_exc", "Foreground check raised")
         return False
@@ -66,8 +71,8 @@ def _is_occluded_by_overlay(widget: Widget) -> bool:
     return not any(is_self_or_descendant(widget, content) for content in reachable)
 
 
-def _is_displayed(widget: Widget) -> bool:
-    """Walk to the root, rejecting ``widget`` when it or an ancestor hides it."""
+def _tab_reaches(widget: Widget) -> bool:
+    """Walk to the root, rejecting ``widget`` when it or an ancestor keeps Tab out of it."""
     current: Optional[Widget] = widget
     while current is not None:
         # A blocker is closed, disabled, or otherwise inert — the same test that

@@ -1,10 +1,10 @@
-"""Whether a mounted widget is shown, told to the widgets that work by themselves."""
+"""Whether a mounted widget is shown, asked by any code and told to the widgets that work by themselves."""
 
 from __future__ import annotations
 
 import logging
 import weakref
-from typing import Any
+from typing import Any, cast
 
 from nuiitivet.common.contained import report_contained
 from nuiitivet.common.logging_once import exception_once_per_exc
@@ -62,9 +62,15 @@ def shown_changes_waiting() -> bool:
 def is_shown(widget: Widget) -> bool:
     """Whether every container above ``widget`` shows the child it is under.
 
-    What an overlay entry covers, what is fully transparent and what is
-    scrolled out of view is shown.
+    A modifier's wrapper is shown when the widget the modifier was applied to
+    is, whether ``visible()`` comes before the modifier or after it. A wrapper
+    that is not shown may still show a widget of its own, such as the badge of
+    ``stick()``. What an overlay entry covers, what is fully transparent and
+    what is scrolled out of view is shown.
     """
+    # Up from the innermost: a visible() applied before the modifier is inside its wrapper.
+    while widget._wrapped_widget is not None:
+        widget = cast(Widget, widget._wrapped_widget)
     path = {id(widget)}
     parent: Any = widget._parent
     while parent is not None:

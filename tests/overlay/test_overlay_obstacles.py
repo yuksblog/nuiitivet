@@ -17,6 +17,7 @@ from nuiitivet.material.overlay import MaterialOverlay
 from nuiitivet.material.snackbar import Snackbar
 from nuiitivet.material.toolbar import DockedToolbar, HorizontalFloatingToolbar
 from nuiitivet.modifiers.overlay_obstacle import overlay_obstacle
+from nuiitivet.modifiers.visible import visible
 from nuiitivet.observable import State
 from nuiitivet.overlay import obstacles
 from nuiitivet.overlay.obstacles import is_overlay_obstacle
@@ -130,6 +131,25 @@ async def test_opted_in_custom_bar_lifts_the_snackbar() -> None:
         await app.idle()
         _x, y, _w, h = await _show_snackbar(app, screen)
         assert y + h == 600 - 80 - _GAP
+
+
+@pytest.mark.parametrize("hidden_first", [True, False])
+async def test_a_bar_hidden_by_visible_does_not_count(hidden_first: bool) -> None:
+    shown = State(True)
+    chain = visible(shown) | overlay_obstacle() if hidden_first else overlay_obstacle() | visible(shown)
+
+    def body(screen: _Screen) -> Widget:
+        return _bottom(Box(width="wt", height=80).modifier(chain))
+
+    screen = _Screen(body)
+    with AppHarness(lambda: screen, size=_SIZE) as app:
+        await app.idle()
+        _x, y, _w, h = await _show_snackbar(app, screen)
+        assert y + h == 600 - 80 - _GAP
+        shown.value = False
+        await app.idle()
+        _x, y, _w, h = _snack_rect(app)
+        assert y + h == _DEFAULT_BOTTOM
 
 
 async def test_snackbar_climbs_past_stacked_obstacles() -> None:

@@ -9,28 +9,36 @@ matches fire nothing.
 
 from __future__ import annotations
 
+from typing import Callable
+
 import pytest
 
 import nuiitivet as nv
+from nuiitivet.animation.motion import LinearMotion
+from nuiitivet.animation.transition_definition import TransitionDefinition
+from nuiitivet.animation.transition_pattern import FadePattern
 from nuiitivet.input.codes import MOD_ACCEL, MOD_SHIFT, accel_mask
 from nuiitivet.input.shortcut import Shortcut, ShortcutBinding, ShortcutScope
 from nuiitivet.layout.collapsible import Collapsible
 from nuiitivet.layout.column import Column
 from nuiitivet.layout.container import Container
 from nuiitivet.layout.deck import Deck
-from nuiitivet.material.buttons import IconButton
+from nuiitivet.material.buttons import Button, IconButton
 from nuiitivet.material.overlay import MaterialOverlay
+from nuiitivet.material.text_fields import TextField
 from nuiitivet.material.tooltip_widgets import Tooltip
 from nuiitivet.material.transition_spec import MaterialTransitions
 from nuiitivet.modifiers.key_shortcut import key_shortcut
 from nuiitivet.modifiers.tooltip import TooltipBox, tooltip
-from nuiitivet.observable import State
+from nuiitivet.observable import State, StateBase
+from nuiitivet.observable.computed import ComputedState
 from nuiitivet.overlay.overlay import Overlay
 from nuiitivet.rendering.sizing import Sizing
 from nuiitivet.runtime.app import App
 from nuiitivet.runtime.shortcut_dispatch import is_foreground
 from nuiitivet.runtime.window import Window
 from nuiitivet.testing import AppHarness
+from nuiitivet.widgeting.widget import Widget
 from nuiitivet.widgeting.widget_kernel import WidgetKernel
 from nuiitivet.widgets.box import Box
 from nuiitivet.widgets.clickable import Clickable
@@ -185,6 +193,85 @@ def test_foreground_does_not_fire_when_hidden() -> None:
     shown.value = False
     assert _press_accel_s(app) is False
     assert saved == ["save"]
+
+
+def test_foreground_does_not_fire_when_hidden_by_a_visible_applied_before_it() -> None:
+    saved: list[str] = []
+    shown = State(True)
+    save = Button("Save", on_click=lambda: None).modifier(
+        nv.visible(shown) | key_shortcut("Accel+S", on_trigger=lambda: saved.append("save"))
+    )
+    with AppHarness(Column([save]), size=(200, 100)) as app:
+        assert _press_accel_s(app.window) is True
+
+        shown.value = False
+        assert _press_accel_s(app.window) is False
+        assert saved == ["save"]
+
+        shown.value = True
+        assert _press_accel_s(app.window) is True
+    assert saved == ["save", "save"]
+
+
+async def test_foreground_fires_until_a_fade_applied_before_it_has_ended() -> None:
+    saved: list[str] = []
+    shown = State(True)
+    fade = TransitionDefinition(motion=LinearMotion(0.1), pattern=FadePattern(start_alpha=0.0))
+    save = Button("Save", on_click=lambda: None).modifier(
+        nv.visible(shown, transition=fade) | key_shortcut("Accel+S", on_trigger=lambda: saved.append("save"))
+    )
+    with AppHarness(Column([save]), size=(200, 100)) as app:
+        await app.idle()
+        shown.value = False
+        await app.idle()
+        assert _press_accel_s(app.window) is True
+        await app.wait_for(lambda: not is_foreground(save))
+        assert _press_accel_s(app.window) is False
+    assert saved == ["save"]
+
+
+def test_of_two_widgets_that_take_turns_the_one_shown_fires() -> None:
+    fired: list[str] = []
+    first = State(True)
+    second = ComputedState(lambda: not first.value)
+
+    def pane(name: str, shown: StateBase[bool]) -> Widget:
+        return _box().modifier(nv.visible(shown) | key_shortcut("Accel+S", on_trigger=lambda: fired.append(name)))
+
+    with AppHarness(Column([pane("first", first), pane("second", second)]), size=(200, 200)) as app:
+        assert _press_accel_s(app.window) is True
+        first.value = False
+        assert _press_accel_s(app.window) is True
+    assert fired == ["first", "second"]
+
+
+def test_mount_fires_when_hidden_by_a_visible_applied_before_it() -> None:
+    fired: list[str] = []
+    panel = _box().modifier(
+        nv.visible(False) | key_shortcut("Accel+S", on_trigger=lambda: fired.append("app"), scope=ShortcutScope.MOUNT)
+    )
+    with AppHarness(Column([panel]), size=(200, 100)) as app:
+        assert _press_accel_s(app.window) is True
+    assert fired == ["app"]
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        lambda: Button("Save", on_click=lambda: None, disabled=True),
+        lambda: TextField(State(""), disabled=True),
+        lambda: Button("Save", on_click=lambda: None, disabled=True).modifier(nv.visible(True)),
+        lambda: Button("Save", on_click=lambda: None).modifier(nv.block_focus_traversal()),
+        lambda: Collapsible(_box(), opened=False),
+    ],
+    ids=["disabled_button", "disabled_field", "disabled_button_visible", "block_focus_traversal", "closed_collapsible"],
+)
+def test_foreground_fires_on_a_shown_widget_that_tab_does_not_enter(make: Callable[[], Widget]) -> None:
+    fired: list[str] = []
+    panel = make().modifier(key_shortcut("Accel+S", on_trigger=lambda: fired.append("save")))
+    with AppHarness(Column([panel]), size=(200, 100)) as app:
+        assert _press_accel_s(app.window) is True
+    assert fired == ["save"]
 
 
 @pytest.mark.parametrize(

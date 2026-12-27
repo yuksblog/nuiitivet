@@ -46,7 +46,7 @@ flowchart LR
 | the widgets | the widgets that give their node, such as `widgets/clickable.py`, `widgets/text.py` and a design system's widgets, with the parts every widget has, such as `widgeting/widget_lifecycle.py` and `widgets/interaction.py` ([TYPOGRAPHY.md](TYPOGRAPHY.md), [MATERIAL.md](MATERIAL.md), [WIDGET_ARCHITECTURE.md](WIDGET_ARCHITECTURE.md), [INTERACTION_ARCHITECTURE.md](INTERACTION_ARCHITECTURE.md)) |
 | the window | the window, which holds the focus and the Tab walk the semantics tree follows, with the desktop runner and the pyglet OS window it runs in: `runtime/window.py`, `backends/pyglet/runner.py` and pyglet ([APP_WINDOW.md](APP_WINDOW.md)) |
 | the AccessKit adapter | AccessKit's adapter for one OS window, which serves the semantics tree to assistive technology through the OS and calls the bridge back: `accesskit` |
-| the rest of the framework | the framework's other code the bridge calls: `runtime/threading.py` and `_interaction/action.py` ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md), [DEV_BRIDGE.md](DEV_BRIDGE.md)) |
+| the rest of the framework | the framework's other code that accessibility calls: `runtime/threading.py`, `_interaction/action.py` and `widgeting/shown.py` ([CONCURRENCY_MODEL.md](CONCURRENCY_MODEL.md), [DEV_BRIDGE.md](DEV_BRIDGE.md), [SHOWN_WIDGETS.md](SHOWN_WIDGETS.md)) |
 
 ### Platforms
 

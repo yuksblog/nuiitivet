@@ -40,6 +40,9 @@ A wrapper it builds is a widget, and keeps the widget-creator lines too:
   again: a decoration on a `Box`, an input on an `InteractionRegion`, a
   transform on a `TransformBox`. A hit posture is the exception: each one
   wraps again, so the postures nest
+- A wrapper that acts only while its widget is shown asks `is_shown(self)`
+  (`widgeting/shown.py`), and inherits `WorksWhileShown` to hear of a change;
+  `visible()` may stand on either side of it
 - A one-child wrapper measures, lays out, hit-tests and reports
   `paint_outsets()` as its child
 - A listener the wrapper puts on its child is removed at unmount and put
