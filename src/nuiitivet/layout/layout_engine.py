@@ -6,7 +6,7 @@ from typing import Any, Dict, Optional, Tuple
 from nuiitivet.common.back_reference import back_reference
 from nuiitivet.common.logging_once import exception_once
 
-from ..rendering.sizing import sizing_signature
+from ..rendering.sizing import is_fixed_at_zero, sizing_signature
 from .measure import preferred_size as measure_preferred_size
 
 
@@ -143,17 +143,11 @@ class LayoutEngine:
         """Given inner available size and child preferred size, compute child's
         allocated width/height and top-left coords relative to the inner rect.
 
+        A size fixed at 0 is 0. Any other preferred size of 0 takes the whole axis.
+
         Returns (cx_offset, cy_offset, child_w, child_h) where offsets are
         measured from the inner rect origin.
         """
-        # choose child size: prefer pref when positive, otherwise fill
-        child_w = pref_w if pref_w > 0 else iw
-        child_h = pref_h if pref_h > 0 else ih
-        if clamp_w:
-            child_w = min(child_w, iw)
-        if clamp_h:
-            child_h = min(child_h, ih)
-
         norm_child_align = self._normalize_align(child_align)
         owner_align = self._normalize_align(getattr(self.owner, "_align", ("start", "start")))
         key = (
@@ -175,6 +169,14 @@ class LayoutEngine:
             return (off_x, off_y, child_w, child_h)
         else:
             _record_cache_event("placement_misses")
+
+        # choose child size: 0 when fixed at 0, else prefer pref when positive, otherwise fill
+        child_w = 0 if is_fixed_at_zero(width_signature) else pref_w if pref_w > 0 else iw
+        child_h = 0 if is_fixed_at_zero(height_signature) else pref_h if pref_h > 0 else ih
+        if clamp_w:
+            child_w = min(child_w, iw)
+        if clamp_h:
+            child_h = min(child_h, ih)
 
         if norm_child_align != ("", ""):
             h_align, v_align = norm_child_align

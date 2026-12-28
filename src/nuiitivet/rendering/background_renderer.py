@@ -306,7 +306,10 @@ class BackgroundRenderer:
 
         ``owner.shadows``, when present, must already be a normalized
         ``Shadows`` tuple — ``Box.shadows``'s setter guarantees it.
+        A rect with no area draws nothing, the spread of a shadow included.
         """
+        if width <= 0 or height <= 0:
+            return
         # draw shadow first if requested
         try:
             layers = getattr(self.owner, "shadows", NO_SHADOWS)
@@ -352,7 +355,10 @@ class BackgroundRenderer:
                 )
 
     def paint_border(self, canvas, x, y, width, height):
-        """Draw border only."""
+        """Draw border only; a rect with no area gets none."""
+        # The stroke is inset by half its width, so it would show as a stripe.
+        if width <= 0 or height <= 0:
+            return
         try:
             owner = self.owner
             border_width = getattr(owner, "border_width", 0)
