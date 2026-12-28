@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 import logging
 from typing import Any, Callable, Dict, TypeVar
@@ -70,6 +70,13 @@ def _find_overlay_aware(widget: Widget) -> OverlayAware[Any] | None:
     return None
 
 
+def _subtree(widget: Widget) -> Iterator[Widget]:
+    yield widget
+    for child in widget.children:
+        if isinstance(child, Widget):
+            yield from _subtree(child)
+
+
 class _LayerStack(ComposableWidget, PopGuardHost):
     """Private stack of overlay layers, newest painted on top.
 
@@ -87,9 +94,6 @@ class _LayerStack(ComposableWidget, PopGuardHost):
     @property
     def layers(self) -> list[_OverlayLayer]:
         return self._stack.elements
-
-    def can_pop(self) -> bool:
-        return self._stack.can_pop(min_elements=0)
 
     def push(self, layer: _OverlayLayer) -> None:
         self._stack.push(layer)
@@ -137,10 +141,16 @@ class _LayerStack(ComposableWidget, PopGuardHost):
         self._remove_layer_widget(layer)
 
     def finish_exit_of(self, content: Widget) -> None:
-        """Drop the layer whose exit motion still shows ``content``, so another layer can take it."""
-        for item in self._stack.entries:
-            if item.state is EntryLifecycle.EXITING and item.element._content_widget is content:
-                self._finalize_exit(item.element)
+        """Drop the layer whose exit motion still shows ``content``, or a widget in it, so another layer can take it."""
+        exiting = [item.element for item in self._stack.entries if item.state is EntryLifecycle.EXITING]
+        if not exiting:
+            return
+        # Not by the content alone: a side sheet gets a new wrapper at every show.
+        wanted = {id(widget) for widget in _subtree(content)}
+        for layer in exiting:
+            shown = layer._content_widget
+            if shown is not None and any(id(widget) in wanted for widget in _subtree(shown)):
+                self._finalize_exit(layer)
 
     def dispose_all(self) -> None:
         """Drop every layer at once, without exit transitions."""
@@ -150,14 +160,6 @@ class _LayerStack(ComposableWidget, PopGuardHost):
                 callback()
             self._stack.complete_exit(layer)
             self._remove_layer_widget(layer)
-
-    def pop(self) -> None:
-        if not self.can_pop():
-            return
-        layer = self._stack.begin_pop()
-        if layer is None:
-            return
-        self.remove(layer)
 
     def _mark_active(self, layer: _OverlayLayer) -> None:
         self._stack.mark_active(layer)
@@ -610,6 +612,8 @@ class Overlay(ComposableWidget):
         Raises:
             ValueError: If ``timeout`` is negative, or if ``passthrough=True`` is
                 combined with ``dismiss_on_outside_tap=True``.
+            RuntimeError: If the :class:`OverlayAware` widget in ``content`` is
+                already open. Its open entry stays as it is.
 
         Notes:
             - `await handle` returns an OverlayResult.
@@ -617,8 +621,8 @@ class Overlay(ComposableWidget):
             - On a mounted overlay, the content mounts once, as it is shown. It
               unmounts once, after its exit motion. The other entries stay
               mounted through a show or a close.
-            - Content shown again during its exit motion ends that motion: it
-              unmounts, and mounts for the new entry.
+            - Content shown again during its exit motion, in a new wrapper or
+              not, ends that motion: it unmounts, and mounts for the new entry.
         """
         if timeout is not None and float(timeout) < 0:
             raise ValueError("timeout must be >= 0 or None")
@@ -629,6 +633,9 @@ class Overlay(ComposableWidget):
                 "Observing without consuming would need pass-behind (multi-target) "
                 "dispatch, which the overlay does not do."
             )
+
+        # Ahead of every change, so a refused show leaves nothing behind.
+        self._raise_if_open(content)
 
         # The end of that exit motion would unmount the content under the new entry.
         # Before the new handle exists: content that closes its handle as it
@@ -710,10 +717,11 @@ class Overlay(ComposableWidget):
 
         # Before insertion, so OverlayAware content has its handle by first build.
         handle: OverlayHandle[Any] = OverlayHandle(overlay=self, entry=entry)
-        self._entry_to_outcome[entry] = handle._outcome
         aware = _find_overlay_aware(content_widget)
         if aware is not None:
+            # Raises when the content was shown again as it unmounted above.
             aware._set_overlay_handle(handle)
+        self._entry_to_outcome[entry] = handle._outcome
 
         self._insert_entry_layer(entry, layer)
 
@@ -727,8 +735,15 @@ class Overlay(ComposableWidget):
 
         return handle
 
+    @staticmethod
+    def _raise_if_open(content: Widget) -> None:
+        """Raise if the OverlayAware widget in ``content`` belongs to an entry that has not ended."""
+        aware = _find_overlay_aware(content)
+        if aware is not None:
+            aware._raise_if_open()
+
     def _finish_exit_of(self, content: Widget) -> None:
-        """End the exit motion that still shows ``content``, if there is one; ``content`` unmounts."""
+        """End the exit motion that still shows ``content``, or a widget in it, if there is one; it unmounts."""
         self._layer_stack.finish_exit_of(content)
 
     def hit_test(self, x: int, y: int):
@@ -748,6 +763,9 @@ class Overlay(ComposableWidget):
         return self._layer_stack
 
     def insert_entry(self, entry: OverlayEntry) -> None:
+        """Show ``entry`` above the open entries, with no exit motion. One already open stays where it is."""
+        if entry in self._entry_to_layer:
+            return
         self._insert_entry_layer(entry, _OverlayLayer(entry))
 
     def _insert_entry_layer(self, entry: OverlayEntry, layer: _OverlayLayer) -> None:
@@ -892,6 +910,21 @@ class Overlay(ComposableWidget):
         self.request_close_topmost()
 
     def close(self, value: Any = None, target: Widget | None = None) -> None:
+        """Close an entry without asking a ``pop_guard`` in it.
+
+        Its handle completes at once, and it leaves the screen at the end of
+        its exit motion. A close that meets an entry in its exit motion does
+        nothing: the motion goes on, the first result stays, and the entry
+        below stays open.
+
+        Args:
+            value: The value the entry's result carries, with the reason
+                ``CLOSED``.
+            target: A widget inside the entry to close. Without it, the
+                topmost entry closes, whatever its kind: a tooltip or a
+                snackbar over a dialog closes instead of the dialog. A widget
+                in no entry closes nothing, and a warning is logged.
+        """
         if target is not None:
             layer_widget_to_entry = {
                 layer._widget: entry for entry, layer in self._entry_to_layer.items() if layer._widget is not None
@@ -907,9 +940,7 @@ class Overlay(ComposableWidget):
                 visited.add(id(current))
 
                 if current in layer_widget_to_entry:
-                    entry = layer_widget_to_entry[current]
-                    self._settle_entry(entry, OverlayResult(value=value, reason=OverlayDismissReason.CLOSED))
-                    self.remove_entry(entry)
+                    self._close_entry(layer_widget_to_entry[current], value)
                     return
                 if current in exiting:
                     # A second click on a dialog's button while the dialog fades out.
@@ -923,20 +954,8 @@ class Overlay(ComposableWidget):
             return
 
         layers = self._layer_stack.layers
-        if not layers:
-            return
-
-        top_layer = layers[-1]
-        for entry, layer in reversed(list(self._entry_to_layer.items())):
-            if layer is top_layer:
-                self._settle_entry(entry, OverlayResult(value=value, reason=OverlayDismissReason.CLOSED))
-                self.remove_entry(entry)
-                return
-
-        try:
-            self._layer_stack.pop()
-        except Exception:
-            exception_once(logger, "overlay_close_fallback_pop_exc", "Overlay close fallback pop raised")
+        if layers and self._is_open(layers[-1]):
+            self._close_entry(layers[-1].entry, value)
 
     @classmethod
     def of(cls: type[OverlayT], context: Widget, root: bool = False) -> OverlayT:

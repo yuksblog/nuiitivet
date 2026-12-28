@@ -81,18 +81,6 @@ class StackRuntime(Generic[T]):
         entry.state = EntryLifecycle.EXITING
         return True
 
-    def begin_pop(self) -> T | None:
-        for entry in reversed(self._entries):
-            if entry.state is EntryLifecycle.DISPOSED:
-                continue
-            if id(entry.element) in self._pinned_ids:
-                continue
-            if entry.state is EntryLifecycle.EXITING:
-                return entry.element
-            entry.state = EntryLifecycle.EXITING
-            return entry.element
-        return None
-
     def complete_exit(self, element: T) -> bool:
         """Drop ``element`` from the stack and dispose it.
 

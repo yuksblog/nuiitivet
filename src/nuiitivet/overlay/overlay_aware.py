@@ -26,6 +26,9 @@ class OverlayAware(Generic[T]):
     of the ``Overlay`` show APIs stays ``OverlayHandle[Any]``; only the
     widget-side view is typed.
 
+    One instance is open once at a time: showing it again before its entry has
+    ended raises ``RuntimeError``.
+
     Example:
         >>> class MyDialog(ComposableWidget, OverlayAware[str]):
         ...     def on_save(self) -> None:
@@ -64,10 +67,13 @@ class OverlayAware(Generic[T]):
                 (not-yet-completed) handle. Re-display after the previous
                 handle has completed is allowed.
         """
+        self._raise_if_open()
+        self._overlay_handle = handle
+
+    def _raise_if_open(self) -> None:
         existing = self._overlay_handle
         if existing is not None and not existing.done():
             raise RuntimeError(
                 f"{type(self).__name__} is already attached to an active OverlayHandle. "
                 "Cannot display the same OverlayAware widget instance concurrently."
             )
-        self._overlay_handle = handle
