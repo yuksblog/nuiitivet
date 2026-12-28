@@ -285,7 +285,7 @@ class TextBase(Widget):
         self, lines: List[str], overflowed: bool, avail_w: float, measure: Callable[[str], float]
     ) -> List[str]:
         """Truncate the last visible line with ``…`` when content overflows."""
-        if not lines or self._overflow != "ellipsis" or avail_w <= 0:
+        if not lines or self._overflow != "ellipsis":
             return lines
         last = lines[-1]
         if overflowed or measure(last) > avail_w:

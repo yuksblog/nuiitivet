@@ -117,7 +117,8 @@ class MenuItem(InteractiveWidget):
         (SIZE_POLICY: MD3 fixes the axis -> style only).
 
         Args:
-            label: Item label.
+            label: Item label. In a menu too narrow for it, it is cut with an
+                ellipsis; the icons and ``trailing_text`` stay whole.
             on_click: Click callback.
             disabled: Whether this item is disabled.
             leading_icon: Optional leading icon.
@@ -196,6 +197,16 @@ class MenuItem(InteractiveWidget):
             disabled=self.disabled,
         )
 
+    def preferred_size(self, max_width: int | None = None, max_height: int | None = None) -> tuple[int, int]:
+        width, height = super().preferred_size(max_width=max_width, max_height=max_height)
+        if self.width_sizing.kind != "fixed":
+            # One spacing more than the row holds, which the label takes when it needs the room.
+            # Else the label and the trailing text of the widest item stand two spacings apart.
+            width += int(self._menu_style.item_spacing)
+            if max_width is not None:
+                width = min(width, int(max_width))
+        return (width, height)
+
     def _build_content(self, style: MenuStyle) -> None:
         children: list[Widget] = []
         if self.leading_icon is not None:
@@ -204,9 +215,15 @@ class MenuItem(InteractiveWidget):
         elif self._reserve_leading_icon:
             children.append(Spacer(width=style.icon_size))
 
-        self._label_widget = Text(self.label, type_scale=TypeScale.LABEL_LARGE)
+        # The label takes the space the icons and the trailing text leave, so it is what gives way.
+        self._label_widget = Text(
+            self.label,
+            type_scale=TypeScale.LABEL_LARGE,
+            width=Sizing.weight(),
+            overflow="ellipsis",
+            soft_wrap=False,
+        )
         children.append(self._label_widget)
-        children.append(Spacer(width=Sizing.weight()))
 
         if self.trailing_icon is not None:
             self._trailing_icon_widget = Icon(self.trailing_icon, size=style.icon_size)
@@ -386,7 +403,7 @@ class SubMenuItem(MenuItem):
         """Initialize SubMenuItem.
 
         Args:
-            label: Item label.
+            label: Item label, cut with an ellipsis in a menu too narrow for it.
             items: Submenu entries.
             leading_icon: Optional leading icon.
             reserve_leading_icon: Whether the item keeps the leading icon's

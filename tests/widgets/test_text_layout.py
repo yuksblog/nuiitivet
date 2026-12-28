@@ -185,9 +185,14 @@ def test_apply_ellipsis_marks_last_line_when_line_limited():
     t = TextBase("x", overflow="ellipsis", truncation="tail", max_lines=1)
     laid, overflowed = t._layout_lines("aaaa\nbbbb", 0.0, measure)
     assert overflowed is True
-    # avail_w=0 disables ellipsis; provide a bounded width instead.
     out = t._apply_ellipsis(laid, overflowed, 3.0, measure)
     assert out[-1].endswith("…")
+
+
+def test_ellipsis_in_no_width_leaves_none_of_the_text():
+    t = TextBase("x", overflow="ellipsis")
+    laid, overflowed = t._layout_lines("abcdefgh", 0.0, measure)
+    assert t._apply_ellipsis(laid, overflowed, 0.0, measure) == ["…"]
 
 
 def test_apply_ellipsis_noop_when_visible():

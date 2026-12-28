@@ -13,6 +13,7 @@ from nuiitivet.overlay.overlay_position import (
     _AnchoredPositionedContent,
 )
 from nuiitivet.widgeting.widget import Widget
+from nuiitivet.widgets.text import TextBase
 
 
 # ---------------------------------------------------------------------------
@@ -224,6 +225,17 @@ class TestViewportClamping:
         placed.layout(800, 600)
         # anchor top is 560, so the content's bottom sits at 550.
         assert content.layout_rect == (100, 450, 50, 100)
+
+    def test_content_wider_than_the_window_gets_the_window_width(self) -> None:
+        for pos in (OverlayPosition.anchored(lambda: (20, 0, 40, 40)), OverlayPosition.at_point(20, 40)):
+            content = TextBase("Text that wraps onto more lines in a window this narrow")
+            one_line_height = content.preferred_size()[1]
+            placed = pos.make_position_content(content)
+            placed.layout(100, 600)
+            rect = content.layout_rect
+            assert rect is not None
+            assert rect[0] >= 0 and rect[0] + rect[2] <= 100
+            assert rect[3] > one_line_height
 
 
 # ---------------------------------------------------------------------------
