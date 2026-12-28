@@ -38,6 +38,7 @@ from typing import Optional, Tuple, Union
 from nuiitivet.common.contained import report_contained
 from nuiitivet.common.logging_once import exception_once_per_exc
 from nuiitivet.observable import StateBase
+from nuiitivet.widgeting.shown import takes_input
 from nuiitivet.widgeting.widget import Widget
 from nuiitivet.widgeting.widget_kernel import WidgetKernel
 
@@ -55,8 +56,9 @@ class HitParticipationBox(Widget):
     widget's ``hit_test``, so whatever that widget leaves out, as a ``Deck``
     does a hidden page, stays out of reach. S then decides about the wrapped
     widget's own surface: on, the widget takes the point, and the box takes the
-    points the widget leaves; off, neither does. While falsy it defers to the
-    ``auto`` default. Layout, painting and focus traversal are unaffected.
+    points the widget leaves; off, neither does. A widget hidden by a
+    ``visible()`` applied before the box keeps no point. While falsy it defers to
+    the ``auto`` default. Layout, painting and focus traversal are unaffected.
     """
 
     def __init__(
@@ -119,7 +121,10 @@ class HitParticipationBox(Widget):
     @property
     def stops_pointer(self) -> bool:
         """Whether no point on this box reaches what is behind it, right now."""
-        return self._active and self._self_opaque
+        if not self._active or not self._self_opaque:
+            return False
+        # Around a hidden widget, a box that descends leaves its points to what is still painted there.
+        return not self._descend_children or takes_input(self)
 
     def _child(self) -> Optional[Widget]:
         if not self.children:
@@ -162,6 +167,10 @@ class HitParticipationBox(Widget):
         # The wrapped widget fills this box at the origin: the same coordinates reach it.
         child_hit = None
         child = self._child()
+        if self._self_opaque and not takes_input(self):
+            # Of a hidden widget only what a wrapper still paints, such as a badge, keeps a point.
+            child_hit = child.hit_test(x, y) if child is not None else None
+            return child_hit if child_hit is None or self._descend_children else self
         if self._descend_children and child is not None:
             child_hit = child.hit_test(x, y)
             if not self._self_opaque and self._is_own_surface(child_hit):

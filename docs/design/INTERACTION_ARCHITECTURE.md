@@ -58,7 +58,8 @@ flowchart LR
   gives it the focus.
 - Only `FocusNode._set_focused` writes `InteractionState.focused`.
 - Only `runtime/window.py` and `runtime/app_events.py` write the window's
-  `_last_hover_target`, `_last_pointer_pos` and `_last_pointer_buttons`.
+  `_last_hover_target`, `_last_hover_refusing`, `_last_hover_pos`,
+  `_last_pointer_pos` and `_last_pointer_buttons`.
 - No pointer capture outlives the mount of its widget.
 - `runtime/app_events.py` shows a cursor only through
   `Window._apply_mouse_cursor`.

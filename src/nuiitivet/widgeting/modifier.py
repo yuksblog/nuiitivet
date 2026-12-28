@@ -15,8 +15,9 @@ class ModifierElement:
         The element decides which, by the widget it is given.
         ``Widget.modifier()`` calls it. Called by hand, it leaves a modifier
         applied later unable to find the widget inside the wrapper: a
-        ``cursor()``, a ``defer_pointer()``, a ``semantics()``, or a
-        ``key_shortcut()`` that must not run while the widget is hidden.
+        ``cursor()``, a ``defer_pointer()``, a ``semantics()``, and a
+        ``clickable()`` or a ``key_shortcut()`` that must not run while the
+        widget is hidden.
         """
         raise NotImplementedError
 

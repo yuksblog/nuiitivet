@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any, Optional, Sequence
+from typing import Any, Optional, Sequence, cast
 
 from .pointer import PointerCaptureManager
 from nuiitivet.input.codes import is_primary_button
@@ -13,6 +13,8 @@ from nuiitivet.input.events import FileDropEvent
 from nuiitivet.input.pointer import PointerEvent, PointerEventType
 from nuiitivet.common.contained import report_contained
 from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
+from nuiitivet.widgeting.shown import takes_input
+from nuiitivet.widgeting.widget import Widget
 from nuiitivet.widgeting.widget_builder import BuilderHostMixin
 from nuiitivet.widgeting.widget_input import InputHubMixin
 from nuiitivet.widgets.interaction import InteractionHostMixin
@@ -31,13 +33,31 @@ def _primary_pointer_id(app: Any) -> int:
     return getattr(app, "_primary_pointer_id", 1)
 
 
-def _bubble_pointer_event(target: Any, event: PointerEvent) -> Optional[Any]:
+def _refusing_hosts(target: Any) -> frozenset[int]:
+    """The ids of the hosts an event at ``target`` passes over: each a modifier's region whose widget is hidden.
+
+    The hit test never picks one, but it stands around what a wrapper inside it
+    still paints, such as a background or a badge, and an event bubbles up from
+    there.
+    """
+    refusing: set[int] = set()
+    current = target
+    visited: set[int] = set()
+    while current is not None and id(current) not in visited:
+        visited.add(id(current))
+        if isinstance(current, InteractionHostMixin) and not takes_input(cast(Widget, current)):
+            refusing.add(id(current))
+        current = getattr(current, "_parent", None)
+    return frozenset(refusing)
+
+
+def _bubble_pointer_event(target: Any, event: PointerEvent, refusing: frozenset[int]) -> Optional[Any]:
     current = target
     visited = set()
     while current is not None and current not in visited:
         visited.add(current)
         handled = False
-        dispatcher = getattr(current, "dispatch_pointer_event", None)
+        dispatcher = None if id(current) in refusing else getattr(current, "dispatch_pointer_event", None)
         if callable(dispatcher):
             try:
                 handled = bool(dispatcher(event))
@@ -66,10 +86,15 @@ def _bubble_pointer_event(target: Any, event: PointerEvent) -> Optional[Any]:
     return None
 
 
-def _deliver_pointer_event(app: Any, target: Any, event: PointerEvent) -> Optional[Any]:
+def _deliver_pointer_event(
+    app: Any, target: Any, event: PointerEvent, refusing: Optional[frozenset[int]] = None
+) -> Optional[Any]:
+    """Offer ``event`` to ``target`` and up its parents, past ``refusing``: by default, the hosts that refuse now."""
     if target is None:
         return None
-    handler = _bubble_pointer_event(target, event)
+    if refusing is None:
+        refusing = _refusing_hosts(target)
+    handler = _bubble_pointer_event(target, event, refusing)
     if handler is not None:
         # The handler may have changed what it draws without invalidating itself.
         mark = getattr(handler, "_mark_replay_dirty", None)
@@ -121,7 +146,8 @@ def resolve_mouse_cursor(target: Any) -> MouseCursor:
     """The cursor to show over ``target``: its own answer, else the nearest ancestor's, else the arrow.
 
     An answer a host gives from its role gives way to a cursor set on a
-    wrapper around that same host, as ``cursor()`` on a button sets it.
+    wrapper around that same host, as ``cursor()`` on a button sets it. A host
+    above ``target`` that takes no input for its hidden widget answers nothing.
     """
     host: Optional[InteractionHostMixin] = None
     answer = MouseCursor.DEFAULT
@@ -130,6 +156,9 @@ def resolve_mouse_cursor(target: Any) -> MouseCursor:
     while current is not None and id(current) not in visited:
         visited.add(id(current))
         is_host = isinstance(current, InteractionHostMixin)
+        if is_host and current is not target and not takes_input(current):
+            current = current._parent
+            continue
         if host is None:
             own = getattr(current, "mouse_cursor", None)
             if isinstance(own, MouseCursor):
@@ -188,39 +217,49 @@ def _dispatch_mouse_motion(app: Any, x: int, y: int, *, buttons: int = 0, modifi
         event = PointerEvent.mouse_event(
             pointer_id, PointerEventType.MOVE, x, y, buttons=buttons, modifier_keys=modifier_keys
         )
-        _deliver_pointer_event(app, owner, event)
+        # A press goes on to its release, also when the widget was hidden since.
+        _deliver_pointer_event(app, owner, event, _refusing_hosts(owner) - {id(owner)})
         if manager is not None:
             manager.update_event(event)
         return
 
+    app._last_hover_pos = (x, y)
     prev = getattr(app, "_last_hover_target", None)
     cur = _hit_target(app, x, y)
+    # A leave goes to the hosts that heard the enter; one that begins or ceases to refuse ends the hover for all.
+    prev_refusing: frozenset[int] = getattr(app, "_last_hover_refusing", frozenset())
+    refusing = _refusing_hosts(cur)
 
-    if prev is cur:
+    if prev is cur and refusing == prev_refusing:
         if cur is not None:
             hover_event = PointerEvent.mouse_event(
                 pointer_id, PointerEventType.HOVER, x, y, buttons=buttons, modifier_keys=modifier_keys
             )
-            _deliver_pointer_event(app, cur, hover_event)
+            _deliver_pointer_event(app, cur, hover_event, refusing)
     else:
-        if prev is not None:
-            leave_event = PointerEvent.mouse_event(
-                pointer_id, PointerEventType.LEAVE, x, y, modifier_keys=modifier_keys
-            )
-            _deliver_pointer_event(app, prev, leave_event)
+        _change_hover(app, cur, refusing, x, y, modifier_keys)
         if cur is not None:
-            enter_event = PointerEvent.mouse_event(
-                pointer_id, PointerEventType.ENTER, x, y, modifier_keys=modifier_keys
-            )
-            _deliver_pointer_event(app, cur, enter_event)
             hover_event = PointerEvent.mouse_event(
                 pointer_id, PointerEventType.HOVER, x, y, buttons=buttons, modifier_keys=modifier_keys
             )
-            _deliver_pointer_event(app, cur, hover_event)
-        try:
-            app._last_hover_target = cur
-        except Exception:
-            exception_once(logger, "app_events_set_last_hover_target_exc", "Failed to set app._last_hover_target")
+            _deliver_pointer_event(app, cur, hover_event, refusing)
+
+
+def _change_hover(app: Any, target: Any, refusing: frozenset[int], x: int, y: int, modifier_keys: int) -> None:
+    """End the hover for the hosts that heard its enter, and begin one on ``target`` past ``refusing``."""
+    pointer_id = _primary_pointer_id(app)
+    prev = getattr(app, "_last_hover_target", None)
+    if prev is not None:
+        leave_event = PointerEvent.mouse_event(pointer_id, PointerEventType.LEAVE, x, y, modifier_keys=modifier_keys)
+        _deliver_pointer_event(app, prev, leave_event, getattr(app, "_last_hover_refusing", frozenset()))
+    if target is not None:
+        enter_event = PointerEvent.mouse_event(pointer_id, PointerEventType.ENTER, x, y, modifier_keys=modifier_keys)
+        _deliver_pointer_event(app, target, enter_event, refusing)
+    try:
+        app._last_hover_target = target
+        app._last_hover_refusing = refusing
+    except Exception:
+        exception_once(logger, "app_events_set_last_hover_target_exc", "Failed to set app._last_hover_target")
 
 
 def _press_target_contains_focused_node(target: Any, focused_node: Any) -> bool:
@@ -328,6 +367,14 @@ def _dispatch_mouse_press(app: Any, x: int, y: int, *, button: Optional[int] = N
                 )
         return
 
+    # A widget shown under a still pointer has heard no enter. It gets one before the press: the moves of a
+    # drag hover it, and only a host that heard an enter hears the leave.
+    if (x, y) == getattr(app, "_last_hover_pos", None):
+        refusing = _refusing_hosts(target)
+        same = target is getattr(app, "_last_hover_target", None)
+        if not same or refusing != getattr(app, "_last_hover_refusing", frozenset()):
+            _change_hover(app, target, refusing, x, y, modifier_keys)
+
     pointer_id = _primary_pointer_id(app)
     press_event = PointerEvent.mouse_event(
         pointer_id, PointerEventType.PRESS, x, y, button=button, modifier_keys=modifier_keys
@@ -397,7 +444,8 @@ def _dispatch_mouse_release(app: Any, x: int, y: int, *, button: Optional[int] =
     release_event = PointerEvent.mouse_event(
         pointer_id, PointerEventType.RELEASE, x, y, button=button, modifier_keys=modifier_keys
     )
-    handler = _deliver_pointer_event(app, target, release_event)
+    refusing = _refusing_hosts(target) - {id(owner)}
+    handler = _deliver_pointer_event(app, target, release_event, refusing)
     if manager is not None:
         if owner is not None:
             manager.release(pointer_id, owner)
@@ -444,12 +492,13 @@ def dispatch_file_drop(app: Any, x: int, y: int, paths: Sequence[str]) -> Option
 
     event = FileDropEvent(paths=tuple(Path(p) for p in paths), x=float(x), y=float(y))
 
+    refusing = _refusing_hosts(target)
     current = target
     visited = set()
     while current is not None and current not in visited:
         visited.add(current)
         handled = False
-        dispatcher = getattr(current, "dispatch_file_drop_event", None)
+        dispatcher = None if id(current) in refusing else getattr(current, "dispatch_file_drop_event", None)
         if callable(dispatcher):
             try:
                 handled = bool(dispatcher(event))

@@ -81,6 +81,15 @@ class ChildContainerMixin:
         """
         return None
 
+    def _stops_input(self) -> bool:
+        """Whether the pointer and Tab reach nothing inside this widget now, because it is hidden.
+
+        ``visible()`` answers True as its condition turns ``False``, before an
+        exit transition starts. A modifier applied later asks through
+        ``takes_input()``.
+        """
+        return False
+
     def clear_children(self) -> None:
         """Remove every child and clear its parent link. A child that has an app unmounts."""
         try:

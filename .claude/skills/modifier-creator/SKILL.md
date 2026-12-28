@@ -43,6 +43,8 @@ A wrapper it builds is a widget, and keeps the widget-creator lines too:
 - A wrapper that acts only while its widget is shown asks `is_shown(self)`
   (`widgeting/shown.py`), and inherits `WorksWhileShown` to hear of a change;
   `visible()` may stand on either side of it
+- A wrapper that takes the pointer or the focus in any way but through an
+  `InteractionRegion` asks `takes_input(self)` (`widgeting/shown.py`) first
 - A one-child wrapper measures, lays out, hit-tests and reports
   `paint_outsets()` as its child
 - A listener the wrapper puts on its child is removed at unmount and put
@@ -70,7 +72,7 @@ An input modifier:
   `HitParticipationBox` with both axes off
 - A modifier that hides a subtree and keeps it mounted, as `visible()` does,
   answers `_shown_children()` in its wrapper, by the widget-creator line on
-  a container that hides a child
+  a container that hides a child, and `_stops_input()`
 
 ### 3. Registration
 

@@ -1,4 +1,4 @@
-"""Whether a mounted widget is shown, asked by any code and told to the widgets that work by themselves."""
+"""Whether a widget is shown and takes input, asked by any code; being shown is told to the self-working widgets."""
 
 from __future__ import annotations
 
@@ -66,7 +66,8 @@ def is_shown(widget: Widget) -> bool:
     is, whether ``visible()`` comes before the modifier or after it. A wrapper
     that is not shown may still show a widget of its own, such as the badge of
     ``stick()``. What an overlay entry covers, what is fully transparent and
-    what is scrolled out of view is shown.
+    what is scrolled out of view is shown. Input asks ``takes_input()``, which
+    turns ``False`` as an exit transition starts.
     """
     # Up from the innermost: a visible() applied before the modifier is inside its wrapper.
     while widget._wrapped_widget is not None:
@@ -80,6 +81,27 @@ def is_shown(widget: Widget) -> bool:
             return False
         path.add(id(parent))
         parent = parent._parent
+    return True
+
+
+def takes_input(wrapper: Widget) -> bool:
+    """Whether ``wrapper`` may take the pointer and Tab for the widget its modifier was applied to.
+
+    ``False`` while a ``visible()`` applied before the modifier hides that
+    widget, from the moment its condition turns ``False``: an exit transition
+    still shows the widget. What hides ``wrapper`` itself is not asked: the hit
+    test and the Tab walk do not come this far then. A wrapper that takes no
+    input may still hold a widget that does, such as the badge of ``stick()``.
+    A widget that is no modifier's wrapper takes input.
+    """
+    inner = wrapper
+    while inner._wrapped_widget is not None:
+        inner = cast(Widget, inner._wrapped_widget)
+    current: Any = inner
+    while current is not None and current is not wrapper:
+        if current._stops_input():
+            return False
+        current = current._parent
     return True
 
 
@@ -107,4 +129,11 @@ def _tell(follower: WorksWhileShown, shown: bool) -> None:
     follower._on_shown_changed(shown)
 
 
-__all__ = ["WorksWhileShown", "flush_shown_changes", "is_shown", "shown_changes_waiting", "shown_children_changed"]
+__all__ = [
+    "WorksWhileShown",
+    "flush_shown_changes",
+    "is_shown",
+    "shown_changes_waiting",
+    "shown_children_changed",
+    "takes_input",
+]

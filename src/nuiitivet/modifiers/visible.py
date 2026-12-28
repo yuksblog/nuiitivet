@@ -101,8 +101,15 @@ def _contain_child(exc: Exception, child: Widget, site: str) -> None:
     report_contained(exc, owner=owner, site=site)
 
 
-class _HiddenSubtreeBox(BlockFocusTraversalBox):
-    """While *active*, keeps its subtree out of the Tab sequence and shows none of it."""
+class _InputStoppingBox(BlockFocusTraversalBox):
+    """While *active*, keeps its subtree out of the Tab sequence, and input off the modifiers applied later."""
+
+    def _stops_input(self) -> bool:
+        return self._active
+
+
+class _HiddenSubtreeBox(_InputStoppingBox):
+    """While *active*, also shows none of its subtree."""
 
     def _set_active(self, value: bool) -> None:
         super()._set_active(value)
@@ -334,7 +341,7 @@ class _AnimatedVisibleModifier(ModifierElement):
     def apply(self, widget: Widget) -> Widget:
         paint_box = _AnimatedVisibleBox(widget, self.condition, self.transition, self.transition_out)
         hidden = _hidden_state(self.condition)
-        return PassthroughPointerBox(BlockFocusTraversalBox(paint_box, hidden), hidden)
+        return PassthroughPointerBox(_InputStoppingBox(paint_box, hidden), hidden)
 
 
 def visible(
@@ -350,7 +357,8 @@ def visible(
     it is fully opaque and interactive. The widget continues to occupy its
     normal layout space in both states (use a layout-aware Widget if you need
     the layout to collapse). Pointer input and Tab stop as the condition turns
-    ``False``, before an exit transition starts. A looping indicator and a
+    ``False``, before an exit transition starts, for the modifiers applied
+    before this one and after it alike. A looping indicator and a
     ``RasterSurface`` under it pause while hidden, once an exit transition has
     ended.
 
