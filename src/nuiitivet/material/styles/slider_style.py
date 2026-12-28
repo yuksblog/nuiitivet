@@ -12,7 +12,8 @@ from nuiitivet.theme.types import ColorSpec
 class SliderStyle:
     """Immutable style for Slider widgets (MD3 Expressive).
 
-    Presets: :meth:`xs`, :meth:`s`, :meth:`m`, :meth:`l`, :meth:`xl`.
+    ``disabled_inactive_track_color`` colors a disabled slider's stop indicators
+    too. Presets: :meth:`xs`, :meth:`s`, :meth:`m`, :meth:`l`, :meth:`xl`.
     """
 
     active_track_height: float = 16.0
@@ -63,8 +64,8 @@ class SliderStyle:
     def default(cls) -> "SliderStyle":
         """Return the framework default, ignoring any theme.
 
-        This is what a slider renders with before it is mounted, and what
-        :meth:`from_theme` falls back to when no Material theme is installed.
+        This is what a slider renders with before it is mounted, and where no
+        Material theme is installed.
 
         Returns:
             The XS slider style.

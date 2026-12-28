@@ -38,7 +38,7 @@ from nuiitivet.widgeting.widget_kernel import WidgetKernel
 from nuiitivet.widgets.interaction import FocusNode, FocusSource
 from nuiitivet.widgets.semantics import SemanticsRole
 from nuiitivet.widgets.toggleable import Toggleable
-from nuiitivet.material.interactive_widget import InteractiveWidget
+from nuiitivet.material.interactive_widget import InteractiveWidget, style_skcolor
 from nuiitivet.material.motion import EXPRESSIVE_DEFAULT_EFFECTS, EXPRESSIVE_DEFAULT_SPATIAL
 from nuiitivet.material.theme.form_factor import form_factor_of
 
@@ -75,6 +75,16 @@ def _size_basis(style: Any, context: Any, box: int) -> int:
     if form_factor_of(context).touch_targets:
         return int(box)
     return int(round(box / style.state_layer_ratio))
+
+
+def _layer_opacity(control: "Checkbox | RadioButton[Any] | Switch") -> float:
+    """Return the opacity the control's style gives its state layer; a drag has no field there."""
+    state = control.state
+    if state.dragging:
+        return control._DRAG_OPACITY
+    if state.pressed:
+        return float(control.style.pressed_alpha)
+    return float(control.style.hover_alpha) if state.hovered else 0.0
 
 
 def _land(*anims: Animatable[float]) -> None:
@@ -246,7 +256,7 @@ class Checkbox(Toggleable, InteractiveWidget):
         super().on_unmount()
 
     def _get_active_state_layer_opacity(self) -> float:
-        target = super()._get_active_state_layer_opacity()
+        target = _layer_opacity(self)
         if abs(self._state_layer_anim.target - target) > 1e-6:
             self._state_layer_anim.target = target
         return float(self._state_layer_anim.value)
@@ -449,9 +459,8 @@ class Checkbox(Toggleable, InteractiveWidget):
                 if rect is not None and fill_p is not None:
                     draw_round_rect(canvas, rect, corner, fill_p)
 
-            # Secondary overlay check (legacy or box-specific?)
-            # We use the same opacity logic
-            overlay_alpha_box = overlay_alpha
+            # White or black over the box hides its colour, so a stronger layer of the style stops at the drag's.
+            overlay_alpha_box = min(overlay_alpha, self._DRAG_OPACITY)
 
             if overlay_alpha_box and overlay_alpha_box > 0.0:
                 base = "#000000" if self.state.pressed else "#FFFFFF"
@@ -729,7 +738,7 @@ class RadioButton(Toggleable, InteractiveWidget, Generic[_T]):
             )
 
     def _get_active_state_layer_opacity(self) -> float:
-        target = super()._get_active_state_layer_opacity()
+        target = _layer_opacity(self)
         if abs(self._state_layer_anim.target - target) > 1e-6:
             self._state_layer_anim.target = target
         return float(self._state_layer_anim.value)
@@ -779,7 +788,8 @@ class RadioButton(Toggleable, InteractiveWidget, Generic[_T]):
 
             self.set_last_rect(x, y, width, height)
 
-            sizes = self.style.compute_sizes(_size_basis(self.style, self, touch_sz))
+            style = self.style
+            sizes = style.compute_sizes(_size_basis(style, self, touch_sz))
             icon_diameter = float(cast(float, sizes["icon_diameter"]))
             inner_dot = float(cast(float, sizes["inner_dot"]))
             stroke_width = float(cast(float, sizes["stroke_width"]))
@@ -788,19 +798,18 @@ class RadioButton(Toggleable, InteractiveWidget, Generic[_T]):
             icon_x = cx + (touch_sz - icon_diameter) / 2.0
             icon_y = cy + (touch_sz - icon_diameter) / 2.0
 
-            mat = Theme.of(self).extension(MaterialThemeData)
+            theme = Theme.of(self)
+            mat = theme.extension(MaterialThemeData)
             roles = mat.roles if mat is not None else {}
 
             selected = bool(self.value)
             if self.disabled:
-                stroke_hex = roles.get(ColorRole.ON_SURFACE, "#000000")
-                stroke_alpha = self.style.disabled_alpha
+                stroke = dot = style.disabled_stroke
+                alpha = style.disabled_alpha
             else:
-                stroke_hex = roles.get(
-                    ColorRole.PRIMARY if selected else ColorRole.ON_SURFACE_VARIANT,
-                    "#000000",
-                )
-                stroke_alpha = 1.0
+                stroke = style.selected_stroke if selected else style.unselected_stroke
+                dot = style.selected_dot
+                alpha = 1.0
 
             overlay_alpha = self._get_active_state_layer_opacity()
             if overlay_alpha > 0.0:
@@ -815,21 +824,15 @@ class RadioButton(Toggleable, InteractiveWidget, Generic[_T]):
                 if layer_rect is not None and layer_paint is not None:
                     draw_oval(canvas, layer_rect, layer_paint)
 
-            ring_paint = make_paint(color=skcolor(stroke_hex, stroke_alpha), style="fill", aa=True)
+            ring_paint = make_paint(color=style_skcolor(theme, stroke, "#000000", alpha), style="fill", aa=True)
             ring_rect = make_rect(icon_x, icon_y, icon_diameter, icon_diameter)
             if ring_rect is not None and ring_paint is not None:
                 draw_ring(canvas, ring_rect, stroke_width, ring_paint)
 
             progress = self._get_selection_progress()
             if progress > 1e-6:
-                if self.disabled:
-                    dot_color = roles.get(ColorRole.ON_SURFACE, "#000000")
-                    dot_alpha = progress * self.style.disabled_alpha
-                else:
-                    dot_color = roles.get(ColorRole.PRIMARY, "#000000")
-                    dot_alpha = progress
                 dot_paint = make_paint(
-                    color=skcolor(dot_color, dot_alpha),
+                    color=style_skcolor(theme, dot, "#000000", progress * alpha),
                     style="fill",
                     aa=True,
                 )
@@ -938,7 +941,7 @@ class Switch(Toggleable, InteractiveWidget):
         return theme.switch_style
 
     def _get_active_state_layer_opacity(self) -> float:
-        target = super()._get_active_state_layer_opacity()
+        target = _layer_opacity(self)
         if abs(self._state_layer_anim.target - target) > 1e-6:
             self._state_layer_anim.target = target
         return float(self._state_layer_anim.value)
@@ -1007,27 +1010,31 @@ class Switch(Toggleable, InteractiveWidget):
 
         style = self.style
         sizes = style.compute_sizes(_size_basis(style, self, touch_sz))
-        mat = Theme.of(self).extension(MaterialThemeData)
+        theme = Theme.of(self)
+        mat = theme.extension(MaterialThemeData)
         roles = mat.roles if mat is not None else {}
 
         outline: Optional[Any] = None
         if disabled and checked:
-            track = skcolor(roles.get(ColorRole.ON_SURFACE, "#000000"), style.disabled_checked_track_alpha)
-            thumb = skcolor(roles.get(ColorRole.SURFACE, "#FFFFFF"), style.disabled_checked_thumb_alpha)
+            track = style_skcolor(theme, style.disabled_checked_track, "#000000", style.disabled_checked_track_alpha)
+            thumb = style_skcolor(theme, style.disabled_checked_thumb, "#FFFFFF", style.disabled_checked_thumb_alpha)
         elif disabled:
-            on_surface = roles.get(ColorRole.ON_SURFACE, "#000000")
-            track = skcolor(
-                roles.get(ColorRole.SURFACE_CONTAINER_HIGHEST, "#9E9E9E"), style.disabled_unchecked_track_alpha
+            track = style_skcolor(
+                theme, style.disabled_unchecked_track, "#9E9E9E", style.disabled_unchecked_track_alpha
             )
-            thumb = skcolor(on_surface, style.disabled_unchecked_thumb_alpha)
-            outline = skcolor(on_surface, style.disabled_unchecked_track_outline_alpha)
+            thumb = style_skcolor(
+                theme, style.disabled_unchecked_thumb, "#000000", style.disabled_unchecked_thumb_alpha
+            )
+            outline = style_skcolor(
+                theme, style.disabled_unchecked_track_outline, "#000000", style.disabled_unchecked_track_outline_alpha
+            )
         elif checked:
-            track = skcolor(roles.get(ColorRole.PRIMARY, "#000000"), 1.0)
-            thumb = skcolor(roles.get(ColorRole.ON_PRIMARY, "#FFFFFF"), 1.0)
+            track = style_skcolor(theme, style.checked_track, "#000000")
+            thumb = style_skcolor(theme, style.checked_thumb, "#FFFFFF")
         else:
-            track = skcolor(roles.get(ColorRole.SURFACE_CONTAINER_HIGHEST, "#9E9E9E"), 1.0)
-            thumb = skcolor(roles.get(ColorRole.OUTLINE, "#616161"), 1.0)
-            outline = skcolor(roles.get(ColorRole.OUTLINE, "#616161"), 1.0)
+            track = style_skcolor(theme, style.unchecked_track, "#9E9E9E")
+            thumb = style_skcolor(theme, style.unchecked_thumb, "#616161")
+            outline = style_skcolor(theme, style.unchecked_track_outline, "#616161")
 
         return _SwitchLook(
             track_width=float(cast(float, sizes["track_width"])),
