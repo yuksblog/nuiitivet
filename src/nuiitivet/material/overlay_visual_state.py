@@ -5,8 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from nuiitivet.layout.container import Container
-from nuiitivet.modifiers import opacity, scale, translate
+from nuiitivet.modifiers import opacity
 from nuiitivet.modifiers.background import background
+from nuiitivet.modifiers.transform import TransformBox
 from nuiitivet.observable import combine
 from nuiitivet.overlay.layer_composer import (
     OverlayLayerComposer,
@@ -18,26 +19,6 @@ from nuiitivet.widgeting.widget import Widget
 
 from .theme.color_role import ColorRole
 from .transition_visual_spec import resolve_material_transition_visual_spec
-
-
-def _resolve_content_translation(state: "OverlayVisualState", content: Widget) -> tuple[float, float]:
-    """Resolve pixel translation, incorporating any fractional components.
-
-    Fractional values are multiplied by the content widget's current allocated
-    dimensions.  Uses ``layout_rect`` first (available after the layout pass)
-    and falls back to ``preferred_size`` for the very first frame.
-    """
-    tx, ty = state.content_translation
-    fx, fy = state.content_translation_fraction
-    if fx != 0.0 or fy != 0.0:
-        rect = getattr(content, "layout_rect", None)
-        if rect is not None:
-            _, _, w, h = rect
-        else:
-            w, h = content.preferred_size()
-        tx += fx * float(w)
-        ty += fy * float(h)
-    return (tx, ty)
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,15 +76,21 @@ class MaterialOverlayLayerComposer(OverlayLayerComposer):
 
         content_opacity_obs = combine(visual_obs).compute(lambda state: state.content_opacity)
         content_scale_obs = combine(visual_obs).compute(lambda state: state.content_scale)
-        content_translation_obs = combine(visual_obs).compute(
-            lambda state: _resolve_content_translation(state, context.content)
-        )
+        content_translation_obs = combine(visual_obs).compute(lambda state: state.content_translation)
+        content_fraction_obs = combine(visual_obs).compute(lambda state: state.content_translation_fraction)
         barrier_opacity_obs = combine(visual_obs).compute(
             lambda state: 1.0 if state.barrier_opacity is None else state.barrier_opacity
         )
 
-        animated_content = context.content.modifier(
-            opacity(content_opacity_obs) | scale(content_scale_obs) | translate(content_translation_obs)
+        # Not the modifiers: they would take over the content's own opacity(), scale() or translate().
+        animated_content = TransformBox(
+            context.content,
+            opacity=content_opacity_obs,
+            scale=content_scale_obs,
+            translation=content_translation_obs,
+            translation_fraction=content_fraction_obs,
+            width=context.content.width_sizing,
+            height=context.content.height_sizing,
         )
         backdrop: Widget | None = None
         if context.backdrop:

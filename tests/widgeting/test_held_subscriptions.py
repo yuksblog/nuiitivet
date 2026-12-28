@@ -95,6 +95,13 @@ def test_a_gap_follows_its_state_after_a_remount(layout: type) -> None:
             id="translation",
         ),
         pytest.param(
+            lambda value: TransformBox(Box(), translation_fraction=value),
+            (0.0, 0.0),
+            (0.5, 1.0),
+            lambda box: box._offset(100, 100),
+            id="translation_fraction",
+        ),
+        pytest.param(
             lambda value: TransformBox(Box(), opacity=value), 1.0, 0.5, lambda box: box._opacity, id="opacity"
         ),
     ],
