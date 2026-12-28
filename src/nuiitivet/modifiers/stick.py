@@ -8,6 +8,7 @@ from nuiitivet.layout.measure import preferred_size as measure_preferred_size
 from nuiitivet.rendering.sizing import SizingLike
 from nuiitivet.widgeting.hit_participation import HitParticipationBox
 from nuiitivet.widgeting.modifier import ModifierElement
+from nuiitivet.widgeting.shown import takes_input
 from nuiitivet.widgeting.widget import Widget
 from nuiitivet.widgeting.widget_kernel import WidgetKernel
 from nuiitivet.widgeting.paint_replay import replay_safe
@@ -107,6 +108,8 @@ class StickBox(Widget):
         if isinstance(widget, HitParticipationBox):
             return widget.stops_pointer
         if isinstance(widget, Widget) and isinstance(widget, InteractionHostMixin):
+            if not takes_input(widget):
+                return False
             cls = type(widget)
             delivers_to_nodes = cls.on_pointer_event is InteractionHostMixin.on_pointer_event
             if delivers_to_nodes and cls.on_scroll_event is Widget.on_scroll_event:

@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Mapping, Optional
 
 from nuiitivet.common.logging_once import exception_once
-from nuiitivet.widgeting.shown import is_shown
+from nuiitivet.widgeting.shown import is_shown, takes_input
 from nuiitivet.widgeting.widget import Widget
 from nuiitivet.widgets.interaction import (
     FocusNode,
@@ -126,7 +126,7 @@ class _Builder:
         node = widget.semantics_node
         if node is None:
             inner = semantics_target(widget).semantics_node
-            if inner is not None and _takes_focus(widget):
+            if inner is not None and _takes_focus(widget) and takes_input(widget):
                 self._focus_wrappers[inner.id] = widget
             elif inner is not None and inner.id in self._focus_wrappers and _blocks(widget):
                 # Tab stops outside the blocker: the widget is read, and nothing beneath it.

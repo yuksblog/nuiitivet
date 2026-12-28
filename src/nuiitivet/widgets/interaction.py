@@ -15,6 +15,7 @@ from ..input.pointer import PointerEvent, PointerEventType
 from ..input.shortcut import Shortcut, ShortcutBinding, ShortcutScope
 from ..observable import Disposable, ReadOnlyStateProtocol, StateBase
 from ..widgeting.context_lookup import find_window
+from ..widgeting.shown import takes_input
 from ..widgeting.widget import Widget
 from ..rendering.sizing import SizingLike
 from nuiitivet.common.back_reference import back_reference, is_bound_to, weak_method_call
@@ -1771,9 +1772,10 @@ class InteractionHostMixin:
         """Interactive hosts catch on their own surface (S = all).
 
         A widget that hosts interaction nodes is a hit target regardless of
-        whether it paints, so pointer events reach its handlers.
+        whether it paints, so pointer events reach its handlers. A modifier's
+        region is none while its widget is hidden.
         """
-        return True
+        return takes_input(cast(Widget, self))
 
     def enable_hover(self, *, on_change: Optional[BoolCallback] = None) -> None:
         self._pointer_node.enable_hover(on_change=on_change)
@@ -1956,11 +1958,14 @@ def ensure_interaction_region(widget: Widget) -> InteractionRegion:
     """
     if isinstance(widget, InteractionRegion):
         return widget
-    return InteractionRegion(
+    region = InteractionRegion(
         widget,
         width=widget.width_sizing,
         height=widget.height_sizing,
     )
+    # Here too: a modifier that puts a box of its own around the region returns the box.
+    region._wrapped_widget = widget
+    return region
 
 
 InteractionController = PointerInputNode

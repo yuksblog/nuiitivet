@@ -31,7 +31,7 @@ from .renderer import RendererError
 from nuiitivet.input.cursor import MouseCursor
 from nuiitivet.input.pointer import PointerEvent, PointerEventType, PointerType
 from ..widgeting.frame_start import run_frame_queues
-from ..widgeting.shown import flush_shown_changes, shown_changes_waiting
+from ..widgeting.shown import flush_shown_changes, shown_changes_waiting, takes_input
 
 from ..rendering.skia import make_raster_surface, require_skia, rgba_to_skia_color, save_png
 from nuiitivet.observable import State, batch
@@ -751,6 +751,10 @@ class Window:
         self._window = None
         self._event_loop: Any = None
         self._last_hover_target = None
+        # The ids of the hosts the last hover passed over, their widget being hidden.
+        self._last_hover_refusing: frozenset[int] = frozenset()
+        # Where the last hover left the pointer. A drag does not move it.
+        self._last_hover_pos: Optional[tuple[int, int]] = None
         self._mouse_cursor: MouseCursor = MouseCursor.DEFAULT
         # Installed by the backend once the OS window exists; it shows the
         # shape it is handed. ``None`` while there is no OS window.
@@ -2141,6 +2145,8 @@ class Window:
         ``visible()``), so the walk does not descend into it at all. A container
         that keeps content mounted off screen narrows the walk more finely,
         through :meth:`~nuiitivet.widgeting.widget.Widget.focus_traversal_children`.
+        A modifier's region whose widget a ``visible()`` inside it hides is left
+        out alone: what it still shows, such as a badge, keeps its stops.
         Each call asks the blockers and the containers anew; nothing is cached.
         """
         try:
@@ -2149,7 +2155,8 @@ class Window:
         except Exception:
             exception_once(logger, "app_focus_traversal_blocker_exc", "blocks_focus_traversal raised")
 
-        yield widget
+        if not isinstance(widget, InteractionHostMixin) or takes_input(widget):
+            yield widget
         for child in self._focus_traversal_descendants(widget):
             yield from self._iter_focus_traversal(child)
 
@@ -3032,6 +3039,8 @@ class Window:
         self._overlay_focus_trap.clear()
         self._focus_left.clear()
         self._last_hover_target = None
+        self._last_hover_refusing = frozenset()
+        self._last_hover_pos = None
         self._apply_mouse_cursor(MouseCursor.DEFAULT)
         manager = getattr(self, "_pointer_capture_manager", None)
         if manager is not None:

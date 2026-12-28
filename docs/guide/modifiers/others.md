@@ -127,6 +127,9 @@ skipped by Tab traversal, but it **retains its normal layout space** — the sur
 layout is not affected. A progress indicator or a `RasterSurface` inside pauses while hidden;
 under `opacity(0)` it keeps running.
 
+What a modifier applied after `visible()` draws stays on screen while the widget is hidden: put
+`background()` before `visible()` to hide both.
+
 ### Basic usage
 
 Pass a `bool` or a `State[bool]` as the condition:
