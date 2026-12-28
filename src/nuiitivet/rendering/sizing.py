@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Any, Dict, Literal, Tuple, Union
+from typing import Any, Dict, Literal, Optional, Tuple, Union
 
 SizingKind = Literal["fixed", "auto", "weight"]
 SizingLike = Union["Sizing", int, float, str, None]
@@ -95,6 +95,7 @@ __all__ = [
     "SizingLike",
     "parse_sizing",
     "sizing_signature",
+    "is_fixed_at_zero",
     "enable_sizing_cache_profiling",
     "reset_sizing_cache_stats",
     "get_sizing_cache_stats",
@@ -107,6 +108,11 @@ def sizing_signature(value: SizingLike) -> Tuple[str, float]:
 
     dim = value if isinstance(value, Sizing) else parse_sizing(value)
     return (dim.kind, float(dim.value))
+
+
+def is_fixed_at_zero(signature: Optional[Tuple[str, float]]) -> bool:
+    """Whether a :func:`sizing_signature` is a fixed size of less than one pixel, which is laid out as 0."""
+    return signature is not None and signature[0] == "fixed" and signature[1] < 1.0
 
 
 def enable_sizing_cache_profiling(enabled: bool) -> None:

@@ -546,11 +546,10 @@ class WidgetKernel:
         """Hit-test ``child`` at a point of this widget's space; ``None`` outside its layout rect."""
         rect = getattr(child, "layout_rect", None)
 
-        # A zero-area rect cannot gate the point: a size-less provider such as
-        # ForEach lifts its children into this space and would otherwise hide
-        # a subtree it does not enclose. With no rect to translate by, the point
-        # passes down as-is.
-        if not rect or rect[2] <= 0 or rect[3] <= 0:
+        # A provider such as ForEach lifts its children into this space: the
+        # zero-area rect it gets while empty encloses none of them. With no rect
+        # to translate by, the point passes down as-is.
+        if not rect or ((rect[2] <= 0 or rect[3] <= 0) and hasattr(child, "provide_layout_children")):
             return child.hit_test(x, y)
         rx, ry, rw, rh = rect
         if rx <= x < rx + rw and ry <= y < ry + rh:

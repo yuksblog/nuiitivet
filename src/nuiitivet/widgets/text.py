@@ -29,7 +29,7 @@ from nuiitivet.rendering.skia import (
 from nuiitivet.theme.dependency import ThemeKept
 from nuiitivet.theme.resolver import resolve_color_to_rgba
 from nuiitivet.theme.type_scale import DEFAULT_TYPE_SCALE, TypeScale, TypeScaleToken
-from nuiitivet.rendering.sizing import SizingLike
+from nuiitivet.rendering.sizing import SizingLike, is_fixed_at_zero, sizing_signature
 from nuiitivet.widgets._line_break_data import LINE_BREAK_RANGES
 from nuiitivet.widgets.semantics import Semantics, SemanticsNode, SemanticsRole, attach_semantics
 from nuiitivet.widgets.text_style import TextStyle, TextStyleProtocol
@@ -470,6 +470,12 @@ class TextBase(Widget):
     def paint(self, canvas, x: int, y: int, width: int, height: int):
         """Paint text with padding, multi-line layout and overflow support."""
         cx, cy, cw, ch = self.content_rect(x, y, width, height)
+        # Line breaking reads a width of 0 as unbounded: the whole text would show past the rect.
+        if (cw <= 0 and is_fixed_at_zero(sizing_signature(self.width_sizing))) or (
+            ch <= 0 and is_fixed_at_zero(sizing_signature(self.height_sizing))
+        ):
+            self._ink_reach = DrawnReach(self, x, y, width, height).kept()
+            return
 
         txt = self._resolve_label()
         type_scale = self.type_scale

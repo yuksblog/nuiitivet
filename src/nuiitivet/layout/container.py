@@ -45,7 +45,7 @@ class Container(Widget):
             alignment: How to align the child within the container. Defaults to "start".
                 Can be a string (e.g., "center") or a tuple (horizontal, vertical).
                 The alignment stretches no child: a ``"wt"`` child fills an axis,
-                and so does one that prefers no size on it.
+                and so does an ``"auto"`` child that measures 0 on it.
             key: Stable widget identity for dev-bridge targeting and hot reload.
         """
         super().__init__(
