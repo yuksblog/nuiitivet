@@ -14,6 +14,7 @@ from nuiitivet.rendering.size import Size
 from nuiitivet.rendering.sizing import SizingLike
 from nuiitivet.widgeting.context_lookup import find_window
 from nuiitivet.widgeting.modifier import ModifierElement
+from nuiitivet.widgeting.shown import WorksWhileShown, is_shown, stays_shown
 from nuiitivet.widgeting.widget import Widget
 from nuiitivet.widgeting.paint_replay import replay_safe
 
@@ -46,7 +47,7 @@ def _resolve_dismiss_on_outside_tap(passthrough: bool, dismiss_on_outside_tap: b
     return resolved
 
 
-class PopupBox(Widget):
+class PopupBox(WorksWhileShown):
     """Wraps an anchor widget and shows a transient popup overlay anchored to it.
 
     The overlay is rendered by :meth:`Overlay.show` (above the widget tree) so it
@@ -55,7 +56,8 @@ class PopupBox(Widget):
     Open/close behaviour is driven exclusively through *is_open*. When ``None``
     is passed, an internal :class:`~nuiitivet.observable.value.State` is
     created; callers can toggle it via :attr:`is_open`. The State is also
-    set to ``False`` when the overlay is dismissed externally.
+    set to ``False`` when the overlay is dismissed externally, and as the
+    anchor starts to be hidden.
     """
 
     def __init__(
@@ -149,7 +151,34 @@ class PopupBox(Widget):
     def on_unmount(self) -> None:
         """Close the overlay entry; *is_open* keeps its value, so a remount opens the popup again."""
         self._do_close()
+        if not self._staying:
+            # The anchor left with a transition, which ends in this unmount.
+            self._cut_exit_motion()
         super().on_unmount()
+
+    def _on_staying_changed(self, staying: bool) -> None:
+        """Open a popup that waited for its anchor to be shown, or close it as the anchor leaves."""
+        if staying:
+            if self._is_open.value:
+                self._do_open()
+            return
+        if self._handle is not None:
+            # Not ``_do_close()``: ``_on_entry_ended`` then follows this close as it does Escape.
+            self._handle.close()
+        overlay = self._find_overlay()
+        if overlay is not None:
+            overlay._stop_input_of(self._content)
+
+    def _on_shown_changed(self, shown: bool) -> None:
+        """Cut the closing motion that would go on over what took the anchor's place."""
+        # An unmount comes here too, of an anchor that was not hidden.
+        if not shown and not is_shown(self):
+            self._cut_exit_motion()
+
+    def _cut_exit_motion(self) -> None:
+        overlay = self._find_overlay()
+        if overlay is not None:
+            overlay._finish_exit_of(self._content)
 
     # ------------------------------------------------------------------
     # Open / close
@@ -162,17 +191,21 @@ class PopupBox(Widget):
             self._do_close()
 
     def _do_open(self) -> None:
-        """Open the popup overlay, or wait for the first layout to give the anchor a rect."""
+        """Open the popup overlay, or wait: for the anchor to be shown, or for its first layout to give it a rect."""
         if self._handle is not None:
             # Already open.
+            return
+        if not stays_shown(self):
+            self._ask_to_be_told()
+            return
+        if not self._staying:
+            # The next frame tells it. Opened now, a popup whose anchor is hidden before that frame would stay.
             return
         if self._rect_provider() is None:
             self._open_once_measured()
             return
-        try:
-            overlay = Overlay.of(self, root=True)
-        except RuntimeError:
-            # A tree with no window has no overlay.
+        overlay = self._find_overlay()
+        if overlay is None:
             return
 
         overlay._finish_exit_of(self._content)
@@ -204,6 +237,13 @@ class PopupBox(Widget):
         if not self._is_open.value:
             # The content closed the popup as it mounted, before there was a handle to close.
             self._do_close()
+
+    def _find_overlay(self) -> Optional[Overlay]:
+        try:
+            return Overlay.of(self, root=True)
+        except RuntimeError:
+            # A tree with no window has no overlay.
+            return None
 
     def _open_once_measured(self) -> None:
         if self._follows_size:
@@ -370,7 +410,9 @@ def popup(
         is_open: ``State[bool]`` to control open/close state. ``True`` from the
             start, it opens the popup once the first layout has placed the
             widget. It is ``False`` as soon as Esc or an outside tap has
-            closed the popup.
+            closed the popup. Hiding the widget closes the popup and sets it
+            to ``False``, as Esc does. Set to ``True`` while the widget is
+            hidden, it opens the popup once the widget is shown.
             When ``None``, an internal State is created and exposed via
             :attr:`PopupBox.is_open`. Callers are responsible for toggling it.
         passthrough: Whether input reaches the content behind the popup.

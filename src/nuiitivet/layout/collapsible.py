@@ -194,6 +194,10 @@ class Collapsible(FocusTraversalBlocker, Widget):
     def _shown_children(self) -> Optional[List[Widget]]:
         return [] if self._is_closed else None
 
+    def focus_traversal_children(self) -> List[Widget]:
+        """Return no child from the moment it starts to close, as ``hit_test`` reaches none."""
+        return [] if self.blocks_focus_traversal else super().focus_traversal_children()
+
     # --- Lifecycle ---------------------------------------------------------
     def on_mount(self) -> None:
         super().on_mount()

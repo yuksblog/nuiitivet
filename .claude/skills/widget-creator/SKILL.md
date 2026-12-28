@@ -112,6 +112,10 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
   a child still moving in a transition among them. It calls
   `shown_children_changed()` (`widgeting/shown.py`) at each change of the
   answer
+- A container that moves a child out in a transition says so as the
+  transition starts, for the popup at that child to close: it leaves the
+  child out of `focus_traversal_children()` and calls
+  `shown_children_changed()`
 - A container that swaps one child for another with a
   `TransitionDefinition`, as `Deck` and `Slot` do, keeps each child's
   progress in a `ChildTransitions` and draws a moving child with
@@ -159,6 +163,9 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
   inherits `WorksWhileShown` (`widgeting/shown.py`). It starts and stops the
   work in `_on_shown_changed`, never in `on_mount`, and stopped it leaves
   nothing on the clock
+- A widget that shows an overlay entry placed at itself inherits
+  `WorksWhileShown` too. It closes the entry in `_on_staying_changed`, and
+  opens one only while `stays_shown(self)`
 - Each `Animatable` the widget runs lands in `on_unmount`:
   `anim.snap_to(anim.target)`, or `stop()` for a loop. The clock's ticker
   holds a running one until it lands, and through it the widget. A change

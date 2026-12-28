@@ -41,6 +41,7 @@ from nuiitivet.observable import State
 from nuiitivet.runtime.app import App
 from nuiitivet.runtime.window import Window
 from nuiitivet.testing import mount
+from nuiitivet.widgeting.shown import flush_shown_changes
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
 from nuiitivet.widgets.box import Box
 from nuiitivet.widgets.text import TextBase
@@ -655,6 +656,8 @@ def picker_in_app():
         assert isinstance(popup, PopupBox)
         # Stand in for the rect a real layout pass would assign to the field.
         popup.set_layout_rect(10, 20, 360, 56)
+        # No frame runs here to tell the popup that its field is shown.
+        flush_shown_changes()
         return picker, app.overlay
 
     return _make

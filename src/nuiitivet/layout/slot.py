@@ -13,6 +13,7 @@ from nuiitivet.observable.equality import values_equal
 from nuiitivet.observable.protocols import StateBase
 from nuiitivet.rendering.sizing import SizingLike
 from nuiitivet.widgeting.paint_replay import replay_safe
+from nuiitivet.widgeting.shown import shown_children_changed
 from nuiitivet.widgeting.widget import Widget
 
 from .alignment import AlignmentLike, normalize_alignment
@@ -142,6 +143,8 @@ class Slot(Widget, Generic[T]):
                 self.add_child(new)
             if animate and transitions is not None:
                 transitions.show(new, 0.0)
+        # A child that only starts to leave, or turns back, changes no list of children.
+        shown_children_changed()
         self.mark_needs_layout()
         self.invalidate()
 

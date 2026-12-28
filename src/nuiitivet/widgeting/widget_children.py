@@ -85,8 +85,10 @@ class ChildContainerMixin:
         """Whether the pointer and Tab reach nothing inside this widget now, because it is hidden.
 
         ``visible()`` answers True as its condition turns ``False``, before an
-        exit transition starts. A modifier applied later asks through
-        ``takes_input()``.
+        exit transition starts, and calls ``shown_children_changed()`` at each
+        change. A modifier applied later asks through ``takes_input()``: it
+        takes no input either. A container whose own area still takes input
+        overrides ``focus_traversal_children()`` instead.
         """
         return False
 
