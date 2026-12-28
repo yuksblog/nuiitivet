@@ -29,6 +29,7 @@ from nuiitivet.observable import StateBase
 from nuiitivet.widgets.interaction import FocusTraversalBlocker
 from nuiitivet.widgeting.modifier import ModifierElement
 from nuiitivet.widgeting.widget import Widget
+from nuiitivet.widgeting.widget_kernel import UnpaddedWrapperMixin
 
 logger = logging.getLogger(__name__)
 
@@ -36,16 +37,11 @@ logger = logging.getLogger(__name__)
 BlockFocusTraversalConditionLike = Union[bool, StateBase[bool]]
 
 
-class BlockFocusTraversalBox(FocusTraversalBlocker, Widget):
+class BlockFocusTraversalBox(FocusTraversalBlocker, UnpaddedWrapperMixin, Widget):
     """Wrapper widget that hides its child subtree from focus traversal while *active*."""
 
     def __init__(self, child: Widget, condition: BlockFocusTraversalConditionLike = True) -> None:
-        super().__init__(
-            width=child.width_sizing,
-            height=child.height_sizing,
-            max_children=1,
-            overflow_policy="replace_last",
-        )
+        super().__init__(max_children=1, overflow_policy="replace_last")
         self._condition: BlockFocusTraversalConditionLike = condition
         self._active: bool = self._read_initial(condition)
         self.add_child(child)

@@ -670,3 +670,103 @@ class WidgetKernel:
                     "widget_kernel_invalidate_layout_cache_exc",
                     "_invalidate_layout_cache raised",
                 )
+
+
+class DerivedMetadataMixin(WidgetKernel):
+    """A widget that lays out as the one it stands for, wherever it declares nothing itself.
+
+    A value set on this widget wins. One left out is read from the source each
+    time it is asked for, so a later change of the source is the answer from
+    then on. ``None`` leaves a value out again; ``"auto"`` declares it. A fixed
+    size grows by the padding of this widget, which lies around the source.
+    """
+
+    # Class-level defaults so the getters are safe before ``__init__`` has run the setters.
+    _width_declared: bool = False
+    _height_declared: bool = False
+
+    def _derives_sizing(self, axis: str) -> bool:
+        """Whether the size on ``axis``, ``"width"`` or ``"height"``, is read from the source."""
+        declared = self._width_declared if axis == "width" else self._height_declared
+        return not declared and self._derived_metadata_source() is not None
+
+    def _derived_metadata_source(self) -> Optional[WidgetKernel]:
+        """The widget the undeclared values are read from: the first child."""
+        children = self._children_store.view()  # type: ignore[attr-defined]
+        return children[0] if children else None
+
+    @property
+    def width_sizing(self) -> Sizing:
+        if not self._width_declared:
+            source = self._derived_metadata_source()
+            if source is not None:
+                sizing = source.width_sizing
+                pad = self._padding
+                if pad != (0, 0, 0, 0) and sizing.kind == "fixed":
+                    return Sizing.fixed(sizing.value + pad[0] + pad[2])
+                return sizing
+        return self._width_sizing
+
+    @width_sizing.setter
+    def width_sizing(self, value: Union[SizingLike, StateBase]) -> None:
+        WidgetKernel.width_sizing.fset(self, value)  # type: ignore[attr-defined]
+
+    def _apply_width_sizing(self, value: SizingLike) -> None:
+        super()._apply_width_sizing(value)
+        # ``None`` is the "undeclared" marker; an explicit "auto" is a
+        # declaration and pins the intrinsic size (the opt-out from derivation).
+        # A value that raised above declares nothing.
+        self._width_declared = value is not None
+
+    @property
+    def height_sizing(self) -> Sizing:
+        if not self._height_declared:
+            source = self._derived_metadata_source()
+            if source is not None:
+                sizing = source.height_sizing
+                pad = self._padding
+                if pad != (0, 0, 0, 0) and sizing.kind == "fixed":
+                    return Sizing.fixed(sizing.value + pad[1] + pad[3])
+                return sizing
+        return self._height_sizing
+
+    @height_sizing.setter
+    def height_sizing(self, value: Union[SizingLike, StateBase]) -> None:
+        WidgetKernel.height_sizing.fset(self, value)  # type: ignore[attr-defined]
+
+    def _apply_height_sizing(self, value: SizingLike) -> None:
+        super()._apply_height_sizing(value)
+        self._height_declared = value is not None
+
+    @property
+    def layout_align(self) -> Optional[Union[str, Tuple[str, str]]]:
+        own = self._layout_align
+        if own is None:
+            source = self._derived_metadata_source()
+            if source is not None:
+                return source.layout_align
+        return own
+
+    @layout_align.setter
+    def layout_align(self, value: Optional[Union[str, Tuple[str, str]]]) -> None:
+        WidgetKernel.layout_align.fset(self, value)  # type: ignore[attr-defined]
+
+    @property
+    def cross_align(self) -> Optional[str]:
+        own = self._cross_align
+        if own is None:
+            source = self._derived_metadata_source()
+            if source is not None:
+                return source.cross_align
+        return own
+
+    @cross_align.setter
+    def cross_align(self, value: Optional[str]) -> None:
+        WidgetKernel.cross_align.fset(self, value)  # type: ignore[attr-defined]
+
+
+class UnpaddedWrapperMixin(DerivedMetadataMixin):
+    """A wrapper that gives its child its whole rect: a padding written on it is dropped."""
+
+    def _apply_padding(self, pad: PaddingLike) -> None:
+        """Keep no padding: the size read from the child would grow by it, and the child stretch."""

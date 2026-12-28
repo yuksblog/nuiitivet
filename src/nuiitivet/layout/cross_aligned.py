@@ -11,17 +11,19 @@ from nuiitivet.widgeting.unlaid_child import warn_child_without_rect
 
 from ..widgeting.widget import Widget
 from ..widgeting.widget_children import ChildContainerMixin
+from ..widgeting.widget_kernel import DerivedMetadataMixin
 from .measure import preferred_size as measure_preferred_size
 
 
 _logger = logging.getLogger(__name__)
 
 
-class CrossAligned(Widget):
+class CrossAligned(DerivedMetadataMixin, Widget):
     """Layout wrapper that overrides cross-axis alignment in Row/Column.
 
     This sets `cross_align` metadata on the wrapper. Row/Column may read
-    this to override their `cross_alignment` for this child only.
+    this to override their `cross_alignment` for this child only. The wrapper
+    is sized as its child is, and grows by its own padding.
     """
 
     def __init__(
@@ -41,14 +43,7 @@ class CrossAligned(Widget):
             padding: Insets from the allocated rect to the child.
             key: Stable widget identity for dev-bridge targeting and hot reload.
         """
-        super().__init__(
-            width=child.width_sizing if child is not None else None,
-            height=child.height_sizing if child is not None else None,
-            padding=padding,
-            max_children=1,
-            overflow_policy="replace_last",
-            key=key,
-        )
+        super().__init__(padding=padding, max_children=1, overflow_policy="replace_last", key=key)
         self.cross_align = str(alignment)
         if child is not None:
             self.add_child(child)

@@ -27,6 +27,7 @@ from typing import Any, Optional
 
 from nuiitivet._interaction.perception import global_visual_rect
 from nuiitivet.layout.metrics import normalize_padding
+from nuiitivet.widgeting.widget_kernel import DerivedMetadataMixin
 
 from .landing import intrinsic_size
 from .reorder import main_axis, siblings
@@ -186,15 +187,18 @@ def _gaps(node: Any, rect: Rect, axis: str, value: Optional[int]) -> list[tuple[
 def grows(node: Any, side: str) -> bool:
     """Whether a padding on ``side`` grows ``node`` outward, or eats into its content.
 
-    Measured, not guessed: an ``"auto"`` axis laid out at its own intrinsic
-    size grows with its padding. A fixed or weighted axis, or an ``"auto"``
-    one the parent stretched -- the root filling its window -- keeps its
-    extent, and the content's edge moves in.
+    Measured, not guessed: an ``"auto"`` axis, or a fixed one read from the
+    content, laid out at its own intrinsic size grows with its padding. An
+    axis fixed on the node, a weighted one, or one the parent stretched --
+    the root filling its window -- keeps its extent, and the content's edge
+    moves in.
     """
     axis = "width" if side in ("left", "right") else "height"
     sizing = getattr(node, f"{axis}_sizing", None)
     rect = global_visual_rect(node)
-    if getattr(sizing, "kind", None) != "auto" or rect is None:
+    kind = getattr(sizing, "kind", None)
+    from_content = kind == "fixed" and isinstance(node, DerivedMetadataMixin) and node._derives_sizing(axis)
+    if rect is None or not (kind == "auto" or from_content):
         return False
     try:
         natural = intrinsic_size(node)[0 if axis == "width" else 1]

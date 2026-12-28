@@ -8,6 +8,7 @@ from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
 from nuiitivet.widgeting.unlaid_child import warn_child_without_rect
 from ..rendering.skia.paint_cache import CachedPaintMixin
 from ..widgeting.widget import Widget
+from ..widgeting.widget_kernel import DerivedMetadataMixin
 from ..theme.types import ColorSpec
 from ..rendering.background_renderer import BackgroundRenderer
 from ..rendering.shadow import ShadowLike, Shadows, normalize_shadows, shadow_outsets
@@ -460,20 +461,9 @@ class Box(CachedPaintMixin, Widget):
             exception_once(_logger, "box_invalidate_paint_cache_exc", "invalidate_paint_cache failed")
 
 
-class ModifierBox(Box):
+class ModifierBox(DerivedMetadataMixin, Box):
     """The Box a decoration modifier wraps a widget in.
 
     A later decoration sets its property on it in place, as on any ``Box``.
-    It copies the child's ``cross_align`` when it is made.
+    It is sized and aligned as the widget is, unless a value is set on it.
     """
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-
-        # Preserve cross-axis alignment override across modifier wrapping.
-        child = self.children[0] if self.children else None
-        if child is not None:
-            try:
-                self.cross_align = child.cross_align
-            except Exception:
-                exception_once(_logger, "modifier_box_cross_align_copy_exc", "Failed to copy child.cross_align")

@@ -33,12 +33,7 @@ class CornerRadiusModifier(ModifierElement):
             widget.clip_content = True
             return widget
 
-        box = ModifierBox(
-            child=widget,
-            corner_radius=self.radius,
-            width=widget.width_sizing,
-            height=widget.height_sizing,
-        )
+        box = ModifierBox(child=widget, corner_radius=self.radius)
         box.clip_content = True
         return box
 

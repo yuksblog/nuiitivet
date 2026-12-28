@@ -18,13 +18,7 @@ class BorderModifier(ModifierElement):
             widget.border_width = self.width
             return widget
 
-        return ModifierBox(
-            child=widget,
-            border_width=self.width,
-            border_color=self.color,
-            width=widget.width_sizing,
-            height=widget.height_sizing,
-        )
+        return ModifierBox(child=widget, border_width=self.width, border_color=self.color)
 
 
 def border(color: Optional[ColorSpec] | StateBase[Any], width: float = 0.0) -> BorderModifier:

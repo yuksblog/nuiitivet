@@ -9,13 +9,13 @@ from nuiitivet.common.logging_once import exception_once, exception_once_per_exc
 from nuiitivet.layout.alignment import alignment_to_point, normalize_alignment
 from nuiitivet.observable import StateBase
 from nuiitivet.widgeting.unlaid_child import warn_child_without_rect
-from ..rendering.sizing import SizingLike
 from ..rendering.skia.color import save_opacity_layer
 from ..rendering.visual_bounds import transformed_outsets
 from ..widgeting.paint_reach import subtree_paint_bounds
 from ..widgeting.modifier import ModifierElement
 from ..widgeting.paint_replay import replay_safe
 from ..widgeting.widget import Widget
+from ..widgeting.widget_kernel import UnpaddedWrapperMixin
 
 
 logger = logging.getLogger(__name__)
@@ -28,7 +28,7 @@ OpacityLike = Union[float, StateBase[float]]
 OriginLike = Union[str, Tuple[float, float]]
 
 
-class TransformBox(Widget):
+class TransformBox(UnpaddedWrapperMixin, Widget):
     """A wrapper widget that applies paint-only transforms to its child.
 
     Supports rotation, scale, translation, and opacity transforms.
@@ -59,8 +59,6 @@ class TransformBox(Widget):
         translation_fraction: Optional[TranslateLike] = None,
         opacity: Optional[OpacityLike] = None,
         transform_origin: OriginLike = "center",
-        width: SizingLike = None,
-        height: SizingLike = None,
     ) -> None:
         """Initialize the wrapper of ``child``.
 
@@ -73,10 +71,8 @@ class TransformBox(Widget):
                 child, or a State of it, added to ``translation``.
             opacity: 0.0 to 1.0, or a State of it.
             transform_origin: The point ``child`` rotates and scales about.
-            width: Width sizing, normally the child's.
-            height: Height sizing, normally the child's.
         """
-        super().__init__(width=width, height=height, max_children=1, overflow_policy="replace_last")
+        super().__init__(max_children=1, overflow_policy="replace_last")
         self._transform_origin = transform_origin
         self._rotation: float = 0.0
         self._scale_x: float = 1.0
@@ -371,8 +367,6 @@ class TransformModifier(ModifierElement):
             translation=self.translation,
             opacity=self.opacity,
             transform_origin=self.transform_origin,
-            width=widget.width_sizing,
-            height=widget.height_sizing,
         )
 
 

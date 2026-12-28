@@ -12,7 +12,7 @@ from nuiitivet.widgeting.context_lookup import find_provider, find_window, raise
 from nuiitivet.widgeting.pop_guard import PopGuardHost, ask_pop_guards
 from nuiitivet.widgeting.shown import shown_children_changed
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
-from nuiitivet.widgeting.widget_kernel import WidgetKernel
+from nuiitivet.widgeting.widget_kernel import UnpaddedWrapperMixin, WidgetKernel
 from nuiitivet.layout.stack import Stack
 from nuiitivet.layout.container import Container
 from nuiitivet.widgeting.hit_participation import HitParticipationBox
@@ -351,7 +351,7 @@ class _OverlayLayer:
         self._widget = None
 
 
-class _PassthroughRectBox(Widget):
+class _PassthroughRectBox(UnpaddedWrapperMixin, Widget):
     """Wraps the blocking layer and exempts one rect from it.
 
     A hit inside the rect is neither blocked nor an outside tap; it falls
@@ -365,12 +365,7 @@ class _PassthroughRectBox(Widget):
         *,
         rect_provider: Callable[[], tuple[float, float, float, float] | None],
     ) -> None:
-        super().__init__(
-            width=child.width_sizing,
-            height=child.height_sizing,
-            max_children=1,
-            overflow_policy="replace_last",
-        )
+        super().__init__(max_children=1, overflow_policy="replace_last")
         self._rect_provider = rect_provider
         self.add_child(child)
 

@@ -11,11 +11,11 @@ from nuiitivet.layout.measure import preferred_size as _measure_preferred_size
 from nuiitivet.overlay.overlay import Overlay
 from nuiitivet.overlay.overlay_position import OverlayPosition
 from nuiitivet.rendering.size import Size
-from nuiitivet.rendering.sizing import SizingLike
 from nuiitivet.widgeting.context_lookup import find_window
 from nuiitivet.widgeting.modifier import ModifierElement
 from nuiitivet.widgeting.shown import WorksWhileShown, is_shown, stays_shown
 from nuiitivet.widgeting.widget import Widget
+from nuiitivet.widgeting.widget_kernel import UnpaddedWrapperMixin
 from nuiitivet.widgeting.paint_replay import replay_safe
 
 if TYPE_CHECKING:
@@ -47,7 +47,7 @@ def _resolve_dismiss_on_outside_tap(passthrough: bool, dismiss_on_outside_tap: b
     return resolved
 
 
-class PopupBox(WorksWhileShown):
+class PopupBox(UnpaddedWrapperMixin, WorksWhileShown):
     """Wraps an anchor widget and shows a transient popup overlay anchored to it.
 
     The overlay is rendered by :meth:`Overlay.show` (above the widget tree) so it
@@ -76,8 +76,6 @@ class PopupBox(WorksWhileShown):
         flip: bool = True,
         shift: bool = True,
         transition: Optional["TransitionSpec"] = None,
-        width: SizingLike = None,
-        height: SizingLike = None,
     ) -> None:
         """Initialize a popup wrapper around an anchor widget.
 
@@ -101,10 +99,8 @@ class PopupBox(WorksWhileShown):
             shift: Whether the content may slide along the cross axis to stay
                 inside the viewport.
             transition: Optional transition passed to ``Overlay.show``.
-            width: Width sizing for this wrapper.
-            height: Height sizing for this wrapper.
         """
-        super().__init__(width=width, height=height)
+        super().__init__()
         self._content = content
         self._target_anchor = target_anchor
         self._content_anchor = content_anchor
@@ -370,8 +366,6 @@ class PopupModifier(ModifierElement):
             flip=self.flip,
             shift=self.shift,
             transition=self.transition,
-            width=widget.width_sizing,
-            height=widget.height_sizing,
         )
 
 

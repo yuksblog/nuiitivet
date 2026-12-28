@@ -127,19 +127,17 @@ def test_basic_dialog_default_width_is_md3_min():
     assert dialog.width == 280.0
 
 
-def test_basic_dialog_custom_width_propagates_to_box():
-    """BasicDialog forwards custom width to the underlying Box."""
-    from nuiitivet.widgets.box import Box
+def test_basic_dialog_custom_width_is_the_width_of_its_surface():
+    """The surface of a BasicDialog given a width, and no padding, is as wide."""
+    from nuiitivet.testing import mount
 
     dialog = BasicDialog(title="t", width=420.0)
     assert dialog.width == 420.0
 
-    built = dialog.build()
-    assert isinstance(built, Box)
-    # Box stores width as a Sizing("fixed", value) on width_sizing.
-    sizing = built.width_sizing
-    assert sizing.kind == "fixed"
-    assert float(sizing.value) == 420.0
+    with mount(dialog) as host:
+        host.layout(*dialog.preferred_size())
+        assert dialog.built_child is not None
+        assert dialog.built_child.layout_rect[2] == 420
 
 
 def _text_rects(dialog: BasicDialog) -> dict[str, list[int]]:

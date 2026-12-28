@@ -44,6 +44,9 @@ Creating a new widget, or updating one, in `src/nuiitivet/`.
   a `ComposableWidget`'s subtree and disposes the bindings
 - A child joins through `add_child` or `build()`, never by setting `_parent`
 - A `ComposableWidget`'s subtree is read as `built_child`, never `_built`
+- A `width` or `height` a `ComposableWidget` is given goes to
+  `super().__init__()`, never to a widget in `build()`: it is the outer size,
+  the `padding` included
 - Rects and the layout flag change through `set_layout_rect`,
   `set_last_rect`, `clear_last_rect`, `mark_needs_layout` and
   `clear_needs_layout`, never by assignment

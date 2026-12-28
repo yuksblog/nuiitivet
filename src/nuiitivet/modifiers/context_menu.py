@@ -9,7 +9,6 @@ from nuiitivet.input.codes import BUTTON_RIGHT
 from nuiitivet.input.pointer import PointerEvent
 from nuiitivet.layout.alignment import AlignmentLike
 from nuiitivet.modifiers.popup import PopupBox
-from nuiitivet.rendering.sizing import SizingLike
 from nuiitivet.widgeting.modifier import ModifierElement
 from nuiitivet.widgeting.widget import Widget
 from nuiitivet.widgets.interaction import (
@@ -44,8 +43,6 @@ class ContextMenuBox(PopupBox):
         content_anchor: AlignmentLike = "top-left",
         offset: Tuple[float, float] = (0.0, 0.0),
         transition: Optional["TransitionSpec"] = None,
-        width: SizingLike = None,
-        height: SizingLike = None,
     ) -> None:
         """Initialize a context-menu wrapper around a widget.
 
@@ -56,8 +53,6 @@ class ContextMenuBox(PopupBox):
             content_anchor: Reference point on the menu placed at the click point.
             offset: Additional ``(dx, dy)`` offset in screen pixels.
             transition: Optional overlay transition.
-            width: Width sizing for this wrapper.
-            height: Height sizing for this wrapper.
         """
         super().__init__(
             child,
@@ -72,8 +67,6 @@ class ContextMenuBox(PopupBox):
             # A menu blocks the UI behind it and closes on an outside tap.
             passthrough=False,
             dismiss_on_outside_tap=True,
-            width=width,
-            height=height,
         )
         self._point: Optional[Tuple[float, float]] = None
         self._listener_node: Optional[PointerListenerNode] = None
@@ -169,8 +162,6 @@ class ContextMenuModifier(ModifierElement):
             content_anchor=self.content_anchor,
             offset=self.offset,
             transition=self.transition,
-            width=host.width_sizing,
-            height=host.height_sizing,
         )
 
 

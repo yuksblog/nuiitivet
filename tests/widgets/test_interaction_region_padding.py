@@ -48,7 +48,7 @@ def test_region_with_its_own_padding_lays_the_child_out_where_it_paints() -> Non
     child = Box(width=Sizing.fixed(40), height=Sizing.fixed(20))
     region = InteractionRegion(child, padding=(5, 7, 3, 2))
 
-    with AppHarness(lambda: region, size=(200, 100)) as app:
+    with AppHarness(lambda: Row([region]), size=(200, 100)) as app:
         app.settle()
         app.window._render_snapshot()
 
@@ -57,7 +57,7 @@ def test_region_with_its_own_padding_lays_the_child_out_where_it_paints() -> Non
         assert painted is not None
         assert laid_out is not None
         assert tuple(float(v) for v in painted) == laid_out
-        assert laid_out[:2] == (5.0, 7.0)
+        assert laid_out == (5.0, 7.0, 40.0, 20.0)
 
 
 @pytest.mark.parametrize("max_width", [None, 300])
