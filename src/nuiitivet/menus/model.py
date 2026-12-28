@@ -16,6 +16,7 @@ from enum import Enum
 from typing import Any, Callable, Iterator, Optional, Sequence, Tuple, TypeVar, Union, cast
 
 from nuiitivet.common.target import is_macos, is_web
+from nuiitivet.input.codes import accel_mask
 from nuiitivet.input.shortcut import Shortcut, ShortcutLike, to_shortcut
 from nuiitivet.observable import MutableStateBase, ReadOnlyStateProtocol, StateBase
 from nuiitivet.observable.wrapper import _untracked
@@ -404,8 +405,13 @@ class MenuEntry:
         Args:
             label: Entry label. Defaults to "Close Window".
             shortcut: Accelerator gesture. Defaults to ``"Accel+W"``; ``None`` for none.
+                In a browser ``"Accel+W"`` counts as none, passed or by default:
+                the browser keeps it for itself and closes the tab.
             enabled: Whether the entry can be activated; a bool or a State.
         """
+        # As the keys pressed, not as written: on a Mac, Cmd+W is Accel+W too.
+        if shortcut is not None and is_web() and to_shortcut(shortcut).matches("w", accel_mask()):
+            shortcut = None
         return cls(label, shortcut=shortcut, enabled=enabled, _role=MenuRole.CLOSE_WINDOW)
 
     @classmethod
