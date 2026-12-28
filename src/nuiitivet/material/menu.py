@@ -39,6 +39,7 @@ from nuiitivet.widgets.interaction import (
 )
 from nuiitivet.widgets.semantics import Semantics, SemanticsNode, SemanticsRole
 from nuiitivet.widgeting.callbacks import VoidCallback, invoke_event_handler
+from nuiitivet.widgeting.shown import WorksWhileShown, stays_shown
 from nuiitivet.widgeting.widget import Widget
 
 if TYPE_CHECKING:
@@ -386,7 +387,7 @@ class MenuItem(InteractiveWidget):
         self._apply_style(self._menu_style)
 
 
-class SubMenuItem(MenuItem):
+class SubMenuItem(WorksWhileShown, MenuItem):
     """Material Design 3 submenu item that expands a nested menu."""
 
     def __init__(
@@ -578,6 +579,15 @@ class SubMenuItem(MenuItem):
         self._close_submenu()
         super().on_unmount()
 
+    def _on_staying_changed(self, staying: bool) -> None:
+        """Close the submenu as the item starts to be hidden; the poll would open it again under a still pointer."""
+        if not staying:
+            self._cancel_submenu_tick()
+            self._close_submenu()
+            self._suppress_reopen = False
+            # No leave may come: the next move over the item then counts as the pointer arriving.
+            self._pointer_node._clear_state_if_needed()
+
     def _ensure_submenu(self) -> Menu:
         if self._submenu is None:
             # A submenu also opens on hover, which must not steal the keyboard
@@ -595,7 +605,7 @@ class SubMenuItem(MenuItem):
         return self.global_visual_rect
 
     def _open_submenu(self) -> None:
-        if self._submenu_handle is None and self._rect_provider() is not None:
+        if self._submenu_handle is None and self._rect_provider() is not None and stays_shown(self):
             self._show_submenu()
 
     def _shown_submenu(self) -> Menu | None:

@@ -41,7 +41,8 @@ A wrapper it builds is a widget, and keeps the widget-creator lines too:
   transform on a `TransformBox`. A hit posture is the exception: each one
   wraps again, so the postures nest
 - A wrapper that acts only while its widget is shown asks `is_shown(self)`
-  (`widgeting/shown.py`), and inherits `WorksWhileShown` to hear of a change;
+  (`widgeting/shown.py`), or `stays_shown(self)` for what ends as an exit
+  transition starts, and inherits `WorksWhileShown` to hear of a change;
   `visible()` may stand on either side of it
 - A wrapper that takes the pointer or the focus in any way but through an
   `InteractionRegion` asks `takes_input(self)` (`widgeting/shown.py`) first

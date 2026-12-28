@@ -12,6 +12,7 @@ from nuiitivet.modifiers.popup import PopupBox
 from nuiitivet.observable import runtime
 from nuiitivet.rendering.sizing import SizingLike
 from nuiitivet.widgeting.modifier import ModifierElement
+from nuiitivet.widgeting.shown import stays_shown
 from nuiitivet.widgeting.widget import Widget
 from nuiitivet.widgets.interaction import (
     FocusNode,
@@ -60,6 +61,9 @@ class _TooltipPointerNode(InteractionNode):
         # A handler that ran earlier in this dispatch may have unmounted the anchor.
         if self.owner is None:
             return False
+        # A drag still comes here after its anchor was hidden, and no leave follows it.
+        if not stays_shown(self.owner):
+            return False
         enclosing = self._enclosing()
         if enclosing is not None:
             enclosing._passed_over = event
@@ -90,6 +94,11 @@ class _TooltipPointerNode(InteractionNode):
         elif kind in (PointerEventType.HOVER, PointerEventType.MOVE):
             self._set_hovered(self._inside(event, bounds))
         return False
+
+    def forget_pointer(self) -> None:
+        """Take the next event over the anchor as the pointer arriving, without a report now."""
+        self._hovered = False
+        self._over_inner = False
 
     def _inside(self, event: PointerEvent, bounds: Optional[Sequence[float]]) -> bool:
         if bounds is None:
@@ -185,15 +194,28 @@ class TooltipBox(PopupBox):
         self._install_interactions()
 
     def on_unmount(self) -> None:
+        self._start_over()
+        self._uninstall_interactions()
+        super().on_unmount()
+
+    def _on_staying_changed(self, staying: bool) -> None:
+        super()._on_staying_changed(staying)
+        if not staying:
+            self._start_over()
+
+    def _start_over(self) -> None:
+        """Hide, and forget the pointer, the focus and the touch.
+
+        No event says that they left: an anchor that comes back waits for a new one.
+        """
         self._hide()
         self._cancel_dismiss_reset()
-        # A remount starts closed: no event will clear what the old mount saw.
         self._is_hovered = False
         self._is_focused = False
         self._active_touch_pointer_id = None
         self._user_dismissed = False
-        self._uninstall_interactions()
-        super().on_unmount()
+        if self._pointer_node is not None:
+            self._pointer_node.forget_pointer()
 
     def _install_interactions(self) -> None:
         if not isinstance(self._child, InteractionHostMixin):
@@ -420,6 +442,8 @@ def tooltip(
     It adds no Tab stop: on a plain text, a ``TextField`` or a disabled widget
     it opens for the pointer only. It hides when the pointer or focus leaves.
     A press on the widget hides it until the pointer leaves and comes back.
+    It hides when the widget is hidden too. Once the widget is shown again, a
+    pointer that has not moved does not open it.
     The tooltip takes no click or hover from the widget or from a parent, and
     one inside another tooltip's widget opens alone.
     The tooltip is display-only: the pointer leaving the widget for it hides

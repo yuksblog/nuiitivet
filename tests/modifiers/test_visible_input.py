@@ -11,6 +11,7 @@ from nuiitivet.animation.transition_definition import TransitionDefinition
 from nuiitivet.animation.transition_pattern import FadePattern
 from nuiitivet.input.codes import BUTTON_RIGHT
 from nuiitivet.input.cursor import MouseCursor
+from nuiitivet.layout.collapsible import Collapsible
 from nuiitivet.layout.column import Column
 from nuiitivet.layout.container import Container
 from nuiitivet.layout.stack import Stack
@@ -488,3 +489,13 @@ async def test_takes_input_stops_as_an_exit_transition_starts_and_is_shown_as_it
         assert (takes_input(widget), is_shown(widget)) == (False, True)
         await app.wait_for(lambda: not is_shown(widget))
         assert takes_input(widget) is False
+
+
+def test_a_modifier_on_a_closed_collapsible_still_takes_input() -> None:
+    log: list[str] = []
+    panel = Collapsible(_box(), opened=False, axis="vertical", padding=12).modifier(
+        clickable(lambda: log.append("click")) | focusable()
+    )
+    with AppHarness(Column([panel]), size=_SIZE) as app:
+        app.click(x=5, y=5)
+        assert (log, _stops(app)) == (["click"], 1)

@@ -11,10 +11,8 @@ from typing import Any, Callable, Optional
 import pytest
 
 from nuiitivet.input.codes import BUTTON_RIGHT
-from nuiitivet.layout.collapsible import Collapsible
 from nuiitivet.layout.column import Column
 from nuiitivet.layout.container import Container
-from nuiitivet.layout.deck import Deck
 from nuiitivet.material.buttons import Button
 from nuiitivet.material.dropdown_field import DropdownField, DropdownOption
 from nuiitivet.material.search import DockedSearchBar
@@ -24,7 +22,6 @@ from nuiitivet.modifiers.context_menu import context_menu
 from nuiitivet.modifiers.focus import focusable
 from nuiitivet.modifiers.popup import PopupBox, popup
 from nuiitivet.modifiers.tooltip import TooltipBox, tooltip
-from nuiitivet.modifiers.visible import visible
 from nuiitivet.observable import protocols
 from nuiitivet.observable.value import State
 from nuiitivet.overlay.overlay_aware import OverlayAware
@@ -581,24 +578,6 @@ def test_a_popup_inside_a_popup_opens_from_the_start(nuiitivet_app: Any) -> None
     app = nuiitivet_app(Column([_box(outer, State(True))]), size=(300, 400))
 
     assert app.open_overlays == (outer, inner)
-
-
-@pytest.mark.parametrize("hidden_by", ["deck", "visible", "collapsible"])
-def test_the_harness_starts_with_a_hidden_anchor_open_from_the_start(nuiitivet_app: Any, hidden_by: str) -> None:
-    """A hidden anchor is laid out as a shown one is, so its popup opens as a write of ``is_open`` opens it."""
-    content = _Content()
-    box = _box(content, State(True))
-    root: Widget
-    if hidden_by == "deck":
-        root = Deck([Text("page"), box], index=0)
-    elif hidden_by == "visible":
-        root = Column([box.modifier(visible(State(False)))])
-    else:
-        root = Column([Collapsible(box, opened=False)])
-
-    app = nuiitivet_app(root, size=(300, 300))
-
-    assert app.open_overlays == (content,)
 
 
 def test_a_popup_waits_for_an_anchor_whose_rect_comes_later(nuiitivet_app: Any) -> None:

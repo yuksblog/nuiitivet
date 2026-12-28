@@ -10,6 +10,7 @@ import weakref
 
 from nuiitivet.widgeting.context_lookup import find_provider, find_window, raise_if_premature_lookup
 from nuiitivet.widgeting.pop_guard import PopGuardHost, ask_pop_guards
+from nuiitivet.widgeting.shown import shown_children_changed
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
 from nuiitivet.widgeting.widget_kernel import WidgetKernel
 from nuiitivet.layout.stack import Stack
@@ -77,6 +78,30 @@ def _subtree(widget: Widget) -> Iterator[Widget]:
             yield from _subtree(child)
 
 
+class _Layers(Stack):
+    """The widget of each layer. One told to stop input is still painted, and takes none."""
+
+    def __init__(self) -> None:
+        super().__init__(children=[], alignment="center", width="wt", height="wt")
+        self._stopped: weakref.WeakSet[Widget] = weakref.WeakSet()
+
+    def stop_input_of(self, layer_widget: Widget) -> None:
+        self._stopped.add(layer_widget)
+        shown_children_changed()
+
+    def _hit_test_children(self, x: int, y: int) -> WidgetKernel | None:
+        if not self._stopped:
+            return super()._hit_test_children(x, y)
+        for child in reversed(self.focus_traversal_children()):
+            hit = self._hit_test_child(child, x, y)
+            if hit is not None:
+                return hit
+        return None
+
+    def focus_traversal_children(self) -> list[Widget]:
+        return [child for child in self.children_snapshot() if child not in self._stopped]
+
+
 class _LayerStack(ComposableWidget, PopGuardHost):
     """Private stack of overlay layers, newest painted on top.
 
@@ -88,7 +113,7 @@ class _LayerStack(ComposableWidget, PopGuardHost):
         self._stack: StackRuntime[_OverlayLayer] = StackRuntime()
         self._pending_dispose: dict[int, Callable[[], None]] = {}
         # Synced one layer at a time: a rebuild per push would remount every live entry.
-        self._layers = Stack(children=[], alignment="center", width="wt", height="wt")
+        self._layers = _Layers()
         self._widget_by_layer: dict[int, Widget] = {}
 
     @property
@@ -151,6 +176,16 @@ class _LayerStack(ComposableWidget, PopGuardHost):
             shown = layer._content_widget
             if shown is not None and any(id(widget) in wanted for widget in _subtree(shown)):
                 self._finalize_exit(layer)
+
+    def stop_input_of(self, content: Widget) -> None:
+        """Let all input past the layer whose exit motion still shows ``content``."""
+        for item in self._stack.entries:
+            layer = item.element
+            if item.state is EntryLifecycle.EXITING and layer._content_widget is content:
+                layer.stop_input()
+                widget = self._widget_by_layer.get(id(layer))
+                if widget is not None:
+                    self._layers.stop_input_of(widget)
 
     def dispose_all(self) -> None:
         """Drop every layer at once, without exit transitions."""
@@ -237,6 +272,13 @@ class _OverlayLayer:
         self._lets_anchor_through: bool = False
         # show(dismiss_on_back=...).
         self._dismiss_on_back: bool = True
+        self._takes_input: bool = True
+
+    def stop_input(self) -> None:
+        """Keep no key, no focus and no back action from what is below this layer."""
+        self._takes_input = False
+        self._passthrough = True
+        self._dismiss_on_back = False
 
     def build_widget(self) -> Widget:
         if self._widget is not None and getattr(self._widget, "_unmounted", False):
@@ -509,7 +551,7 @@ class Overlay(ComposableWidget):
         reachable: list[Widget] = []
         for layer in reversed(self._layer_stack.layers):
             content = layer._content_widget or layer._widget
-            if content is not None:
+            if content is not None and layer._takes_input:
                 reachable.append(content)
             if not (layer._passthrough or layer._lets_anchor_through):
                 reachable.reverse()
@@ -745,6 +787,13 @@ class Overlay(ComposableWidget):
     def _finish_exit_of(self, content: Widget) -> None:
         """End the exit motion that still shows ``content``, or a widget in it, if there is one; it unmounts."""
         self._layer_stack.finish_exit_of(content)
+
+    def _stop_input_of(self, content: Widget) -> None:
+        """Let the pointer, the keyboard and the back action past the exit motion that still shows ``content``.
+
+        An exit motion keeps them until it ends otherwise.
+        """
+        self._layer_stack.stop_input_of(content)
 
     def hit_test(self, x: int, y: int):
         """Hit test that passes through wherever no entry is hit."""

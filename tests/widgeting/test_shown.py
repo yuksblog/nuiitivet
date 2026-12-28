@@ -54,7 +54,7 @@ from nuiitivet.navigation.navigator import Navigator
 from nuiitivet.observable import State
 from nuiitivet.testing import AppHarness
 from nuiitivet.widgeting.modifier import ModifierElement
-from nuiitivet.widgeting.shown import WorksWhileShown, is_shown
+from nuiitivet.widgeting.shown import WorksWhileShown, is_shown, stays_shown
 from nuiitivet.widgeting.widget import ComposableWidget, Widget
 
 _MOTION_SECONDS = 0.1
@@ -69,6 +69,20 @@ class _Follower(WorksWhileShown):
 
     def _on_shown_changed(self, shown: bool) -> None:
         self.heard.append(shown)
+
+
+class _StayingFollower(WorksWhileShown):
+    """Records both changes it hears, in order."""
+
+    def __init__(self) -> None:
+        super().__init__(width=20, height=20)
+        self.heard: list[tuple[str, bool]] = []
+
+    def _on_shown_changed(self, shown: bool) -> None:
+        self.heard.append(("shown", shown))
+
+    def _on_staying_changed(self, staying: bool) -> None:
+        self.heard.append(("staying", staying))
 
 
 def _fade() -> TransitionDefinition:
@@ -916,3 +930,63 @@ async def test_an_indicator_unmounted_while_hidden_leaves_nothing_and_starts_whe
         assert app.clock.pending() != []
         page.remove_child(indicator)
         assert app.clock.pending() == []
+
+
+# --- Starting to leave --------------------------------------------------------------
+
+
+@pytest.mark.parametrize("fades", [False, True], ids=["instant", "fade"])
+async def test_a_follower_hears_that_it_starts_to_leave_before_it_is_hidden(fades: bool) -> None:
+    index = State(0)
+    follower = _StayingFollower()
+    deck = Deck([follower, _page()], index=index, transition=_fade() if fades else None)
+    with _running(deck) as app:
+        await app.idle()
+        assert follower.heard == [("shown", True), ("staying", True)]
+
+        follower.heard.clear()
+        index.value = 1
+        app.settle()
+        assert follower.heard[:1] == [("staying", False)]
+        assert (is_shown(follower), stays_shown(follower)) == (fades, False)
+        await app.wait_for(lambda: not is_shown(follower))
+        app.settle()
+        assert follower.heard == [("staying", False), ("shown", False)]
+
+
+async def test_a_removed_follower_does_not_hear_that_it_leaves() -> None:
+    follower = _StayingFollower()
+    column = Column([follower])
+    with _running(column) as app:
+        await app.idle()
+        follower.heard.clear()
+        column.remove_child(follower)
+        await app.idle()
+        assert follower.heard == [("shown", False)]
+
+        follower.heard.clear()
+        column.add_child(follower)
+        await app.idle()
+        assert follower.heard == [("shown", True), ("staying", True)]
+
+
+async def test_what_takes_no_input_for_another_reason_stays_shown() -> None:
+    blocked, behind = _StayingFollower(), _StayingFollower()
+    blocking = block_focus_traversal() | block_pointer()
+    with _running(Column([Container(blocked).modifier(blocking), behind])) as app:
+        await app.idle()
+        app.window.overlay.show(_page(), passthrough=False)
+        await app.idle()
+        assert stays_shown(blocked) and stays_shown(behind)
+
+
+async def test_what_a_component_builds_stays_shown() -> None:
+    follower = _StayingFollower()
+
+    class _Built(ComposableWidget):
+        def build(self) -> Widget:
+            return follower
+
+    with _running(Deck([_Built(), _page()], index=0)) as app:
+        await app.idle()
+        assert follower.heard == [("shown", True), ("staying", True)]

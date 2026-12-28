@@ -8,9 +8,9 @@ Pick the one that matches how the content opens and closes:
 
 | Modifier | Opens when | Anchored to | Closes when |
 | --- | --- | --- | --- |
-| [`popup`](#popup) | you set your `State[bool]` to `True` | the widget's rect | you set it back to `False`, an outside click, or Escape |
-| [`tooltip`](#tooltip) | the pointer rests on the widget or focus arrives | the widget's rect | the pointer or focus leaves, the widget is clicked, or Escape |
-| [`context_menu`](#context_menu) | the widget is right-clicked | the click point | you set its `State[bool]` to `False`, an outside click, or Escape |
+| [`popup`](#popup) | you set your `State[bool]` to `True` | the widget's rect | you set it back to `False`, an outside click, Escape, or the widget is hidden |
+| [`tooltip`](#tooltip) | the pointer rests on the widget or focus arrives | the widget's rect | the pointer or focus leaves, the widget is clicked or hidden, or Escape |
+| [`context_menu`](#context_menu) | the widget is right-clicked | the click point | you set its `State[bool]` to `False`, an outside click, Escape, or the widget is hidden |
 
 The samples of this page are in `samples/modifiers/popup/`.
 
@@ -47,6 +47,10 @@ nv.Button("File", on_click=show).modifier(nv.popup(menu, is_open=is_open))
 
 A click on an item leaves the menu open, so each item's handler sets `is_open`
 back to `False`.
+
+The menu also closes when the button is hidden, for example when a `Deck`
+switches to another page. `is_open` is then `False`. If you set it to `True`
+while the button is hidden, the menu opens once the button is shown.
 
 The menu opens below the button. The [API reference](../../api/modifiers.md#nuiitivet.modifiers.popup.popup) lists the options for where a
 popup opens and what closes it.

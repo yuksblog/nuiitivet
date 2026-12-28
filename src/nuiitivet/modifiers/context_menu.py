@@ -195,7 +195,9 @@ def context_menu(
         is_open: ``State[bool]`` that the secondary click sets to ``True``
             and that closes the menu when set to ``False``. Set to ``True`` by
             the app, the menu opens at the last click point, or at the widget's
-            rect before the first click.
+            rect before the first click. Hiding the widget closes the menu and
+            sets it to ``False``, as Esc does. Set to ``True`` while the widget
+            is hidden, it opens the menu once the widget is shown.
         content_anchor: Reference point on the menu that lands on the click point
             (default ``"top-left"``, so the menu hangs down-right of the cursor).
         offset: Additional ``(dx, dy)`` offset in screen pixels.
