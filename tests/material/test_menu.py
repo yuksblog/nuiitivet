@@ -4,15 +4,18 @@ from __future__ import annotations
 
 import hashlib
 import time
+from pathlib import Path
 from unittest.mock import patch
 
 from nuiitivet.layout import layout_utils
+from nuiitivet.layout.column import Column
 from nuiitivet.layout.container import Container
 from nuiitivet.layout.row import Row
 from nuiitivet.material import Menu, MenuDivider, MenuItem, SubMenuItem
+from nuiitivet.material.dropdown_field import DropdownField, DropdownOption
 from nuiitivet.material.icon import Icon
 from nuiitivet.material.symbols import Symbols
-from typing import TYPE_CHECKING, Callable, cast
+from typing import TYPE_CHECKING, Any, Callable, cast
 import pytest
 
 if TYPE_CHECKING:
@@ -31,7 +34,9 @@ from nuiitivet.testing import mount
 from nuiitivet.theme.theme import Theme
 from nuiitivet.theme.type_scale import TypeScale
 from nuiitivet.theme.types import ColorSpec
+from nuiitivet.widgets import text as text_module
 from nuiitivet.widgets.interaction import FocusNode, FocusSource
+from nuiitivet.widgets.semantics import SemanticsRole
 
 # The assertions below are the MD3 baseline geometry.
 pytestmark = pytest.mark.usefixtures("mobile_form_factor")
@@ -807,3 +812,200 @@ def test_reserved_leading_icon_adds_no_space_beside_an_icon() -> None:
 
     assert isinstance(children[0], Icon)
     assert isinstance(children[1], Text)
+
+
+_LONG_LABEL = "Show all of the hidden windows of this app again"
+
+
+@pytest.fixture
+def drawn_texts(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The lines of text drawn since the test began."""
+    drawn: list[str] = []
+    make_text_blob = text_module.make_text_blob
+
+    def record(line: str, *args: Any) -> object:
+        drawn.append(line)
+        return make_text_blob(line, *args)
+
+    monkeypatch.setattr(text_module, "make_text_blob", record)
+    return drawn
+
+
+def _paint(app: Any, tmp_path: Path) -> None:
+    app.app.render_to_png(str(tmp_path / "menu.png"))
+
+
+def _rect(widget: Any) -> tuple[int, int, int, int]:
+    rect = widget.global_layout_rect
+    assert rect is not None
+    return rect
+
+
+def _right(widget: Any) -> int:
+    x, _, width, _ = _rect(widget)
+    return x + width
+
+
+def _content_right(menu: Menu) -> int:
+    """Where the padding of an item of ``menu`` begins on the right."""
+    style = menu.style
+    return _right(menu) - style.item_horizontal_inset - style.item_horizontal_padding
+
+
+def _trailing(item: MenuItem) -> Text | Icon:
+    trailing = item._trailing_text_widget or item._trailing_icon_widget
+    assert trailing is not None
+    return trailing
+
+
+def _assert_label_gave_way(menu: Menu, item: MenuItem, drawn: list[str]) -> None:
+    trailing = _trailing(item)
+    assert _right(trailing) == _content_right(menu)
+    assert _rect(trailing)[2] == trailing.preferred_size()[0]
+    assert _right(item._label_widget) <= _rect(trailing)[0] - menu.style.item_spacing
+    _assert_cut(item, drawn)
+
+
+def _assert_cut(item: MenuItem, drawn: list[str]) -> None:
+    assert item.label not in drawn
+    assert any(line.endswith("…") and item.label.startswith(line[:-1]) and len(line) > 1 for line in drawn)
+
+
+_LONG_ITEMS: list[Any] = [
+    pytest.param(lambda: MenuItem(_LONG_LABEL, trailing_text="Ctrl+Shift+X"), id="trailing_text"),
+    pytest.param(lambda: MenuItem(_LONG_LABEL, trailing_icon="check"), id="trailing_icon"),
+    pytest.param(lambda: MenuItem(_LONG_LABEL, leading_icon="save", trailing_text="Ctrl+X"), id="leading_icon"),
+    pytest.param(lambda: SubMenuItem(_LONG_LABEL, items=[MenuItem("Zoom")]), id="submenu"),
+]
+
+
+@pytest.mark.parametrize("make_item", _LONG_ITEMS)
+def test_a_long_label_gives_way_to_what_stands_after_it(
+    nuiitivet_app, tmp_path: Path, drawn_texts: list[str], make_item: Callable[[], MenuItem]
+) -> None:
+    item = make_item()
+    menu = Menu(items=[item])
+    app = nuiitivet_app(Column([menu]), size=(600, 400))
+    app.settle()
+    _paint(app, tmp_path)
+
+    assert _rect(menu)[2] == menu.style.max_width
+    _assert_label_gave_way(menu, item, drawn_texts)
+
+
+@pytest.mark.parametrize("make_item", _LONG_ITEMS)
+def test_a_long_label_gives_way_in_a_popup_in_a_narrow_window(
+    nuiitivet_app, tmp_path: Path, drawn_texts: list[str], make_item: Callable[[], MenuItem]
+) -> None:
+    item = make_item()
+    menu = Menu(items=[item])
+    app = nuiitivet_app(Text("File").modifier(popup(menu, is_open=State(True))), size=(220, 400))
+    app.settle()
+    _paint(app, tmp_path)
+
+    assert _rect(menu)[2] < menu.style.max_width
+    assert _right(menu) <= 220
+    _assert_label_gave_way(menu, item, drawn_texts)
+
+
+@pytest.mark.parametrize("make_item", _LONG_ITEMS)
+def test_a_long_label_gives_way_in_a_menu_given_its_width(
+    nuiitivet_app, tmp_path: Path, drawn_texts: list[str], make_item: Callable[[], MenuItem]
+) -> None:
+    item = make_item()
+    menu = Menu(items=[item])
+    menu._match_width(lambda: 200)
+    app = nuiitivet_app(Column([menu]), size=(600, 400))
+    app.settle()
+    _paint(app, tmp_path)
+
+    assert _rect(menu)[2] == 200
+    _assert_label_gave_way(menu, item, drawn_texts)
+
+
+def test_a_long_dropdown_option_is_cut_at_the_width_of_the_field(
+    nuiitivet_app, tmp_path: Path, drawn_texts: list[str]
+) -> None:
+    options = [DropdownOption(_LONG_LABEL, 1), DropdownOption("Cut", 2)]
+    dropdown = DropdownField(options, value=2, width=160, key="field")
+    app = nuiitivet_app(Column([dropdown], padding=16), size=(600, 400))
+    app.settle()
+    app.click(key="field")
+    app.settle()
+    _paint(app, tmp_path)
+
+    item = dropdown._items[0]
+    assert _right(item._label_widget) == _content_right(dropdown._menu)
+    _assert_cut(item, drawn_texts)
+
+
+def test_a_label_left_no_room_is_not_drawn_over_the_trailing_text(
+    nuiitivet_app, tmp_path: Path, drawn_texts: list[str]
+) -> None:
+    item = MenuItem(_LONG_LABEL, trailing_text="Ctrl+Shift+X")
+    menu = Menu(items=[item])
+    style = menu.style
+    trailing_width = _trailing(item).preferred_size()[0]
+    menu._match_width(
+        lambda: trailing_width
+        + style.item_spacing
+        + 2 * (style.item_horizontal_inset + style.item_horizontal_padding)
+    )
+    app = nuiitivet_app(Column([menu]), size=(600, 400))
+    app.settle()
+    _paint(app, tmp_path)
+
+    assert _right(_trailing(item)) == _content_right(menu)
+    assert _LONG_LABEL not in drawn_texts
+
+
+def test_labels_that_fit_keep_the_menu_width_and_the_trailing_text_place(
+    nuiitivet_app, tmp_path: Path, drawn_texts: list[str]
+) -> None:
+    widest = MenuItem("Close Window", trailing_text="Ctrl+W")
+    short = MenuItem("Cut", trailing_text="Ctrl+X")
+    menu = Menu(items=[widest, short, SubMenuItem("More", items=[MenuItem("Zoom")])])
+    app = nuiitivet_app(Column([menu]), size=(600, 400))
+    app.settle()
+    _paint(app, tmp_path)
+
+    style = menu.style
+    assert widest._label_widget is not None
+    label_width = widest._label_widget.preferred_size()[0]
+    trailing_width = _trailing(widest).preferred_size()[0]
+    insets = 2 * (style.item_horizontal_inset + style.item_horizontal_padding)
+    assert _rect(menu)[2] == insets + label_width + 2 * style.item_spacing + trailing_width
+    assert _rect(menu)[2] < style.max_width
+    assert [_right(_trailing(item)) for item in menu._focusable_items] == [_content_right(menu)] * 3
+    assert {"Close Window", "Cut", "More"} <= set(drawn_texts)
+
+
+def test_a_label_alone_keeps_the_menu_width_and_may_fill_the_item(
+    nuiitivet_app, tmp_path: Path, drawn_texts: list[str]
+) -> None:
+    item = MenuItem("Close every window")
+    label = item._label_widget
+    assert label is not None
+    label_width = label.preferred_size()[0]
+    style = MenuStyle.standard()
+    insets = 2 * (style.item_horizontal_inset + style.item_horizontal_padding)
+    free = Menu(items=[MenuItem("Close every window")])
+    full = Menu(items=[item], style=style.copy_with(max_width=insets + label_width))
+    app = nuiitivet_app(Column([free, full]), size=(600, 400))
+    app.settle()
+    _paint(app, tmp_path)
+
+    assert _rect(free)[2] == insets + label_width + style.item_spacing
+    assert _rect(full)[2] == insets + label_width
+    assert set(drawn_texts) == {"Close every window"}
+
+
+def test_a_screen_reader_gets_the_whole_label_of_a_cut_item(nuiitivet_app) -> None:
+    menu = Menu(items=[MenuItem(_LONG_LABEL, trailing_text="Ctrl+Shift+X"), MenuItem("Cut")])
+    app = nuiitivet_app(Column([menu]), size=(600, 400))
+    app.settle()
+
+    entries = app.window.semantics_tree().entries.values()
+    names = [entry.semantics.label for entry in entries if entry.semantics.role is SemanticsRole.MENU_ITEM]
+    assert len(names) == 2
+    assert _LONG_LABEL in names[0]

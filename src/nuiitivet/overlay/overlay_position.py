@@ -157,7 +157,8 @@ class OverlayPosition:
         ``content_anchor`` on the content is lined up with ``target_anchor`` on
         the anchor widget. The content is placed again in any frame whose
         layout moved the anchor or changed its size, so it follows an anchor
-        that animates.
+        that animates. Content wider than the window is given the window's
+        width, unless its own width is fixed.
 
         Args:
             rect_provider: Callable returning the anchor widget's absolute screen
@@ -194,7 +195,8 @@ class OverlayPosition:
 
         A point has no extent, so there is no ``target_anchor`` to choose:
         ``content_anchor`` alone decides which corner of the content lands on
-        ``(x, y)``.
+        ``(x, y)``. Content wider than the window is given the window's width,
+        unless its own width is fixed.
 
         Args:
             x: Screen x coordinate.
@@ -463,6 +465,9 @@ class _AnchoredPositionedContent(Widget):
         super().layout(width, height)
         child = self._child
         cw, ch = _measure_preferred_size(child)
+        if cw > width:
+            # Only now: some content, such as a UniformFlow, takes all of a width it is told.
+            cw, ch = _measure_preferred_size(child, max_width=width)
         rect = self._anchor_read = self._rect_provider()
         if rect is None:
             child.layout(cw, ch)
