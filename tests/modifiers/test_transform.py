@@ -563,6 +563,26 @@ def test_bind_opacity_exception_handling():
     assert box._opacity == 0.5
 
 
+def test_translation_fraction_moves_the_child_by_the_size_it_is_laid_out_at():
+    box = TransformBox(MockWidget(), translation=(5, 0), translation_fraction=(0.5, -1.0))
+    canvas = MagicMock()
+
+    for width, height in ((100, 40), (300, 80)):
+        canvas.reset_mock()
+        box.layout(width, height)
+        box.set_layout_rect(0, 0, width, height)
+        box.paint(canvas, 0, 0, width, height)
+        canvas.translate.assert_called_once_with(5 + width * 0.5, -height)
+        assert box.paint_outsets() == (0, height, 5 + width // 2, 0)
+        assert box._drawn_outsets() is None
+
+
+def test_an_invalid_translation_fraction_moves_nothing():
+    box = TransformBox(MockWidget(), translation_fraction=(0.0, 1.0))
+    box._set_translation_fraction("invalid")
+    assert not box._has_transforms()
+
+
 @pytest.mark.nuiitivet(callback_errors="off")
 def test_paint_exception_handling():
     """Test paint handles exceptions gracefully."""

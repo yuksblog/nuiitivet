@@ -38,7 +38,16 @@ class TransformBox(Widget):
     save/restore cycle for better performance.
     """
 
-    _paint_dependencies = ("rotation", "scale_x", "scale_y", "translate_x", "translate_y", "opacity")
+    _paint_dependencies = (
+        "rotation",
+        "scale_x",
+        "scale_y",
+        "translate_x",
+        "translate_y",
+        "translate_fraction_x",
+        "translate_fraction_y",
+        "opacity",
+    )
 
     def __init__(
         self,
@@ -47,11 +56,26 @@ class TransformBox(Widget):
         rotation: Optional[AngleLike] = None,
         scale: Optional[ScaleLike] = None,
         translation: Optional[TranslateLike] = None,
+        translation_fraction: Optional[TranslateLike] = None,
         opacity: Optional[OpacityLike] = None,
         transform_origin: OriginLike = "center",
         width: SizingLike = None,
         height: SizingLike = None,
     ) -> None:
+        """Initialize the wrapper of ``child``.
+
+        Args:
+            child: The widget to transform.
+            rotation: Degrees clockwise, or a State of it.
+            scale: One factor or ``(sx, sy)``, or a State of it.
+            translation: ``(dx, dy)`` in pixels, or a State of it.
+            translation_fraction: ``(fx, fy)`` of the size the layout gives the
+                child, or a State of it, added to ``translation``.
+            opacity: 0.0 to 1.0, or a State of it.
+            transform_origin: The point ``child`` rotates and scales about.
+            width: Width sizing, normally the child's.
+            height: Height sizing, normally the child's.
+        """
         super().__init__(width=width, height=height, max_children=1, overflow_policy="replace_last")
         self._transform_origin = transform_origin
         self._rotation: float = 0.0
@@ -59,6 +83,8 @@ class TransformBox(Widget):
         self._scale_y: float = 1.0
         self._translate_x: float = 0.0
         self._translate_y: float = 0.0
+        self._translate_fraction_x: float = 0.0
+        self._translate_fraction_y: float = 0.0
         self._opacity: float = 1.0
         self.add_child(child)
 
@@ -68,6 +94,8 @@ class TransformBox(Widget):
             self._bind_scale(scale)
         if translation is not None:
             self._bind_translation(translation)
+        if translation_fraction is not None:
+            self._bind_translation_fraction(translation_fraction)
         if opacity is not None:
             self._bind_opacity(opacity)
 
@@ -128,6 +156,29 @@ class TransformBox(Widget):
         self._paint_outsets_changed()
         self.invalidate()
 
+    def _bind_translation_fraction(self, fraction: TranslateLike) -> None:
+        if isinstance(fraction, StateBase):
+            self._observe(fraction, self._set_translation_fraction)
+        else:
+            self._set_translation_fraction(fraction)
+
+    def _set_translation_fraction(self, value: Tuple[float, float]) -> None:
+        try:
+            fx, fy = value
+            self._translate_fraction_x = float(fx)
+            self._translate_fraction_y = float(fy)
+        except Exception:
+            self._translate_fraction_x = self._translate_fraction_y = 0.0
+        self._paint_outsets_changed()
+        self.invalidate()
+
+    def _offset(self, width: int, height: int) -> Tuple[float, float]:
+        """The translation in pixels of a child laid out at this size."""
+        return (
+            self._translate_x + self._translate_fraction_x * width,
+            self._translate_y + self._translate_fraction_y * height,
+        )
+
     def _bind_opacity(self, opacity: OpacityLike) -> None:
         if isinstance(opacity, StateBase):
             self._observe(opacity, self._set_opacity)
@@ -153,14 +204,7 @@ class TransformBox(Widget):
 
     def _has_transforms(self) -> bool:
         """Check if any transforms are active."""
-        return (
-            self._rotation != 0.0
-            or self._scale_x != 1.0
-            or self._scale_y != 1.0
-            or self._translate_x != 0.0
-            or self._translate_y != 0.0
-            or self._opacity != 1.0
-        )
+        return self._moves_child() or self._opacity != 1.0
 
     def preferred_size(self, max_width: Optional[int] = None, max_height: Optional[int] = None) -> Tuple[int, int]:
         child = self._child()
@@ -192,7 +236,7 @@ class TransformBox(Widget):
         return transformed_outsets(
             width,
             height,
-            translate=(self._translate_x, self._translate_y),
+            translate=self._offset(width, height),
             scale=(self._scale_x, self._scale_y),
             rotation=self._rotation,
             origin=self._resolve_origin(width, height),
@@ -206,6 +250,8 @@ class TransformBox(Widget):
             or self._scale_y != 1.0
             or self._translate_x != 0.0
             or self._translate_y != 0.0
+            or self._translate_fraction_x != 0.0
+            or self._translate_fraction_y != 0.0
         )
 
     def _drawn_outsets(self) -> Optional[Tuple[int, int, int, int]]:
@@ -241,8 +287,9 @@ class TransformBox(Widget):
         try:
             canvas.save()
             # Apply geometric transforms relative to origin
-            if self._translate_x != 0.0 or self._translate_y != 0.0:
-                canvas.translate(self._translate_x, self._translate_y)
+            dx, dy = self._offset(width, height)
+            if dx != 0.0 or dy != 0.0:
+                canvas.translate(dx, dy)
 
             if self._rotation != 0.0 or self._scale_x != 1.0 or self._scale_y != 1.0:
                 canvas.translate(x + ox, y + oy)
