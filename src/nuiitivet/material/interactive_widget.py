@@ -12,6 +12,7 @@ import logging
 from typing import Optional, Tuple, Union, Any, TYPE_CHECKING
 
 from nuiitivet.common.logging_once import exception_once
+from nuiitivet.rendering.skia.color import rgba_to_skia_color
 from nuiitivet.rendering.skia.geometry import make_rect, draw_round_rect
 from nuiitivet.widgets.clickable import Clickable
 from nuiitivet.widgets.interaction import FocusNode, FocusSource
@@ -22,9 +23,20 @@ from nuiitivet.rendering.sizing import SizingLike
 from nuiitivet.widgets.interaction import VoidCallback
 
 if TYPE_CHECKING:
+    from nuiitivet.theme.theme import Theme
     from nuiitivet.widgeting.widget import Widget
 
 logger = logging.getLogger(__name__)
+
+
+def style_skcolor(theme: "Theme", color: ColorSpec, fallback: str, alpha: float = 1.0) -> Any:
+    """Return a style's ``color`` at ``alpha`` as a skia color.
+
+    ``fallback`` takes its place when ``theme`` has no such color. A ``color``
+    of ``None`` is transparent.
+    """
+    default = None if color is None else (fallback, alpha)
+    return rgba_to_skia_color(resolve_color_to_rgba((color, alpha), default=default, theme=theme))
 
 
 class InteractiveWidget(Clickable):

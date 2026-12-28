@@ -11,7 +11,7 @@ from typing import Optional, Sequence, Tuple, cast
 from nuiitivet.common.logging_once import exception_once
 from nuiitivet.input.codes import MOD_SHIFT
 from nuiitivet.input.pointer import PointerEvent, PointerEventType
-from nuiitivet.material.interactive_widget import InteractiveWidget
+from nuiitivet.material.interactive_widget import InteractiveWidget, style_skcolor
 from nuiitivet.material.motion import EXPRESSIVE_DEFAULT_EFFECTS
 from nuiitivet.material.styles.slider_style import SliderStyle
 from nuiitivet.observable import ReadOnlyStateProtocol, StateProtocol
@@ -37,12 +37,17 @@ class Orientation(Enum):
 
 @dataclass(frozen=True, slots=True)
 class _TrackGeometry:
-    """The track and the handle's travel, in the coordinates of the rect they were derived from."""
+    """The track and the handle's travel, in the coordinates of the rect they were derived from.
+
+    ``x``, ``y``, ``width`` and ``height`` are the active track's. The inactive
+    track lies ``inactive_inset`` inside its long edges, or outside when negative.
+    """
 
     x: float
     y: float
     width: float
     height: float
+    inactive_inset: float
     start: float
     end: float
     handle_start: float
@@ -265,7 +270,12 @@ class _SliderBase(InteractiveWidget):
 
     def _hit_test_track(self, x: float, y: float) -> bool:
         track = self._input_geometry()
-        return track.x <= x <= track.x + track.width and track.y <= y <= track.y + track.height
+        reach = max(0.0, -track.inactive_inset)
+        reach_x, reach_y = (0.0, reach) if self._orientation is Orientation.HORIZONTAL else (reach, 0.0)
+        return (
+            track.x - reach_x <= x <= track.x + track.width + reach_x
+            and track.y - reach_y <= y <= track.y + track.height + reach_y
+        )
 
     def _hit_test_handle(self, x: float, y: float) -> bool:
         centers = self._handle_centers(self._input_geometry())
@@ -385,21 +395,25 @@ class _SliderBase(InteractiveWidget):
             track = self._track_geometry(float(x), float(y), float(width), float(height))
 
             style = self.style
-            theme = Theme.of(self).extension(MaterialThemeData)
-            roles = theme.roles if theme is not None else {}
-
-            active_track_hex = roles.get(ColorRole.PRIMARY, "#000000")
-            inactive_track_hex = roles.get(ColorRole.SECONDARY_CONTAINER, "#9E9E9E")
-            handle_hex = roles.get(ColorRole.PRIMARY, "#000000")
-            active_stop_hex = roles.get(ColorRole.ON_PRIMARY, "#FFFFFF")
-            inactive_stop_hex = roles.get(ColorRole.ON_SECONDARY_CONTAINER, "#000000")
+            theme = Theme.of(self)
+            mat = theme.extension(MaterialThemeData)
+            roles = mat.roles if mat is not None else {}
 
             if self.disabled:
-                active_track_hex = roles.get(ColorRole.ON_SURFACE, "#000000")
-                inactive_track_hex = roles.get(ColorRole.ON_SURFACE, "#000000")
-                handle_hex = roles.get(ColorRole.ON_SURFACE, "#000000")
-                active_stop_hex = roles.get(ColorRole.ON_SURFACE, "#000000")
-                inactive_stop_hex = roles.get(ColorRole.ON_SURFACE, "#000000")
+                active_track_color = style_skcolor(
+                    theme, style.disabled_active_track_color, "#000000", style.disabled_active_track_alpha
+                )
+                inactive_track_color = style_skcolor(
+                    theme, style.disabled_inactive_track_color, "#000000", style.disabled_inactive_track_alpha
+                )
+                handle_color = style_skcolor(theme, style.disabled_handle_color, "#000000", style.disabled_handle_alpha)
+                active_stop_color = inactive_stop_color = inactive_track_color
+            else:
+                active_track_color = style_skcolor(theme, style.active_track_color, "#000000")
+                inactive_track_color = style_skcolor(theme, style.inactive_track_color, "#9E9E9E")
+                handle_color = style_skcolor(theme, style.handle_color, "#000000")
+                active_stop_color = style_skcolor(theme, style.active_stop_indicator_color, "#FFFFFF")
+                inactive_stop_color = style_skcolor(theme, style.inactive_stop_indicator_color, "#000000")
 
             inactive_radius = float(style.inactive_track_trailing_shape)
             active_radius = float(style.active_track_leading_shape)
@@ -481,14 +495,10 @@ class _SliderBase(InteractiveWidget):
                 if any(bs <= mid <= be for bs, be in blocked):
                     continue  # inside handle gap
                 is_active = a_s_ax - 1e-6 <= mid <= a_e_ax + 1e-6
-                if is_active:
-                    seg_alpha = style.disabled_active_track_alpha if self.disabled else 1.0
-                    seg_paint = make_paint(color=skcolor(active_track_hex, seg_alpha), style="fill", aa=True)
-                    seg_radius = active_radius
-                else:
-                    seg_alpha = style.disabled_inactive_track_alpha if self.disabled else 1.0
-                    seg_paint = make_paint(color=skcolor(inactive_track_hex, seg_alpha), style="fill", aa=True)
-                    seg_radius = inactive_radius
+                seg_color = active_track_color if is_active else inactive_track_color
+                seg_paint = make_paint(color=seg_color, style="fill", aa=True)
+                seg_radius = active_radius if is_active else inactive_radius
+                inset = 0.0 if is_active else track.inactive_inset
 
                 # Per-corner radii: only apply radius on edges at track ends.
                 # Edges adjacent to handle gaps or active boundaries are flat (0).
@@ -500,14 +510,14 @@ class _SliderBase(InteractiveWidget):
                     r_left = seg_radius if at_start else 0.0
                     r_right = seg_radius if at_end else 0.0
                     seg_radii = [r_left, r_right, r_right, r_left]
-                    seg_rect = make_rect(sa, track.y, ea - sa, track.height)
+                    seg_rect = make_rect(sa, track.y + inset, ea - sa, track.height - 2.0 * inset)
                 else:
                     # Rect corners: [TL, TR, BR, BL]
                     # Top edge = at_start, Bottom edge = at_end
                     r_top = seg_radius if at_start else 0.0
                     r_bottom = seg_radius if at_end else 0.0
                     seg_radii = [r_top, r_top, r_bottom, r_bottom]
-                    seg_rect = make_rect(track.x, sa, track.width, ea - sa)
+                    seg_rect = make_rect(track.x + inset, sa, track.width - 2.0 * inset, ea - sa)
                 if seg_rect is not None and seg_paint is not None:
                     draw_round_rect(canvas, seg_rect, seg_radii, seg_paint)
 
@@ -547,9 +557,8 @@ class _SliderBase(InteractiveWidget):
                 stop_rect = make_rect(sx - stop_r, sy - stop_r, stop_r * 2.0, stop_r * 2.0)
                 if stop_rect is None:
                     continue
-                color = active_stop_hex if active_start <= stop_ratio <= active_end else inactive_stop_hex
-                stop_alpha = style.disabled_inactive_track_alpha if self.disabled else 1.0
-                stop_paint = make_paint(color=skcolor(color, stop_alpha), style="fill", aa=True)
+                color = active_stop_color if active_start <= stop_ratio <= active_end else inactive_stop_color
+                stop_paint = make_paint(color=color, style="fill", aa=True)
                 if stop_paint is not None:
                     draw_oval(canvas, stop_rect, stop_paint)
 
@@ -578,8 +587,7 @@ class _SliderBase(InteractiveWidget):
                     handle_rect = make_rect(hx - w / 2.0, hy - h / 2.0, w, h)
                     if handle_rect is None:
                         continue
-                    handle_alpha = style.disabled_handle_alpha if self.disabled else 1.0
-                    handle_paint = make_paint(color=skcolor(handle_hex, handle_alpha), style="fill", aa=True)
+                    handle_paint = make_paint(color=handle_color, style="fill", aa=True)
                     if handle_paint is not None:
                         draw_round_rect(canvas, handle_rect, min(w, h) / 2.0, handle_paint)
 
@@ -593,9 +601,8 @@ class _SliderBase(InteractiveWidget):
                     f_r = min(handle_w, handle_h) / 2.0 + inflation
                     focus_rect = make_rect(cx - f_w / 2.0, cy - f_h / 2.0, f_w, f_h)
                     if focus_rect is not None:
-                        focus_color = roles.get(ColorRole.PRIMARY, "#000000")
                         focus_paint = make_paint(
-                            color=skcolor(focus_color, style.focus_alpha),
+                            color=style_skcolor(theme, style.focus_color, "#000000", style.focus_alpha),
                             style="stroke",
                             stroke_width=focus_stroke,
                             aa=True,
@@ -619,8 +626,6 @@ class _SliderBase(InteractiveWidget):
         return super()._drawn_outsets()
 
     def _draw_value_indicator(self, canvas, cx: float, cy: float, value: float) -> None:
-        from nuiitivet.material.theme.color_role import ColorRole
-        from nuiitivet.material.theme.theme_data import MaterialThemeData
         from nuiitivet.rendering.skia import (
             draw_round_rect,
             get_typeface,
@@ -629,16 +634,11 @@ class _SliderBase(InteractiveWidget):
             make_rect,
             make_text_blob,
             measure_text_ink_bounds,
-            skcolor,
         )
         from nuiitivet.theme.theme import Theme
 
         style = self.style
-        theme = Theme.of(self).extension(MaterialThemeData)
-        roles = theme.roles if theme is not None else {}
-
-        bg_hex = roles.get(ColorRole.INVERSE_SURFACE, "#1F1F1F")
-        text_hex = roles.get(ColorRole.INVERSE_ON_SURFACE, "#FFFFFF")
+        theme = Theme.of(self)
 
         bubble_w = float(style.value_indicator_width)
         bubble_h = float(style.value_indicator_height)
@@ -656,7 +656,8 @@ class _SliderBase(InteractiveWidget):
         if bubble_rect is None:
             return
 
-        bubble_paint = make_paint(color=skcolor(bg_hex, 1.0), style="fill", aa=True)
+        bubble_color = style_skcolor(theme, style.value_indicator_color, "#1F1F1F")
+        bubble_paint = make_paint(color=bubble_color, style="fill", aa=True)
         if bubble_paint is None:
             return
 
@@ -683,7 +684,8 @@ class _SliderBase(InteractiveWidget):
         tx = bx + (bubble_w - ink_w) / 2.0 - float(ink_left)
         ty = by + (bubble_h - ink_h) / 2.0 - float(ink_top)
 
-        text_paint = make_paint(color=skcolor(text_hex, 1.0), style="fill", aa=True)
+        text_color = style_skcolor(theme, style.value_indicator_text_color, "#FFFFFF")
+        text_paint = make_paint(color=text_color, style="fill", aa=True)
         if text_paint is None:
             return
 
@@ -693,19 +695,18 @@ class _SliderBase(InteractiveWidget):
         """Return the track for a widget rect; ``paint`` and input derive it, neither stores it."""
         cx, cy, cw, ch = self.content_rect(int(x), int(y), int(width), int(height))
         style = self.style
-        track_thickness = min(
-            float(style.active_track_height),
-            float(ch) if self._orientation is Orientation.HORIZONTAL else float(cw),
-        )
+        room = float(ch) if self._orientation is Orientation.HORIZONTAL else float(cw)
+        track_thickness = max(1.0, min(float(style.active_track_height), room))
+        inactive_thickness = max(1.0, min(float(style.inactive_track_height), room))
 
         if self._orientation is Orientation.HORIZONTAL:
             track_w = max(1.0, float(cw))
-            track_h = max(1.0, track_thickness)
+            track_h = track_thickness
             track_x = float(cx)
             track_y = float(cy) + (float(ch) - track_h) / 2.0
             start, end = track_x, track_x + track_w
         else:
-            track_w = max(1.0, track_thickness)
+            track_w = track_thickness
             track_h = max(1.0, float(ch))
             track_x = float(cx) + (float(cw) - track_w) / 2.0
             track_y = float(cy)
@@ -719,6 +720,7 @@ class _SliderBase(InteractiveWidget):
             y=track_y,
             width=track_w,
             height=track_h,
+            inactive_inset=(track_thickness - inactive_thickness) / 2.0,
             start=start,
             end=end,
             handle_start=handle_start,

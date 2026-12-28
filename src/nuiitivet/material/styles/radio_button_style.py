@@ -22,6 +22,8 @@ class RadioButtonStyle:
     - Touch target: 48x48 dp
     - Icon diameter: 20 dp
     - Inner dot diameter: 10 dp
+
+    ``disabled_stroke`` colors the ring and the dot of a disabled radio button.
     """
 
     default_touch_target: int = 48
