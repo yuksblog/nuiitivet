@@ -58,6 +58,8 @@ class OverlayProxy(ContextProxy[OverlayT], Generic[OverlayT]):
     def close(self, value: Any = None, target: Widget | None = None) -> None:
         """Close an overlay entry, optionally with a result value.
 
+        A close that meets an entry in its exit motion does nothing.
+
         Args:
             value: Result delivered to the awaiting caller.
             target: A widget inside the entry to close. Without it, the

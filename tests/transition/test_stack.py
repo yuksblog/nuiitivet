@@ -24,13 +24,13 @@ def test_push_sets_entering_then_active() -> None:
     assert runtime.entries[-1].state is EntryLifecycle.ACTIVE
 
 
-def test_begin_pop_sets_exiting_and_complete_exit_disposes() -> None:
+def test_mark_exiting_keeps_the_element_until_complete_exit_disposes_it() -> None:
     base = _Element()
     element = _Element()
     runtime = StackRuntime(initial=[base, element], pinned=[base])
 
-    popped = runtime.begin_pop()
-    assert popped is element
+    assert runtime.mark_exiting(element) is True
+    assert element.dispose_count == 0
     assert runtime.entries[-1].state is EntryLifecycle.EXITING
 
     completed = runtime.complete_exit(element)
@@ -45,7 +45,7 @@ def test_pinned_element_cannot_pop() -> None:
     runtime = StackRuntime(initial=[base], pinned=[base])
 
     assert runtime.can_pop(min_elements=1) is False
-    assert runtime.begin_pop() is None
+    assert runtime.mark_exiting(base) is False
 
 
 def test_remove_marks_exit_and_disposes() -> None:

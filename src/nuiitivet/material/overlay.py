@@ -415,6 +415,9 @@ class MaterialOverlay(Overlay):
         if inner is None:
             raise TypeError("side_sheet() requires a SideSheet widget (possibly wrapped by modifiers)")
 
+        # The wrapper below takes the sheet from its parent, so an open sheet is refused before it.
+        self._raise_if_open(widget)
+
         cr = float(inner.style.corner_radius)
         # Round only the inner (away-from-edge) corners: (tl, tr, br, bl).
         radius = (cr, 0.0, 0.0, cr) if side == "right" else (0.0, cr, cr, 0.0)
