@@ -40,7 +40,7 @@ from nuiitivet.common.logging_once import exception_once_per_exc
 from nuiitivet.observable import StateBase
 from nuiitivet.widgeting.shown import takes_input
 from nuiitivet.widgeting.widget import Widget
-from nuiitivet.widgeting.widget_kernel import WidgetKernel
+from nuiitivet.widgeting.widget_kernel import UnpaddedWrapperMixin, WidgetKernel
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +48,7 @@ logger = logging.getLogger(__name__)
 HitConditionLike = Union[bool, StateBase[bool]]
 
 
-class HitParticipationBox(Widget):
+class HitParticipationBox(UnpaddedWrapperMixin, Widget):
     """Single-child wrapper that overrides its subtree's hit participation.
 
     While *condition* is truthy, ``descend_children`` (C) and ``self_opaque``
@@ -69,12 +69,7 @@ class HitParticipationBox(Widget):
         descend_children: bool,
         self_opaque: bool,
     ) -> None:
-        super().__init__(
-            width=child.width_sizing,
-            height=child.height_sizing,
-            max_children=1,
-            overflow_policy="replace_last",
-        )
+        super().__init__(max_children=1, overflow_policy="replace_last")
         self._condition: HitConditionLike = condition
         self._descend_children: bool = descend_children
         self._self_opaque: bool = self_opaque

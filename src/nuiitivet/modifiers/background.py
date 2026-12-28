@@ -16,12 +16,7 @@ class BackgroundModifier(ModifierElement):
             widget.bgcolor = self.color
             return widget
 
-        return ModifierBox(
-            child=widget,
-            background_color=self.color,
-            width=widget.width_sizing,
-            height=widget.height_sizing,
-        )
+        return ModifierBox(child=widget, background_color=self.color)
 
 
 def background(color: ColorSpec | StateBase[Any]) -> BackgroundModifier:

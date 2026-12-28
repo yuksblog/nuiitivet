@@ -2,7 +2,11 @@
 
 from nuiitivet.input.codes import BUTTON_LEFT
 from nuiitivet.input.pointer import PointerEvent, PointerEventType
+from nuiitivet.layout.container import Container
+from nuiitivet.runtime.app import App
+from nuiitivet.runtime.chrome import CustomChrome
 from nuiitivet.runtime.title_bar import WindowDragArea
+from nuiitivet.runtime.window import Window
 from nuiitivet.widgeting.widget import Widget
 from nuiitivet.widgets.interaction import DraggableNode
 
@@ -36,3 +40,12 @@ def test_shift_drag_origin_does_nothing_without_a_drag() -> None:
     node.handle_pointer_event(_event(PointerEventType.MOVE, 1.0, 1.0))
 
     assert deltas == [(1.0, 1.0)]
+
+
+def test_a_header_that_would_fill_the_window_takes_the_height_of_its_content() -> None:
+    header = Container(Container(width=20, height=32), width="wt", height="wt")
+    app = App(Window(content=Container(), width=300, height=300, chrome=CustomChrome(header=header)))
+    app._build_windows()
+    app.windows[0].root.layout(300, 300)
+
+    assert header.layout_rect == (0, 0, 300, 32)

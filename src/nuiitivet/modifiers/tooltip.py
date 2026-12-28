@@ -10,7 +10,6 @@ from nuiitivet.input.pointer import PointerEvent, PointerEventType, PointerType
 from nuiitivet.layout.alignment import AlignmentLike
 from nuiitivet.modifiers.popup import PopupBox
 from nuiitivet.observable import runtime
-from nuiitivet.rendering.sizing import SizingLike
 from nuiitivet.widgeting.modifier import ModifierElement
 from nuiitivet.widgeting.shown import stays_shown
 from nuiitivet.widgeting.widget import Widget
@@ -136,8 +135,6 @@ class TooltipBox(PopupBox):
         content_anchor: AlignmentLike = "bottom-center",
         offset: Tuple[float, float] = (0.0, -4.0),
         transition: Optional["TransitionSpec"] = None,
-        width: SizingLike = None,
-        height: SizingLike = None,
     ) -> None:
         """Initialize tooltip wrapper around anchor widget.
 
@@ -155,8 +152,6 @@ class TooltipBox(PopupBox):
             content_anchor: Reference point on the tooltip content.
             offset: Additional ``(dx, dy)`` offset in pixels.
             transition: Optional overlay transition.
-            width: Width sizing for this wrapper.
-            height: Height sizing for this wrapper.
         """
         super().__init__(
             child,
@@ -169,8 +164,6 @@ class TooltipBox(PopupBox):
             content_anchor=content_anchor,
             offset=offset,
             transition=transition,
-            width=width,
-            height=height,
         )
         self.show_delay = max(0.0, float(show_delay))
         self.hide_delay = max(0.0, float(hide_delay))
@@ -418,8 +411,6 @@ class TooltipModifier(ModifierElement):
             content_anchor=self.content_anchor,
             offset=self.offset,
             transition=self.transition,
-            width=anchor_widget.width_sizing,
-            height=anchor_widget.height_sizing,
         )
 
 

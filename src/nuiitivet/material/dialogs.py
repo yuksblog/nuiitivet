@@ -9,6 +9,7 @@ import logging
 from typing import List, Optional, Union, TYPE_CHECKING
 
 from nuiitivet.rendering.padding import PaddingLike
+from nuiitivet.rendering.sizing import SizingLike
 from nuiitivet.layout.column import Column
 from nuiitivet.layout.row import Row
 from nuiitivet.material.icon import Icon
@@ -27,6 +28,10 @@ if TYPE_CHECKING:
 _logger = logging.getLogger(__name__)
 
 
+# The narrowest dialog of MD3.
+_SURFACE_WIDTH = 280.0
+
+
 class BasicDialog(ComposableWidget):
     """Material dialog widget (Basic Dialog).
 
@@ -38,6 +43,9 @@ class BasicDialog(ComposableWidget):
     def editable_parameters(cls) -> dict[str, type]:
         """``style`` is picked from :class:`DialogStyle`'s presets."""
         return {"style": DialogStyle}
+
+    # The box the last build() made; a subclass may have wrapped it.
+    _surface: Optional[Box] = None
 
     def __init__(
         self,
@@ -54,7 +62,7 @@ class BasicDialog(ComposableWidget):
         ] = None,
         actions: Optional[List[Widget]] = None,
         style: Optional[DialogStyle] = None,
-        width: float = 280.0,
+        width: Optional[float] = None,
         padding: PaddingLike = 0,
         key: Optional[str] = None,
     ):
@@ -68,17 +76,37 @@ class BasicDialog(ComposableWidget):
             actions: Action widgets, typically ``Button`` with
                 ``ButtonStyle.text()``.
             style: Dialog style override; the theme's default when omitted.
-            width: Container width in dp (MD3 range: 280-560). Defaults to 280.
+            width: Width in dp, the padding included (MD3 range: 280-560).
+                Without one, the dialog surface is 280 wide and the padding
+                lies around it.
             padding: Insets from the allocated rect to the dialog surface.
             key: Stable widget identity for dev-bridge targeting and hot reload.
         """
-        super().__init__(padding=padding, key=key)
+        super().__init__(width=None if width is None else float(width), padding=padding, key=key)
         self.title = title
         self.message = message
         self.icon = icon
         self.actions = actions or []
         self._user_style = style
-        self.width = float(width)
+
+    @property
+    def width(self) -> float:
+        """The width given to the dialog, or that of its surface when none was."""
+        given = self._width_sizing
+        return float(given.value) if self._width_declared and given.kind == "fixed" else _SURFACE_WIDTH
+
+    @width.setter
+    def width(self, value: float) -> None:
+        self.width_sizing = float(value)
+
+    def _apply_width_sizing(self, value: SizingLike) -> None:
+        super()._apply_width_sizing(value)
+        if self._surface is not None:
+            self._surface.width_sizing = self._surface_width()  # type: ignore[assignment]
+
+    def _surface_width(self) -> SizingLike:
+        """The width of the surface: all the dialog has once it is given one."""
+        return "wt" if self._width_declared else _SURFACE_WIDTH
 
     @property
     def style(self) -> DialogStyle:
@@ -163,11 +191,11 @@ class BasicDialog(ComposableWidget):
 
         _shadows = elevation_shadows(style.elevation)
 
-        return Box(
+        self._surface = Box(
             background_color=style.background,
             corner_radius=style.corner_radius,
             padding=style.content_insets,
-            width=self.width,
+            width=self._surface_width(),
             shadows=_shadows,
             child=Column(
                 children=children,
@@ -175,3 +203,4 @@ class BasicDialog(ComposableWidget):
                 cross_alignment="start",
             ),
         )
+        return self._surface

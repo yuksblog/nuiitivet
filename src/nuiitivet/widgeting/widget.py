@@ -6,16 +6,16 @@ import logging
 from typing import Iterable, Mapping, Optional, Tuple, Type, TypeVar, Union
 
 from ..rendering.padding import PaddingLike
-from ..rendering.sizing import Sizing, SizingLike
+from ..rendering.sizing import SizingLike
 from nuiitivet.common.logging_once import exception_once
 from nuiitivet.input.pointer import PointerEvent
-from nuiitivet.observable.protocols import ReadOnlyStateProtocol, StateBase
+from nuiitivet.observable.protocols import ReadOnlyStateProtocol
 from .modifier import Modifier, ModifierElement, _apply_element
 from .widget_binding import BindingHostMixin
 from .widget_builder import BuilderHostMixin
 from .widget_children import ChildContainerMixin
 from .widget_input import InputHubMixin
-from .widget_kernel import WidgetKernel
+from .widget_kernel import DerivedMetadataMixin, WidgetKernel
 from .widget_lifecycle import LifecycleHostMixin
 
 T = TypeVar("T")
@@ -271,7 +271,7 @@ class Widget(
         return self.paint_outsets()
 
 
-class ComposableWidget(BuilderHostMixin, Widget):
+class ComposableWidget(BuilderHostMixin, DerivedMetadataMixin, Widget):
     """Widget base that participates in build/recomposition.
 
     Composition widgets can override `build()` and use `scope()` /
@@ -280,13 +280,9 @@ class ComposableWidget(BuilderHostMixin, Widget):
     Layout metadata is transparent: a
     value declared on this widget wins, and an undeclared one is derived from
     the widget its `build()` returned — so extracting a subtree into a
-    composable does not change how the tree lays out.
+    composable does not change how the tree lays out. A fixed size derived so
+    grows by the `padding` of this widget.
     """
-
-    # Class-level defaults so the derivation getters are safe before
-    # ``__init__`` has run the sizing setters.
-    _width_declared: bool = False
-    _height_declared: bool = False
 
     def _derived_metadata_source(self) -> Optional[Widget]:
         """The built child that undeclared layout metadata derives from."""
@@ -294,40 +290,6 @@ class ComposableWidget(BuilderHostMixin, Widget):
         if built is None or built is self:
             return None
         return built
-
-    @property
-    def width_sizing(self) -> Sizing:
-        if not self._width_declared:
-            built = self._derived_metadata_source()
-            if built is not None:
-                return built.width_sizing
-        return self._width_sizing
-
-    @width_sizing.setter
-    def width_sizing(self, value: Union[SizingLike, StateBase]) -> None:
-        WidgetKernel.width_sizing.fset(self, value)  # type: ignore[attr-defined]
-
-    def _apply_width_sizing(self, value: SizingLike) -> None:
-        # ``None`` is the "undeclared" marker; an explicit "auto" is a
-        # declaration and pins the intrinsic size (the opt-out from derivation).
-        self._width_declared = value is not None
-        super()._apply_width_sizing(value)
-
-    @property
-    def height_sizing(self) -> Sizing:
-        if not self._height_declared:
-            built = self._derived_metadata_source()
-            if built is not None:
-                return built.height_sizing
-        return self._height_sizing
-
-    @height_sizing.setter
-    def height_sizing(self, value: Union[SizingLike, StateBase]) -> None:
-        WidgetKernel.height_sizing.fset(self, value)  # type: ignore[attr-defined]
-
-    def _apply_height_sizing(self, value: SizingLike) -> None:
-        self._height_declared = value is not None
-        super()._apply_height_sizing(value)
 
     def preferred_size(self, max_width: Optional[int] = None, max_height: Optional[int] = None) -> Tuple[int, int]:
         """Return the built child's measure, with a fixed width or height declared here winning.
@@ -346,32 +308,6 @@ class ComposableWidget(BuilderHostMixin, Widget):
         if fixed_h is not None:
             height = int(fixed_h.value)
         return (width, height)
-
-    @property
-    def layout_align(self) -> Optional[Union[str, Tuple[str, str]]]:
-        own = self._layout_align
-        if own is None:
-            built = self._derived_metadata_source()
-            if built is not None:
-                return getattr(built, "layout_align", None)
-        return own
-
-    @layout_align.setter
-    def layout_align(self, value: Optional[Union[str, Tuple[str, str]]]) -> None:
-        WidgetKernel.layout_align.fset(self, value)  # type: ignore[attr-defined]
-
-    @property
-    def cross_align(self) -> Optional[str]:
-        own = self._cross_align
-        if own is None:
-            built = self._derived_metadata_source()
-            if built is not None:
-                return getattr(built, "cross_align", None)
-        return own
-
-    @cross_align.setter
-    def cross_align(self, value: Optional[str]) -> None:
-        WidgetKernel.cross_align.fset(self, value)  # type: ignore[attr-defined]
 
 
 def _normalize_dependencies(names: Iterable[Optional[str]]) -> Tuple[str, ...]:

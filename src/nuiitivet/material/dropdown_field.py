@@ -11,6 +11,7 @@ from nuiitivet.input.codes import accel_held
 from nuiitivet.input.cursor import MouseCursor
 from nuiitivet.input.pointer import PointerEvent
 from nuiitivet.material.menu import Menu, MenuDivider, MenuItem, SubMenuItem, return_focus_to_opener
+from nuiitivet.material.shrink_to_fit import ShrinkToFitComposable
 from nuiitivet.material.styles.dropdown_field_style import DropdownFieldStyle
 from nuiitivet.material.text_fields import TextField
 from nuiitivet.modifiers.popup import popup
@@ -21,7 +22,7 @@ from nuiitivet.rendering.padding import PaddingLike
 from nuiitivet.rendering.sizing import SizingLike
 from nuiitivet.theme.types import ColorSpec
 from nuiitivet.widgeting.callbacks import invoke_event_handler
-from nuiitivet.widgeting.widget import ComposableWidget, Widget
+from nuiitivet.widgeting.widget import Widget
 from nuiitivet.widgets.editable_text import EditableText
 from nuiitivet.widgeting.context_lookup import find_window
 from nuiitivet.widgets.interaction import FocusNode, FocusSource
@@ -164,7 +165,7 @@ class _DropdownTextField(TextField):
         return self._on_key(key)
 
 
-class DropdownField(ComposableWidget, Generic[T]):
+class DropdownField(ShrinkToFitComposable, Generic[T]):
     """A Material Design 3 dropdown field: a text field that picks one value from a menu.
 
     The field shows the chosen option's label, with the floating label and
@@ -225,14 +226,14 @@ class DropdownField(ComposableWidget, Generic[T]):
             disabled: Whether the field takes no input. A disabled field
                 does not open its menu, and paints in the style's
                 ``disabled_*`` colours.
-            width: Width specification of the field. The menu takes the same
-                width.
+            width: Width specification, the ``padding`` included. The menu is
+                as wide as the field.
             padding: Insets from the allocated rect to the field.
             style: Visual style. Defaults to the theme's text field and menu
                 styles.
             key: Stable widget identity for dev-bridge targeting and hot reload.
         """
-        super().__init__(padding=padding, key=key)
+        super().__init__(width=width, padding=padding, key=key)
         self._user_style = style
         self._on_change = on_change
 
@@ -274,7 +275,7 @@ class DropdownField(ComposableWidget, Generic[T]):
             supporting_text=supporting_text,
             is_error=is_error,
             disabled=disabled,
-            width=width,
+            width=None,
             style=style.field if style is not None else None,
         )
 

@@ -89,8 +89,6 @@ class MaterialOverlayLayerComposer(OverlayLayerComposer):
             scale=content_scale_obs,
             translation=content_translation_obs,
             translation_fraction=content_fraction_obs,
-            width=context.content.width_sizing,
-            height=context.content.height_sizing,
         )
         backdrop: Widget | None = None
         if context.backdrop:

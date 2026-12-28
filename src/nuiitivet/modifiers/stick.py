@@ -5,18 +5,17 @@ from typing import Optional, Tuple
 
 from nuiitivet.layout.alignment import AlignmentLike, alignment_to_point, normalize_alignment
 from nuiitivet.layout.measure import preferred_size as measure_preferred_size
-from nuiitivet.rendering.sizing import SizingLike
 from nuiitivet.widgeting.hit_participation import HitParticipationBox
 from nuiitivet.widgeting.modifier import ModifierElement
 from nuiitivet.widgeting.shown import takes_input
 from nuiitivet.widgeting.widget import Widget
-from nuiitivet.widgeting.widget_kernel import WidgetKernel
+from nuiitivet.widgeting.widget_kernel import UnpaddedWrapperMixin, WidgetKernel
 from nuiitivet.widgeting.paint_replay import replay_safe
 from nuiitivet.widgeting.unlaid_child import warn_child_without_rect
 from nuiitivet.widgets.interaction import InteractionHostMixin
 
 
-class StickBox(Widget):
+class StickBox(UnpaddedWrapperMixin, Widget):
     """A wrapper that overlays a sticker widget onto a base widget."""
 
     def __init__(
@@ -27,10 +26,8 @@ class StickBox(Widget):
         target_anchor: AlignmentLike = "top-right",
         content_anchor: AlignmentLike = "center",
         offset: tuple[float, float] = (0.0, 0.0),
-        width: SizingLike = None,
-        height: SizingLike = None,
     ) -> None:
-        super().__init__(width=width, height=height, max_children=2, overflow_policy="replace_last")
+        super().__init__(max_children=2, overflow_policy="replace_last")
         self._target_anchor = normalize_alignment(target_anchor, default=("end", "start"))
         self._content_anchor = normalize_alignment(content_anchor, default=("center", "center"))
         self._offset = (float(offset[0]), float(offset[1]))
@@ -133,8 +130,6 @@ class StickModifier(ModifierElement):
             target_anchor=self.target_anchor,
             content_anchor=self.content_anchor,
             offset=self.offset,
-            width=widget.width_sizing,
-            height=widget.height_sizing,
         )
 
 

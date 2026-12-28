@@ -34,8 +34,12 @@ Every modifier:
 
 A wrapper it builds is a widget, and keeps the widget-creator lines too:
 
-- The wrapper takes the `width_sizing` and `height_sizing` of the widget it
-  wraps, never its padding
+- The wrapper inherits `DerivedMetadataMixin` (`widgeting/widget_kernel.py`),
+  so it answers the sizing and the alignment overrides of the widget it wraps,
+  its first child, at the time it is asked. It copies none of them, and never
+  takes the widget's padding. One that gives the widget its whole rect inherits
+  `UnpaddedWrapperMixin`, which holds no padding; one that keeps a padding lays
+  the widget out in `content_rect()`
 - A widget that is already the wrapper of its kind is reused, not wrapped
   again: a decoration on a `Box`, an input on an `InteractionRegion`, a
   transform on a `TransformBox`. A hit posture is the exception: each one
@@ -116,7 +120,7 @@ def background(color: ColorSpec) -> BackgroundModifier:
 - [ ] The API was reviewed by the user before the implementation
 - [ ] `apply` returns the widget it was given or one wrapper around it; a widget that is already the wrapper of its kind is reused
 - [ ] No design system's type in the signature or the module's imports
-- [ ] A wrapper keeps the widget's sizing and the widget-creator lines; a listener it puts on its child is removed at unmount and put back at mount
+- [ ] A wrapper inherits `DerivedMetadataMixin` or `UnpaddedWrapperMixin`, is in the table of `tests/modifiers/test_wrapper_sizing.py`, and keeps the widget-creator lines; a listener it puts on its child is removed at unmount and put back at mount
 - [ ] An input modifier goes through `ensure_interaction_region()`, reuses the node of its kind, and holds no subscription; a test applies it twice and checks one handler runs
 - [ ] Exported from `modifiers/__init__.py` and `nuiitivet/__init__.py`
 - [ ] Test file created and passing (`uv run pytest tests/modifiers/...`)

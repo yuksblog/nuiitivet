@@ -16,12 +16,7 @@ class ShadowModifier(ModifierElement):
             widget.shadows = self.layers
             return widget
 
-        return ModifierBox(
-            child=widget,
-            shadows=self.layers,
-            width=widget.width_sizing,
-            height=widget.height_sizing,
-        )
+        return ModifierBox(child=widget, shadows=self.layers)
 
 
 def shadows(layers: ShadowLike) -> ShadowModifier:

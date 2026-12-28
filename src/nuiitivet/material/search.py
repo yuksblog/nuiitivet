@@ -57,6 +57,7 @@ from nuiitivet.layout.scrollable import VerticalScrollable
 from nuiitivet.rendering.padding import PaddingLike
 from nuiitivet.animation import Animatable
 from nuiitivet.material.interactive_widget import InteractiveWidget
+from nuiitivet.material.shrink_to_fit import ShrinkToFitComposable
 from nuiitivet.material.styles.search_bar_style import (
     SEARCH_BAR_FOCUS_MARGIN,
     DockedSearchBarStyle,
@@ -548,9 +549,8 @@ class _SearchPane(Widget):
         child: Widget,
         *,
         core: _SearchBarCore,
-        width: SizingLike = None,
     ) -> None:
-        super().__init__(width=width)
+        super().__init__()
         self._child = child
         self._wrapped_widget = child
         self._core = core
@@ -602,19 +602,9 @@ class _SearchPane(Widget):
         return (x0, 0, x1 - x0, int(height))
 
     def preferred_size(self, max_width: Optional[int] = None, max_height: Optional[int] = None) -> Tuple[int, int]:
-        """As wide as allowed (or as sized), and as tall as the bar."""
+        """As wide as allowed, and as tall as the bar."""
         style = self._core._dense
-        w_dim = self.width_sizing
-
-        if w_dim.kind == "fixed":
-            width = int(w_dim.value)
-        elif max_width is not None:
-            width = int(max_width)
-        else:
-            width = int(style.min_width + 2 * style.margin)
-
-        if max_width is not None:
-            width = min(width, int(max_width))
+        width = int(max_width) if max_width is not None else int(style.min_width + 2 * style.margin)
 
         height = int(style.container_height)
         if max_height is not None:
@@ -877,7 +867,7 @@ class _SuggestionList(ComposableWidget):
         return VerticalScrollable(column)
 
 
-class SearchBar(ComposableWidget):
+class SearchBar(ShrinkToFitComposable):
     """Material Design 3 search bar (contained variant).
 
     The bar is drawn inset inside the box this widget is given: 24dp on each
@@ -955,8 +945,7 @@ class SearchBar(ComposableWidget):
             style: Custom style configuration.
             key: Stable widget identity for dev-bridge targeting and hot reload.
         """
-        super().__init__(padding=padding, key=key)
-        self._width = width
+        super().__init__(width=width, padding=padding, key=key)
         # Built once and reused across rebuilds so focus and cursor position
         # survive recomposition.
         self._core = _SearchBarCore(
@@ -990,10 +979,10 @@ class SearchBar(ComposableWidget):
 
     def build(self) -> Widget:
         """Return the pane, with the bar inset inside it."""
-        return _SearchPane(self._core, core=self._core, width=self._width)
+        return _SearchPane(self._core, core=self._core)
 
 
-class DockedSearchBar(ComposableWidget):
+class DockedSearchBar(ShrinkToFitComposable):
     """Material Design 3 docked search (contained variant).
 
     A :class:`SearchBar` with a container anchored 2dp below it. The
@@ -1137,8 +1126,7 @@ class DockedSearchBar(ComposableWidget):
             raise ValueError("DockedSearchBar takes one of content and suggestions")
         if on_select is not None and suggestions is None:
             raise ValueError("on_select requires suggestions to be provided")
-        super().__init__(padding=padding, key=key)
-        self._width = width
+        super().__init__(width=width, padding=padding, key=key)
         self._style = style if style is not None else DockedSearchBarStyle()
         self._close_on_enter = bool(close_on_enter)
         self._on_change = on_change
@@ -1407,7 +1395,7 @@ class DockedSearchBar(ComposableWidget):
                 flip=False,
             )
         )
-        return _SearchPane(anchored, core=self._core, width=self._width)
+        return _SearchPane(anchored, core=self._core)
 
 
 __all__ = ["SearchBar", "DockedSearchBar"]

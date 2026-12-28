@@ -62,6 +62,7 @@ from nuiitivet.observable.computed import ComputedState
 from nuiitivet.widgeting.modifier import Modifier, ModifierElement
 from nuiitivet.widgeting.shown import shown_children_changed
 from nuiitivet.widgeting.widget import Widget
+from nuiitivet.widgeting.widget_kernel import UnpaddedWrapperMixin
 
 from .block_focus_traversal import BlockFocusTraversalBox
 from .passthrough_pointer import PassthroughPointerBox, passthrough_pointer
@@ -129,7 +130,7 @@ class _HideSubtreeModifier(ModifierElement):
         return _HiddenSubtreeBox(widget, self.hidden)
 
 
-class _AnimatedVisibleBox(Widget):
+class _AnimatedVisibleBox(UnpaddedWrapperMixin, Widget):
     """Single-child paint wrapper that animates pattern visuals on visibility change.
 
     The child is always mounted and occupies its natural layout space. Visuals
@@ -146,12 +147,7 @@ class _AnimatedVisibleBox(Widget):
         transition: TransitionDefinition,
         transition_out: Optional[TransitionDefinition] = None,
     ) -> None:
-        super().__init__(
-            width=child.width_sizing,
-            height=child.height_sizing,
-            max_children=1,
-            overflow_policy="replace_last",
-        )
+        super().__init__(max_children=1, overflow_policy="replace_last")
         self._condition: VisibleConditionLike = condition
         self._transition_in: TransitionDefinition = transition
         self._transition_out: TransitionDefinition = transition_out if transition_out is not None else transition

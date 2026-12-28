@@ -506,6 +506,7 @@ class Window:
                 child=self.chrome.header,
                 on_drag=on_drag,
                 width="wt",
+                height="auto",
             )
 
             chrome_children: list[Widget] = [self._window_drag_area]

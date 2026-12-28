@@ -17,6 +17,7 @@ from ..observable import Disposable, ReadOnlyStateProtocol, StateBase
 from ..widgeting.context_lookup import find_window
 from ..widgeting.shown import takes_input
 from ..widgeting.widget import Widget
+from ..widgeting.widget_kernel import DerivedMetadataMixin
 from ..rendering.sizing import SizingLike
 from nuiitivet.common.back_reference import back_reference, is_bound_to, weak_method_call
 from nuiitivet.common.logging_once import exception_once
@@ -1839,7 +1840,7 @@ class InteractionHostMixin:
         return consumed
 
 
-class InteractionRegion(InteractionHostMixin, Widget):
+class InteractionRegion(InteractionHostMixin, DerivedMetadataMixin, Widget):
     """Wrapper widget that exposes a shared InteractionState to its child."""
 
     def __init__(
@@ -1953,16 +1954,12 @@ class InteractionRegion(InteractionHostMixin, Widget):
 def ensure_interaction_region(widget: Widget) -> InteractionRegion:
     """Return ``widget`` if it is a region, else a new region around it.
 
-    The region copies the widget's width and height sizing and has no padding.
+    The region is sized as the widget is, now and later, and has no padding.
     The widget is inset once, by its own padding.
     """
     if isinstance(widget, InteractionRegion):
         return widget
-    region = InteractionRegion(
-        widget,
-        width=widget.width_sizing,
-        height=widget.height_sizing,
-    )
+    region = InteractionRegion(widget)
     # Here too: a modifier that puts a box of its own around the region returns the box.
     region._wrapped_widget = widget
     return region
