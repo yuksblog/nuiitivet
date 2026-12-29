@@ -162,6 +162,10 @@ can name, it is **Reach an off-screen target**.
 
 ### Act in a secondary window
 
+Choose the target from `windows` in `status`. Pass its `id` as `window` on
+each read and action. If the main window closes, check `status` again to
+match the ids in the error to their titles before retrying.
+
 An action on a window blocked by a modal child fails with an error naming the
 blocking window. Drive the modal child, or close it, instead of retrying.
 

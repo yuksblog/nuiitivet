@@ -99,7 +99,7 @@ _SUBCOMMANDS = frozenset(
 )
 
 
-_WINDOW_HELP = "Address the open window with this id (from 'status'; default: the main window)."
+_WINDOW_HELP = "Address a window by id from 'status'. Defaults to the main window while open."
 
 
 def _add_window_arg(parser: argparse.ArgumentParser) -> None:

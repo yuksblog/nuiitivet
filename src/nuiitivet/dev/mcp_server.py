@@ -153,8 +153,9 @@ def build_server() -> "FastMCP":
           details are in `runtime_log`.
         - ``blank``: the frame is one uniform color -- nothing painted. An
           intentionally solid screen also reads blank.
-        - ``windows``: pass an ``id`` as ``window`` to the other tools; omitted, they
-          address the main window.
+        - ``windows``: pass an open window's ``id`` as ``window`` to the other tools.
+          The default is the main window. Once it closes, ``title`` is null,
+          ``blank`` is false and tools that address a window require an id.
         - ``comments``: a ``sent`` you have not seen means the human sent comments
           since your last turn -- call `see_comments`. A ``seq`` above ``sent`` is
           what they are still writing.
@@ -176,7 +177,7 @@ def build_server() -> "FastMCP":
         true, ``value`` whenever the widget has one (a tri-state checkbox reports
         ``null``, a range slider a ``[start, end]`` pair).
 
-        ``window`` is an id from `status`; omit it for the main window.
+        ``window`` is an id from `status`. Omit it only while the main window is open.
         """
         return _client().describe_tree(window=window)
 

@@ -281,13 +281,18 @@ def _resolve_window(app: Any, spec: Any) -> Any:
         if spec not in (None, "", "main"):
             raise TargetNotFoundError(f"no window addressing on this host (window={spec!r})")
         return app
+    windows = getattr(app, "windows", ()) or ()
     if spec in (None, "", "main"):
+        if main not in windows:
+            ids = ", ".join(str(win.id) for win in windows)
+            detail = f"open window ids: {ids}" if ids else "no open windows"
+            raise TargetNotFoundError(f"main window is closed ({detail})")
         return main
     try:
         wid = int(spec)
     except (TypeError, ValueError):
         raise ValueError(f"invalid window id: {spec!r}") from None
-    for win in getattr(app, "windows", ()) or ():
+    for win in windows:
         if getattr(win, "id", None) == wid:
             return win
     raise TargetNotFoundError(f"no open window with id {wid}")
@@ -298,6 +303,19 @@ def _settled_root(app: Any, spec: Any) -> Any:
     window = _resolve_window(app, spec)
     settle(window)
     return window.root
+
+
+def _read_comments(app: Any, spec: Any, comments: Optional[Comments]) -> dict[str, Any]:
+    """Read the shared comment buffer even after the main window closes."""
+    main = getattr(app, "_main_window", None)
+    if spec is None and main is not None and main not in app.windows:
+        # Marks belong to their own windows. There is no default tree for an unowned region.
+        for window in app.windows:
+            settle(window)
+        root = None
+    else:
+        root = _settled_root(app, spec)
+    return see_comments(root, comments, open_windows=getattr(app, "windows", None))
 
 
 def _list_windows(app: Any) -> Optional[list[dict[str, Any]]]:
@@ -331,7 +349,11 @@ def _probe_app(app: "App") -> tuple[Optional[str], bool, Optional[list[dict[str,
     probe renders, so it is defended -- a render failure reports
     ``blank=False`` (do not claim blank) rather than aborting the status call.
     """
-    host = _resolve_window(app, None)
+    try:
+        host = _resolve_window(app, None)
+    except TargetNotFoundError:
+        # Keep the open windows discoverable without rendering the closed main window.
+        return None, False, _list_windows(app)
     title = host.title
     try:
         blank = bool(host._frame_is_blank())
@@ -386,7 +408,12 @@ def _build_status(
     this code at all means the bridge is up, so ``running`` is always ``True``;
     a *stopped* app surfaces earlier as a failed discovery on the client.
     """
-    title, blank, windows = marshaller.call_on_ui_thread(_probe_app)
+    (title, blank, windows), summary = marshaller.call_on_ui_thread(
+        lambda app: (
+            _probe_app(app),
+            comments.summary(open_windows=getattr(app, "windows", None)) if comments is not None else None,
+        )
+    )
     return {
         "running": True,
         "title": title,
@@ -397,7 +424,7 @@ def _build_status(
         # A pull-only surface nobody calls does not exist. ``status`` is the
         # cheapest tool and the one called first, so it is the most reliable
         # place for an agent to notice the human marked something.
-        "comments": comments.summary() if comments is not None else None,
+        "comments": summary,
     }
 
 
@@ -776,9 +803,7 @@ def _make_handler(
                     # tree/state dump.
                     self._send_json(
                         200,
-                        marshaller.call_on_ui_thread(
-                            lambda app: see_comments(_settled_root(app, window_spec), comments)
-                        ),
+                        marshaller.call_on_ui_thread(lambda app: _read_comments(app, window_spec, comments)),
                     )
                 elif path == "/screenshot":
                     scope = _parse_capture_scope(query)
