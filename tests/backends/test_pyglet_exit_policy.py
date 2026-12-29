@@ -20,6 +20,7 @@ from nuiitivet.layout.container import Container
 from nuiitivet.observable.value import State
 from nuiitivet.runtime.app import App, ExitPolicy
 from nuiitivet.runtime.window import Window
+from nuiitivet.widgeting.view_model import ViewModel
 from tests.helpers.fake_pyglet import FakePygletWindow, fake_realize
 from tests.helpers.headless_run import stand_in_display
 
@@ -181,6 +182,39 @@ def test_win32_releases_skia_before_pyglet_drops_the_gl_context(monkeypatch: pyt
     assert calls == []
     win.close()
     assert calls == ["switch", "release", "restore", "close"]
+
+
+def test_win32_releases_a_window_after_its_opening_view_model_stops(monkeypatch: pytest.MonkeyPatch) -> None:
+    class _Model(ViewModel):
+        def __init__(self) -> None:
+            Window(content=Container).open()
+
+    class _Owner(Container):
+        def __init__(self) -> None:
+            super().__init__()
+            self.model = _Model()
+
+    app = App(Window(content=Container))
+    app._build_windows()
+    realize = fake_realize(monkeypatch)
+    detached: list[Window] = []
+
+    def _realize(win: Window) -> None:
+        realize(win, "win32")
+
+    def _install(window: FakePygletWindow, win: Window) -> SimpleNamespace:
+        return SimpleNamespace(detach=lambda: detached.append(win))
+
+    app._realize_window_hook = _realize
+    monkeypatch.setattr(runner, "_install_accessibility", _install)
+
+    host = Window(content=_Owner).open()
+    host.close()
+    _, second = app.windows
+    second.hide()
+    assert detached == [host]
+    second.close()
+    assert detached == [host, second]
 
 
 def test_a_window_opened_while_the_loop_is_idle_asks_for_its_first_frame(monkeypatch: pytest.MonkeyPatch) -> None:

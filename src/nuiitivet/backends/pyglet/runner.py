@@ -734,7 +734,8 @@ def _realize_window(owner_app: Any, win: Any, event_loop: Any, renderer: Rendere
                 if previous is not None and previous is not pyglet.gl.current_context:
                     previous.set_current()
 
-        subscription = win.is_open.subscribe(release_on_close)
+        # A ViewModel that opens this window in its constructor can stop before the window closes.
+        subscription = win.is_open._attach(release_on_close)
 
     if show_on_create:
         try:
