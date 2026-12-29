@@ -474,17 +474,31 @@ class Comments:
             window: When given, the marks made in another window are left
                 out. A mark that named no window is always in.
         """
+        return [
+            (mark.number, "node", widget) if widget is not None else (mark.number, "region", mark.rect)
+            for mark, widget, _closed in self._read_marks(window)
+        ]
+
+    def _read_marks(
+        self, window: Any = None, *, open_windows: Optional[tuple[Any, ...]] = None, note: bool = True
+    ) -> list[tuple[Any, Any, bool]]:
+        """Pair each mark with its live widget, if any, and whether its window closed."""
         with self._lock:
-            out: list[tuple[int, str, Any]] = []
+            out: list[tuple[Any, Any, bool]] = []
             for mark in self._marks:
-                if not _shown(mark) or (window is not None and _owner(mark) not in (None, window)):
+                owner = _owner(mark)
+                if window is not None and mark.window is not None and owner is not window:
                     continue
-                widget = mark.widget() if isinstance(mark, _Member) else None
-                if widget is not None:
+                closed = mark.window is not None and (
+                    owner is None or (open_windows is not None and owner not in open_windows)
+                )
+                # A closed window can still hold its unmounted tree alive.
+                widget = mark.widget() if isinstance(mark, _Member) and not closed else None
+                if widget is None and mark.rect is None:
+                    continue
+                if note and widget is not None:
                     mark.note(widget)
-                    out.append((mark.number, "node", widget))
-                else:
-                    out.append((mark.number, "region", mark.rect))
+                out.append((mark, widget, closed))
             return out
 
     def window_of(self, number: int) -> Optional[Any]:
@@ -501,22 +515,22 @@ class Comments:
         """Return the marked areas, in order, a gone member's last rect included."""
         return [mark for _number, kind, mark in self.marks() if kind == "region"]
 
-    def summary(self) -> dict[str, Any]:
+    def summary(self, *, open_windows: Optional[tuple[Any, ...]] = None) -> dict[str, Any]:
         """Return the roll-up ``status`` carries.
 
         ``seq``, ``sent``, the ``seq`` the human last sent, and separate counts
         of nodes, regions and marks with text. A member whose widget is gone
-        counts as a region.
+        counts as a region, as does one whose window is missing from ``open_windows``.
         """
         with self._lock:
-            shown = [mark for mark in self._marks if _shown(mark)]
-            nodes = sum(1 for mark in shown if isinstance(mark, _Member) and mark.widget() is not None)
+            shown = self._read_marks(open_windows=open_windows, note=False)
+            nodes = sum(1 for _, widget, _ in shown if widget is not None)
             return {
                 "seq": self._seq,
                 "sent": self._sent_seq,
                 "nodes": nodes,
                 "regions": len(shown) - nodes,
-                "instructions": sum(1 for mark in shown if any(line.by == "human" for line in mark.thread)),
+                "instructions": sum(1 for mark, _, _ in shown if any(line.by == "human" for line in mark.thread)),
             }
 
     # --- hot reload -------------------------------------------------------
@@ -765,7 +779,9 @@ def _region_payload(
     return info
 
 
-def see_comments(root: Any, comments: Optional[Comments]) -> dict[str, Any]:
+def see_comments(
+    root: Any, comments: Optional[Comments], *, open_windows: Optional[tuple[Any, ...]] = None
+) -> dict[str, Any]:
     """Return the payload the ``see_comments`` tool serves.
 
     ``nodes`` and ``regions`` are independent lists. Each mark's ``index`` is
@@ -774,31 +790,31 @@ def see_comments(root: Any, comments: Optional[Comments]) -> dict[str, Any]:
     answers in order, empty for a bare mark, and ``awaiting``, whether it was
     sent and has no answer yet. Each node carries ``describe_tree`` /
     ``describe_state`` scoped to it. Each region is derived from the current
-    tree of the window it was made in, else of ``root``. A mark whose widget
-    is gone is a region at the widget's last rect, with ``was`` naming the
-    widget. ``sent`` is what a wait for the next send starts from. Call on
-    the UI thread.
+    tree of the window it was made in, else of ``root``. When ``open_windows``
+    is given, a closed window's regions retain their threads without a tree.
+    A mark whose widget is gone is a region at the widget's last rect, with
+    ``was`` naming the widget. ``sent`` is what a wait for the next send starts
+    from. Call on the UI thread.
     """
     if comments is None:
         return {"seq": 0, "sent": 0, "nodes": [], "regions": []}
 
-    summary = comments.summary()
+    summary = comments.summary(open_windows=open_windows)
     nodes: list[dict[str, Any]] = []
     regions: list[dict[str, Any]] = []
-    for index, kind, mark in comments.marks():
-        thread = comments.thread(index)
-        awaiting = comments.awaiting(index)
-        if kind == "region":
-            # A region's rect is in the coordinates of the window it was made in.
-            owner = comments.window_of(index)
-            tree = getattr(owner, "root", None) or root
-            region = _region_payload(index, tree, mark, thread, awaiting, comments.was(index))
-            owner_id = getattr(owner, "id", None)
-            if owner_id is not None:
-                region["window"] = owner_id
-            regions.append(region)
-        else:
-            nodes.append(_node_payload(index, mark, thread, awaiting))
+    for mark, widget, closed in comments._read_marks(open_windows=open_windows):
+        if widget is not None:
+            nodes.append(_node_payload(mark.number, widget, mark.thread, mark.awaiting))
+            continue
+        # A region's rect is in the coordinates of the window it was made in.
+        owner = _owner(mark)
+        tree = None if closed else getattr(owner, "root", None) or root
+        was = dict(mark.was) if isinstance(mark, _Member) else None
+        region = _region_payload(mark.number, tree, mark.rect, mark.thread, mark.awaiting, was)
+        owner_id = getattr(owner, "id", None)
+        if owner_id is not None:
+            region["window"] = owner_id
+        regions.append(region)
 
     return {
         "seq": summary["seq"],

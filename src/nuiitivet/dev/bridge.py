@@ -305,6 +305,19 @@ def _settled_root(app: Any, spec: Any) -> Any:
     return window.root
 
 
+def _read_comments(app: Any, spec: Any, comments: Optional[Comments]) -> dict[str, Any]:
+    """Read the shared comment buffer even after the main window closes."""
+    main = getattr(app, "_main_window", None)
+    if spec is None and main is not None and main not in app.windows:
+        # Marks belong to their own windows. There is no default tree for an unowned region.
+        for window in app.windows:
+            settle(window)
+        root = None
+    else:
+        root = _settled_root(app, spec)
+    return see_comments(root, comments, open_windows=getattr(app, "windows", None))
+
+
 def _list_windows(app: Any) -> Optional[list[dict[str, Any]]]:
     """Summarize the open windows for ``status``, or ``None`` on a bare host."""
     if getattr(app, "_main_window", None) is None:
@@ -395,7 +408,12 @@ def _build_status(
     this code at all means the bridge is up, so ``running`` is always ``True``;
     a *stopped* app surfaces earlier as a failed discovery on the client.
     """
-    title, blank, windows = marshaller.call_on_ui_thread(_probe_app)
+    (title, blank, windows), summary = marshaller.call_on_ui_thread(
+        lambda app: (
+            _probe_app(app),
+            comments.summary(open_windows=getattr(app, "windows", None)) if comments is not None else None,
+        )
+    )
     return {
         "running": True,
         "title": title,
@@ -406,7 +424,7 @@ def _build_status(
         # A pull-only surface nobody calls does not exist. ``status`` is the
         # cheapest tool and the one called first, so it is the most reliable
         # place for an agent to notice the human marked something.
-        "comments": comments.summary() if comments is not None else None,
+        "comments": summary,
     }
 
 
@@ -785,9 +803,7 @@ def _make_handler(
                     # tree/state dump.
                     self._send_json(
                         200,
-                        marshaller.call_on_ui_thread(
-                            lambda app: see_comments(_settled_root(app, window_spec), comments)
-                        ),
+                        marshaller.call_on_ui_thread(lambda app: _read_comments(app, window_spec, comments)),
                     )
                 elif path == "/screenshot":
                     scope = _parse_capture_scope(query)
