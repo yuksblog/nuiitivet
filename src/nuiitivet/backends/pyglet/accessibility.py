@@ -192,6 +192,10 @@ class AccessKitBridge:
         """Hand the bridge the adapter installed with its callbacks."""
         self._adapter = adapter
 
+    def detach(self) -> None:
+        """Release the native adapter, which holds our callbacks outside Python's cycle collector."""
+        self._adapter = None
+
     def build(self) -> accesskit.TreeUpdate:
         """Return the window's whole tree as an update, laying the window out first if it never was."""
         window = self._window
